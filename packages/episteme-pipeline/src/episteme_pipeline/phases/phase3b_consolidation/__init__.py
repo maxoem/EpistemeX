@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from episteme_contracts.protocols.decision import DecisionEngine
-from episteme_contracts.protocols.query import GraphReader
 
 from episteme_pipeline.artifacts.builders import build_canonicalization_artifact
 from episteme_pipeline.artifacts.execution import (
@@ -22,7 +21,6 @@ from episteme_pipeline.phases.phase3b_consolidation.consolidation import (
     LatentGraphConsolidation,
 )
 from episteme_pipeline.protocols.fusion import InstanceFusion
-from episteme_pipeline.protocols.graph_store import FusionGraph
 from episteme_pipeline.protocols.phase_runner import PhaseRunner
 
 
@@ -45,20 +43,17 @@ class Phase3bLatentConsolidationRunner(PhaseRunner[Phase3ArtifactsView]):
         config: Phase3bConfig,
         *,
         embedding_model,
-        graph_store: FusionGraph | GraphReader | None = None,
         instance_fusion: InstanceFusion | None = None,
         decision_engine: DecisionEngine | None = None,
     ) -> None:
-        """Initialize the Phase 3b runner.
+        """Initialize the Stage 4 Latent Entity Consolidation runner.
 
         Parameters
         ----------
         config : Phase3bConfig
-            Configuration settings for Phase 3b.
+            Configuration settings for Stage 4.
         embedding_model : object
             The embedding model used to project textual envelopes into vector space.
-        graph_store : FusionGraph | GraphReader | None, optional
-            Optional graph store fallback when running outside artifact-native views.
         instance_fusion : InstanceFusion, optional
             An optional custom InstanceFusion implementation. Defaults to LatentGraphConsolidation.
         decision_engine : DecisionEngine, optional
@@ -66,9 +61,8 @@ class Phase3bLatentConsolidationRunner(PhaseRunner[Phase3ArtifactsView]):
             and canonical representative election.
         """
         self.config = config
-        self.graph_store = graph_store
-        # Kept on the runner so Pipeline._method_fingerprints can see it — a
-        # phase whose embedding model is invisible to invalidation is reused
+        # Kept on the runner so ManifestTracker.method_fingerprints can see it — a
+        # stage whose embedding model is invisible to invalidation is reused
         # across a model change (O-15).
         self.embedding_model = embedding_model
         self.decision_engine = decision_engine
@@ -101,11 +95,7 @@ class Phase3bLatentConsolidationRunner(PhaseRunner[Phase3ArtifactsView]):
         if not self.config.enabled:
             return ArtifactCollection([])
 
-        reader = (
-            input.to_graph_reader()
-            if (input.entities or self.graph_store is None)
-            else self.graph_store
-        )
+        reader = input.to_graph_reader()
 
         ledger = (
             context.pipeline_input.resolved_curation_ledger()

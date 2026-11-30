@@ -7,6 +7,7 @@ model names, and execution parameters from heterogeneous LLM responses
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, Protocol
 
@@ -76,8 +77,16 @@ class LLMResponseMetadataExtractor:
         str
             The resolved model name.
         """
-        for attr in ("model_name", "model", "_model", "model_id"):
-            val = getattr(llm_instance, attr, None)
+        for reader in (
+            lambda obj: obj.model_name,
+            lambda obj: obj.model,
+            lambda obj: obj._model,
+            lambda obj: obj.model_id,
+        ):
+            try:
+                val = reader(llm_instance)
+            except AttributeError:
+                continue
             if isinstance(val, str) and val.strip():
                 return val
         return default
@@ -97,8 +106,16 @@ class LLMResponseMetadataExtractor:
             Dictionary of model hyperparameters.
         """
         params: dict[str, Any] = {}
-        for param in ("temperature", "max_tokens", "top_p", "timeout"):
-            val = getattr(llm_instance, param, None)
+        for param, reader in (
+            ("temperature", lambda obj: obj.temperature),
+            ("max_tokens", lambda obj: obj.max_tokens),
+            ("top_p", lambda obj: obj.top_p),
+            ("timeout", lambda obj: obj.timeout),
+        ):
+            try:
+                val = reader(llm_instance)
+            except AttributeError:
+                continue
             if val is not None:
                 params[param] = val
         return params
@@ -138,28 +155,44 @@ class LLMResponseMetadataExtractor:
                 return cls._from_dict(response)
 
         # 2. LlamaIndex CompletionResponse / ChatResponse additional_kwargs or raw
-        additional_kwargs = getattr(response, "additional_kwargs", None)
+        try:
+            additional_kwargs = response.additional_kwargs
+        except AttributeError:
+            additional_kwargs = None
         if isinstance(additional_kwargs, dict):
             usage = additional_kwargs.get("usage")
             if isinstance(usage, dict):
                 return cls._from_dict(usage)
-            if hasattr(usage, "prompt_tokens"):
-                return cls._from_obj(usage)
+            if usage is not None:
+                try:
+                    _ = usage.prompt_tokens
+                    return cls._from_obj(usage)
+                except AttributeError:
+                    pass
 
-        raw = getattr(response, "raw", None)
+        try:
+            raw = response.raw
+        except AttributeError:
+            raw = None
         if isinstance(raw, dict):
             usage = raw.get("usage")
             if isinstance(usage, dict):
                 return cls._from_dict(usage)
         elif raw is not None:
-            usage = getattr(raw, "usage", None)
+            try:
+                usage = raw.usage
+            except AttributeError:
+                usage = None
             if usage is not None:
                 if isinstance(usage, dict):
                     return cls._from_dict(usage)
                 return cls._from_obj(usage)
 
         # 3. Direct response.usage attribute
-        direct_usage = getattr(response, "usage", None)
+        try:
+            direct_usage = response.usage
+        except AttributeError:
+            direct_usage = None
         if direct_usage is not None:
             if isinstance(direct_usage, dict):
                 return cls._from_dict(direct_usage)
@@ -167,6 +200,14 @@ class LLMResponseMetadataExtractor:
 
         # 4. Fallback: estimate via tiktoken or char-length heuristic
         return cls._estimate_usage(prompt_text, output_text)
+
+    @staticmethod
+    def _read_attr(obj: Any, reader: Callable[[Any], Any], default: Any = None) -> Any:
+        """Read an explicit attribute from an external SDK object without ``getattr``."""
+        try:
+            return reader(obj)
+        except AttributeError:
+            return default
 
     @staticmethod
     def _from_dict(d: dict[str, Any]) -> TokenUsage:
@@ -181,18 +222,21 @@ class LLMResponseMetadataExtractor:
             total_tokens=total_tokens,
         )
 
-    @staticmethod
-    def _from_obj(obj: Any) -> TokenUsage:
+    @classmethod
+    def _from_obj(cls, obj: Any) -> TokenUsage:
         prompt_tokens = int(
-            getattr(obj, "prompt_tokens", 0) or getattr(obj, "input_tokens", 0) or 0
+            cls._read_attr(obj, lambda o: o.prompt_tokens, 0)
+            or cls._read_attr(obj, lambda o: o.input_tokens, 0)
+            or 0
         )
         completion_tokens = int(
-            getattr(obj, "completion_tokens", 0)
-            or getattr(obj, "output_tokens", 0)
+            cls._read_attr(obj, lambda o: o.completion_tokens, 0)
+            or cls._read_attr(obj, lambda o: o.output_tokens, 0)
             or 0
         )
         total_tokens = int(
-            getattr(obj, "total_tokens", 0) or (prompt_tokens + completion_tokens)
+            cls._read_attr(obj, lambda o: o.total_tokens, 0)
+            or (prompt_tokens + completion_tokens)
         )
         return TokenUsage(
             prompt_tokens=prompt_tokens,

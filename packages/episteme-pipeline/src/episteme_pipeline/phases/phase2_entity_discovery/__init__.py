@@ -79,10 +79,8 @@ from episteme_pipeline.phases.phase2_entity_discovery.working_memory import (
 )
 from episteme_pipeline.protocols.extraction_strategies import EntityLinker, NERExtractor
 from episteme_pipeline.protocols.graph_store import (
-    GraphWriter,
     NoOpCheckpointStore,
     PhaseCheckpointStore,
-    ProcessingGraph,
 )
 from episteme_pipeline.protocols.phase_runner import PhaseRunner
 from episteme_pipeline.runtime.batch_executor import (
@@ -147,27 +145,27 @@ class Phase2Runner(PhaseRunner[Phase1ArtifactsView]):
         *,
         llm: Any,
         embedding_model: EmbeddingModel | None = None,
-        graph_store: ProcessingGraph | PhaseCheckpointStore | None = None,
+        checkpoint_store: PhaseCheckpointStore | None = None,
         ner_extractor: NERExtractor | None = None,
         entity_linker: EntityLinker | None = None,
         working_memory_manager: EpisodicWorkingMemoryManager | None = None,
         cross_encoder: CrossEncoder | None = None,
         decision_engine: DecisionEngine | None = None,
     ) -> None:
-        """Initialize the Phase 2 runner.
+        """Initialize the Stage 2 Entity & Local Relation Discovery runner.
 
         Parameters
         ----------
         config : Phase2Config
-            Configuration settings for Phase 2.
+            Configuration settings for Stage 2.
         schema : SchemaConfig
             Graph ontology schema configuration.
         llm : object
             LLM instance used for named entity recognition.
         embedding_model : EmbeddingModel or None, optional
             Embedding model for dense retrieval and entity linking.
-        graph_store : ProcessingGraph | PhaseCheckpointStore | None, optional
-            Optional checkpoint or processing graph store.
+        checkpoint_store : PhaseCheckpointStore or None, optional
+            Optional within-stage checkpoint store.
         ner_extractor : NERExtractor or None, optional
             Custom NERExtractor. Defaults to LLMNERExtractor if None.
         entity_linker : EntityLinker or None, optional
@@ -184,7 +182,6 @@ class Phase2Runner(PhaseRunner[Phase1ArtifactsView]):
         self.schema = schema
         self.llm = llm
         self.embedding_model = embedding_model
-        self.graph_store = graph_store
         self.decision_engine = decision_engine
 
         self.ner_extractor = ner_extractor or LLMNERExtractor.from_config(
@@ -226,8 +223,8 @@ class Phase2Runner(PhaseRunner[Phase1ArtifactsView]):
             tuple[str, str], EpisodicWorkingMemoryManager
         ] = {}
         self._checkpoint_store: PhaseCheckpointStore = (
-            graph_store
-            if isinstance(graph_store, PhaseCheckpointStore)
+            checkpoint_store
+            if checkpoint_store is not None
             else NoOpCheckpointStore()
         )
 
@@ -283,15 +280,10 @@ class Phase2Runner(PhaseRunner[Phase1ArtifactsView]):
         )
 
         chunks = await select_pending_chunks(
-            self.graph_store, effective_phase, input.chunks
+            self._checkpoint_store, effective_phase, input.chunks
         )
 
         reader = input.to_graph_reader()
-        if isinstance(self.graph_store, GraphReader) and not (
-            context and context.lineage_fingerprint
-        ):
-            for existing_entity in await self.graph_store.get_entities():
-                reader.register_entity(existing_entity)
 
         all_entities: list[L2Entity] = []
         all_triples: list[L2Triple] = []
@@ -389,18 +381,9 @@ class Phase2Runner(PhaseRunner[Phase1ArtifactsView]):
 
             all_triples.extend(triples)
 
-            if isinstance(self.graph_store, GraphWriter):
-                if entities_to_upsert:
-                    await self.graph_store.upsert_entities(entities_to_upsert)
-                if relations_to_upsert:
-                    await self.graph_store.upsert_relations(relations_to_upsert)
-                if triples:
-                    await self.graph_store.upsert_triples(list(triples))
-
-            if self.graph_store is not None:
-                await self.graph_store.mark_chunks_processed(
-                    [chunk_id], effective_phase
-                )
+            await checkpoint_store.mark_chunks_processed(
+                [chunk_id], effective_phase
+            )
 
         progress_task = f"Phase 2: {len(chunks)} chunks"
         with self.progress_scope(
@@ -680,16 +663,6 @@ class Phase2Runner(PhaseRunner[Phase1ArtifactsView]):
             ]
 
         if not entities and not triples:
-            # Nothing extracted — optionally annotate the chunk for diagnostics
-            if isinstance(self.graph_store, GraphWriter):
-                try:
-                    await self.graph_store.upsert_node(
-                        label="Chunk",
-                        node_id=chunk.id,
-                        properties={f"{phase_tag}_skipped": True},
-                    )
-                except Exception:  # noqa: BLE001, S110 baseline
-                    pass
             return (
                 [],
                 [],
@@ -703,13 +676,7 @@ class Phase2Runner(PhaseRunner[Phase1ArtifactsView]):
         resolved_entities: list[tuple[L2Entity, str | None]] = []
         id_redirect: dict[str, str] = {}  # extracted_id -> canonical_id
         link_store: GraphReader = (
-            reader
-            if reader is not None
-            else (
-                self.graph_store
-                if isinstance(self.graph_store, GraphReader)
-                else ArtifactSubgraphReader()
-            )
+            reader if reader is not None else ArtifactSubgraphReader()
         )
 
         for entity in entities:

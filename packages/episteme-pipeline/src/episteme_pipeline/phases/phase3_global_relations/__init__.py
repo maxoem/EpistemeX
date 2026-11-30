@@ -26,7 +26,6 @@ from __future__ import annotations
 
 import logging
 from collections import defaultdict
-from itertools import batched
 
 from episteme_contracts.domain import CandidatePair, L2Triple, PhaseItemRecord
 from episteme_contracts.protocols.query import GraphReader
@@ -45,10 +44,8 @@ from episteme_pipeline.phases.phase3_global_relations.tag_extractor import (
 )
 from episteme_pipeline.protocols.extraction_strategies import GlobalRelationExtractor
 from episteme_pipeline.protocols.graph_store import (
-    EntityGraph,
-    GraphWriter,
+    NoOpCheckpointStore,
     PhaseCheckpointStore,
-    ProcessingGraph,
 )
 from episteme_pipeline.protocols.phase_runner import PhaseRunner
 from episteme_pipeline.runtime.batch_executor import (
@@ -79,31 +76,33 @@ class Phase3Runner(PhaseRunner[Phase2ArtifactsView]):
         *,
         llm,
         embedding_model,
-        graph_store: ProcessingGraph | EntityGraph | PhaseCheckpointStore | None = None,
+        checkpoint_store: PhaseCheckpointStore | None = None,
         global_extractor: GlobalRelationExtractor | None = None,
     ) -> None:
         self.config = config
         self.schema = schema
         self.llm = llm
         self.embedding_model = embedding_model
-        self.graph_store = graph_store
-        # Allow injection (shared with Phase 4 ARC) or default to TAG extractor
+        self._checkpoint_store: PhaseCheckpointStore = (
+            checkpoint_store
+            if checkpoint_store is not None
+            else NoOpCheckpointStore()
+        )
+        # Allow injection (shared with Stage 6 ARC) or default to TAG extractor
         self.global_extractor: GlobalRelationExtractor = (
             global_extractor or TAGRelationExtractor(llm, embedding_model, config)
         )
 
     @property
-    def checkpoint_store(self) -> PhaseCheckpointStore | None:
-        """Return the graph store if it satisfies PhaseCheckpointStore.
+    def checkpoint_store(self) -> PhaseCheckpointStore:
+        """Return the active checkpoint store for within-stage batch checkpointing.
 
         Returns
         -------
-        PhaseCheckpointStore or None
-            Checkpoint store instance, or None if not supported.
+        PhaseCheckpointStore
+            Active checkpoint store instance.
         """
-        if isinstance(self.graph_store, PhaseCheckpointStore):
-            return self.graph_store
-        return None
+        return self._checkpoint_store
 
     @staticmethod
     def _guard_systematic_failure(
@@ -162,14 +161,7 @@ class Phase3Runner(PhaseRunner[Phase2ArtifactsView]):
             else _PHASE_TAG
         )
 
-        if isinstance(self.graph_store, GraphReader) and not (
-            context and context.lineage_fingerprint
-        ):
-            entities = await self.graph_store.get_entities()
-            if not entities:
-                entities = list(input.entities)
-        else:
-            entities = list(input.entities)
+        entities = list(input.entities)
 
         if len(entities) < 2:
             logger.info("Phase 3: fewer than 2 entities — skipping global extraction.")
@@ -192,22 +184,13 @@ class Phase3Runner(PhaseRunner[Phase2ArtifactsView]):
             logger.info("Phase 3: 0 candidate pairs generated — skipping extraction.")
             return ArtifactCollection([])
 
-        reader: GraphReader = (
-            input.to_graph_reader()
-            if (
-                not isinstance(self.graph_store, GraphReader)
-                or (context and context.lineage_fingerprint)
-            )
-            else self.graph_store
-        )
+        reader: GraphReader = input.to_graph_reader()
 
         batch_size = self.config.batch_size
         progress_task = f"Phase 3: {len(candidates)} global candidate pairs"
-        checkpoint_store = self.checkpoint_store
-        prior_triples: list[L2Triple] = (
-            list(await checkpoint_store.get_committed_triples(effective_phase))
-            if checkpoint_store is not None
-            else []
+        checkpoint_store = self._checkpoint_store
+        prior_triples: list[L2Triple] = list(
+            await checkpoint_store.get_committed_triples(effective_phase)
         )
         all_triples: list[L2Triple] = list(hydrated_triples) + list(prior_triples)
         succeeded_total = len(prior_triples)  # noqa: F841 baseline
@@ -224,13 +207,9 @@ class Phase3Runner(PhaseRunner[Phase2ArtifactsView]):
                     batch_triples: list[L2Triple],
                     batch_records: list[PhaseItemRecord],
                 ) -> None:
-                    if checkpoint_store is not None:
-                        await checkpoint_store.commit_phase_batch(
-                            phase, batch_triples, batch_records
-                        )
-                    elif isinstance(self.graph_store, GraphWriter) and batch_triples:
-                        for triple_chunk in batched(batch_triples, 20):
-                            await self.graph_store.upsert_triples(list(triple_chunk))
+                    await checkpoint_store.commit_phase_batch(
+                        phase, batch_triples, batch_records
+                    )
 
                 executor = CheckpointedBatchExecutor[CandidatePair, L2Triple](
                     checkpoint_store=checkpoint_store,

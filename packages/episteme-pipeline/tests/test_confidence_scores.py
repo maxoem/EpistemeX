@@ -122,7 +122,7 @@ async def test_phase2_runner_confidence_filtering():
         schema=DEFAULT_SCHEMA,
         llm=MagicMock(),
         embedding_model=MagicMock(),
-        graph_store=graph_store,
+        checkpoint_store=graph_store,
         ner_extractor=mock_extractor,
     )
 
@@ -181,7 +181,7 @@ async def test_phase4_runner_acc_confidence_filtering():
         schema=DEFAULT_SCHEMA,
         llm=AsyncMock(),
         embedding_model=AsyncMock(),
-        graph_store=graph_store,
+        checkpoint_store=graph_store,
         adu_segmenter=mock_segmenter,
         acc_classifier=mock_classifier,
     )

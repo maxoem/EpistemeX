@@ -742,7 +742,6 @@ async def test_phase4_maturation_reads_envelopes_from_view_offline_and_updates_d
     runner = Phase4EntityMaturationRunner(
         config=Phase4EntityMaturationConfig(maturation_top_k=5),
         llm=cached_llm,
-        graph_store=None,  # Zero Neo4j / GraphStore connection
         embedding_model=DeterministicEmbeddingModel(),
     )
     ctx = ArtifactExecutionContext(
@@ -846,9 +845,7 @@ async def test_phase5_cluster_merges_propagate_to_phase6_and_theoretical_enrichm
     )
 
     # Phase 6 runs without graph_store and emits TheoryAtomArtifact / TheoryRelationArtifact over canonical L3
-    p6_runner = Phase6Runner(
-        config=Phase6Config(), schema=DEFAULT_SCHEMA, graph_store=None
-    )
+    p6_runner = Phase6Runner(config=Phase6Config(), schema=DEFAULT_SCHEMA)
     p6_out = await p6_runner.run(p5_view, ctx)
     p6_atoms = [a.payload for a in p6_out.of_kind(ArtifactKind.THEORY_ATOM)]
     p6_rels = [a.payload for a in p6_out.of_kind(ArtifactKind.THEORY_RELATION)]
@@ -877,7 +874,6 @@ async def test_phase5_cluster_merges_propagate_to_phase6_and_theoretical_enrichm
     enrichment_runner = TheoreticalEnrichmentRunner(
         config=TheoreticalEnrichmentConfig(enabled=True, induce_theories=False),
         schema=DEFAULT_SCHEMA,
-        graph_store=None,
         registry=registry,
     )
     enrichment_out = await enrichment_runner.run(p5_view, ctx)
@@ -1022,7 +1018,7 @@ async def test_phase3_crash_resume_recovers_committed_triples_from_checkpoint_st
         schema=DEFAULT_SCHEMA,
         llm=None,
         embedding_model=DeterministicEmbeddingModel(),
-        graph_store=ckpt_store,
+        checkpoint_store=ckpt_store,
         global_extractor=extractor,
     )
     ctx = ArtifactExecutionContext(
@@ -1141,7 +1137,7 @@ async def test_full_pipeline_executes_offline_and_isolates_alternating_runs(
 
     # Verify zero phase runner holds a reference to spy_projection
     for phase in pipe_a.phases:
-        assert phase.graph_store is not spy_projection
+        assert "graph_store" not in vars(phase)
 
     res_a = await pipe_a.run(
         PipelineInput(source_paths=[str(doc_path)]), run_id="run-A"

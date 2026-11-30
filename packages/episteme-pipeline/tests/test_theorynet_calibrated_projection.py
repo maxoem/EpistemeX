@@ -385,9 +385,11 @@ class TestPhase6RunnerProjection:
         runner = Phase6Runner(
             config={"admissibility_threshold": 0.50},
             schema=SchemaConfig(),
-            graph_store=graph_store,
         )
         from episteme_contracts.runs import RunManifest
+        from episteme_pipeline.projection.artifact_projector import (
+            ArtifactGraphProjector,
+        )
 
         ctx = ArtifactExecutionContext(
             run_id="run_p6_test",
@@ -396,7 +398,10 @@ class TestPhase6RunnerProjection:
             previous=None,
         )
 
-        await runner.run(view, ctx)
+        collection = await runner.run(view, ctx)
+        await ArtifactGraphProjector(
+            graph_store=graph_store, schema=SchemaConfig()
+        ).project_collection(collection)
 
         # Check graph store relations
         all_rels = await graph_store.get_all_theory_relations()

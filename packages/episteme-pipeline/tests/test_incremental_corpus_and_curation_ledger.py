@@ -748,9 +748,7 @@ async def test_phase6_modality_overrides() -> None:
     )
     p4_view = Phase4ArtifactsView.from_collection(collection)
 
-    p6_runner = Phase6Runner(
-        config=Phase6Config(), schema=DEFAULT_SCHEMA, graph_store=None
-    )
+    p6_runner = Phase6Runner(config=Phase6Config(), schema=DEFAULT_SCHEMA)
     output = await p6_runner.run(p4_view, ctx)
 
     projected_atoms = [a.payload for a in output.of_kind(ArtifactKind.THEORY_ATOM)]

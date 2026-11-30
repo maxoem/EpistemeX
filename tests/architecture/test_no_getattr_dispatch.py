@@ -9,27 +9,26 @@ WORKSPACE_ROOT = Path(__file__).resolve().parents[2]
 PACKAGES_DIR = WORKSPACE_ROOT / "packages"
 
 
-def _guarded_files() -> list[Path]:
-    """Collect contract and refactored runtime/artifact modules subject to zero-getattr."""
-    contracts_src = PACKAGES_DIR / "episteme-contracts" / "src" / "episteme_contracts"
-    pipeline_src = PACKAGES_DIR / "episteme-pipeline" / "src" / "episteme_pipeline"
+PACKAGE_SRC_ROOTS = (
+    PACKAGES_DIR / "episteme-contracts" / "src",
+    PACKAGES_DIR / "episteme-pipeline" / "src",
+    PACKAGES_DIR / "epistemetrics" / "src",
+    PACKAGES_DIR / "episteme-studio" / "src",
+)
 
-    files = sorted(contracts_src.rglob("*.py"))
-    files.extend(sorted((pipeline_src / "runtime").rglob("*.py")))
-    files.extend(sorted((pipeline_src / "artifacts").rglob("*.py")))
-    files.extend(sorted((pipeline_src / "runs").rglob("*.py")))
-    files.extend(
-        [
-            pipeline_src / "pipeline.py",
-            pipeline_src / "protocols" / "post_forward.py",
-            pipeline_src / "refinement" / "stage.py",
-        ]
-    )
+
+def _guarded_files() -> list[Path]:
+    """Collect every Python source module across all workspace package ``src/`` trees."""
+    files: list[Path] = []
+    for root in PACKAGE_SRC_ROOTS:
+        root_files = sorted(root.rglob("*.py"))
+        assert root_files, f"No Python modules discovered under {root}"
+        files.extend(root_files)
     return files
 
 
 def test_no_getattr_or_hasattr_dispatch_in_contracts_and_runtime() -> None:
-    """Enforce zero ``getattr``/``hasattr`` calls across contracts, runtime, and artifacts."""
+    """Enforce zero ``getattr``/``hasattr`` calls across all four workspace package trees."""
     files = _guarded_files()
     assert files, "No files collected for zero-getattr AST audit"
 

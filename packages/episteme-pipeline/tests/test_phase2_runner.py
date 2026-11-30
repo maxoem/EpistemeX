@@ -182,7 +182,7 @@ def make_runner(graph_store, ner_extractor=None, entity_linker=None, schema=None
         schema=schema,
         llm=None,
         embedding_model=None,
-        graph_store=graph_store,
+        checkpoint_store=graph_store,
         ner_extractor=ner_extractor or StubNERExtractor([], []),
         entity_linker=entity_linker or StubEntityLinker(),
     )
@@ -205,6 +205,8 @@ async def test_run_returns_phase2_artifact_collection(graph_store, phase1_view):
 async def test_run_extracts_entities_and_commits_to_graph(
     graph_store, phase1_view, schema
 ):
+    from episteme_pipeline.projection.artifact_projector import ArtifactGraphProjector
+
     extracted = [
         ExtractedEntity(id="e1", label="PERSON", name="Kant", mention_quote="Kant"),
     ]
@@ -216,6 +218,10 @@ async def test_run_extracts_entities_and_commits_to_graph(
 
     assert len(view.entities) > 0
     assert any(e.name == "Kant" for e in view.entities)
+
+    await ArtifactGraphProjector(
+        graph_store=graph_store, schema=schema
+    ).project_collection(result)
     entities_in_graph = await graph_store.get_entities()
     assert any(e.name == "Kant" for e in entities_in_graph)
 
@@ -266,39 +272,19 @@ async def test_run_resumes_from_graph_unprocessed_chunks(
 async def test_run_fallback_does_not_treat_all_graph_chunks_as_processed(
     graph_store, phase1_view, two_chunks
 ):
-    """Fallback path should process chunks not explicitly marked as done."""
-    for chunk in two_chunks:
-        await graph_store.upsert_chunk(chunk)
-
+    """Pending chunk selection uses checkpoint_store.filter_unprocessed_items only for pending chunks."""
     await graph_store.mark_chunk_processed(two_chunks[0].id, "entity_discovery")
 
-    original_get_unprocessed = graph_store.get_unprocessed_chunks
-    original_get_chunks = graph_store.get_chunks
-
-    async def return_empty(*args, **kwargs):
-        return []
-
-    async def return_processed(filters=None, limit=None):
-        if filters == {"entity_discovery_processed": True}:
-            return [two_chunks[0]]
-        return await original_get_chunks(filters=filters, limit=limit)
-
-    graph_store.get_unprocessed_chunks = return_empty  # type: ignore[method-assign]
-    graph_store.get_chunks = return_processed  # type: ignore[method-assign]
-    try:
-        extracted = [
-            ExtractedEntity(
-                id="e1",
-                label="PERSON",
-                name="RecoveredEntity",
-                mention_quote="RecoveredEntity",
-            )
-        ]
-        runner = make_runner(graph_store, ner_extractor=StubNERExtractor(extracted, []))
-        result = await runner.run(phase1_view, make_context())
-    finally:
-        graph_store.get_unprocessed_chunks = original_get_unprocessed  # type: ignore[method-assign]
-        graph_store.get_chunks = original_get_chunks  # type: ignore[method-assign]
+    extracted = [
+        ExtractedEntity(
+            id="e1",
+            label="PERSON",
+            name="RecoveredEntity",
+            mention_quote="RecoveredEntity",
+        )
+    ]
+    runner = make_runner(graph_store, ner_extractor=StubNERExtractor(extracted, []))
+    result = await runner.run(phase1_view, make_context())
 
     view = Phase2ArtifactsView.from_collection(result)
     assert len(view.entities) == 1

@@ -138,7 +138,7 @@ class ConfigService:
             else:
                 provenance[path] = FieldProvenance.DEFAULT
 
-        schema_version = str(getattr(base_cfg.graph_schema, "version", "v1"))
+        schema_version = str(base_cfg.graph_schema.version or "v1")
 
         return ConfigView(
             values=values,
@@ -681,8 +681,12 @@ class ConfigService:
                     secret_key=active_sk,
                     host=active_host,
                 )
-                if hasattr(client, "auth_check"):
-                    connected = bool(client.auth_check())
+                try:
+                    auth_check_fn = client.auth_check
+                except AttributeError:
+                    auth_check_fn = None
+                if callable(auth_check_fn):
+                    connected = bool(auth_check_fn())
                     message = (
                         f"Authenticated with {active_host}"
                         if connected

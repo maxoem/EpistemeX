@@ -900,7 +900,10 @@ def _is_missing_procedure(exc: Exception) -> bool:
     Matches on the driver's structured error code rather than the message text,
     so it does not drift with server wording or locale.
     """
-    code = getattr(exc, "code", "") or ""
+    try:
+        code = exc.code or ""  # type: ignore[attr-defined]
+    except AttributeError:
+        code = ""
     return "ProcedureNotFound" in code or "UnknownProcedure" in code
 
 
@@ -1207,7 +1210,7 @@ class _Neo4jReadMixin:
         cannot deduplicate paths server-side, so it is slower on dense graphs.
         """
         hops = max(1, int(depth))
-        if getattr(self, "_apoc_available", True):
+        if self._apoc_available:
             try:
                 rows = await self._run_neighborhood(
                     _apoc_neighborhood_query(), node_id, hops

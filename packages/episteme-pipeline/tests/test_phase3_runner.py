@@ -86,7 +86,7 @@ def make_runner(graph_store, schema, extractor=None):
         schema=schema,
         llm=None,
         embedding_model=None,
-        graph_store=graph_store,
+        checkpoint_store=graph_store,
         global_extractor=extractor or StubGlobalExtractor([]),
     )
 
@@ -114,6 +114,9 @@ async def test_run_returns_artifact_collection(graph_store, phase2_view, schema)
 
 @pytest.mark.asyncio
 async def test_run_commits_extracted_triples_to_graph(graph_store, phase2_view, schema):
+    from episteme_pipeline.graph.in_memory_store import InMemoryGraphStore
+    from episteme_pipeline.projection.artifact_projector import ArtifactGraphProjector
+
     triple = L2Triple(
         subject_id="e_kant",
         predicate="IMPLIZIERT",
@@ -123,10 +126,12 @@ async def test_run_commits_extracted_triples_to_graph(graph_store, phase2_view, 
         source_chunk_id="chunk_a",
     )
     runner = make_runner(graph_store, schema, extractor=StubGlobalExtractor([triple]))
-    for entity in phase2_view.entities:
-        await graph_store.upsert_entity(entity)
-    await runner.run(phase2_view, make_context())
-    committed = await graph_store.get_all_entity_triples()
+    result = await runner.run(phase2_view, make_context())
+    projection_store = InMemoryGraphStore()
+    await ArtifactGraphProjector(
+        graph_store=projection_store, schema=schema
+    ).project_collection(result)
+    committed = await projection_store.get_all_entity_triples()
     assert len(committed) == 1
     assert committed[0].subject_id == "e_kant"
     assert committed[0].predicate == "IMPLIZIERT"
@@ -140,9 +145,11 @@ async def test_run_prefers_graph_entities_over_in_memory(
     extra = L2Entity(
         id="e_hegel", label="PERSON", name="Hegel", source_chunk_ids=["chunk_b"]
     )
-    await graph_store.upsert_entity(extra)
-    for entity in phase2_view.entities:
-        await graph_store.upsert_entity(entity)
+    view_with_extra = Phase2ArtifactsView(
+        entities=[*phase2_view.entities, extra],
+        local_triples=list(phase2_view.local_triples),
+        entity_count_by_type=dict(phase2_view.entity_count_by_type),
+    )
 
     captured_entities: list[list[L2Entity]] = []
 
@@ -159,7 +166,7 @@ async def test_run_prefers_graph_entities_over_in_memory(
             return SubGraph(center_id=entity.id, nodes=[], triples=[], depth=depth)
 
     runner = make_runner(graph_store, schema, extractor=CapturingExtractor())
-    await runner.run(phase2_view, make_context())
+    await runner.run(view_with_extra, make_context())
 
     assert len(captured_entities[0]) == 3
 
@@ -207,7 +214,7 @@ class TestTAGCandidatePairsWithSchema:
             schema=schema,
             llm=None,
             embedding_model=None,
-            graph_store=graph_store,
+            checkpoint_store=graph_store,
             global_extractor=extractor,
         )
         result = await runner.run(

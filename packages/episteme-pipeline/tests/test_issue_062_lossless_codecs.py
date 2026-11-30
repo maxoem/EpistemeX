@@ -238,16 +238,12 @@ async def test_phase4_entity_maturation_source_chunk_ids_preservation() -> None:
             {"mention_id": "mention::ent-1::chunk-20", "chunk_id": "chunk-20"},
         ]
     )
-    mock_store.get_entity_envelopes = AsyncMock(
-        return_value=["Die reinen Verstandesbegriffe..."]
-    )
     mock_embedding = AsyncMock()
     mock_embedding.aget_text_embedding_batch = AsyncMock(return_value=[[0.1, 0.2, 0.3]])
 
     runner = Phase4EntityMaturationRunner(
         config=Phase4EntityMaturationConfig(batch_size=10),
         llm=mock_llm,
-        graph_store=mock_store,
         embedding_model=mock_embedding,
     )
 
@@ -262,7 +258,10 @@ async def test_phase4_entity_maturation_source_chunk_ids_preservation() -> None:
     # Run maturation
     artifacts = await runner.run(
         Phase2ArtifactsView(
-            entities=[entity], local_triples=[], entity_count_by_type={}
+            entities=[entity],
+            local_triples=[],
+            entity_count_by_type={},
+            entity_envelopes_by_id={"ent-1": ["Die reinen Verstandesbegriffe..."]},
         ),
         context,
     )
@@ -333,7 +332,6 @@ async def test_phase6_increments_relations_updated_and_returns_artifacts() -> No
     runner = Phase6Runner(
         config=Phase6Config(),
         projector=mock_projector,
-        graph_store=mock_store,
         schema=DEFAULT_SCHEMA,
     )
 
@@ -355,7 +353,10 @@ async def test_phase6_increments_relations_updated_and_returns_artifacts() -> No
     assert len(atoms_out) == 2
     assert len(rels_out) == 1
 
-    # Verify graph store calls
+    # Project returned artifacts into graph store
+    projector = ArtifactGraphProjector(graph_store=mock_store, schema=DEFAULT_SCHEMA)
+    await projector.project_collection(result)
+
     mock_store.upsert_argument_components.assert_called_once()
     mock_store.upsert_theory_relations.assert_called_once()
     rel_batch = mock_store.upsert_theory_relations.call_args[0][0]
@@ -410,7 +411,6 @@ async def test_theoretical_enrichment_persists_via_upsert_theory_relations() -> 
         registry=mock_registry,
         solver=mock_solver,
         projector=mock_projector,
-        graph_store=mock_store,
         schema=DEFAULT_SCHEMA,
     )
 
@@ -423,7 +423,10 @@ async def test_theoretical_enrichment_persists_via_upsert_theory_relations() -> 
     )
 
     view = Phase4ArtifactsView(theory_atoms=[atom], theory_relations=[rel])
-    await runner.run(view, context)
+    result = await runner.run(view, context)
+
+    projector = ArtifactGraphProjector(graph_store=mock_store, schema=DEFAULT_SCHEMA)
+    await projector.project_collection(result)
 
     # Verify upsert_theory_relations was called
     mock_store.upsert_theory_relations.assert_called_once()

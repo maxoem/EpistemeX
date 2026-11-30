@@ -186,7 +186,6 @@ async def test_phase1_extracts_document_toc_anchor(tmp_path: Path) -> None:
     runner = Phase1Runner(
         config=Phase1Config(),
         llm=MagicMock(),
-        graph_store=mock_graph_store,
     )
 
     pipe_input = PipelineInput(source_paths=[str(sample_doc)])
@@ -213,6 +212,11 @@ async def test_phase1_extracts_document_toc_anchor(tmp_path: Path) -> None:
         "Transcendental Aesthetic" in s
         for s in doc_payload.structural_anchor.toc_structure
     )
+
+    from episteme_pipeline.projection.artifact_projector import ArtifactGraphProjector
+
+    projector = ArtifactGraphProjector(graph_store=mock_graph_store)
+    await projector.project(doc_artifacts[0])
 
     # Verify upsert_node on Document in Neo4j includes toc_structure
     calls = [
@@ -255,7 +259,7 @@ async def test_phase2_receives_structural_anchor_from_context() -> None:
     view = Phase1ArtifactsView(documents=[document], chunks=[chunk])
 
     mock_graph_store = AsyncMock()
-    mock_graph_store.get_unprocessed_chunks.return_value = [chunk]
+    mock_graph_store.filter_unprocessed_items.return_value = [chunk.id]
     mock_ner = AsyncMock()
     mock_ner.extract.return_value = ([], [], None, False, None)
 
@@ -263,7 +267,7 @@ async def test_phase2_receives_structural_anchor_from_context() -> None:
         config=Phase2Config(batch_size=10),
         schema=SchemaConfig(),
         llm=MagicMock(),
-        graph_store=mock_graph_store,
+        checkpoint_store=mock_graph_store,
         ner_extractor=mock_ner,
     )
 
@@ -303,7 +307,7 @@ async def test_phase2_when_structural_anchor_is_none() -> None:
     view = Phase1ArtifactsView(documents=[document], chunks=[chunk])
 
     mock_graph_store = AsyncMock()
-    mock_graph_store.get_unprocessed_chunks.return_value = [chunk]
+    mock_graph_store.filter_unprocessed_items.return_value = [chunk.id]
     mock_ner = AsyncMock()
     mock_ner.extract.return_value = ([], [], None, False, None)
 
@@ -311,7 +315,7 @@ async def test_phase2_when_structural_anchor_is_none() -> None:
         config=Phase2Config(batch_size=10),
         schema=SchemaConfig(),
         llm=MagicMock(),
-        graph_store=mock_graph_store,
+        checkpoint_store=mock_graph_store,
         ner_extractor=mock_ner,
     )
 

@@ -76,11 +76,13 @@ async def test_run_persists_manifest_when_phase2_has_nothing_to_do(
 
     # Build Phase 1 + Phase 2 with no input paths so Phase 1 produces no chunks
     phases = [
-        Phase1Runner(
-            cfg.phase1, llm=None, embedding_model=None, graph_store=graph_store
-        ),
+        Phase1Runner(cfg.phase1, llm=None, embedding_model=None),
         Phase2Runner(
-            cfg.phase2, schema, llm=None, embedding_model=None, graph_store=graph_store
+            cfg.phase2,
+            schema,
+            llm=None,
+            embedding_model=None,
+            checkpoint_store=graph_store,
         ),
     ]
     pipeline = Pipeline(

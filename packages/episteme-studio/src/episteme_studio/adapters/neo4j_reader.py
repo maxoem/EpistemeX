@@ -53,41 +53,69 @@ def _serialize_neo4j_value(val: Any) -> Any:
         return val
 
     # Neo4j Node
-    if hasattr(val, "labels") and hasattr(val, "element_id"):
+    try:
+        labels_val = val.labels
+        element_id_val = val.element_id
+        is_node = True
+    except AttributeError:
+        labels_val = None
+        element_id_val = None
+        is_node = False
+    if is_node:
         return {
             "_type": "Node",
-            "id": getattr(val, "element_id", None),
-            "labels": list(getattr(val, "labels", [])),
+            "id": element_id_val,
+            "labels": list(labels_val or []),
             "properties": {k: _serialize_neo4j_value(v) for k, v in dict(val).items()},
         }
 
     # Neo4j Relationship
-    if hasattr(val, "type") and hasattr(val, "start_node") and hasattr(val, "end_node"):
-        start_id = (
-            getattr(val.start_node, "element_id", None)
-            if hasattr(val, "start_node")
-            else None
-        )
-        end_id = (
-            getattr(val.end_node, "element_id", None)
-            if hasattr(val, "end_node")
-            else None
-        )
+    try:
+        rel_type = val.type
+        start_node = val.start_node
+        end_node = val.end_node
+        is_rel = True
+    except AttributeError:
+        rel_type = None
+        start_node = None
+        end_node = None
+        is_rel = False
+    if is_rel:
+        try:
+            rel_id = val.element_id
+        except AttributeError:
+            rel_id = None
+        try:
+            start_id = start_node.element_id if start_node is not None else None
+        except AttributeError:
+            start_id = None
+        try:
+            end_id = end_node.element_id if end_node is not None else None
+        except AttributeError:
+            end_id = None
         return {
             "_type": "Relationship",
-            "id": getattr(val, "element_id", None),
-            "type": getattr(val, "type", None),
+            "id": rel_id,
+            "type": rel_type,
             "start": start_id,
             "end": end_id,
             "properties": {k: _serialize_neo4j_value(v) for k, v in dict(val).items()},
         }
 
     # Neo4j Path
-    if hasattr(val, "nodes") and hasattr(val, "relationships"):
+    try:
+        path_nodes = val.nodes
+        path_rels = val.relationships
+        is_path = True
+    except AttributeError:
+        path_nodes = None
+        path_rels = None
+        is_path = False
+    if is_path:
         return {
             "_type": "Path",
-            "nodes": [_serialize_neo4j_value(n) for n in val.nodes],
-            "relationships": [_serialize_neo4j_value(r) for r in val.relationships],
+            "nodes": [_serialize_neo4j_value(n) for n in path_nodes],
+            "relationships": [_serialize_neo4j_value(r) for r in path_rels],
         }
 
     # Datetime / Date
@@ -300,12 +328,12 @@ class Neo4jReader:
                 f"Cypher query exceeded timeout limit of {timeout}s."
             )
         except TransientError as e:
-            code = getattr(e, "code", "")
+            code = e.code or ""
             if "Terminated" in code or "TimedOut" in code:
                 raise QueryTimeoutError(str(e))
             raise
         except ClientError as e:
-            code = getattr(e, "code", "")
+            code = e.code or ""
             msg = str(e)
             if (
                 "AccessMode" in code
@@ -317,7 +345,7 @@ class Neo4jReader:
                 )
             raise
         except Neo4jError as e:
-            code = getattr(e, "code", "")
+            code = e.code or ""
             msg = str(e)
             if "AccessMode" in code or "read access mode" in msg.lower():
                 raise Neo4jReadOnlyViolationError(str(e))

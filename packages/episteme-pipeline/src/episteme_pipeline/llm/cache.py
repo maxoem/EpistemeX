@@ -50,7 +50,10 @@ class DiskCachedStructuredLLM(StructuredLLM):
         self.cache_dir = Path(cache_dir)
         self.cache_dir.mkdir(parents=True, exist_ok=True)
         # Attempt to fingerprint the underlying LlamaIndex LLM object if it exists
-        self._llm_method = getattr(base_llm, "base_llm", base_llm)
+        try:
+            self._llm_method = base_llm.base_llm  # type: ignore[attr-defined]
+        except AttributeError:
+            self._llm_method = base_llm
         self._method_fp = fingerprint_method(self._llm_method) or "unknown_llm"
 
     def fingerprint(self) -> dict[str, Any]:

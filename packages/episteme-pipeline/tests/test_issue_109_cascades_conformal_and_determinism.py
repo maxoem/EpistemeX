@@ -796,7 +796,7 @@ def test_dynamic_workflow_dag_order_independent_sorting_and_class_based_phase_se
     )
     from episteme_pipeline.runtime.workflow_dag import WorkflowDAG
 
-    p1 = Phase1Runner(config=MagicMock(), graph_store=None, embedding_model=MagicMock())
+    p1 = Phase1Runner(config=MagicMock(), embedding_model=MagicMock())
     p2 = Phase2Runner(
         config=MagicMock(),
         schema=DEFAULT_SCHEMA,
@@ -808,7 +808,6 @@ def test_dynamic_workflow_dag_order_independent_sorting_and_class_based_phase_se
         schema=DEFAULT_SCHEMA,
         llm=MagicMock(),
         embedding_model=MagicMock(),
-        graph_store=None,
         global_extractor=MagicMock(),
     )
     p3b = Phase3bLatentConsolidationRunner(

@@ -82,10 +82,8 @@ from episteme_pipeline.protocols.argument_mining import (
 )
 from episteme_pipeline.protocols.extraction_strategies import GlobalRelationExtractor
 from episteme_pipeline.protocols.graph_store import (
-    GraphWriter,
     NoOpCheckpointStore,
     PhaseCheckpointStore,
-    ProcessingGraph,
 )
 from episteme_pipeline.protocols.phase_runner import PhaseRunner
 from episteme_pipeline.runtime.batch_executor import (
@@ -172,7 +170,7 @@ class Phase4Runner(PhaseRunner[Phase3ArtifactsView]):
         *,
         llm,
         embedding_model,
-        graph_store: ProcessingGraph | PhaseCheckpointStore | None = None,
+        checkpoint_store: PhaseCheckpointStore | None = None,
         adu_segmenter: ADUSegmenter | None = None,
         acc_classifier: ACCClassifier | None = None,
         arc_classifier: ARCClassifier | None = None,
@@ -181,20 +179,20 @@ class Phase4Runner(PhaseRunner[Phase3ArtifactsView]):
         stopping_oracle: GleaningStoppingOracle | None = None,
         modal_resolver: ModalStrengthResolver | None = None,
     ) -> None:
-        """Initialize Phase 4 Argument Mining runner.
+        """Initialize Stage 6 Argument Hypergraph Mining runner.
 
         Parameters
         ----------
         config : Phase4Config
-            Phase 4 configuration parameters.
+            Stage 6 configuration parameters.
         schema : SchemaConfig
             Schema taxonomy containing allowable component and relation types.
         llm : Any
             Language model instance.
         embedding_model : Any
             Embedding model for semantic similarity or candidate blocking.
-        graph_store : ProcessingGraph | PhaseCheckpointStore | None, optional
-            Optional checkpoint or processing graph store.
+        checkpoint_store : PhaseCheckpointStore or None, optional
+            Optional within-stage checkpoint store.
         adu_segmenter : ADUSegmenter or None, default None
             Optional segmenter override.
         acc_classifier : ACCClassifier or None, default None
@@ -214,9 +212,13 @@ class Phase4Runner(PhaseRunner[Phase3ArtifactsView]):
         self.schema = schema
         self.llm = llm
         self.embedding_model = embedding_model
-        self.graph_store = graph_store
         self.global_extractor = global_extractor
         self.decision_engine = decision_engine
+        resolved_checkpoint_store: PhaseCheckpointStore = (
+            checkpoint_store
+            if checkpoint_store is not None
+            else NoOpCheckpointStore()
+        )
 
         self.modal_resolver = ensure_modal_strength_resolver(
             modal_resolver
@@ -272,17 +274,9 @@ class Phase4Runner(PhaseRunner[Phase3ArtifactsView]):
             adaptive_k_gamma=config.arc_adaptive_k_gamma,
             adaptive_k_min=config.arc_adaptive_k_min,
             z_score_threshold=config.arc_z_score_threshold,
-            checkpoint_store=(
-                graph_store
-                if isinstance(graph_store, PhaseCheckpointStore)
-                else NoOpCheckpointStore()
-            ),
+            checkpoint_store=resolved_checkpoint_store,
         )
-        self._checkpoint_store: PhaseCheckpointStore = (
-            graph_store
-            if isinstance(graph_store, PhaseCheckpointStore)
-            else NoOpCheckpointStore()
-        )
+        self._checkpoint_store: PhaseCheckpointStore = resolved_checkpoint_store
         self.arc_classifier: ARCClassifier = arc_classifier or (
             CascadingARCClassifier(
                 fast_classifier=JevARCClassifier(
@@ -327,27 +321,8 @@ class Phase4Runner(PhaseRunner[Phase3ArtifactsView]):
         chunks = list(input.chunks)
 
         reader = input.to_graph_reader()
-        use_artifact_reader = bool(
-            input.entities
-            or not isinstance(self.graph_store, GraphReader)
-            or (context and context.lineage_fingerprint)
-        )
-        active_reader: GraphReader = (
-            reader
-            if use_artifact_reader
-            else (
-                self.graph_store
-                if isinstance(self.graph_store, GraphReader)
-                else reader
-            )
-        )
-
-        if isinstance(self.graph_store, GraphReader) and not (
-            context and context.lineage_fingerprint
-        ):
-            all_components: list[TheoryAtom] = await self.graph_store.get_theory_atoms()
-        else:
-            all_components = []
+        active_reader: GraphReader = reader
+        all_components: list[TheoryAtom] = []
         all_local_relations: list[TheoryRelation] = []
 
         from itertools import batched
@@ -421,15 +396,6 @@ class Phase4Runner(PhaseRunner[Phase3ArtifactsView]):
                             }
                         )
 
-            # Batch persist local findings when a direct GraphWriter is configured
-            if isinstance(self.graph_store, GraphWriter):
-                for comp_batch in batched(new_components, 500):
-                    await self.graph_store.upsert_argument_components(list(comp_batch))
-                for rel_batch in batched(new_local_relations, 500):
-                    await self.graph_store.upsert_theory_relations(list(rel_batch))
-                for rel_batch in batched(relations_to_upsert, 500):
-                    await self.graph_store.upsert_relations(list(rel_batch))
-
             if processed_chunk_ids:
                 for processed_batch in batched(processed_chunk_ids, 500):
                     await checkpoint_store.mark_chunks_processed(
@@ -501,11 +467,6 @@ class Phase4Runner(PhaseRunner[Phase3ArtifactsView]):
                 )
                 advance_arc(1)
 
-            # Commit global argument relations when a direct GraphWriter is configured
-            if isinstance(self.graph_store, GraphWriter):
-                for rel_batch in batched(global_relations, 500):
-                    await self.graph_store.upsert_theory_relations(list(rel_batch))
-
         all_relations = []
         seen_rel_keys: set[tuple[tuple[str, ...], str, str, str | None]] = set()
         for rel in all_local_relations + global_relations:
@@ -567,12 +528,9 @@ class Phase4Runner(PhaseRunner[Phase3ArtifactsView]):
             return [], [], chunk_id
 
         # Step 2: ACC Classification
-        active_reader = reader or (
-            self.graph_store if isinstance(self.graph_store, GraphReader) else None
-        )
         chunk_entities = (
-            await active_reader.get_chunk_entities(chunk_id)
-            if active_reader is not None
+            await reader.get_chunk_entities(chunk_id)
+            if reader is not None
             else []
         )
         components, local_relations = await self.acc_classifier.classify(

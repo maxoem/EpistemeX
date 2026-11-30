@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Any
 
 from fastapi import FastAPI
 
+from episteme_studio.api.deps import read_app_state
 from episteme_studio.runtime.broker import EventBroker
 from episteme_studio.runtime.executor import PipelineExecutor
 from episteme_studio.runtime.registry import RunRegistry
@@ -34,15 +35,15 @@ def create_lifespan(settings: StudioSettings):
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         app.state.settings = settings
 
-        if not hasattr(app.state, "broker") or app.state.broker is None:
+        if read_app_state(app.state, lambda s: s.broker) is None:
             app.state.broker = EventBroker()
-        if not hasattr(app.state, "registry") or app.state.registry is None:
+        if read_app_state(app.state, lambda s: s.registry) is None:
             app.state.registry = RunRegistry()
-        if not hasattr(app.state, "executor") or app.state.executor is None:
+        if read_app_state(app.state, lambda s: s.executor) is None:
             app.state.executor = PipelineExecutor(app.state.registry, app.state.broker)
 
         # Neo4j AsyncDriver management (M6)
-        driver = getattr(app.state, "neo4j_driver", None)
+        driver = read_app_state(app.state, lambda s: s.neo4j_driver)
         if driver is None and settings.neo4j_url:
             try:
                 import asyncio
@@ -66,7 +67,7 @@ def create_lifespan(settings: StudioSettings):
                 app.state.neo4j_driver = None
                 app.state.neo4j_available = False
         elif driver is not None:
-            if getattr(app.state, "neo4j_available", None) is None:
+            if read_app_state(app.state, lambda s: s.neo4j_available) is None:
                 try:
                     import asyncio
 
@@ -80,8 +81,10 @@ def create_lifespan(settings: StudioSettings):
             app.state.neo4j_available = False
 
         # Optional Demo Seeding for Neo4j
-        if settings.demo_mode and getattr(app.state, "neo4j_available", False):
-            neo4j_driver = getattr(app.state, "neo4j_driver", None)
+        if settings.demo_mode and read_app_state(
+            app.state, lambda s: s.neo4j_available, False
+        ):
+            neo4j_driver = read_app_state(app.state, lambda s: s.neo4j_driver)
             if neo4j_driver:
                 try:
                     await _seed_demo_neo4j(neo4j_driver, settings.neo4j_database)
@@ -96,7 +99,7 @@ def create_lifespan(settings: StudioSettings):
             yield
         finally:
             # Teardown: close Neo4j driver if managed
-            neo4j_driver = getattr(app.state, "neo4j_driver", None)
+            neo4j_driver = read_app_state(app.state, lambda s: s.neo4j_driver)
             if neo4j_driver is not None:
                 try:
                     await neo4j_driver.close()
@@ -104,7 +107,7 @@ def create_lifespan(settings: StudioSettings):
                     pass
 
             # Teardown: cancel or terminate any running subprocesses
-            registry = getattr(app.state, "registry", None)
+            registry = read_app_state(app.state, lambda s: s.registry)
             if registry:
                 for handle in registry.list_all():
                     if handle.process and handle.process.is_alive():

@@ -397,7 +397,7 @@ class ExtractionStrategy:
         schema = ctx.get("schema") or self.schema
         polarity_accuracy = 1.0
         polarity_conflict_rate = 0.0
-        if schema and getattr(schema, "relation_polarities", None):
+        if schema and schema.relation_polarities:
             pred_pair_pols: dict[tuple[str, str], set[int]] = {}
             for t in pred_triples:
                 pair = (
@@ -643,7 +643,7 @@ class ArgumentationStrategy:
         schema = ctx.get("schema") or self.schema
         polarity_accuracy = 1.0
         polarity_conflict_rate = 0.0
-        if schema and getattr(schema, "relation_polarities", None):
+        if schema and schema.relation_polarities:
             pred_pair_pols: dict[tuple[str, str], set[int]] = {}
             for r in pred_relations:
                 src = pred_atom_id_to_text.get(r.source_id, r.source_id.lower())
@@ -1228,8 +1228,12 @@ class StrategyRegistry:
         # Check if an evaluation strategy with this key has build_pipeline
         if key in self._strategies:
             strat = self.get(key)
-            if hasattr(strat, "build_pipeline"):
-                return strat.build_pipeline
+            try:
+                build_fn = strat.build_pipeline
+            except AttributeError:
+                build_fn = None
+            if callable(build_fn):
+                return build_fn
 
         # Support dynamic import: 'my_module:build_pipeline' or 'my_module.build_pipeline'
         if ":" in name or "." in name:
@@ -1238,7 +1242,7 @@ class StrategyRegistry:
                     name.split(":", 1) if ":" in name else name.rsplit(".", 1)
                 )
                 mod = importlib.import_module(mod_path)
-                fn = getattr(mod, fn_name)
+                fn = vars(mod)[fn_name]
                 return fn
             except Exception as e:
                 raise ValueError(
@@ -1299,7 +1303,7 @@ class StrategyRegistry:
                     name.split(":", 1) if ":" in name else name.rsplit(".", 1)
                 )
                 mod = importlib.import_module(mod_path)
-                cls = getattr(mod, cls_name)
+                cls = vars(mod)[cls_name]
                 return cls()
             except Exception as e:
                 raise ValueError(

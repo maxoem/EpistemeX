@@ -6,6 +6,7 @@ and markdown serialization for scientific theory evaluations.
 
 from __future__ import annotations
 
+from enum import Enum
 from typing import Any
 
 import networkx as nx
@@ -158,13 +159,13 @@ def analyze_theory_graph(tg: TheoryGraph) -> EpistemicReport:
     for node in tg.nodes.values():
         t_key = (
             node.node_type.value
-            if hasattr(node.node_type, "value")
+            if isinstance(node.node_type, Enum)
             else str(node.node_type)
         )
         node_type_counts[t_key] = node_type_counts.get(t_key, 0) + 1
         s_key = (
             node.epistemic_status.value
-            if hasattr(node.epistemic_status, "value")
+            if isinstance(node.epistemic_status, Enum)
             else str(node.epistemic_status)
         )
         epistemic_status_counts[s_key] = epistemic_status_counts.get(s_key, 0) + 1
@@ -173,7 +174,7 @@ def analyze_theory_graph(tg: TheoryGraph) -> EpistemicReport:
     for edge in tg.edges:
         r_key = (
             edge.relation_type.value
-            if hasattr(edge.relation_type, "value")
+            if isinstance(edge.relation_type, Enum)
             else str(edge.relation_type)
         )
         rel_type_counts[r_key] = rel_type_counts.get(r_key, 0) + 1

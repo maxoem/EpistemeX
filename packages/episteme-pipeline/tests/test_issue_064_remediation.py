@@ -60,7 +60,7 @@ async def test_phase4_empty_chunks_no_unbound_local_error() -> None:
         schema=DEFAULT_SCHEMA,
         llm=MagicMock(),
         embedding_model=None,
-        graph_store=graph_store,
+        checkpoint_store=graph_store,
         adu_segmenter=MagicMock(),
         acc_classifier=MagicMock(),
         global_extractor=None,
@@ -204,7 +204,6 @@ async def test_theoretical_enrichment_cluster_order_invariance() -> None:
         registry=registry,
         projector=projector,
         solver=solver,
-        graph_store=None,
     )
 
     # Run Order A: [cluster1, cluster2]

@@ -272,16 +272,14 @@ def build_l2_eval_pipeline(
     phases = [
         Phase1Runner(
             cfg.phase1,
-            llm=llm,
             embedding_model=embed_model,
-            graph_store=projection_graph,
         ),
         Phase2Runner(
             cfg.phase2,
             cfg.graph_schema,
             llm=llm,
             embedding_model=embed_model,
-            graph_store=checkpoint_store,
+            checkpoint_store=checkpoint_store,
             cross_encoder=reranker,
         ),
         Phase3Runner(
@@ -289,7 +287,7 @@ def build_l2_eval_pipeline(
             cfg.graph_schema,
             llm=llm,
             embedding_model=embed_model,
-            graph_store=graph_reader,
+            checkpoint_store=checkpoint_store,
             global_extractor=global_extractor,
         ),
     ]
@@ -355,16 +353,14 @@ def build_l3_eval_pipeline(
     phases = [
         Phase1Runner(
             cfg.phase1,
-            llm=llm,
             embedding_model=embed_model,
-            graph_store=projection_graph,
         ),
         Phase2Runner(
             cfg.phase2,
             cfg.graph_schema,
             llm=llm,
             embedding_model=embed_model,
-            graph_store=checkpoint_store,
+            checkpoint_store=checkpoint_store,
             cross_encoder=reranker,
         ),
         Phase3Runner(
@@ -372,16 +368,16 @@ def build_l3_eval_pipeline(
             cfg.graph_schema,
             llm=llm,
             embedding_model=embed_model,
-            graph_store=graph_reader,
+            checkpoint_store=checkpoint_store,
             global_extractor=global_extractor,
         ),
         Phase3bLatentConsolidationRunner(
-            cfg.phase3b, embedding_model=embed_model, graph_store=graph_reader
+            cfg.phase3b, embedding_model=embed_model
         ),
         Phase4EntityMaturationRunner(
             cfg.phase4_maturation,
             llm=llm,
-            graph_store=checkpoint_store,
+            checkpoint_store=checkpoint_store,
             embedding_model=embed_model,
         ),
         Phase4Runner(
@@ -389,7 +385,7 @@ def build_l3_eval_pipeline(
             cfg.graph_schema,
             llm=llm,
             embedding_model=embed_model,
-            graph_store=checkpoint_store,
+            checkpoint_store=checkpoint_store,
             global_extractor=global_extractor,
         ),
     ]
@@ -458,16 +454,14 @@ def build_l4_theorynet_eval_pipeline(
     phases = [
         Phase1Runner(
             cfg.phase1,
-            llm=llm,
             embedding_model=embed_model,
-            graph_store=projection_graph,
         ),
         Phase2Runner(
             cfg.phase2,
             cfg.graph_schema,
             llm=llm,
             embedding_model=embed_model,
-            graph_store=checkpoint_store,
+            checkpoint_store=checkpoint_store,
             cross_encoder=reranker,
         ),
         Phase3Runner(
@@ -475,16 +469,16 @@ def build_l4_theorynet_eval_pipeline(
             cfg.graph_schema,
             llm=llm,
             embedding_model=embed_model,
-            graph_store=graph_reader,
+            checkpoint_store=checkpoint_store,
             global_extractor=global_extractor,
         ),
         Phase3bLatentConsolidationRunner(
-            cfg.phase3b, embedding_model=embed_model, graph_store=graph_reader
+            cfg.phase3b, embedding_model=embed_model
         ),
         Phase4EntityMaturationRunner(
             cfg.phase4_maturation,
             llm=llm,
-            graph_store=checkpoint_store,
+            checkpoint_store=checkpoint_store,
             embedding_model=embed_model,
         ),
         Phase4Runner(
@@ -492,13 +486,12 @@ def build_l4_theorynet_eval_pipeline(
             cfg.graph_schema,
             llm=llm,
             embedding_model=embed_model,
-            graph_store=checkpoint_store,
+            checkpoint_store=checkpoint_store,
             global_extractor=global_extractor,
         ),
         Phase6Runner(
             config=None,
             schema=cfg.graph_schema,
-            graph_store=projection_graph,
         ),
     ]
 

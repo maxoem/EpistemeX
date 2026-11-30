@@ -293,19 +293,16 @@ async def test_phase5_runner_gates_spurious_clusters():
     clustering_mock = AsyncMock()
     clustering_mock.cluster.return_value = [["a1", "a2"]]
 
-    graph_store = AsyncMock()
     a1 = TheoryAtom(
         id="a1", text="Theory X", component_type="CLAIM", source_chunk_id="c1"
     )
     a2 = TheoryAtom(
         id="a2", text="Theory Y", component_type="CLAIM", source_chunk_id="c2"
     )
-    graph_store.get_theory_atoms.return_value = [a1, a2]
 
     runner = Phase5ArgumentWebRunner(
         config=config,
         embedding_model=MagicMock(),
-        graph_store=graph_store,
         argument_clustering=clustering_mock,
         decision_engine=engine,
     )
@@ -317,7 +314,7 @@ async def test_phase5_runner_gates_spurious_clusters():
     )
 
     artifacts = await runner.run(
-        Phase4ArtifactsView(theory_atoms=[], theory_relations=[]), context
+        Phase4ArtifactsView(theory_atoms=[a1, a2], theory_relations=[]), context
     )
     # The cluster ["a1", "a2"] was rejected by the gate, so 0 fusion artifacts emitted!
     assert len(artifacts.artifacts) == 0

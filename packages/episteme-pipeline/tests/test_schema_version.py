@@ -48,32 +48,31 @@ def test_build_manifest_includes_schema_version(config):
     global_extractor = TAGRelationExtractor(llm, emb, config.phase3)
     phases = [
         Phase1Runner(
-            config.phase1, llm=llm, embedding_model=emb, graph_store=projection_graph
+            config.phase1, llm=llm, embedding_model=emb
         ),
         Phase2Runner(
             config.phase2,
             config.graph_schema,
             llm=llm,
             embedding_model=emb,
-            graph_store=checkpoint_store,
+            checkpoint_store=checkpoint_store,
         ),
         Phase3Runner(
             config.phase3,
             config.graph_schema,
             llm=llm,
             embedding_model=emb,
-            graph_store=graph_reader,
+            checkpoint_store=checkpoint_store,
             global_extractor=global_extractor,
         ),
         Phase3bLatentConsolidationRunner(
             config.phase3b,
             embedding_model=emb,
-            graph_store=graph_reader,
         ),
         Phase4EntityMaturationRunner(
             config.phase4_maturation,
             llm=llm,
-            graph_store=graph_reader,
+            checkpoint_store=checkpoint_store,
             embedding_model=emb,
         ),
         Phase4Runner(
@@ -81,11 +80,11 @@ def test_build_manifest_includes_schema_version(config):
             config.graph_schema,
             llm=llm,
             embedding_model=emb,
-            graph_store=checkpoint_store,
+            checkpoint_store=checkpoint_store,
             global_extractor=global_extractor,
         ),
         Phase5ArgumentWebRunner(
-            config.phase5, embedding_model=emb, graph_store=graph_reader
+            config.phase5, embedding_model=emb
         ),
     ]
 
@@ -140,32 +139,31 @@ def test_build_manifest_schema_version_tracks_config_change(config):
     global_extractor = TAGRelationExtractor(llm, emb, config.phase3)
     phases = [
         Phase1Runner(
-            config.phase1, llm=llm, embedding_model=emb, graph_store=projection_graph
+            config.phase1, llm=llm, embedding_model=emb
         ),
         Phase2Runner(
             config.phase2,
             config.graph_schema,
             llm=llm,
             embedding_model=emb,
-            graph_store=checkpoint_store,
+            checkpoint_store=checkpoint_store,
         ),
         Phase3Runner(
             config.phase3,
             config.graph_schema,
             llm=llm,
             embedding_model=emb,
-            graph_store=graph_reader,
+            checkpoint_store=checkpoint_store,
             global_extractor=global_extractor,
         ),
         Phase3bLatentConsolidationRunner(
             config.phase3b,
             embedding_model=emb,
-            graph_store=graph_reader,
         ),
         Phase4EntityMaturationRunner(
             config.phase4_maturation,
             llm=llm,
-            graph_store=graph_reader,
+            checkpoint_store=checkpoint_store,
             embedding_model=emb,
         ),
         Phase4Runner(
@@ -173,11 +171,11 @@ def test_build_manifest_schema_version_tracks_config_change(config):
             config.graph_schema,
             llm=llm,
             embedding_model=emb,
-            graph_store=checkpoint_store,
+            checkpoint_store=checkpoint_store,
             global_extractor=global_extractor,
         ),
         Phase5ArgumentWebRunner(
-            config.phase5, embedding_model=emb, graph_store=graph_reader
+            config.phase5, embedding_model=emb
         ),
     ]
 

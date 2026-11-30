@@ -174,7 +174,7 @@ async def test_phase2_concurrent_chapter_streams():
         config=config,
         schema=schema,
         llm=llm,
-        graph_store=store,
+        checkpoint_store=store,
     )
 
     # Track execution sequence
@@ -489,7 +489,7 @@ async def test_phase2_runner_mid_chapter_crash_resume_restores_stm_eviction_and_
         config=config,
         schema=schema,
         llm=llm,
-        graph_store=chk_store,
+        checkpoint_store=chk_store,
     )
 
     async def process_run1(chunk: L1Chunk, **kwargs):
@@ -545,7 +545,7 @@ async def test_phase2_runner_mid_chapter_crash_resume_restores_stm_eviction_and_
         config=config,
         schema=schema,
         llm=llm,
-        graph_store=chk_store,
+        checkpoint_store=chk_store,
     )
     processed_in_run2: list[str] = []
     observed_pre_chunk_state: dict[str, dict] = {}

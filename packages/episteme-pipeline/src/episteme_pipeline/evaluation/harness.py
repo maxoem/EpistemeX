@@ -348,7 +348,10 @@ class EvaluationHarness(EvaluationHarnessProtocol):
             exec_result = await pipeline.run(
                 PipelineInput(source_paths=input_sources[:limit])
             )
-            artifacts = getattr(exec_result, "artifacts", None)
+            try:
+                artifacts = exec_result.artifacts
+            except AttributeError:
+                artifacts = None
 
         # Intrinsic scoring via resolved strategy
         downstream_results: list[EvaluationResult] = []
@@ -410,26 +413,28 @@ class EvaluationHarness(EvaluationHarnessProtocol):
                         or ExtrinsicRetrievalEvaluator(graph_reader=self.graph_store)
                     )
                     # Ensure graph store has the target nodes indexed for search
-                    if hasattr(self.graph_store, "index_for_search"):
+                    try:
+                        index_for_search = self.graph_store.index_for_search
+                    except AttributeError:
+                        index_for_search = None
+                    try:
+                        index_theory_graph = self.graph_store.index_theory_graph
+                    except AttributeError:
+                        index_theory_graph = None
+
+                    if callable(index_for_search):
                         if artifacts is not None:
-                            self.graph_store.index_for_search(artifacts, run_id=run_id)
+                            index_for_search(artifacts, run_id=run_id)
                         elif predicted_target is not None:
-                            self.graph_store.index_for_search(
-                                predicted_target, run_id=run_id
-                            )
+                            index_for_search(predicted_target, run_id=run_id)
                         elif gold_path:
-                            self.graph_store.index_for_search(gold_path, run_id=run_id)
-                    elif hasattr(self.graph_store, "index_theory_graph"):
+                            index_for_search(gold_path, run_id=run_id)
+                    elif callable(index_theory_graph):
                         if artifacts is not None:
                             tg = artifact_collection_to_theory_graph(artifacts)
-                            self.graph_store.index_theory_graph(tg, run_id=run_id)
-                        elif (
-                            hasattr(predicted_target, "atoms")
-                            and predicted_target.atoms
-                        ):
-                            self.graph_store.index_theory_graph(
-                                predicted_target, run_id=run_id
-                            )
+                            index_theory_graph(tg, run_id=run_id)
+                        elif isinstance(predicted_target, TheoryNet) and predicted_target.atoms:
+                            index_theory_graph(predicted_target, run_id=run_id)
 
                     retrieval_metrics = await retrieval_eval.evaluate_batch(
                         queries, top_k=10, run_id=run_id
@@ -683,10 +688,13 @@ class EvaluationHarness(EvaluationHarnessProtocol):
             return fn(event_emitter=self.event_emitter, in_memory=True)
 
         # 2. Strategy's own build_pipeline method if implemented
-        if strategy is not None and hasattr(strategy, "build_pipeline"):
-            return strategy.build_pipeline(
-                event_emitter=self.event_emitter, in_memory=True
-            )
+        if strategy is not None:
+            try:
+                build_fn = strategy.build_pipeline
+            except AttributeError:
+                build_fn = None
+            if callable(build_fn):
+                return build_fn(event_emitter=self.event_emitter, in_memory=True)
 
         # 3. Lookup builder by dataset_type in registry
         try:

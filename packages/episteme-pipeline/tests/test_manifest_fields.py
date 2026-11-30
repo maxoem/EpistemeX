@@ -48,7 +48,7 @@ def _make_phase4_runner(config, llm, embedding_model):
         config.graph_schema,
         llm=llm,
         embedding_model=embedding_model,
-        graph_store=graph_store,
+        checkpoint_store=graph_store,
         global_extractor=extractor,
     )
     return runner
@@ -138,32 +138,30 @@ def test_build_manifest_captures_source_fingerprint(simple_config):
             simple_config.phase1,
             llm=llm,
             embedding_model=emb,
-            graph_store=projection_graph,
         ),
         Phase2Runner(
             simple_config.phase2,
             simple_config.graph_schema,
             llm=llm,
             embedding_model=emb,
-            graph_store=checkpoint_store,
+            checkpoint_store=checkpoint_store,
         ),
         Phase3Runner(
             simple_config.phase3,
             simple_config.graph_schema,
             llm=llm,
             embedding_model=emb,
-            graph_store=graph_reader,
+            checkpoint_store=checkpoint_store,
             global_extractor=global_extractor,
         ),
         Phase3bLatentConsolidationRunner(
             simple_config.phase3b,
             embedding_model=emb,
-            graph_store=graph_reader,
         ),
         Phase4EntityMaturationRunner(
             simple_config.phase4_maturation,
             llm=llm,
-            graph_store=graph_reader,
+            checkpoint_store=checkpoint_store,
             embedding_model=emb,
         ),
         Phase4Runner(
@@ -171,11 +169,11 @@ def test_build_manifest_captures_source_fingerprint(simple_config):
             simple_config.graph_schema,
             llm=llm,
             embedding_model=emb,
-            graph_store=checkpoint_store,
+            checkpoint_store=checkpoint_store,
             global_extractor=global_extractor,
         ),
         Phase5ArgumentWebRunner(
-            simple_config.phase5, embedding_model=emb, graph_store=graph_reader
+            simple_config.phase5, embedding_model=emb
         ),
     ]
 
@@ -237,32 +235,30 @@ def test_build_manifest_captures_config_snapshot(simple_config):
             simple_config.phase1,
             llm=llm,
             embedding_model=emb,
-            graph_store=projection_graph,
         ),
         Phase2Runner(
             simple_config.phase2,
             simple_config.graph_schema,
             llm=llm,
             embedding_model=emb,
-            graph_store=checkpoint_store,
+            checkpoint_store=checkpoint_store,
         ),
         Phase3Runner(
             simple_config.phase3,
             simple_config.graph_schema,
             llm=llm,
             embedding_model=emb,
-            graph_store=graph_reader,
+            checkpoint_store=checkpoint_store,
             global_extractor=global_extractor,
         ),
         Phase3bLatentConsolidationRunner(
             simple_config.phase3b,
             embedding_model=emb,
-            graph_store=graph_reader,
         ),
         Phase4EntityMaturationRunner(
             simple_config.phase4_maturation,
             llm=llm,
-            graph_store=graph_reader,
+            checkpoint_store=checkpoint_store,
             embedding_model=emb,
         ),
         Phase4Runner(
@@ -270,11 +266,11 @@ def test_build_manifest_captures_config_snapshot(simple_config):
             simple_config.graph_schema,
             llm=llm,
             embedding_model=emb,
-            graph_store=checkpoint_store,
+            checkpoint_store=checkpoint_store,
             global_extractor=global_extractor,
         ),
         Phase5ArgumentWebRunner(
-            simple_config.phase5, embedding_model=emb, graph_store=graph_reader
+            simple_config.phase5, embedding_model=emb
         ),
     ]
 
@@ -339,32 +335,30 @@ def test_build_manifest_captures_input_sources(simple_config):
             simple_config.phase1,
             llm=llm,
             embedding_model=emb,
-            graph_store=projection_graph,
         ),
         Phase2Runner(
             simple_config.phase2,
             simple_config.graph_schema,
             llm=llm,
             embedding_model=emb,
-            graph_store=checkpoint_store,
+            checkpoint_store=checkpoint_store,
         ),
         Phase3Runner(
             simple_config.phase3,
             simple_config.graph_schema,
             llm=llm,
             embedding_model=emb,
-            graph_store=graph_reader,
+            checkpoint_store=checkpoint_store,
             global_extractor=global_extractor,
         ),
         Phase3bLatentConsolidationRunner(
             simple_config.phase3b,
             embedding_model=emb,
-            graph_store=graph_reader,
         ),
         Phase4EntityMaturationRunner(
             simple_config.phase4_maturation,
             llm=llm,
-            graph_store=graph_reader,
+            checkpoint_store=checkpoint_store,
             embedding_model=emb,
         ),
         Phase4Runner(
@@ -372,11 +366,11 @@ def test_build_manifest_captures_input_sources(simple_config):
             simple_config.graph_schema,
             llm=llm,
             embedding_model=emb,
-            graph_store=checkpoint_store,
+            checkpoint_store=checkpoint_store,
             global_extractor=global_extractor,
         ),
         Phase5ArgumentWebRunner(
-            simple_config.phase5, embedding_model=emb, graph_store=graph_reader
+            simple_config.phase5, embedding_model=emb
         ),
     ]
 
@@ -441,32 +435,30 @@ def test_method_fingerprints_not_empty(simple_config):
             simple_config.phase1,
             llm=llm,
             embedding_model=emb,
-            graph_store=projection_graph,
         ),
         Phase2Runner(
             simple_config.phase2,
             simple_config.graph_schema,
             llm=llm,
             embedding_model=emb,
-            graph_store=checkpoint_store,
+            checkpoint_store=checkpoint_store,
         ),
         Phase3Runner(
             simple_config.phase3,
             simple_config.graph_schema,
             llm=llm,
             embedding_model=emb,
-            graph_store=graph_reader,
+            checkpoint_store=checkpoint_store,
             global_extractor=global_extractor,
         ),
         Phase3bLatentConsolidationRunner(
             simple_config.phase3b,
             embedding_model=emb,
-            graph_store=graph_reader,
         ),
         Phase4EntityMaturationRunner(
             simple_config.phase4_maturation,
             llm=llm,
-            graph_store=graph_reader,
+            checkpoint_store=checkpoint_store,
             embedding_model=emb,
         ),
         Phase4Runner(
@@ -474,11 +466,11 @@ def test_method_fingerprints_not_empty(simple_config):
             simple_config.graph_schema,
             llm=llm,
             embedding_model=emb,
-            graph_store=checkpoint_store,
+            checkpoint_store=checkpoint_store,
             global_extractor=global_extractor,
         ),
         Phase5ArgumentWebRunner(
-            simple_config.phase5, embedding_model=emb, graph_store=graph_reader
+            simple_config.phase5, embedding_model=emb
         ),
     ]
 

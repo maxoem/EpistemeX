@@ -10,10 +10,23 @@ import json
 import logging
 import re
 import warnings
+from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from episteme_pipeline.prompts.models import StructuredPromptBundle
+
+
+def _read_attr(
+    obj: Any, reader: Callable[[Any], Any], default: Any = None
+) -> Any:
+    """Read an explicit attribute from an optional external SDK object."""
+    if obj is None:
+        return default
+    try:
+        return reader(obj)
+    except AttributeError:
+        return default
 
 if TYPE_CHECKING:
     from episteme_pipeline.config import PipelineConfig
@@ -442,8 +455,14 @@ class LangfusePromptProvider:
             kwargs["label"] = str(label_or_version)
 
         try:
-            if hasattr(client, "get_prompt"):
-                return client.get_prompt(**kwargs)
+            get_prompt_fn = client.get_prompt
+        except AttributeError:
+            get_prompt_fn = None
+        if not callable(get_prompt_fn):
+            return None
+
+        try:
+            return get_prompt_fn(**kwargs)
         except Exception as exc:  # noqa: BLE001 baseline
             msg = (
                 f"Failed to fetch prompt {prompt_name!r} (label/version={label_or_version!r}) "
@@ -485,7 +504,11 @@ class LangfusePromptProvider:
             The created Langfuse prompt client instance, or None if Langfuse is unreachable.
         """
         client = self.client
-        if client is None or not hasattr(client, "create_prompt"):
+        try:
+            create_prompt_fn = client.create_prompt if client is not None else None
+        except AttributeError:
+            create_prompt_fn = None
+        if not callable(create_prompt_fn):
             warnings.warn(
                 f"Langfuse client is not initialized; cannot create prompt {name!r}.",
                 UserWarning,
@@ -586,7 +609,7 @@ class LangfusePromptProvider:
                 commit_message=commit_message or f"Decision prompt for {name}",
             )
 
-        version = getattr(direct_obj, "version", bundle.version)
+        version = _read_attr(direct_obj, lambda o: o.version, bundle.version)
         return bundle.model_copy(
             update={
                 "name": name,
@@ -638,7 +661,10 @@ class LangfusePromptProvider:
             "decision_pair_gating",
         ]
 
-        if client is None or not hasattr(client, "create_prompt"):
+        create_prompt_fn = (
+            _read_attr(client, lambda c: c.create_prompt) if client is not None else None
+        )
+        if not callable(create_prompt_fn):
             warnings.warn(
                 "Langfuse client is not initialized; cannot sync default prompts to Langfuse.",
                 UserWarning,
@@ -653,8 +679,9 @@ class LangfusePromptProvider:
             if not overwrite:
                 existing = None
                 try:
-                    if hasattr(client, "get_prompt"):
-                        existing = client.get_prompt(name=name, label=label)
+                    get_prompt_fn = _read_attr(client, lambda c: c.get_prompt)
+                    if callable(get_prompt_fn):
+                        existing = get_prompt_fn(name=name, label=label)
                 except Exception:  # noqa: BLE001 baseline
                     existing = None
 
@@ -683,8 +710,14 @@ class LangfusePromptProvider:
             return None
 
         text: str | None = None
-        if hasattr(prompt_obj, "prompt"):
+        has_prompt_attr = True
+        try:
             prompt_val = prompt_obj.prompt
+        except AttributeError:
+            has_prompt_attr = False
+            prompt_val = None
+
+        if has_prompt_attr:
             if isinstance(prompt_val, str):
                 text = prompt_val
             elif isinstance(prompt_val, list):
@@ -693,17 +726,20 @@ class LangfusePromptProvider:
                 for msg in prompt_val:
                     if isinstance(msg, dict) and "content" in msg:
                         parts.append(str(msg["content"]))
-                    elif hasattr(msg, "content"):
-                        parts.append(str(msg.content))
+                    else:
+                        msg_content = _read_attr(msg, lambda m: m.content)
+                        if msg_content is not None:
+                            parts.append(str(msg_content))
                 text = "\n\n".join(parts) if parts else str(prompt_val)
             else:
                 text = str(prompt_val)
-        elif hasattr(prompt_obj, "compile"):
+        elif callable(_read_attr(prompt_obj, lambda p: p.compile)):
             # TextPromptClient
             try:
+                langchain_fn = _read_attr(prompt_obj, lambda p: p.get_langchain_prompt)
                 text = (
-                    prompt_obj.get_langchain_prompt()
-                    if hasattr(prompt_obj, "get_langchain_prompt")
+                    langchain_fn()
+                    if callable(langchain_fn)
                     else str(prompt_obj)
                 )
             except Exception:  # noqa: BLE001 baseline
@@ -742,7 +778,7 @@ class LangfusePromptProvider:
             if (
                 self.auto_create_missing
                 and self.client is not None
-                and hasattr(self.client, "create_prompt")
+                and callable(_read_attr(self.client, lambda c: c.create_prompt))
                 and isinstance(label_or_version, str)
             ):
                 try:
@@ -774,13 +810,13 @@ class LangfusePromptProvider:
             return self.fallback.get_bundle(prompt_name, label_or_version)
 
         # Extract Langfuse metadata
-        version = getattr(direct_obj, "version", None)
-        name = getattr(direct_obj, "name", prompt_name)
-        labels = getattr(direct_obj, "labels", None)
+        version = _read_attr(direct_obj, lambda o: o.version)
+        name = _read_attr(direct_obj, lambda o: o.name, prompt_name)
+        labels = _read_attr(direct_obj, lambda o: o.labels)
         active_label = (
             labels[0] if isinstance(labels, list) and labels else str(label_or_version)
         )
-        metadata = getattr(direct_obj, "config", {}) or {}
+        metadata = _read_attr(direct_obj, lambda o: o.config, {}) or {}
         if not isinstance(metadata, dict):
             metadata = {"raw_config": metadata}
 

@@ -605,3 +605,128 @@ async def test_run_from_stage_and_resume_from_run_stage_key_validation(
         match=r"Unknown stage_key 'phase4'.*ingestion.*entity_discovery.*global_relations",
     ):
         await pipeline.resume_from_run("run-2", p_input, from_stage="phase4")
+
+
+def test_phase_runner_constructor_hygiene_and_checkpoint_store_contract() -> None:
+    """Verify dead ``graph_store`` parameters are absent and ``checkpoint_store`` is explicit."""
+    import inspect
+
+    from episteme_pipeline.phases.phase1_foundation import Phase1Runner
+    from episteme_pipeline.phases.phase2_entity_discovery import Phase2Runner
+    from episteme_pipeline.phases.phase3_global_relations import Phase3Runner
+    from episteme_pipeline.phases.phase3b_consolidation import (
+        Phase3bLatentConsolidationRunner,
+    )
+    from episteme_pipeline.phases.phase4_argument_mining import Phase4Runner
+    from episteme_pipeline.phases.phase4_entity_maturation import (
+        Phase4EntityMaturationRunner,
+    )
+    from episteme_pipeline.phases.phase5_fusion import Phase5ArgumentWebRunner
+    from episteme_pipeline.phases.phase6_theorynet.runner import Phase6Runner
+    from episteme_pipeline.post_processing.theoretical_enrichment.runner import (
+        TheoreticalEnrichmentRunner,
+    )
+
+    checkpointing = {
+        Phase2Runner,
+        Phase3Runner,
+        Phase4EntityMaturationRunner,
+        Phase4Runner,
+        TheoreticalEnrichmentRunner,
+    }
+    non_checkpointing = {
+        Phase1Runner,
+        Phase3bLatentConsolidationRunner,
+        Phase5ArgumentWebRunner,
+        Phase6Runner,
+    }
+
+    for runner_cls in checkpointing | non_checkpointing:
+        params = inspect.signature(runner_cls.__init__).parameters
+        assert "graph_store" not in params, f"{runner_cls.__name__} retains graph_store"
+        if runner_cls in checkpointing:
+            assert "checkpoint_store" in params, (
+                f"{runner_cls.__name__} must declare explicit checkpoint_store"
+            )
+        else:
+            assert "checkpoint_store" not in params, (
+                f"{runner_cls.__name__} must not declare checkpoint_store"
+            )
+
+
+@pytest.mark.asyncio
+async def test_stage1_ingestion_omits_llm_and_preserves_fingerprint_across_llm_changes(
+    tmp_path: Path,
+) -> None:
+    """Verify Stage 1 ignores LLM config changes during deterministic ingestion."""
+
+    class _ParameterizedLLM:
+        def __init__(self, model_name: str, temperature: float) -> None:
+            self.model_name = model_name
+            self.temperature = temperature
+
+        def fingerprint(self) -> dict[str, str]:
+            return {
+                "model": self.model_name,
+                "temperature": str(self.temperature),
+            }
+
+        async def acomplete(self, *_args: Any, **_kwargs: Any) -> Any:
+            return None
+
+    doc_path = tmp_path / "kant.md"
+    doc_path.write_text("# Chapter 1\nSpace and time are pure forms.", encoding="utf-8")
+
+    def _build_stage1_pipeline(llm_obj: _ParameterizedLLM) -> Pipeline:
+        cfg = PipelineConfig(
+            execution=ExecutionConfig(
+                runs_dir=str(tmp_path / "runs"),
+                artifacts_dir=str(tmp_path / "artifacts"),
+                allow_phase_reuse=True,
+                allow_artifact_hydration=True,
+                project_artifacts_to_graph=False,
+            )
+        )
+        return Pipeline.builder(
+            config=cfg,
+            models=ModelPorts(
+                llm=llm_obj,
+                embedding_model=_StubEmbedder(),
+                cross_encoder=_StubCrossEncoder(),
+            ),
+        ).build()
+
+    pipeline_a = _build_stage1_pipeline(_ParameterizedLLM("gpt-4o-mini", 0.0))
+    pipeline_b = _build_stage1_pipeline(_ParameterizedLLM("gpt-5", 0.7))
+
+    stage1_a = pipeline_a.phases[0]
+    stage1_b = pipeline_b.phases[0]
+    assert isinstance(stage1_a, Phase1Runner)
+    assert isinstance(stage1_b, Phase1Runner)
+    assert "llm" not in vars(stage1_a)
+    assert "llm" not in vars(stage1_b)
+
+    fps_a = pipeline_a.engine.method_fingerprints()
+    fps_b = pipeline_b.engine.method_fingerprints()
+    stage1_fps_a = {k: v for k, v in fps_a.items() if k.startswith("Stage 1:")}
+    stage1_fps_b = {k: v for k, v in fps_b.items() if k.startswith("Stage 1:")}
+    assert "Stage 1: Span-Grounded Ingestion.llm" not in stage1_fps_a
+    assert stage1_fps_a == stage1_fps_b
+
+    # Replace downstream runners with stubs so Stage 1 runs inside Pipeline cleanly
+    downstream = [
+        _StubStageRunner(
+            name="Stage 2: Entity & Local Relation Discovery",
+            phase_key="entity_discovery",
+            reads_kinds=frozenset({ArtifactKind.CHUNK}),
+            writes_kinds=frozenset({ArtifactKind.LINKED_ENTITY}),
+        )
+    ]
+    p_input = PipelineInput(source_paths=[str(doc_path)])
+    runner_pipe_a = Pipeline(phases=[stage1_a, *downstream], config=pipeline_a.config)
+    runner_pipe_b = Pipeline(phases=[stage1_b, *downstream], config=pipeline_b.config)
+
+    await runner_pipe_a.run(p_input, run_id="run-s1-a")
+    res_b = await runner_pipe_b.run(p_input, run_id="run-s1-b")
+    assert res_b.report is not None
+    assert 1 in res_b.report.reused_phase_ordinals

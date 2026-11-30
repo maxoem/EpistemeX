@@ -13,63 +13,44 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 from episteme_contracts.domain import L1Chunk
-from episteme_contracts.protocols.query import GraphReader
 
-from episteme_pipeline.protocols.graph_store import (
-    PhaseCheckpointStore,
-    ProcessingGraph,
-)
+from episteme_pipeline.protocols.graph_store import PhaseCheckpointStore
 
 
 async def select_pending_chunks(
-    graph_store: ProcessingGraph | PhaseCheckpointStore | None,
+    checkpoint_store: PhaseCheckpointStore | None,
     phase_tag: str,
     view_chunks: Sequence[L1Chunk],
 ) -> list[L1Chunk]:
     """Return the chunks ``phase_tag`` still has to process.
 
-    When ``graph_store`` is ``None``, all ``view_chunks`` are returned. When
-    ``graph_store`` implements ``PhaseCheckpointStore`` only (such as
-    ``FileSystemCheckpointStore``), pending chunks are filtered directly via
-    ``filter_unprocessed_items``. When ``graph_store`` also implements
-    ``GraphReader`` (such as ``ProcessingGraph``), ``get_unprocessed_chunks``
-    and ``get_chunks(filters={f"{phase_tag}_processed": True})`` are consulted.
+    When ``checkpoint_store`` is ``None``, all ``view_chunks`` are returned.
+    Otherwise pending chunks are filtered via ``filter_unprocessed_items``.
 
     Parameters
     ----------
-    graph_store : ProcessingGraph | PhaseCheckpointStore | None
-        Checkpoint or processing graph store for the current run.
+    checkpoint_store : PhaseCheckpointStore or None
+        Checkpoint store for the current run.
     phase_tag : str
-        The phase's checkpoint tag, e.g. ``"phase2"`` or
-        ``"phase2:<lineage_fingerprint>"``.
-    view_chunks : Sequence[L1Chunk]
+        The stage checkpoint tag, e.g. ``"entity_discovery"`` or
+        ``"entity_discovery:<lineage_fingerprint>"``.
+    view_chunks : Sequence of L1Chunk
         Chunks carried by the incoming artifact view.
 
     Returns
     -------
     list of L1Chunk
-        Chunks remaining to be processed in this phase.
+        Chunks remaining to be processed in this stage.
     """
-    if graph_store is None:
+    if checkpoint_store is None:
         return list(view_chunks)
 
-    if isinstance(graph_store, PhaseCheckpointStore) and not isinstance(
-        graph_store, GraphReader
-    ):
-        unprocessed_ids = set(
-            await graph_store.filter_unprocessed_items(
-                [chunk.id for chunk in view_chunks], phase_tag
-            )
+    unprocessed_ids = set(
+        await checkpoint_store.filter_unprocessed_items(
+            [chunk.id for chunk in view_chunks], phase_tag
         )
-        return [chunk for chunk in view_chunks if chunk.id in unprocessed_ids]
-
-    pending = await graph_store.get_unprocessed_chunks(phase_tag)
-    if pending:
-        return pending
-
-    processed = await graph_store.get_chunks(filters={f"{phase_tag}_processed": True})
-    processed_ids = {chunk.id for chunk in processed}
-    return [chunk for chunk in view_chunks if chunk.id not in processed_ids]
+    )
+    return [chunk for chunk in view_chunks if chunk.id in unprocessed_ids]
 
 
 __all__ = ["select_pending_chunks"]

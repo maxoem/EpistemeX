@@ -399,7 +399,6 @@ def test_phase2_runner_explicit_entity_linker_injection():
         config=config,
         schema=MagicMock(),
         llm=MagicMock(),
-        graph_store=AsyncMock(),
         entity_linker=custom_linker,
     )
 

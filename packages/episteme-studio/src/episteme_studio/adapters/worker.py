@@ -147,9 +147,45 @@ class StreamTee:
             self._send_lines([self._buffer.strip()])
             self._buffer = ""
 
-    def __getattr__(self, name: str) -> Any:
-        """Delegate attribute access to the underlying original stream."""
-        return getattr(self._orig, name)
+    @property
+    def encoding(self) -> str:
+        """Return the underlying stream character encoding."""
+        try:
+            return str(self._orig.encoding)
+        except AttributeError:
+            return "utf-8"
+
+    @property
+    def errors(self) -> str | None:
+        """Return the underlying stream error handler name."""
+        try:
+            return self._orig.errors
+        except AttributeError:
+            return None
+
+    @property
+    def closed(self) -> bool:
+        """Return whether the underlying stream is closed."""
+        try:
+            return bool(self._orig.closed)
+        except AttributeError:
+            return False
+
+    def isatty(self) -> bool:
+        """Return whether the underlying stream is a TTY."""
+        try:
+            return bool(self._orig.isatty())
+        except AttributeError:
+            return False
+
+    def fileno(self) -> int:
+        """Return the underlying OS file descriptor."""
+        return int(self._orig.fileno())
+
+    def writelines(self, lines: Any) -> None:
+        """Write an iterable of text chunks through ``write``."""
+        for chunk in lines:
+            self.write(chunk)
 
 
 def _run_demo_pipeline(

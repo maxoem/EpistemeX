@@ -54,10 +54,8 @@ from episteme_pipeline.post_processing.theoretical_enrichment.solvers import (
     TenabilitySolver,
 )
 from episteme_pipeline.protocols.graph_store import (
-    GraphWriter,
     NoOpCheckpointStore,
     PhaseCheckpointStore,
-    ProjectionGraph,
 )
 from episteme_pipeline.protocols.phase_runner import PhaseRunner
 from episteme_pipeline.protocols.refinement import (
@@ -105,8 +103,8 @@ class TheoreticalEnrichmentRunner(PhaseRunner[Phase4ArtifactsView]):
         Configuration block for Theoretical Enrichment, by default None.
     schema : SchemaConfig | None, optional
         Decoupled schema configuration, by default None.
-    graph_store : ProjectionGraph | None, optional
-        Graph backend to project enriched parameters and scores into, by default None.
+    checkpoint_store : PhaseCheckpointStore | None, optional
+        Optional within-stage checkpoint store, by default None.
     registry : TheoryRegistry | None, optional
         Registry of formal Theory-Element definitions, by default None.
     projector : TheoryProjector | None, optional
@@ -148,7 +146,6 @@ class TheoreticalEnrichmentRunner(PhaseRunner[Phase4ArtifactsView]):
         self,
         config: TheoreticalEnrichmentConfig | None = None,
         schema: SchemaConfig | None = None,
-        graph_store: ProjectionGraph | PhaseCheckpointStore | None = None,
         checkpoint_store: PhaseCheckpointStore | None = None,
         registry: TheoryRegistry | None = None,
         projector: TheoryProjector | None = None,
@@ -162,15 +159,10 @@ class TheoreticalEnrichmentRunner(PhaseRunner[Phase4ArtifactsView]):
 
         self.config = config or TheoreticalEnrichmentConfig()
         self.schema = schema or SchemaConfig()
-        self.graph_store = graph_store
         self._checkpoint_store: PhaseCheckpointStore = (
             checkpoint_store
             if checkpoint_store is not None
-            else (
-                graph_store
-                if isinstance(graph_store, PhaseCheckpointStore)
-                else NoOpCheckpointStore()
-            )
+            else NoOpCheckpointStore()
         )
         self.registry = registry or TheoryRegistry()
         self.llm: StructuredLLM | None = (
@@ -770,29 +762,6 @@ class TheoreticalEnrichmentRunner(PhaseRunner[Phase4ArtifactsView]):
                         refinement_pass=refinement_pass,
                     )
                 )
-
-        # -------------------------------------------------------------
-        # Step 5: Graph Persistence
-        # -------------------------------------------------------------
-        if self.graph_store is not None and not (
-            isinstance(self.graph_store, PhaseCheckpointStore)
-            and not isinstance(self.graph_store, GraphWriter)
-        ):
-            from itertools import batched
-
-            if atoms_to_update:
-                for batch in batched(atoms_to_update, 500):
-                    await self.graph_store.upsert_argument_components(list(batch))
-
-            if relations_to_update:
-                for batch in batched(relations_to_update, 500):
-                    await self.graph_store.upsert_theory_relations(list(batch))
-
-            logger.info(
-                "Theoretical Enrichment: Projected %d enriched TheoryAtoms and %d relations to graph store",
-                len(atoms_to_update),
-                len(relations_to_update),
-            )
 
         return ArtifactCollection(enrichment_artifacts), len(atoms_to_update) + len(
             relations_to_update

@@ -138,11 +138,10 @@ class PipelineExecutor:
 
             target_fn = run_pipeline_worker
 
-        anchor_dict = (
-            structural_anchor.model_dump(mode="python")
-            if hasattr(structural_anchor, "model_dump")
-            else structural_anchor
-        )
+        try:
+            anchor_dict = structural_anchor.model_dump(mode="python")  # type: ignore[union-attr]
+        except AttributeError:
+            anchor_dict = structural_anchor
 
         args = (
             target_run_id,

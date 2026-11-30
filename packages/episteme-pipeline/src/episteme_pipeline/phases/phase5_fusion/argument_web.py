@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from episteme_contracts.protocols.decision import DecisionEngine
-from episteme_contracts.protocols.query import GraphReader
 
 from episteme_pipeline.artifacts.builders import build_fusion_cluster_artifact
 from episteme_pipeline.artifacts.execution import (
@@ -16,7 +15,6 @@ from episteme_pipeline.phases.phase5_fusion.argument_clustering import (
     InterDocumentClusterVerifier,
 )
 from episteme_pipeline.protocols.fusion import ArgumentClustering, TheoryFusion
-from episteme_pipeline.protocols.graph_store import FusionGraph
 from episteme_pipeline.protocols.phase_runner import PhaseRunner
 
 
@@ -40,22 +38,19 @@ class Phase5ArgumentWebRunner(PhaseRunner[Phase4ArtifactsView]):
         config: Phase5Config,
         *,
         embedding_model,
-        graph_store: FusionGraph | GraphReader | None = None,
         argument_clustering: ArgumentClustering | None = None,
         theory_fusion: TheoryFusion | None = None,
         decision_engine: DecisionEngine | None = None,
         cluster_verifier: InterDocumentClusterVerifier | None = None,
     ) -> None:
-        """Initialize Phase 5 Argument Web and Theory Fusion runner.
+        """Initialize Stage 7 Cross-Document Argument Fusion runner.
 
         Parameters
         ----------
         config : Phase5Config
-            Phase 5 configuration parameters.
+            Stage 7 configuration parameters.
         embedding_model : object
             Embedding model for projecting argument and entity texts.
-        graph_store : FusionGraph | GraphReader | None, optional
-            Optional graph database store fallback.
         argument_clustering : ArgumentClustering, optional
             Clustering engine for grouping equivalent argument components.
         theory_fusion : TheoryFusion, optional
@@ -66,7 +61,6 @@ class Phase5ArgumentWebRunner(PhaseRunner[Phase4ArtifactsView]):
             Verifier for candidate inter-document cluster equivalence.
         """
         self.config = config
-        self.graph_store = graph_store
         self.embedding_model = embedding_model
         self.decision_engine = decision_engine
         self.cluster_verifier = cluster_verifier or (
@@ -110,11 +104,7 @@ class Phase5ArgumentWebRunner(PhaseRunner[Phase4ArtifactsView]):
         progress_task = "Phase 5: Argument Web & Theory Fusion"
         cluster_ids: list[list[str]] = []
         theory_fusion_applied = False
-        active_store = (
-            input.to_graph_reader()
-            if (input.theory_atoms or self.graph_store is None)
-            else self.graph_store
-        )
+        active_store = input.to_graph_reader()
 
         with self.progress_scope(
             progress_task, total_items=1, description="Theory Fusion"

@@ -21,14 +21,12 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from itertools import batched
 from pathlib import Path
 from typing import Any
 
 from episteme_contracts.domain import L1Chunk, L1Document
 from episteme_contracts.protocols.models import EmbeddingModel
 from episteme_contracts.protocols.phase import PipelineInput
-from episteme_contracts.schema import StructuralRelationType
 
 from episteme_pipeline.artifacts.builders import (
     build_chunk_artifact,
@@ -61,7 +59,6 @@ from episteme_pipeline.phases.phase1_foundation.provenance import (
 )
 from episteme_pipeline.phases.phase1_foundation.toc_parser import AutoToCParser
 from episteme_pipeline.protocols.data_source import DataSourceAdapter
-from episteme_pipeline.protocols.graph_store import GraphWriter
 from episteme_pipeline.protocols.phase_runner import PhaseRunner
 
 logger = logging.getLogger(__name__)
@@ -80,13 +77,13 @@ class Phase1Runner(PhaseRunner[PipelineInput]):
         *,
         llm: Any = None,
         embedding_model: EmbeddingModel | None = None,
-        graph_store: GraphWriter | None = None,
         adapters: list[DataSourceAdapter] | None = None,
         toc_parser: AutoToCParser | None = None,
     ) -> None:
         self.config = config
+        if llm is not None:
+            self.llm = llm
         self.embedding_model = embedding_model
-        self.graph_store = graph_store
         self.adapters = adapters or DEFAULT_ADAPTERS
         self.toc_parser = toc_parser or AutoToCParser()
 
@@ -215,24 +212,6 @@ class Phase1Runner(PhaseRunner[PipelineInput]):
         # Written once, on node creation — see provenance.creation_provenance.
         created = creation_provenance()
 
-        # Upsert Document node with local ToC anchor metadata when a direct GraphWriter is attached
-        if self.graph_store is not None:
-            await self.graph_store.upsert_node(
-                label="Document",
-                node_id=d_id,
-                properties={
-                    "title": path.stem,
-                    "toc_structure": (
-                        toc_anchor.toc_structure
-                        if isinstance(toc_anchor.toc_structure, str)
-                        else "\n".join(toc_anchor.toc_structure)
-                    ),
-                    "document_summary": toc_anchor.document_summary or "",
-                    **prov,
-                },
-                create_only_properties=created,
-            )
-
         # Group raw_chunks by chapter → deduplicate chapter upserts
         seen_chapters: dict[str, str] = {}  # title -> chapter_id
         chunks: list[L1Chunk] = []
@@ -241,26 +220,12 @@ class Phase1Runner(PhaseRunner[PipelineInput]):
         texts = [raw.text for raw in raw_chunks]
         embeddings = await self._embed_batch(texts) if texts else []
 
-        # 2. Build L1Chunk objects and relations
+        # 2. Build L1Chunk objects
         for i, raw in enumerate(raw_chunks):
-            # Chapter node (upserted once per title)
+            # Chapter node (deduplicated per title)
             if raw.chapter_title not in seen_chapters:
                 chap_id = chapter_id(d_id, raw.chapter_title)
                 seen_chapters[raw.chapter_title] = chap_id
-                if self.graph_store is not None:
-                    await self.graph_store.upsert_node(
-                        label="Chapter",
-                        node_id=chap_id,
-                        properties={
-                            "title": raw.chapter_title,
-                            "source_doc_id": d_id,
-                            **prov,
-                        },
-                        create_only_properties=created,
-                    )
-                    await self.graph_store.upsert_relation(
-                        d_id, StructuralRelationType.CONTAINS.value, chap_id
-                    )
 
             chap_id = seen_chapters[raw.chapter_title]
             c_id = chunk_id(chap_id, raw.sequence_index, raw.text)
@@ -282,34 +247,6 @@ class Phase1Runner(PhaseRunner[PipelineInput]):
                 },
             )
             chunks.append(chunk)
-
-        if self.graph_store is not None:
-            # 3. Batch upsert chunks
-            for chunk_batch in batched(chunks, 500):
-                await self.graph_store.upsert_chunks(list(chunk_batch))
-
-            # 4. Upsert relations
-            prev_chunk_id: str | None = None
-            for chunk in chunks:
-                await self.graph_store.upsert_relation(
-                    chunk.chapter_id, StructuralRelationType.CONTAINS.value, chunk.id
-                )
-                if prev_chunk_id is not None:
-                    await self.graph_store.upsert_relation(
-                        prev_chunk_id, "NEXT", chunk.id, {"distance": 1}
-                    )
-                prev_chunk_id = chunk.id
-
-            # Chunk ids carry a fingerprint of their text, so re-ingesting an edited
-            # document writes new chunk nodes beside the previous ones. Without this
-            # sweep the graph accumulates dead chunks that get_chunks() still
-            # returns, and downstream phases keep mining text the source no longer
-            # contains.
-            await self.graph_store.prune_document_children(
-                d_id,
-                keep_chunk_ids=[c.id for c in chunks],
-                keep_chapter_ids=list(seen_chapters.values()),
-            )
 
         doc = L1Document(
             id=d_id,

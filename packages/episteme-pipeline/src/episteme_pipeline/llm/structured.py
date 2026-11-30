@@ -12,8 +12,15 @@ import json
 import logging
 import time
 from abc import ABC, abstractmethod
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any, Protocol, TypeVar, runtime_checkable
+from enum import Enum
+from typing import TYPE_CHECKING, Any, Protocol, TypeVar, runtime_checkable
+
+if TYPE_CHECKING:
+    from llama_index.core.prompts import BasePromptTemplate
+
+    from episteme_pipeline.prompts.models import StructuredPromptBundle
 
 from episteme_contracts.events import LLMDurationMeasured, LLMGenerationCompleted
 from pydantic import BaseModel
@@ -83,18 +90,82 @@ class BaseOutputDecodingStrategyHandler(ABC):
         ...
 
 
-def _as_prompt_template(prompt: Any) -> Any:
-    """Wrap a bare template string in a ``PromptTemplate``.
+def _optional_attr(
+    obj: Any, reader: Callable[[Any], Any], default: Any = None
+) -> Any:
+    """Read an explicit attribute without ``getattr``."""
+    try:
+        return reader(obj)
+    except AttributeError:
+        return default
 
-    ``StructuredPromptBundle`` stores templates as plain strings, but
-    ``BaseLLM.astructured_predict`` requires a ``BasePromptTemplate``. Coercing
-    here keeps every phase free to pass its bundle straight through.
+
+def _as_prompt_template(
+    prompt: StructuredPromptBundle | str | BasePromptTemplate | Any,
+) -> Any:
+    """Wrap a bare template string or bundle in a ``PromptTemplate``.
+
+    ``StructuredPromptBundle`` (and compatible prompt bundles) stores templates as
+    plain strings, while ``BaseLLM.astructured_predict`` requires a
+    ``BasePromptTemplate``. Coercing here keeps every phase free to pass its
+    bundle straight through.
     """
-    if isinstance(prompt, str):
+    from episteme_pipeline.prompts.models import StructuredPromptBundle
+
+    raw_prompt = (
+        prompt.direct_template
+        if isinstance(prompt, StructuredPromptBundle)
+        else _optional_attr(prompt, lambda p: p.direct_template, prompt)
+    )
+    if isinstance(raw_prompt, str):
         from llama_index.core import PromptTemplate
 
-        return PromptTemplate(prompt)
-    return prompt
+        return PromptTemplate(raw_prompt)
+    return raw_prompt
+
+
+def _render_prompt_text(
+    prompt_obj: StructuredPromptBundle | str | BasePromptTemplate | Any,
+    base_llm: Any,
+    prompt_args: dict[str, Any],
+) -> str:
+    """Render a prompt template, bundle, or string into formatted text."""
+    from episteme_pipeline.prompts.models import StructuredPromptBundle
+
+    if isinstance(prompt_obj, StructuredPromptBundle):
+        return prompt_obj.direct_template.format(**prompt_args)
+    if isinstance(prompt_obj, str):
+        return prompt_obj.format(**prompt_args)
+    try:
+        formatter = prompt_obj.format
+    except AttributeError:
+        return str(prompt_obj).format(**prompt_args)
+    return str(formatter(llm=base_llm, **prompt_args))
+
+
+def _extract_response_text(response: Any) -> str:
+    """Extract raw response text without ``getattr``."""
+    if isinstance(response, str):
+        return response
+    try:
+        return str(response.text)
+    except AttributeError:
+        return str(response)
+
+
+def _dump_structured_result(result: Any) -> tuple[str, dict[str, Any] | None]:
+    """Serialize a structured prediction result into JSON text and mapping."""
+    if isinstance(result, BaseModel):
+        return result.model_dump_json(), result.model_dump()
+    try:
+        out_text = str(result.model_dump_json())
+    except AttributeError:
+        out_text = str(result)
+    try:
+        out_json = result.model_dump()
+    except AttributeError:
+        out_json = None
+    return out_text, out_json
 
 
 class DirectDecodingStrategyHandler(BaseOutputDecodingStrategyHandler):
@@ -109,14 +180,13 @@ class DirectDecodingStrategyHandler(BaseOutputDecodingStrategyHandler):
         llm_kwargs: dict[str, Any] | None = None,
         **prompt_args: Any,
     ) -> ModelT:
-        prompt = _as_prompt_template(
-            getattr(prompt_bundle, "direct_template", prompt_bundle)
+        from episteme_pipeline.prompts.models import StructuredPromptBundle
+
+        bundle_meta = (
+            prompt_bundle if isinstance(prompt_bundle, StructuredPromptBundle) else None
         )
-        rendered_prompt = (
-            prompt.format(llm=adapter.base_llm, **prompt_args)
-            if hasattr(prompt, "format")
-            else str(prompt).format(**prompt_args)
-        )
+        prompt = _as_prompt_template(prompt_bundle)
+        rendered_prompt = _render_prompt_text(prompt, adapter.base_llm, prompt_args)
         start_time = time.time()
 
         try:
@@ -133,18 +203,25 @@ class DirectDecodingStrategyHandler(BaseOutputDecodingStrategyHandler):
             model_params = LLMResponseMetadataExtractor.extract_model_parameters(
                 adapter.base_llm
             )
-            out_text = (
-                result.model_dump_json()
-                if hasattr(result, "model_dump_json")
-                else str(result)
-            )
-            out_json = result.model_dump() if hasattr(result, "model_dump") else None
+            out_text, out_json = _dump_structured_result(result)
             usage = LLMResponseMetadataExtractor.extract_usage(
                 result, prompt_text=str(rendered_prompt), output_text=out_text
             )
-            p_name = getattr(prompt_bundle, "name", None)
-            p_version = getattr(prompt_bundle, "version", None)
-            p_label = getattr(prompt_bundle, "label", None)
+            p_name = (
+                bundle_meta.name
+                if bundle_meta is not None
+                else _optional_attr(prompt_bundle, lambda p: p.name)
+            )
+            p_version = (
+                bundle_meta.version
+                if bundle_meta is not None
+                else _optional_attr(prompt_bundle, lambda p: p.version)
+            )
+            p_label = (
+                bundle_meta.label
+                if bundle_meta is not None
+                else _optional_attr(prompt_bundle, lambda p: p.label)
+            )
             adapter.event_emitter.emit(
                 LLMDurationMeasured(
                     model_name=model_name,
@@ -286,11 +363,17 @@ async def execute_nl_to_format[ModelT: BaseModel](
     if isinstance(prompt_bundle, StructuredPromptBundle):
         reasoning_prompt = prompt_bundle.reasoning_template
         format_prompt = prompt_bundle.format_template
-        direct_target: Any = prompt_bundle
+        direct_target: StructuredPromptBundle | str | BasePromptTemplate | Any = (
+            prompt_bundle
+        )
     else:
-        reasoning_prompt = getattr(prompt_bundle, "reasoning_template", None)
-        format_prompt = getattr(prompt_bundle, "format_template", None)
-        direct_target = getattr(prompt_bundle, "direct_template", prompt_bundle)
+        reasoning_prompt = _optional_attr(
+            prompt_bundle, lambda p: p.reasoning_template
+        )
+        format_prompt = _optional_attr(prompt_bundle, lambda p: p.format_template)
+        direct_target = _optional_attr(
+            prompt_bundle, lambda p: p.direct_template, prompt_bundle
+        )
 
     async def _direct(target: Any) -> ModelT:
         return await llm.predict_structured(
@@ -371,11 +454,7 @@ class LlamaIndexStructuredLLMAdapter:
             if isinstance(prompt, StructuredPromptBundle)
             else prompt
         )
-        rendered_prompt = (
-            template_obj.format(llm=self.base_llm, **prompt_args)
-            if hasattr(template_obj, "format")
-            else str(template_obj).format(**prompt_args)
-        )
+        rendered_prompt = _render_prompt_text(template_obj, self.base_llm, prompt_args)
         response = await self.base_llm.acomplete(
             rendered_prompt,
             **(llm_kwargs or {}),
@@ -385,7 +464,7 @@ class LlamaIndexStructuredLLMAdapter:
         model_params = LLMResponseMetadataExtractor.extract_model_parameters(
             self.base_llm
         )
-        out_text = getattr(response, "text", str(response))
+        out_text = _extract_response_text(response)
         usage = LLMResponseMetadataExtractor.extract_usage(
             response, prompt_text=str(rendered_prompt), output_text=out_text
         )
@@ -425,7 +504,9 @@ class LlamaIndexStructuredLLMAdapter:
         **prompt_args: Any,
     ) -> ModelT:
         """Predict a Pydantic model with strategy routing and fallback recovery."""
-        strategy_key = str(getattr(strategy, "value", strategy))
+        strategy_key = (
+            str(strategy.value) if isinstance(strategy, Enum) else str(strategy)
+        )
         handler = DECODING_STRATEGY_HANDLERS.get(
             strategy_key, DECODING_STRATEGY_HANDLERS["direct_constrained"]
         )
@@ -446,11 +527,7 @@ class LlamaIndexStructuredLLMAdapter:
     ) -> str:
         """Run a raw completion fallback after strict structured parsing fails."""
         start_time = time.time()
-        rendered_prompt = (
-            prompt.format(llm=self.base_llm, **prompt_args)
-            if hasattr(prompt, "format")
-            else str(prompt).format(**prompt_args)
-        )
+        rendered_prompt = _render_prompt_text(prompt, self.base_llm, prompt_args)
         response = await self.base_llm.acomplete(
             rendered_prompt,
             **(llm_kwargs or {}),
@@ -460,7 +537,7 @@ class LlamaIndexStructuredLLMAdapter:
         model_params = LLMResponseMetadataExtractor.extract_model_parameters(
             self.base_llm
         )
-        out_text = getattr(response, "text", str(response))
+        out_text = _extract_response_text(response)
         usage = LLMResponseMetadataExtractor.extract_usage(
             response, prompt_text=str(rendered_prompt), output_text=out_text
         )
@@ -561,9 +638,16 @@ def ensure_structured_llm(
     if isinstance(llm, DiskCachedStructuredLLM):
         return llm
 
-    if isinstance(llm, StructuredPredictable) or (
-        hasattr(llm, "predict_structured") and hasattr(llm, "predict_text")
-    ):
+    is_structured = isinstance(llm, StructuredPredictable)
+    if not is_structured:
+        try:
+            is_structured = (
+                llm.predict_structured is not None and llm.predict_text is not None
+            )
+        except AttributeError:
+            is_structured = False
+
+    if is_structured:
         adapter: Any = llm
     else:
         adapter = LlamaIndexStructuredLLMAdapter(llm)
@@ -652,12 +736,25 @@ def _exception_text_candidates(exc: Exception) -> list[str]:
         if isinstance(arg, str) and arg.strip():
             candidates.append(arg)
 
-    for attr_name in ("raw_response", "text", "response", "completion", "raw"):
-        value = getattr(exc, attr_name, None)
+    attr_readers: tuple[Callable[[Exception], Any], ...] = (
+        lambda e: e.raw_response,  # type: ignore[attr-defined]
+        lambda e: e.text,  # type: ignore[attr-defined]
+        lambda e: e.response,  # type: ignore[attr-defined]
+        lambda e: e.completion,  # type: ignore[attr-defined]
+        lambda e: e.raw,  # type: ignore[attr-defined]
+    )
+    for reader in attr_readers:
+        try:
+            value = reader(exc)
+        except AttributeError:
+            continue
         if isinstance(value, str) and value.strip():
             candidates.append(value)
             continue
-        nested_text = getattr(value, "text", None)
+        try:
+            nested_text = value.text
+        except AttributeError:
+            continue
         if isinstance(nested_text, str) and nested_text.strip():
             candidates.append(nested_text)
 

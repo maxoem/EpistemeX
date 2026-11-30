@@ -32,7 +32,6 @@ from episteme_pipeline.artifacts.models import ArtifactKind
 from episteme_pipeline.config import Phase6Config
 from episteme_pipeline.decision.modal_resolver import HybridModalResolver
 from episteme_pipeline.projection.theorynet_projector import TheoryNetProjector
-from episteme_pipeline.protocols.graph_store import ProjectionGraph
 from episteme_pipeline.protocols.phase_runner import PhaseRunner
 from episteme_pipeline.protocols.refinement import (
     EpistemicDeficitDetector,
@@ -53,11 +52,9 @@ class Phase6Runner(PhaseRunner[Phase4ArtifactsView]):
     Parameters
     ----------
     config : Phase6Config | dict | None, optional
-        Phase 6 configuration options (iterations, tolerance, admissibility).
+        Stage 8 configuration options (iterations, tolerance, admissibility).
     schema : SchemaConfig | None, optional
         Pipeline schema taxonomy and polarities.
-    graph_store : ProjectionGraph | None, optional
-        Target Neo4j or in-memory projection graph store.
     projector : TheoryNetProjector | None, optional
         TheoryNet projector instance.
     decision_engine : DecisionEngine | None, optional
@@ -91,7 +88,6 @@ class Phase6Runner(PhaseRunner[Phase4ArtifactsView]):
         self,
         config: Phase6Config | dict[str, Any] | None = None,
         schema: SchemaConfig | None = None,
-        graph_store: ProjectionGraph | None = None,
         projector: TheoryNetProjector | None = None,
         decision_engine: DecisionEngine | None = None,
         modal_resolver: ModalStrengthResolver | None = None,
@@ -103,7 +99,6 @@ class Phase6Runner(PhaseRunner[Phase4ArtifactsView]):
             config = Phase6Config.model_validate(config)
         self.config = config
         self.schema = schema or SchemaConfig()
-        self.graph_store = graph_store
         self.decision_engine = decision_engine
 
         self.admissibility_threshold = config.admissibility_threshold
@@ -224,20 +219,6 @@ class Phase6Runner(PhaseRunner[Phase4ArtifactsView]):
                 atoms_updated += 1
 
             relations_updated = len(theory_net.relations)
-
-            if self.graph_store is not None:
-                from itertools import batched
-
-                for atom_batch in batched(atoms_to_upsert, 500):
-                    await self.graph_store.upsert_argument_components(list(atom_batch))
-
-                for rel_batch in batched(theory_net.relations, 500):
-                    batch_list = list(rel_batch)
-                    await self.graph_store.upsert_theory_relations(batch_list)
-            else:
-                logger.debug(
-                    "Phase 6: Running in artifact-native mode without direct graph_store write."
-                )
 
             advance(atoms_updated + relations_updated)
 

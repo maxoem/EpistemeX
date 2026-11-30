@@ -103,10 +103,7 @@ def _configure_litellm_flags(litellm_module: Any, level: int) -> None:
         if level >= logging.WARNING:
             litellm_module.suppress_debug_info = True
             litellm_module.set_verbose = False
-            if hasattr(litellm_module, "_logging") and hasattr(
-                litellm_module._logging, "_disable_debugging"
-            ):
-                litellm_module._logging._disable_debugging()
+            litellm_module._logging._disable_debugging()
         else:
             litellm_module.suppress_debug_info = False
             litellm_module.set_verbose = level == logging.DEBUG

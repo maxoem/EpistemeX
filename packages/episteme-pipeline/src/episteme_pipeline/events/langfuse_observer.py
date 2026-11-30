@@ -147,10 +147,18 @@ class LangfuseObserver(EventObserver):
         """
         trace_id = None
         parent_observation_id = None
-        if hasattr(self.client, "get_current_trace_id"):
-            trace_id = self.client.get_current_trace_id()
-        if hasattr(self.client, "get_current_observation_id"):
-            parent_observation_id = self.client.get_current_observation_id()
+        try:
+            get_trace_id = self.client.get_current_trace_id
+        except AttributeError:
+            get_trace_id = None
+        if callable(get_trace_id):
+            trace_id = get_trace_id()
+        try:
+            get_obs_id = self.client.get_current_observation_id
+        except AttributeError:
+            get_obs_id = None
+        if callable(get_obs_id):
+            parent_observation_id = get_obs_id()
 
         if not trace_id and event.run_id:
             import hashlib
@@ -359,9 +367,9 @@ class LangfuseObserver(EventObserver):
                         "cached": event.cached,
                         "duration_seconds": event.duration_seconds,
                         "operation": event.operation,
-                        "prompt_name": getattr(event, "prompt_name", None),
-                        "prompt_version": getattr(event, "prompt_version", None),
-                        "prompt_label": getattr(event, "prompt_label", None),
+                        "prompt_name": event.prompt_name,
+                        "prompt_version": event.prompt_version,
+                        "prompt_label": event.prompt_label,
                     }
                 ),
             )
@@ -478,8 +486,12 @@ class LangfuseObserver(EventObserver):
     ) -> None:
         """Handle evaluation metrics and score publishing."""
         if isinstance(event, EvaluationScoreLogged):
-            if hasattr(self.client, "create_score") and trace_id:
-                self.client.create_score(
+            try:
+                create_score = self.client.create_score
+            except AttributeError:
+                create_score = None
+            if callable(create_score) and trace_id:
+                create_score(
                     trace_id=trace_id,
                     name=event.metric_name,
                     value=float(event.score),
@@ -495,9 +507,13 @@ class LangfuseObserver(EventObserver):
             observation.end()
 
         elif isinstance(event, EvaluationCompleted):
-            if hasattr(self.client, "create_score") and trace_id:
+            try:
+                create_score = self.client.create_score
+            except AttributeError:
+                create_score = None
+            if callable(create_score) and trace_id:
                 for metric_name, score_val in event.metrics.items():
-                    self.client.create_score(
+                    create_score(
                         trace_id=trace_id,
                         name=metric_name,
                         value=float(score_val),
@@ -679,8 +695,12 @@ class LangfuseObserver(EventObserver):
 
     def flush(self) -> None:
         """Flush pending spans and observations to Langfuse backend."""
-        if hasattr(self.client, "flush") and callable(self.client.flush):
-            self.client.flush()
+        try:
+            flush_fn = self.client.flush
+        except AttributeError:
+            return
+        if callable(flush_fn):
+            flush_fn()
 
 
 def _drop_none(payload: dict[str, object | None]) -> dict[str, object]:

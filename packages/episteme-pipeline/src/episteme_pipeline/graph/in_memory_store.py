@@ -341,22 +341,34 @@ class InMemoryGraphStore(ProcessingGraph):
             return indexed_count
 
         # 3. TheoryNet domain object
-        if hasattr(target, "atoms"):
-            for atom in target.atoms:
+        try:
+            atoms = target.atoms
+        except AttributeError:
+            atoms = None
+        if atoms is not None:
+            for atom in atoms:
                 self._theory_atoms[atom.id] = atom
                 if run_id:
                     self._node_run_ids[atom.id] = run_id
                 txt = f"{atom.id} {atom.component_type} {atom.text or ''}"
                 self._embeddings[atom.id] = deterministic_text_embedding(txt)
                 indexed_count += 1
-            if hasattr(target, "relations"):
-                for rel in target.relations:
-                    self._theory_relations.append(rel)
+            try:
+                relations = target.relations
+            except AttributeError:
+                relations = ()
+            for rel in relations:
+                self._theory_relations.append(rel)
             return indexed_count
 
-        # 4. NetworkX DiGraph
-        if hasattr(target, "nodes") and callable(target.nodes):
-            for nid, data in target.nodes(data=True):
+        # 4. NetworkX DiGraph or epistemetrics.TheoryGraph
+        try:
+            nodes_attr = target.nodes
+        except AttributeError:
+            nodes_attr = None
+
+        if callable(nodes_attr):
+            for nid, data in nodes_attr(data=True):
                 node_id = str(nid)
                 lbl = str(data.get("label", data.get("node_type", "Concept")))
                 name = str(data.get("name", node_id))
@@ -405,8 +417,8 @@ class InMemoryGraphStore(ProcessingGraph):
             return indexed_count
 
         # 5. epistemetrics.TheoryGraph
-        if hasattr(target, "nodes") and isinstance(target.nodes, dict):
-            for nid, node in target.nodes.items():
+        if isinstance(nodes_attr, dict):
+            for nid, node in nodes_attr.items():
                 node_id = str(nid)
                 txt = f"{node.name} {node.node_type} {node.description or ''}"
                 self._nodes[node_id] = {

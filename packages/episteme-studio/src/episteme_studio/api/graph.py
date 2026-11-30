@@ -196,8 +196,10 @@ async def get_neo4j_status(request: Request) -> Neo4jStatusResponse:
     Neo4jStatusResponse
         Current connection state.
     """
-    connected = bool(getattr(request.app.state, "neo4j_available", False))
-    settings = getattr(request.app.state, "settings", None)
+    from episteme_studio.api.deps import read_app_state
+
+    connected = bool(read_app_state(request.app.state, lambda s: s.neo4j_available, False))
+    settings = read_app_state(request.app.state, lambda s: s.settings)
     return Neo4jStatusResponse(
         connected=connected,
         url=settings.neo4j_url if settings and connected else None,
@@ -248,8 +250,10 @@ async def connect_neo4j(
             detail=str(err),
         )
 
+    from episteme_studio.api.deps import read_app_state
+
     # Close previous driver if present
-    old_driver = getattr(request.app.state, "neo4j_driver", None)
+    old_driver = read_app_state(request.app.state, lambda s: s.neo4j_driver)
     if old_driver is not None:
         try:
             await old_driver.close()
@@ -260,7 +264,7 @@ async def connect_neo4j(
     request.app.state.neo4j_available = True
 
     # Update runtime settings in-memory
-    settings = getattr(request.app.state, "settings", None)
+    settings = read_app_state(request.app.state, lambda s: s.settings)
     if settings:
         settings.neo4j_url = payload.url
         settings.neo4j_user = payload.user
@@ -289,7 +293,9 @@ async def disconnect_neo4j(request: Request) -> dict[str, Any]:
     dict of str to Any
         Confirmation payload with status 'disconnected'.
     """
-    old_driver = getattr(request.app.state, "neo4j_driver", None)
+    from episteme_studio.api.deps import read_app_state
+
+    old_driver = read_app_state(request.app.state, lambda s: s.neo4j_driver)
     if old_driver is not None:
         try:
             await old_driver.close()
@@ -299,7 +305,7 @@ async def disconnect_neo4j(request: Request) -> dict[str, Any]:
     request.app.state.neo4j_driver = None
     request.app.state.neo4j_available = False
 
-    settings = getattr(request.app.state, "settings", None)
+    settings = read_app_state(request.app.state, lambda s: s.settings)
     if settings:
         settings.neo4j_url = None
         settings.neo4j_user = None

@@ -132,7 +132,6 @@ def test_phase2_runner_defaults_to_name_linker_when_no_embedding_model():
         schema=MagicMock(),
         llm=DummyStructuredLLM(),
         embedding_model=None,
-        graph_store=AsyncMock(),
     )
     assert isinstance(runner.entity_linker, NameEntityLinker)
 
@@ -245,7 +244,7 @@ def test_dense_entity_linker_reranker_propagation():
         schema=MagicMock(),
         llm=dummy_llm,
         embedding_model=mock_embed,
-        graph_store=mock_store,
+        checkpoint_store=mock_store,
         cross_encoder=mock_cross_encoder,
     )
 
@@ -267,7 +266,7 @@ def test_phase4_entity_maturation_bi_encoder_propagation():
     runner = Phase4EntityMaturationRunner(
         config=config,
         llm=dummy_llm,
-        graph_store=mock_store,
+        checkpoint_store=mock_store,
         embedding_model=mock_bi_encoder,
     )
 

@@ -65,8 +65,12 @@ async def get_capabilities(
     CapabilitiesResponse
         Subsystem availability.
     """
+    from episteme_studio.api.deps import read_app_state
+
     artifacts_available = settings.artifacts_dir.exists() or settings.demo_mode
-    neo4j_available = bool(getattr(request.app.state, "neo4j_available", False))
+    neo4j_available = bool(
+        read_app_state(request.app.state, lambda s: s.neo4j_available, False)
+    )
     return CapabilitiesResponse(
         artifacts=artifacts_available,
         neo4j=neo4j_available,

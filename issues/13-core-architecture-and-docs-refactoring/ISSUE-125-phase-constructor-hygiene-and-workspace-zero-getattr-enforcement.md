@@ -6,7 +6,7 @@
 | **Domain / Category** | `13-Core Architecture & Docs Refactoring` (Wave 2 — SOLID Constructor Hygiene, Clean Fingerprints & Static AST Guards) |
 | **Target Package(s)** | `packages/episteme-pipeline` (`runtime/pipeline_factory.py`, `phases/`, `llm/structured.py`), `packages/episteme-studio`, `packages/epistemetrics`, `tests/architecture/test_no_getattr_dispatch.py` |
 | **Priority** | **Medium-High** (Enforces `AGENTS.md` §2 Zero-`getattr` & Prevents False Cache Invalidation) |
-| **Status** | `Open` |
+| **Status** | `Implemented` |
 | **Roadmap Horizon** | Horizon 1 & 2 |
 | **Prerequisites** | [ISSUE-124](ISSUE-124-canonical-stage-keys-renumbering-and-protocol-consolidation.md) |
 | **Governing ADR & Plan** | [ADR-0026 Proposal](ADR-0026-PROPOSAL-contract-first-workspace-modular-runtime-and-systems-first-framing.md) \| [Execution Plan (`WP-10`)](EXECUTION-PLAN.md) |
@@ -44,7 +44,7 @@ Two code-quality and fingerprint-integrity gaps remain in `episteme-pipeline` an
 
 ## 3. Acceptance Criteria
 
-- [ ] Dead `graph_store` constructor arguments are removed from all phase runners; `checkpoint_store: PhaseCheckpointStore | None` is used explicitly where intra-phase checkpointing occurs; Stage 1 receives `llm=None` when LLM ingestion features are disabled (verified by a manifest fingerprint stability test).
-- [ ] Zero `getattr()` or `hasattr()` dispatch calls remain in `episteme_pipeline/llm/structured.py` or any workspace `src/` module.
-- [ ] `tests/architecture/test_no_getattr_dispatch.py` scans all 4 workspace `src/` trees and passes via `rtk uv run pytest`.
-- [ ] Full `rtk uv run pytest` and `rtk uv run ruff check .` pass with zero regressions.
+- [x] Dead `graph_store` constructor arguments are removed from all phase runners; `checkpoint_store: PhaseCheckpointStore | None` is used explicitly where intra-phase checkpointing occurs; Stage 1 receives `llm=None` when LLM ingestion features are disabled (verified by a manifest fingerprint stability test).
+- [x] Zero `getattr()` or `hasattr()` dispatch calls remain in `episteme_pipeline/llm/structured.py` or any workspace `src/` module.
+- [x] `tests/architecture/test_no_getattr_dispatch.py` scans all 4 workspace `src/` trees and passes via `rtk uv run pytest`.
+- [x] Full `rtk uv run pytest` and `rtk uv run ruff check .` pass with zero regressions.

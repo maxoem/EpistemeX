@@ -16,7 +16,6 @@ Validates all four acceptance criteria:
 from __future__ import annotations
 
 from pathlib import Path
-from unittest.mock import AsyncMock
 
 import pytest
 from episteme_contracts.domain import (
@@ -501,9 +500,7 @@ async def test_theoretical_enrichment_runner_reconverges_dqbaf_on_falsified_hypo
         ]
     )
     p5_view = Phase5ArtifactsView.from_collection(initial_collection)
-    p6_runner = Phase6Runner(
-        config=Phase6Config(), schema=DEFAULT_SCHEMA, graph_store=None
-    )
+    p6_runner = Phase6Runner(config=Phase6Config(), schema=DEFAULT_SCHEMA)
     p6_out = await p6_runner.run(p5_view, ctx)
 
     p6_atoms = {
@@ -531,7 +528,6 @@ async def test_theoretical_enrichment_runner_reconverges_dqbaf_on_falsified_hypo
         claimant_hypothesis_ids=["hyp_falsified_claim"],
     )
     registry = TheoryRegistry(seed_theories=[theory_def])
-    mock_store = AsyncMock()
 
     combined_after_p6 = ArtifactCollection(
         initial_collection.artifacts + p6_out.artifacts
@@ -543,7 +539,6 @@ async def test_theoretical_enrichment_runner_reconverges_dqbaf_on_falsified_hypo
             enabled=True, induce_theories=False, tenability_threshold=0.5
         ),
         schema=DEFAULT_SCHEMA,
-        graph_store=mock_store,
         registry=registry,
     )
     te_out = await te_runner.run(view_for_enrichment, ctx)

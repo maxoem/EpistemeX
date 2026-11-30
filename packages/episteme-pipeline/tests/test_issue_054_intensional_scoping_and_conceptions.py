@@ -779,7 +779,6 @@ async def test_phase4_maturation_runner_stratifies_polysemous_entities(
     runner = Phase4EntityMaturationRunner(
         config=Phase4EntityMaturationConfig(),
         llm=DiskCachedStructuredLLM(llm, cache_dir=tmp_path / "mat_cache"),
-        graph_store=None,
         embedding_model=_DeterministicBiEncoder(),
     )
 
@@ -840,7 +839,6 @@ async def test_phase4_maturation_runner_stratifies_polysemous_entities(
             _DeterministicMaturationLLM(fail=True),
             cache_dir=tmp_path / "mat_fail_cache",
         ),
-        graph_store=None,
         embedding_model=_DeterministicBiEncoder(),
     )
     failing_out = await failing_runner.run(view, ctx)

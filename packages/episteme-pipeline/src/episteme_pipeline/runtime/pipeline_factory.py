@@ -655,7 +655,6 @@ class PipelineFactory(Fingerprintable):
             resolved_enrichment_runner = TheoreticalEnrichmentRunner(
                 config=config.theoretical_enrichment,
                 schema=config.graph_schema,
-                graph_store=None,
                 checkpoint_store=resolved_checkpoint_store,
                 llm=llm,
                 theorynet_projector=shared_projector,
@@ -795,6 +794,17 @@ class PipelineFactory(Fingerprintable):
             extensions=dict(extensions or {}),
         )
 
+    @staticmethod
+    def _stage1_requires_llm(config: Any) -> bool:
+        """Return whether Stage 1 ingestion requires an LLM collaborator.
+
+        Deterministic parsing, ToC extraction, and chunking do not require an
+        LLM; returning ``False`` keeps Stage 1 ``method_fingerprints`` isolated
+        from LLM model and temperature edits.
+        """
+        del config
+        return False
+
     @classmethod
     def build_phases(
         cls,
@@ -859,16 +869,19 @@ class PipelineFactory(Fingerprintable):
         phases: list[PhaseRunner[Any]] = [
             Phase1Runner(
                 config.phase1,
-                llm=components.llm,
+                llm=(
+                    components.llm
+                    if cls._stage1_requires_llm(config.phase1)
+                    else None
+                ),
                 embedding_model=components.embedding_model,
-                graph_store=None,
             ),
             Phase2Runner(
                 config.phase2,
                 config.graph_schema,
                 llm=components.llm,
                 embedding_model=components.embedding_model,
-                graph_store=components.checkpoint_store,
+                checkpoint_store=components.checkpoint_store,
                 cross_encoder=components.cross_encoder,
                 working_memory_manager=working_memory_manager,
                 decision_engine=components.decision_engine,
@@ -880,19 +893,17 @@ class PipelineFactory(Fingerprintable):
                 config.graph_schema,
                 llm=components.llm,
                 embedding_model=components.embedding_model,
-                graph_store=components.checkpoint_store,
+                checkpoint_store=components.checkpoint_store,
                 global_extractor=components.global_extractor,
             ),
             Phase3bLatentConsolidationRunner(
                 config.phase3b,
                 embedding_model=components.embedding_model,
-                graph_store=None,
                 decision_engine=components.decision_engine,
             ),
             Phase4EntityMaturationRunner(
                 config.phase4_maturation,
                 llm=components.llm,
-                graph_store=None,
                 checkpoint_store=components.checkpoint_store,
                 embedding_model=components.embedding_model,
             ),
@@ -901,7 +912,7 @@ class PipelineFactory(Fingerprintable):
                 config.graph_schema,
                 llm=components.llm,
                 embedding_model=components.embedding_model,
-                graph_store=components.checkpoint_store,
+                checkpoint_store=components.checkpoint_store,
                 global_extractor=components.global_extractor,
                 acc_classifier=acc_classifier,
                 arc_classifier=arc_classifier or components.arc_classifier,
@@ -911,13 +922,11 @@ class PipelineFactory(Fingerprintable):
             Phase5ArgumentWebRunner(
                 config.phase5,
                 embedding_model=components.embedding_model,
-                graph_store=None,
                 decision_engine=components.decision_engine,
             ),
             Phase6Runner(
                 cast(Any, config.phase6),
                 config.graph_schema,
-                graph_store=None,
                 decision_engine=components.decision_engine,
                 modal_resolver=components.modal_resolver,
             ),
@@ -941,7 +950,6 @@ class PipelineFactory(Fingerprintable):
                     TheoreticalEnrichmentRunner(
                         config=config.theoretical_enrichment,
                         schema=config.graph_schema,
-                        graph_store=None,
                         checkpoint_store=components.checkpoint_store,
                         llm=components.llm,
                         theorynet_projector=enrichment_projector,

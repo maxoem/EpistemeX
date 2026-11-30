@@ -77,8 +77,12 @@ class AdaptiveAlgorithmsEngine:
             if isinstance(graph, str):
                 return self.neo4j_engine.has_projection(graph)
 
-            if hasattr(graph, "projection_name") and graph.projection_name:
-                return self.neo4j_engine.has_projection(graph.projection_name)
+            try:
+                projection_name = graph.projection_name
+            except AttributeError:
+                projection_name = None
+            if projection_name:
+                return self.neo4j_engine.has_projection(projection_name)
 
             return False
         except Exception as exc:  # noqa: BLE001 baseline

@@ -384,7 +384,6 @@ def test_phase4_runner_respects_user_overrides() -> None:
         schema=DEFAULT_SCHEMA,
         llm=MagicMock(),
         embedding_model=MagicMock(),
-        graph_store=MagicMock(),
         acc_classifier=custom_acc,
         arc_classifier=custom_arc,
         decision_engine=mock_engine,

@@ -42,7 +42,7 @@ from __future__ import annotations
 
 import asyncio
 from abc import ABC, abstractmethod
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from typing import TYPE_CHECKING, Any
 
 from episteme_contracts.domain import (
@@ -108,6 +108,20 @@ def argmax(values: Sequence[float]) -> int:
 # ----------------------------------------------------------------------
 
 
+def _first_optional_attr(
+    obj: Any, readers: tuple[Callable[[Any], Any], ...], default: Any = None
+) -> Any:
+    """Return the first non-``None`` attribute read successfully via ``readers``."""
+    for reader in readers:
+        try:
+            value = reader(obj)
+        except AttributeError:
+            continue
+        if value is not None:
+            return value
+    return default
+
+
 class SyncEncoderEmbeddingModel:
     """Adapt a synchronous, tensor-returning encoder to :class:`EmbeddingModel`.
 
@@ -118,24 +132,36 @@ class SyncEncoderEmbeddingModel:
     """
 
     def __init__(self, encoder: Any, model_name: str | None = None) -> None:
-        if not hasattr(encoder, "encode"):
+        try:
+            encode_fn = encoder.encode
+        except AttributeError as exc:
             raise TypeError(
                 f"{type(encoder).__name__} has no .encode(list[str]) method; "
+                "it cannot be adapted to EmbeddingModel."
+            ) from exc
+        if not callable(encode_fn):
+            raise TypeError(
+                f"{type(encoder).__name__}.encode is not callable; "
                 "it cannot be adapted to EmbeddingModel."
             )
         self.encoder = encoder
         self.model_name: str = (
             model_name
-            or getattr(encoder, "model_name", None)
-            or getattr(encoder, "name", None)
+            or _first_optional_attr(
+                encoder, (lambda o: o.model_name, lambda o: o.name)
+            )
             or type(encoder).__name__
         )
-        self.device = getattr(encoder, "device", None)
+        self.device = _first_optional_attr(encoder, (lambda o: o.device,))
 
     def _encode(self, texts: list[str]) -> list[list[float]]:
         raw = self.encoder.encode(texts)
-        tolist = getattr(raw, "tolist", None)
-        rows = tolist() if callable(tolist) else raw
+        try:
+            tolist = raw.tolist
+        except AttributeError:
+            rows = raw
+        else:
+            rows = tolist() if callable(tolist) else raw
         return [[float(x) for x in row] for row in rows]
 
     async def aget_text_embedding(self, text: str) -> list[float]:
@@ -173,9 +199,10 @@ class HuggingFaceEmbeddingModel:
         self.model = AutoModel.from_pretrained(selected_model)
         self.model.to(self.device)
         self.model.eval()
-        self.dimension = (
-            self.model.config.hidden_size if hasattr(self.model, "config") else None
-        )
+        try:
+            self.dimension = self.model.config.hidden_size
+        except AttributeError:
+            self.dimension = None
 
     def fingerprint(self) -> dict[str, Any]:
         """Return deterministic Hugging Face embedding model configuration.
@@ -241,13 +268,29 @@ class ObservableEmbeddingModel:
         self.inner = inner
         self.model_name = (
             model_name
-            or getattr(inner, "model_name", None)
-            or getattr(inner, "model", None)
-            or getattr(inner, "_model_name", None)
+            or _first_optional_attr(
+                inner,
+                (lambda o: o.model_name, lambda o: o.model, lambda o: o._model_name),
+            )
             or type(inner).__name__
         )
-        self.device = getattr(inner, "device", None)
-        self.dimension = getattr(inner, "dimension", None)
+        self.device = _first_optional_attr(inner, (lambda o: o.device,))
+        self.dimension = _first_optional_attr(
+            inner, (lambda o: o.dimension, lambda o: o.embed_dim)
+        )
+
+    @property
+    def embed_dim(self) -> int | None:
+        """Return embedding vector dimensionality when known."""
+        return self.dimension
+
+    @property
+    def model_name_or_provider(self) -> str:
+        """Return explicit inner provider label or resolved model name."""
+        provider = _first_optional_attr(
+            self.inner, (lambda o: o.model_name_or_provider,)
+        )
+        return str(provider) if provider is not None else str(self.model_name)
 
     def fingerprint(self) -> dict[str, Any]:
         """Return deterministic observable embedding model configuration.
@@ -261,7 +304,7 @@ class ObservableEmbeddingModel:
 
         inner_fp = (
             self.inner.fingerprint()
-            if hasattr(self.inner, "fingerprint") and callable(self.inner.fingerprint)
+            if isinstance(self.inner, Fingerprintable)
             else fingerprint_method(self.inner)
         )
         return {
@@ -319,9 +362,6 @@ class ObservableEmbeddingModel:
 
         return embeddings
 
-    def __getattr__(self, name: str) -> Any:
-        return getattr(self.inner, name)
-
 
 def ensure_embedding_model(model: Any | None) -> EmbeddingModel | None:
     """Normalise a user-supplied object into an observable :class:`EmbeddingModel`.
@@ -344,11 +384,21 @@ def ensure_embedding_model(model: Any | None) -> EmbeddingModel | None:
     if isinstance(model, str):
         hf = HuggingFaceEmbeddingModel(model_name=model)
         return ObservableEmbeddingModel(hf, model_name=model)
-    if hasattr(model, "aget_text_embedding") and hasattr(
-        model, "aget_text_embedding_batch"
-    ):
+    if isinstance(model, EmbeddingModel):
         return ObservableEmbeddingModel(model)
-    if hasattr(model, "encode"):
+    try:
+        aget_one = model.aget_text_embedding
+        aget_batch = model.aget_text_embedding_batch
+    except AttributeError:
+        aget_one = None
+        aget_batch = None
+    if aget_one is not None and aget_batch is not None:
+        return ObservableEmbeddingModel(model)
+    try:
+        encode_fn = model.encode
+    except AttributeError:
+        encode_fn = None
+    if callable(encode_fn):
         sync_model = SyncEncoderEmbeddingModel(model)
         return ObservableEmbeddingModel(sync_model)
     raise TypeError(

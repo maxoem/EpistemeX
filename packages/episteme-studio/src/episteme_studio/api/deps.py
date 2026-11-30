@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import TYPE_CHECKING, Any, cast
 
 from fastapi import Depends, Request
@@ -15,6 +16,18 @@ from episteme_studio.settings import StudioSettings
 if TYPE_CHECKING:
     from episteme_studio.adapters.neo4j_reader import Neo4jReader
     from episteme_studio.services.graph_service import GraphService
+
+
+def read_app_state(
+    state: Any,
+    reader: Callable[[Any], Any],
+    default: Any = None,
+) -> Any:
+    """Safely read an explicit attribute from FastAPI ``app.state``."""
+    try:
+        return reader(state)
+    except AttributeError:
+        return default
 
 
 def get_settings(request: Request) -> StudioSettings:
@@ -46,9 +59,11 @@ def get_broker(request: Request) -> EventBroker:
     EventBroker
         Shared event broker.
     """
-    if not hasattr(request.app.state, "broker") or request.app.state.broker is None:
-        request.app.state.broker = EventBroker()
-    return cast(EventBroker, request.app.state.broker)
+    broker = read_app_state(request.app.state, lambda s: s.broker)
+    if broker is None:
+        broker = EventBroker()
+        request.app.state.broker = broker
+    return cast(EventBroker, broker)
 
 
 def get_registry(request: Request) -> RunRegistry:
@@ -64,9 +79,11 @@ def get_registry(request: Request) -> RunRegistry:
     RunRegistry
         In-memory run registry.
     """
-    if not hasattr(request.app.state, "registry") or request.app.state.registry is None:
-        request.app.state.registry = RunRegistry()
-    return cast(RunRegistry, request.app.state.registry)
+    registry = read_app_state(request.app.state, lambda s: s.registry)
+    if registry is None:
+        registry = RunRegistry()
+        request.app.state.registry = registry
+    return cast(RunRegistry, registry)
 
 
 def get_executor(request: Request) -> PipelineExecutor:
@@ -82,11 +99,13 @@ def get_executor(request: Request) -> PipelineExecutor:
     PipelineExecutor
         Subprocess execution manager.
     """
-    if not hasattr(request.app.state, "executor") or request.app.state.executor is None:
+    executor = read_app_state(request.app.state, lambda s: s.executor)
+    if executor is None:
         broker = get_broker(request)
         registry = get_registry(request)
-        request.app.state.executor = PipelineExecutor(registry, broker)
-    return cast(PipelineExecutor, request.app.state.executor)
+        executor = PipelineExecutor(registry, broker)
+        request.app.state.executor = executor
+    return cast(PipelineExecutor, executor)
 
 
 def get_run_service(
@@ -134,7 +153,7 @@ def get_neo4j_reader(request: Request) -> Neo4jReader:
     from episteme_studio.adapters.neo4j_reader import Neo4jReader
     from episteme_studio.api.errors import Neo4jUnavailableException
 
-    driver = getattr(request.app.state, "neo4j_driver", None)
+    driver = read_app_state(request.app.state, lambda s: s.neo4j_driver)
     if driver is None:
         raise Neo4jUnavailableException("Neo4j is not configured or offline.")
     settings = get_settings(request)
@@ -162,7 +181,7 @@ def get_graph_service(
     from episteme_studio.adapters.neo4j_reader import Neo4jReader
     from episteme_studio.services.graph_service import GraphService
 
-    driver = getattr(request.app.state, "neo4j_driver", None)
+    driver = read_app_state(request.app.state, lambda s: s.neo4j_driver)
     neo4j_reader = (
         Neo4jReader(driver=driver, database=settings.neo4j_database)
         if driver is not None
@@ -186,12 +205,11 @@ def get_overlay_service(request: Request) -> Any:
     """
     from episteme_studio.services.overlay_service import OverlayService
 
-    if (
-        not hasattr(request.app.state, "overlay_service")
-        or request.app.state.overlay_service is None
-    ):
-        request.app.state.overlay_service = OverlayService()
-    return cast(OverlayService, request.app.state.overlay_service)
+    overlay_service = read_app_state(request.app.state, lambda s: s.overlay_service)
+    if overlay_service is None:
+        overlay_service = OverlayService()
+        request.app.state.overlay_service = overlay_service
+    return cast(OverlayService, overlay_service)
 
 
 def get_config_service(
@@ -215,17 +233,16 @@ def get_config_service(
     from episteme_studio.adapters.artifact_reader import ArtifactReader
     from episteme_studio.services.config_service import ConfigService
 
-    if (
-        not hasattr(request.app.state, "config_service")
-        or request.app.state.config_service is None
-    ):
+    config_service = read_app_state(request.app.state, lambda s: s.config_service)
+    if config_service is None:
         reader = ArtifactReader(
             runs_dir=settings.runs_dir,
             artifacts_dir=settings.artifacts_dir,
             langfuse_host=settings.langfuse_host,
         )
-        request.app.state.config_service = ConfigService(reader=reader)
-    return cast(ConfigService, request.app.state.config_service)
+        config_service = ConfigService(reader=reader)
+        request.app.state.config_service = config_service
+    return cast(ConfigService, config_service)
 
 
 def get_metric_service(request: Request) -> Any:
@@ -244,29 +261,21 @@ def get_metric_service(request: Request) -> Any:
     from episteme_studio.adapters.neo4j_reader import Neo4jReader
     from episteme_studio.services.metric_service import MetricService
 
-    if (
-        not hasattr(request.app.state, "metric_service")
-        or request.app.state.metric_service is None
-    ):
-        driver = getattr(request.app.state, "neo4j_driver", None)
-        settings = get_settings(request)
-        reader = (
-            Neo4jReader(driver=driver, database=settings.neo4j_database)
-            if driver is not None
-            else None
-        )
-        request.app.state.metric_service = MetricService(neo4j_reader=reader)
+    metric_service = read_app_state(request.app.state, lambda s: s.metric_service)
+    driver = read_app_state(request.app.state, lambda s: s.neo4j_driver)
+    settings = get_settings(request)
+    reader = (
+        Neo4jReader(driver=driver, database=settings.neo4j_database)
+        if driver is not None
+        else None
+    )
+    if metric_service is None:
+        metric_service = MetricService(neo4j_reader=reader)
+        request.app.state.metric_service = metric_service
     else:
-        driver = getattr(request.app.state, "neo4j_driver", None)
-        settings = get_settings(request)
-        reader = (
-            Neo4jReader(driver=driver, database=settings.neo4j_database)
-            if driver is not None
-            else None
-        )
-        request.app.state.metric_service.set_neo4j_reader(reader)
+        metric_service.set_neo4j_reader(reader)
 
-    return cast(MetricService, request.app.state.metric_service)
+    return cast(MetricService, metric_service)
 
 
 def get_engine_settings_service(
@@ -291,10 +300,10 @@ def get_engine_settings_service(
     from episteme_studio.adapters.engine_storage import FileEngineSettingsStorage
     from episteme_studio.services.engine_settings_service import EngineSettingsService
 
-    if (
-        not hasattr(request.app.state, "engine_settings_service")
-        or request.app.state.engine_settings_service is None
-    ):
+    engine_settings_service = read_app_state(
+        request.app.state, lambda s: s.engine_settings_service
+    )
+    if engine_settings_service is None:
         reader = ArtifactReader(
             runs_dir=settings.runs_dir,
             artifacts_dir=settings.artifacts_dir,
@@ -306,12 +315,13 @@ def get_engine_settings_service(
             else None
         )
         storage = FileEngineSettingsStorage(storage_file)
-        request.app.state.engine_settings_service = EngineSettingsService(
+        engine_settings_service = EngineSettingsService(
             storage=storage,
             reader=reader,
             settings=settings,
         )
-    return cast(EngineSettingsService, request.app.state.engine_settings_service)
+        request.app.state.engine_settings_service = engine_settings_service
+    return cast(EngineSettingsService, engine_settings_service)
 
 
 def get_evaluation_service(
@@ -334,9 +344,10 @@ def get_evaluation_service(
     """
     from episteme_studio.services.evaluation_service import EvaluationService
 
-    if (
-        not hasattr(request.app.state, "evaluation_service")
-        or request.app.state.evaluation_service is None
-    ):
-        request.app.state.evaluation_service = EvaluationService.from_settings(settings)
-    return request.app.state.evaluation_service
+    evaluation_service = read_app_state(
+        request.app.state, lambda s: s.evaluation_service
+    )
+    if evaluation_service is None:
+        evaluation_service = EvaluationService.from_settings(settings)
+        request.app.state.evaluation_service = evaluation_service
+    return evaluation_service

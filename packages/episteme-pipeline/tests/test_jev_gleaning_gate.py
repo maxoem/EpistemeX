@@ -243,7 +243,7 @@ async def test_phase2_runner_uses_gleaning_gate():
         config=config,
         schema=DEFAULT_SCHEMA,
         llm=llm,
-        graph_store=graph_store,
+        checkpoint_store=graph_store,
         decision_engine=engine,
         ner_extractor=mock_extractor,
         entity_linker=mock_linker,

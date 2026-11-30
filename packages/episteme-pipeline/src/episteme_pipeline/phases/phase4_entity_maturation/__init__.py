@@ -20,7 +20,6 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from itertools import batched
 from typing import Any
 
 import numpy as np
@@ -28,7 +27,6 @@ import torch
 from episteme_contracts.domain import (
     EntityConception,
     L2Entity,
-    PhaseItemRecord,
 )
 from episteme_contracts.events import (
     EntityConceptionStratified,
@@ -36,7 +34,6 @@ from episteme_contracts.events import (
 )
 from episteme_contracts.fingerprint import Fingerprintable
 from episteme_contracts.protocols.models import EmbeddingModel
-from episteme_contracts.protocols.query import GraphReader
 from pydantic import BaseModel
 
 from episteme_pipeline.artifacts.execution import (
@@ -50,10 +47,8 @@ from episteme_pipeline.llm import ensure_structured_llm
 from episteme_pipeline.protocols.entity_maturation import ConceptionClustererProtocol
 from episteme_pipeline.protocols.extraction_strategies import as_tensor
 from episteme_pipeline.protocols.graph_store import (
-    GraphWriter,
     NoOpCheckpointStore,
     PhaseCheckpointStore,
-    ProcessingGraph,
 )
 from episteme_pipeline.protocols.phase_runner import PhaseRunner
 from episteme_pipeline.runtime.batch_executor import (
@@ -450,8 +445,8 @@ class Phase4EntityMaturationRunner(PhaseRunner[Phase3ArtifactsView]):
         Configuration options for maturation and conception stratification.
     llm : Any
         LLM backend used for structured description synthesis.
-    graph_store : ProcessingGraph | GraphReader | None, optional
-        Optional graph database client fallback.
+    checkpoint_store : PhaseCheckpointStore or None, optional
+        Optional within-stage checkpoint store.
     embedding_model : EmbeddingModel | None, optional
         Bi-encoder used to embed mention envelopes for dispersion and clustering.
     """
@@ -473,22 +468,16 @@ class Phase4EntityMaturationRunner(PhaseRunner[Phase3ArtifactsView]):
         config: Phase4EntityMaturationConfig,
         *,
         llm: Any,
-        graph_store: ProcessingGraph | GraphReader | PhaseCheckpointStore | None = None,
         checkpoint_store: PhaseCheckpointStore | None = None,
         embedding_model: EmbeddingModel | None = None,
         conception_clusterer: ConceptionClustererProtocol | None = None,
     ) -> None:
         self.config = config
         self.llm = ensure_structured_llm(llm)
-        self.graph_store = graph_store
         self._checkpoint_store: PhaseCheckpointStore = (
             checkpoint_store
             if checkpoint_store is not None
-            else (
-                graph_store
-                if isinstance(graph_store, PhaseCheckpointStore)
-                else NoOpCheckpointStore()
-            )
+            else NoOpCheckpointStore()
         )
         self.embedding_model: EmbeddingModel = (
             embedding_model or _default_embedding_model()
@@ -571,12 +560,7 @@ class Phase4EntityMaturationRunner(PhaseRunner[Phase3ArtifactsView]):
         """
         logger.info("Starting Entity Maturation batch synthesis...")
 
-        if input.entities:
-            all_entities = list(input.entities)
-        elif isinstance(self.graph_store, GraphReader):
-            all_entities = await self.graph_store.get_entities()
-        else:
-            all_entities = []
+        all_entities = list(input.entities)
 
         immature_entities = [e for e in all_entities if not e.is_mature]
         logger.info(
@@ -599,14 +583,6 @@ class Phase4EntityMaturationRunner(PhaseRunner[Phase3ArtifactsView]):
                 chunk_to_doc=chunk_to_doc,
             )
 
-        async def _on_maturation_batch(
-            batch_entities: list[L2Entity],
-            _records: list[PhaseItemRecord],
-        ) -> None:
-            if batch_entities and isinstance(self.graph_store, GraphWriter):
-                for sub_batch in batched(batch_entities, 500):
-                    await self.graph_store.upsert_entities(list(sub_batch))
-
         progress_task = f"Phase 4 Maturation: {len(immature_entities)} entities"
         with self.progress_scope(
             progress_task,
@@ -620,7 +596,6 @@ class Phase4EntityMaturationRunner(PhaseRunner[Phase3ArtifactsView]):
                 item_key_fn=lambda e: f"maturation::{e.id}",
                 process_item_fn=_maturation_item,
                 output_codec=PydanticOutputCodec(L2Entity),
-                on_batch_complete=_on_maturation_batch,
                 guard_systematic_failure=True,
             )
             result = await executor.execute(immature_entities, on_batch_advance=advance)
@@ -764,8 +739,6 @@ class Phase4EntityMaturationRunner(PhaseRunner[Phase3ArtifactsView]):
             envelopes = mention_envelopes
         elif input_envelopes:
             envelopes = list(input_envelopes)
-        elif isinstance(self.graph_store, GraphReader):
-            envelopes = await self.graph_store.get_entity_envelopes(entity.id)
         elif entity.textual_envelope:
             envelopes = [entity.textual_envelope]
         else:
