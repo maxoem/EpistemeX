@@ -16,8 +16,9 @@ flowchart TD
     subgraph Contracts ["packages/episteme-contracts (Pure Pydantic v2 + Protocols)"]
         C_FP["fingerprint.py (Fingerprintable, stable_fingerprint, dataclass find_components)"]
         C_Schema["schema.py (SchemaConfig, DEFAULT_SCHEMA)"]
-        C_Domain["domain.py & curation.py (L1-L3 Models, RefinementDelta, Ledgers)"]
-        C_Ports["protocols/* (PhaseRunner, PostForwardStage, DecisionEngine, TheorySubgraphQuery)"]
+        C_Domain["domain.py, curation.py & signatures.py (L1-L3 Models, RefinementDelta, Ledgers)"]
+        C_Run["runs.py, artifacts.py & events.py (Pure Manifest, Envelope & Event Schemas - ISSUE-122)"]
+        C_Ports["protocols/* (PhaseRunner, DecisionEngine, Query, Models)"]
     end
 
     subgraph Pipeline ["packages/episteme-pipeline (Runtime & Extraction Engine)"]
@@ -147,26 +148,28 @@ sequenceDiagram
 | **`episteme-contracts`** | Python stdlib + `pydantic>=2.0` | Pure data models & ABC/Protocols | **Zero upward imports** (`test_package_boundaries.py` AST check); owns `stable_fingerprint` and dataclass-safe `find_components()`. |
 | **`PipelineBuilder`** | Frozen Port Bundles (`ModelPorts`..`VerificationPorts`) | Constructor / builder DI | Replaces 23-kwarg `Pipeline.for_task` and reflective scraping in `PipelineFactory.build_standalone_refinement`. |
 | **`PhaseExecutor`** | `PhaseRunner` & `EpistemicQualityGate` | Async batch over `EpistemicStateView` | Passes immutable views; emits telemetry only via `EventEmitter` (never control flow). |
-| **`PostForwardRunner`** | Ordered `PostForwardStage` sequence | Async artifact-to-artifact transform | Uniform lineage hashing in `RunManifest.post_forward_lineage_fingerprints[stage_key]`; zero special-case `_run_refinement_stage()` code. |
+| **`PostForwardRunner`** | Ordered `PostForwardStage` sequence | Async artifact-to-artifact transform | Self-contained lineage hashing via `stage.fingerprint()` + `find_components(stage)` + `stage.config_fingerprint(config)` (`ISSUE-123`); zero prefix scraping or special-case `_run_refinement_stage()` code. |
 | **`ProjectionCoordinator`** | `ArtifactGraphProjector` (`Neo4j`) | Batched `latest_by_identity` overlays | Sidecar `ArtifactKind.VERIFICATION_VERDICT` envelopes join at projection time without churning `TheoryAtomArtifact` IDs. |
 | **`ManifestTracker`** | `Fingerprintable` components + ledgers | Synchronous deterministic SHA-256 | Traverses dataclass bundles; **explicitly ignores write-only sinks** (`VerificationTrajectorySink`) so replay writes never bust caches. |
 | **`episteme-studio`** | `episteme-contracts` + `ManifestTracker` / `Async Job Runner` | Sync reads / `sse-starlette` async jobs | Read endpoints use pure contract models; multi-second refinement/Lean verification never blocks FastAPI event loops. |
 
 ---
 
-## 4. Recommended Execution Sequencing: Suite 13 $\to$ Suite 12 (`flowchart LR`)
+## 4. Recommended Execution Sequencing: Suite 13 (Wave 1 $\to$ Wave 2) $\to$ Suite 14 & Suite 12 (`flowchart LR`)
 
-Always build **Suite 13 first**, because Suite 12 plugins import `episteme-contracts`, attach through `PostForwardStage`, and inject into `PipelineBuilder` port bundles. One zero-code fast-track exists: Suite 12's **Stage 0 validation spike** runs offline against existing `TheoryNet` JSON artifacts in parallel with `WP-1`.
+Always complete **Suite 13 Wave 2 (`WP-7`–`WP-12`)** before locking [`ISSUE-121`](../14-monorepo-cicd-and-governance/ISSUE-121-monorepo-cicd-hardening-and-plugin-isolation.md) PR CI gates and wiring Suite 12 runtime stages (`ISSUE-111`–`ISSUE-115`), because Suite 12 relies on self-contained `PostForwardStage` lineage hashing (`ISSUE-123`), slim `episteme-contracts` run/event schemas (`ISSUE-122`), and `epistemetrics[contracts]` (`ISSUE-122`). Suite 12's **Stage 0 validation spike** and standalone `episteme-formal` / `episteme-worldmodel` package skeletons can continue offline in parallel.
 
 ```mermaid
 flowchart LR
-    S0["Suite 12 Stage 0: 2-Week Offline Validation Spike (Zero Core Code Changes)"] -.->|"Runs in Parallel"| WP1
-    WP1["1. Suite 13 WP-1 (ISSUE-116): Extract episteme-contracts"] --> WP2["2. Suite 13 WP-2 (ISSUE-117): Engine 5-Service Split + PostForwardStage"]
-    WP1 --> WP4["Suite 13 WP-4 (ISSUE-119): uv Hygiene + Python 3.13 + AST Tests"]
-    WP1 --> WP5["Suite 13 WP-5 (ISSUE-120): README + Zensical Docs Refactor"]
-    WP1 -.->|"Unblocked Immediately After WP-1"| P23["Suite 12 Phase 2 & 3B: episteme-formal / episteme-worldmodel Skeletons"]
-    WP2 --> WP3["3. Suite 13 WP-3 (ISSUE-118): PipelineBuilder Port Bundles"]
-    WP3 --> P1C["4. Suite 12 Phase 1C (ISSUE-111): EpistemicVerificationService + Sidecars"]
-    P1C --> P4["5. Suite 12 Phase 3A & 4 (ISSUE-115 / ISSUE-114): Router, CalibratedCascade & Studio Async Jobs"]
-    P23 --> P4
+    W1["Suite 13 Wave 1 (WP-1..WP-6): Implemented"] --> WP7["WP-7 (ISSUE-122): Run/Event Contracts, Extras, src/ Layout & Studio Split"]
+    W1 --> WP8["WP-8 (ISSUE-123): Self-Contained PostForwardStage & Builder Split"]
+    WP7 --> WP9["WP-9 (ISSUE-124): Stage 1-8 Keys, run_from_stage & Protocol Split"]
+    WP8 --> WP9
+    WP9 --> WP10["WP-10 (ISSUE-125): Constructor Hygiene & Workspace Zero-getattr"]
+    WP10 --> WP11["WP-11 (ISSUE-126): docs/architecture/ C4 Overhaul"]
+    WP11 --> WP12["WP-12: pytest + ruff + zensical --strict"]
+    WP12 --> I121["Suite 14 (ISSUE-121): Leaf-Isolation & PR Strict-Docs CI"]
+    WP12 --> P1C["Suite 12 Phase 1C (ISSUE-111..ISSUE-115): Verification, World Models & Studio Async Jobs"]
+    W1 -.->|"Unblocked Since WP-1"| P23["Suite 12 Phase 2 & 3B: episteme-formal / episteme-worldmodel Skeletons"]
+    P23 --> P1C
 ```

@@ -29,6 +29,11 @@ Episteme has outgrown its single-engine origin. While its runtime already implem
 | [**ISSUE-118**](ISSUE-118-pipeline-builder-typed-port-bundles-and-component-discovery.md) | **Composition Root** | **Replace 23-Arg `Pipeline.for_task` with `PipelineBuilder` Port Bundles & Fix `find_components()`** | `episteme-pipeline` (`pipeline.py`, `runtime/`), `episteme-contracts` | Horizon 1 & 2 | High | `Implemented` |
 | [**ISSUE-119**](ISSUE-119-monorepo-uv-packaging-hygiene-and-plugin-isolation.md) | **Workspace Hygiene** | **Monorepo `uv` Packaging Discipline, Python `>=3.13` Alignment & Boundary Fitness Tests** | Root `pyproject.toml`, `packages/*`, `tests/architecture/` | Horizon 1 & 2 | High | `Implemented` |
 | [**ISSUE-120**](ISSUE-120-documentation-and-readme-systems-first-restructuring.md) | **Docs & Framing Shift** | **Systems-First Core, Epistemology-Scoped Domain: `README.md`, `zensical.toml` & Naming Redesign** | `README.md`, `zensical.toml`, `docs/`, `episteme-pipeline` docs | Horizon 1 & 2 | High | `Implemented` |
+| [**ISSUE-122**](ISSUE-122-slim-pipeline-extras-run-contracts-and-studio-decoupling.md) | **Wave 2: Packaging & Contracts** | **Slim `episteme-pipeline` Extras, Relocate Run/Artifact/Event Schemas & Decouple `episteme-studio` Read Plane** | `episteme-contracts`, `episteme-pipeline`, `episteme-studio`, `epistemetrics` | Horizon 1 & 2 | High | `Open` |
+| [**ISSUE-123**](ISSUE-123-self-contained-post-forward-lineage-and-extension-consolidation.md) | **Wave 2: Runtime Correctness** | **Self-Contained `PostForwardStage` Lineage Hashing & Consolidate Post-Core Extensions** | `episteme-pipeline` (`protocols/`, `runtime/`) | Horizon 1 & 2 | High | `Open` |
+| [**ISSUE-124**](ISSUE-124-canonical-stage-keys-renumbering-and-protocol-consolidation.md) | **Wave 2: Stage Keys & Protocols** | **Canonical `Stage 1`–`Stage 8` Keys, `run_from_stage()` Resumption & Protocol Consolidation** | `episteme-contracts`, `episteme-pipeline`, `zensical.toml` | Horizon 1 & 2 | High | `Open` |
+| [**ISSUE-125**](ISSUE-125-phase-constructor-hygiene-and-workspace-zero-getattr-enforcement.md) | **Wave 2: SOLID & AST Hygiene** | **Phase Constructor Dependency Hygiene & Workspace-Wide Zero-`getattr` Enforcement** | `episteme-pipeline`, `epistemetrics`, `episteme-studio`, `tests/architecture/` | Horizon 1 & 2 | Medium-High | `Open` |
+| [**ISSUE-126**](ISSUE-126-architecture-docs-c4-overhaul-diagram-accuracy-and-deduplication.md) | **Wave 2: Architecture Docs** | **`docs/architecture/` C4 Overhaul, Diagram Accuracy, `conformal_prediction.md` Wiring & Deduplication** | `docs/architecture/`, `zensical.toml` | Horizon 1 & 2 | High | `Open` |
 
 ---
 
@@ -38,18 +43,19 @@ For detailed **module-level wiring, hexagonal port boundaries, end-to-end runtim
 
 ```mermaid
 flowchart TD
-    Contracts["packages/episteme-contracts (Pure Pydantic v2 + Fingerprintable + Narrow Protocols)"]
-    Metrics["packages/epistemetrics (Graph Math + D-QBAF Solvers)"]
-    Pipeline["packages/episteme-pipeline (5-Service Runtime + Phases 1-6 + PostForwardStage)"]
-    Studio["packages/episteme-studio (FastAPI Workbench + React UI + Async Jobs)"]
+    Contracts["packages/episteme-contracts (Pure Pydantic v2: Domain + Run/Artifact/Event Schemas + Protocols)"]
+    Metrics["packages/epistemetrics (Graph Math + D-QBAF Solvers + Optional [contracts] Bridge)"]
+    Pipeline["packages/episteme-pipeline (src/ Layout + 5-Service Runtime + Stages 1-8 + Optional Extras)"]
+    Studio["packages/episteme-studio (FastAPI Read Plane via Contracts + Optional [worker] Extra)"]
     Formal["packages/episteme-formal (Opt-In Symbolic: Lean 4 / Pantograph / SMT)"]
     WM["packages/episteme-worldmodel (Opt-In World Models: Triage / Graph IR / JEPA[train])"]
 
     Pipeline --> Contracts
     Pipeline --> Metrics
+    Metrics -.->|"Optional [contracts] Extra"| Contracts
     Studio --> Contracts
-    Studio --> Pipeline
     Studio --> Metrics
+    Studio -.->|"Optional [worker] Extra"| Pipeline
     Formal --> Contracts
     WM --> Contracts
 ```
@@ -68,7 +74,12 @@ flowchart TD
 | **`WP-2`** | [**ISSUE-117**](ISSUE-117-execution-engine-decomposition-and-post-forward-stage-port.md) | `execution_engine.py` decomposed into 5 services + `PostForwardStage` + `post_forward_lineage_fingerprints`. | Unblocks `WP-3` & Suite 12 `FormalVerificationStage` / `EmpiricalOperationalizationStage`. |
 | **`WP-3`** | [**ISSUE-118**](ISSUE-118-pipeline-builder-typed-port-bundles-and-component-discovery.md) | Dataclass-safe `find_components()`, typed port bundles, and `PipelineBuilder` (no 23-arg constructor or reflection scraping). | Unblocks Suite 12 `VerificationPorts` & clean DI wiring. |
 | **`WP-4`** | [**ISSUE-119**](ISSUE-119-monorepo-uv-packaging-hygiene-and-plugin-isolation.md) | Python `>=3.13` parity, optional plugin isolation (`[formal]`, `[worldmodel]`, `worldmodel[train]`), and AST boundary fitness tests. | Enforces architectural invariants continuously in CI. |
-| **`WP-5`** | [**ISSUE-120**](ISSUE-120-documentation-and-readme-systems-first-restructuring.md) | Consolidated canonical landing page, accurate 8-stage `README.md`, 5-pillar `zensical.toml` nav, and Systems $\leftrightarrow$ Epistemology Rosetta Stone. | Aligns onboarding & contributor documentation cleanly. |
+| **`WP-5`** | [**ISSUE-120**](ISSUE-120-documentation-and-readme-systems-first-restructuring.md) | Consolidated canonical landing page, accurate 8-stage `README.md`, 5-pillar `zensical.toml` nav, and Systems $\leftrightarrow$ Epistemology Rosetta Stone. | `Implemented` (`Wave 1`) |
+| **`WP-7`** | [**ISSUE-122**](ISSUE-122-slim-pipeline-extras-run-contracts-and-studio-decoupling.md) | Pure run/artifact/event schemas in `episteme-contracts`, `episteme-pipeline` optional extras & `src/` layout, Studio read-plane decoupling, and `epistemetrics[contracts]`. | Unblocks `WP-9`/`WP-10`, `ISSUE-121` leaf/Docker CI & Suite 12 `ISSUE-112`. |
+| **`WP-8`** | [**ISSUE-123**](ISSUE-123-self-contained-post-forward-lineage-and-extension-consolidation.md) | Self-contained `PostForwardStage` lineage hashing (`find_components(stage)` + `config_fingerprint`) & `PipelineBuilder.with_dag_stages` / `with_post_forward_stages`. | Unblocks Suite 12 `ISSUE-111` / `ISSUE-115` shared `VerificationPorts` caching. |
+| **`WP-9`** | [**ISSUE-124**](ISSUE-124-canonical-stage-keys-renumbering-and-protocol-consolidation.md) | Canonical `Stage 1`–`Stage 8` keys, `run_from_stage(stage_key)` resumption API, and disjoint protocol namespaces across `contracts` and `pipeline`. | Unblocks `WP-10` & `WP-11`. |
+| **`WP-10`** | [**ISSUE-125**](ISSUE-125-phase-constructor-hygiene-and-workspace-zero-getattr-enforcement.md) | Remove dead `graph_store` / unused `Phase1Runner.llm` kwargs & expand `test_no_getattr_dispatch.py` across all 4 workspace `src/` trees. | Unblocks `WP-11` & locks `AGENTS.md` §2 invariants. |
+| **`WP-11`** | [**ISSUE-126**](ISSUE-126-architecture-docs-c4-overhaul-diagram-accuracy-and-deduplication.md) | C4 overhaul of `docs/architecture/`, un-orphan `conformal_prediction.md`, fix diagrams, rewrite `constrained_decoding.md`, delete `cross_cutting_concerns.md`. | Unblocks `WP-12` strict Zensical gate & `ISSUE-121` PR docs check. |
 
 ---
 
