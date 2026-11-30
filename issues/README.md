@@ -1,7 +1,7 @@
 # Issue & Feature Specification Registry
 
 This directory contains the structured engineering backlog, feature specifications, and research issues for **Episteme**
-(`episteme-pipeline`, `epistemetrics`, and `episteme-studio`).
+(`episteme-contracts`, `episteme-pipeline`, `epistemetrics`, and `episteme-studio`).
 
 The issues are decomposed from the master functional specification ([
 `requirements_glp_project.md`](issues/shared/requirements_glp_project.md)) and historical visual mapping audit ([
@@ -30,7 +30,8 @@ issues/
 ├── 10-decision-engine-and-jev/                # TypeSafe Jev, System 1 decision engine & dynamic gating
 ├── 11-epistemetrics-formal-concept/           # Formal & mathematical audit of epistemetrics suite
 ├── 12-neuro-symbolic-world-models-and-lean/   # Contracts extraction, opt-in Lean 4 & world models
-└── 13-core-architecture-and-docs-refactoring/ # Workspace dependency inversion, runtime split & docs redesign
+├── 13-core-architecture-and-docs-refactoring/ # Workspace dependency inversion, runtime split & docs redesign
+└── 14-monorepo-cicd-and-governance/           # Isolated CI/CD leaf checks, strict PR gates & plugin jobs
 ```
 
 ---
@@ -89,8 +90,9 @@ issues/
 | [**ISSUE-113**](12-neuro-symbolic-world-models-and-lean/ISSUE-113-lean4-formal-verification-oracle-and-logikey-adapter.md) | Opt-In Lean 4 Integration: Consistency Checking, Calculation & Deductive Verification | 12-Neuro-Symbolic & Lean | `episteme-formal` / `episteme-contracts` | Horizon 2 & 3   | High     | `Research`    |
 | [**ISSUE-114**](12-neuro-symbolic-world-models-and-lean/ISSUE-114-neuro-symbolic-interaction-dynamics-and-distillation.md) | Neuro-Symbolic Synergy: Cross-System Interaction Dynamics & Mode-2-to-Mode-1 Calibration | 12-Neuro-Symbolic & Lean | `episteme-formal` / `episteme-worldmodel` / `episteme-pipeline` / `epistemetrics` | Horizon 3 | Medium | `Research`    |
 | [**ISSUE-115**](12-neuro-symbolic-world-models-and-lean/ISSUE-115-epistemic-node-router-and-programmatic-empirical-world-models.md) | `EpistemicNodeRouter` (2×2 Hume's Fork) & Declarative Transition Graph World Models | 12-Neuro-Symbolic & Lean | `episteme-contracts` / `episteme-pipeline` / `episteme-worldmodel` / `episteme-formal` | Horizon 2 & 3 | High | `Research`    |
-| [**ISSUE-116**](13-core-architecture-and-docs-refactoring/ISSUE-116-extract-episteme-contracts-and-workspace-dependency-inversion.md) | Extract `packages/episteme-contracts/` & Break Workspace Dependency Inversion | 13-Core Arch & Docs | `episteme-contracts` / `episteme-pipeline` / `epistemetrics` / `episteme-studio` | Horizon 1 & 2 | High | `Proposal`    |
-| [**ISSUE-117**](13-core-architecture-and-docs-refactoring/ISSUE-117-execution-engine-decomposition-and-post-forward-stage-port.md) | Decompose `ArtifactExecutionEngine` & Introduce Generic `PostForwardStage` Port | 13-Core Arch & Docs | `episteme-pipeline` | Horizon 1 & 2 | High | `Proposal`    |
-| [**ISSUE-118**](13-core-architecture-and-docs-refactoring/ISSUE-118-pipeline-builder-typed-port-bundles-and-component-discovery.md) | Replace 23-Arg `Pipeline.for_task` with `PipelineBuilder` Port Bundles & Fix `find_components()` | 13-Core Arch & Docs | `episteme-pipeline` / `episteme-contracts` | Horizon 1 & 2 | High | `Proposal`    |
-| [**ISSUE-119**](13-core-architecture-and-docs-refactoring/ISSUE-119-monorepo-uv-packaging-hygiene-and-plugin-isolation.md) | Monorepo `uv` Packaging Hygiene, Plugin Isolation & Architecture Fitness Tests | 13-Core Arch & Docs | Workspace `pyproject.toml` / `packages/*` | Horizon 1 & 2 | High | `Proposal`    |
-| [**ISSUE-120**](13-core-architecture-and-docs-refactoring/ISSUE-120-documentation-and-readme-systems-first-restructuring.md) | Documentation, `README.md` & Terminology Redesign: "Systems-First Core, Epistemology-Scoped Domain" | 13-Core Arch & Docs | `README.md` / `zensical.toml` / `docs/` | Horizon 1 & 2 | High | `Proposal`    |
+| [**ISSUE-116**](13-core-architecture-and-docs-refactoring/ISSUE-116-extract-episteme-contracts-and-workspace-dependency-inversion.md) | Extract `packages/episteme-contracts/` & Break Workspace Dependency Inversion | 13-Core Arch & Docs | `episteme-contracts` / `episteme-pipeline` / `epistemetrics` / `episteme-studio` | Horizon 1 & 2 | High | `Implemented` |
+| [**ISSUE-117**](13-core-architecture-and-docs-refactoring/ISSUE-117-execution-engine-decomposition-and-post-forward-stage-port.md) | Decompose `ArtifactExecutionEngine` & Introduce Generic `PostForwardStage` Port | 13-Core Arch & Docs | `episteme-pipeline` | Horizon 1 & 2 | High | `Implemented` |
+| [**ISSUE-118**](13-core-architecture-and-docs-refactoring/ISSUE-118-pipeline-builder-typed-port-bundles-and-component-discovery.md) | Replace 23-Arg `Pipeline.for_task` with `PipelineBuilder` Port Bundles & Fix `find_components()` | 13-Core Arch & Docs | `episteme-pipeline` / `episteme-contracts` | Horizon 1 & 2 | High | `Implemented` |
+| [**ISSUE-119**](13-core-architecture-and-docs-refactoring/ISSUE-119-monorepo-uv-packaging-hygiene-and-plugin-isolation.md) | Monorepo `uv` Packaging Hygiene, Plugin Isolation & Architecture Fitness Tests | 13-Core Arch & Docs | Workspace `pyproject.toml` / `packages/*` | Horizon 1 & 2 | High | `Implemented` |
+| [**ISSUE-120**](13-core-architecture-and-docs-refactoring/ISSUE-120-documentation-and-readme-systems-first-restructuring.md) | Documentation, `README.md` & Terminology Redesign: "Systems-First Core, Epistemology-Scoped Domain" | 13-Core Arch & Docs | `README.md` / `zensical.toml` / `docs/` | Horizon 1 & 2 | High | `Implemented` |
+| [**ISSUE-121**](14-monorepo-cicd-and-governance/ISSUE-121-monorepo-cicd-hardening-and-plugin-isolation.md) | Monorepo CI/CD Hardening, Leaf-Package Isolation & Suite 12 Plugin Jobs | 14-Monorepo CI/CD | `.github/workflows/` / `packages/*` | Horizon 1 & 2 | High | `Open` |
