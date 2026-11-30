@@ -5,8 +5,6 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING, Any
 
-if TYPE_CHECKING:
-    from episteme_studio.adapters.artifact_reader import ArtifactReader
 from episteme_pipeline.config import PipelineConfig
 from episteme_pipeline.prompts.providers import (
     DefaultPromptProvider,
@@ -30,6 +28,9 @@ from episteme_studio.domain.config import (
     ResolvedPromptItem,
 )
 from episteme_studio.settings import check_env_var_set, get_env_var
+
+if TYPE_CHECKING:
+    from episteme_studio.adapters.artifact_reader import ArtifactReader
 
 # Environment variable mappings for pipeline configuration fields
 ENV_VAR_MAPPINGS: dict[str, str] = {
@@ -235,10 +236,10 @@ class ConfigService:
 
             # 2. Check for input source/anchor changes (Phase 1+)
             if earliest_invalid is None and source_paths is not None:
+                from episteme_contracts.fingerprint import stable_fingerprint
                 from episteme_pipeline.runs.fingerprints import (
                     fingerprint_existing_sources,
                     fingerprint_structural_anchor,
-                    stable_fingerprint,
                 )
 
                 source_fp = fingerprint_existing_sources(

@@ -4,8 +4,16 @@ import re
 from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
-if TYPE_CHECKING:
-    from episteme_pipeline.artifacts.execution import ArtifactCollection
+from episteme_contracts.domain import (
+    EpistemicDeficit,
+    L1Chunk,
+    L1Document,
+    L2Entity,
+    L2Triple,
+    TheoryAtom,
+    TheoryRelation,
+)
+from episteme_contracts.fingerprint import stable_fingerprint
 
 from episteme_pipeline.artifacts.codecs import (
     ChunkCodec,
@@ -26,16 +34,9 @@ from episteme_pipeline.artifacts.models import (
     GlobalRelationArtifact,
     MentionId,
 )
-from episteme_pipeline.contracts.domain import (
-    EpistemicDeficit,
-    L1Chunk,
-    L1Document,
-    L2Entity,
-    L2Triple,
-    TheoryAtom,
-    TheoryRelation,
-)
-from episteme_pipeline.runs.fingerprints import stable_fingerprint
+
+if TYPE_CHECKING:
+    from episteme_pipeline.artifacts.execution import ArtifactCollection
 
 
 def _scoped_artifact_id(

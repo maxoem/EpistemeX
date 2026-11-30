@@ -15,23 +15,24 @@ from typing import Any
 from unittest.mock import MagicMock
 
 import pytest
+from episteme_contracts.fingerprint import (
+    Fingerprintable,
+    find_components,
+    stable_fingerprint,
+)
+from episteme_contracts.protocols.decision import (
+    DecisionEngine,
+    DecisionNoulResult,
+    DecisionScore,
+)
+from episteme_contracts.protocols.phase import PipelineInput
 from episteme_pipeline.config import PipelineConfig
 from episteme_pipeline.decision.conformal import ConformalCalibrator
 from episteme_pipeline.decision.observable import ObservableDecisionEngine
 from episteme_pipeline.llm.cache import DiskCachedStructuredLLM
 from episteme_pipeline.pipeline import Pipeline
 from episteme_pipeline.prompts.models import StructuredPromptBundle
-from episteme_pipeline.protocols.decision import (
-    DecisionEngine,
-    DecisionNoulResult,
-    DecisionScore,
-)
-from episteme_pipeline.protocols.fingerprint import (
-    Fingerprintable,
-    find_components,
-)
 from episteme_pipeline.protocols.phase_runner import PhaseRunner
-from episteme_pipeline.runs.fingerprints import stable_fingerprint
 from pydantic import BaseModel, Field
 
 # ============================================================================
@@ -408,7 +409,6 @@ def test_should_audit_combines_engine_task_id_and_primitive():
 @pytest.mark.asyncio
 async def test_calibrator_drift_invalidates_phase_reuse(tmp_path):
     """Verify that recalibrating ConformalCalibrator on decision_engine invalidates prior run reuse."""
-    from episteme_pipeline.contracts.phase_contracts import PipelineInput
     from episteme_pipeline.runs.models import RunPhaseRecord, RunStatus
 
     class DummyPhase1(PhaseRunner):

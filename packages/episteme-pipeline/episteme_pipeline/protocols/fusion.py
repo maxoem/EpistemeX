@@ -1,13 +1,11 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from typing import TYPE_CHECKING
 
-from episteme_pipeline.protocols.fingerprint import Fingerprintable
+from episteme_contracts.curation import EpistemicCurationLedger
+from episteme_contracts.fingerprint import Fingerprintable
+
 from episteme_pipeline.protocols.graph_store import FusionGraph
-
-if TYPE_CHECKING:
-    from episteme_pipeline.contracts.phase_contracts import EpistemicCurationLedger
 
 
 class InstanceFusion(Fingerprintable, ABC):

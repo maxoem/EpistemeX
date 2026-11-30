@@ -14,7 +14,7 @@ import hashlib
 import os
 from collections.abc import Iterator
 from contextlib import contextmanager, nullcontext
-from typing import Protocol
+from typing import Protocol, runtime_checkable
 from uuid import uuid4
 
 try:  # pragma: no cover
@@ -46,6 +46,15 @@ class RunPublisher(Protocol):
         ...
 
 
+@runtime_checkable
+class _ScoreClient(Protocol):
+    """Protocol for Langfuse-compatible clients supporting ``create_score``."""
+
+    def create_score(self, **kwargs: Any) -> Any:
+        """Record a run-level evaluation score."""
+        ...
+
+
 class LangfusePublisher(RunPublisher):
     """Langfuse publisher that creates run-level spans and records evaluation metrics.
 
@@ -71,8 +80,12 @@ class LangfusePublisher(RunPublisher):
         if not self.client:
             return
 
-        run_id = getattr(manifest, "run_id", None) or getattr(report, "run_id", None)
-        status_str = str(getattr(report, "status", "unknown"))
+        run_id = (
+            manifest.run_id
+            if manifest is not None
+            else (report.run_id if report is not None else None)
+        )
+        status_str = str(report.status) if report is not None else "unknown"
 
         try:
             with self.client.start_as_current_observation(
@@ -83,9 +96,15 @@ class LangfusePublisher(RunPublisher):
                     "status": status_str,
                 },
             ) as summary_span:
-                artifact_counts = getattr(report, "artifact_counts_by_kind", {})
-                phase_counts = getattr(report, "artifact_counts_by_phase", {})
-                reused_counts = getattr(report, "reused_artifact_counts_by_kind", {})
+                artifact_counts = (
+                    report.artifact_counts_by_kind if report is not None else {}
+                )
+                phase_counts = (
+                    report.artifact_counts_by_phase if report is not None else {}
+                )
+                reused_counts = (
+                    report.reused_artifact_counts_by_kind if report is not None else {}
+                )
                 summary_span.update(
                     output={
                         "by_kind": dict(sorted(artifact_counts.items())),
@@ -101,7 +120,7 @@ class LangfusePublisher(RunPublisher):
             if run_id:
                 trace_id = hashlib.sha256(run_id.encode("utf-8")).hexdigest()[:32]
 
-            if hasattr(self.client, "create_score") and trace_id:
+            if isinstance(self.client, _ScoreClient) and trace_id:
                 self.client.create_score(
                     trace_id=trace_id,
                     name="pipeline_total_artifacts",

@@ -259,7 +259,7 @@ Pipeline gates have asymmetric consequences:
 1. **Irreversible Structural Gates (Phase 3b Latent Consolidation)**: Merging two distinct philosopher concepts or categories irreversibly corrupts the foundational graph topology. Phase 3b is allocated a tight risk budget ($w_{\text{p3b}} = 0.10 \implies \alpha_{\text{p3b}} = 0.005$).
 2. **Reversible Soft Gates (Phase 4 Argument Mining & Phase 5 Fusion)**: Soft-weighted edges and community discovery can tolerate more permissive exploration ($w_{\text{p4}} = 0.25 \implies \alpha_{\text{p4}} = 0.0125$).
 
-At pipeline initialization (`Pipeline.for_task()`), `PipelineConfig.sync_allocated_risk_budgets()` computes the per-phase $\alpha_m$ allocations and propagates them into each phase's configuration model.
+At pipeline initialization (`PipelineBuilder` / `PipelineFactory.resolve_components()`), `PipelineConfig.sync_allocated_risk_budgets()` computes the per-phase $\alpha_m$ allocations and propagates them into each phase's configuration model.
 
 ---
 

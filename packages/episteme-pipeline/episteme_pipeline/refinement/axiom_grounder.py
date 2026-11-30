@@ -27,15 +27,7 @@ import re
 from enum import Enum
 from typing import Any
 
-from pydantic import BaseModel, Field, field_validator
-
-from episteme_pipeline.artifacts.execution import (
-    ArtifactExecutionContext,
-    EpistemicStateView,
-)
-from episteme_pipeline.artifacts.subgraph_reader import ArtifactSubgraphReader
-from episteme_pipeline.config import HermeneuticRefinementConfig
-from episteme_pipeline.contracts.domain import (
+from episteme_contracts.domain import (
     EpistemicDeficit,
     EpistemicDeficitKind,
     L1Chunk,
@@ -46,6 +38,18 @@ from episteme_pipeline.contracts.domain import (
     TheoryAtom,
     TheoryRelation,
 )
+from episteme_contracts.fingerprint import Fingerprintable
+from episteme_contracts.protocols.decision import DecisionEngine, ModalStrengthResolver
+from episteme_contracts.protocols.extractors import EmbeddingModel
+from episteme_contracts.schema import DEFAULT_SCHEMA, SchemaConfig
+from pydantic import BaseModel, Field, field_validator
+
+from episteme_pipeline.artifacts.execution import (
+    ArtifactExecutionContext,
+    EpistemicStateView,
+)
+from episteme_pipeline.artifacts.subgraph_reader import ArtifactSubgraphReader
+from episteme_pipeline.config import HermeneuticRefinementConfig
 from episteme_pipeline.events.context import get_event_emitter
 from episteme_pipeline.events.models import EntityProcessed
 from episteme_pipeline.llm.structured import (
@@ -63,15 +67,11 @@ from episteme_pipeline.post_processing.theoretical_enrichment.projectors import 
     TheoryProjector,
 )
 from episteme_pipeline.prompts.models import StructuredPromptBundle
-from episteme_pipeline.protocols.decision import DecisionEngine
 from episteme_pipeline.protocols.extractors import (
-    EmbeddingModel,
     EntityLinker,
     NERExtractor,
     ensure_embedding_model,
 )
-from episteme_pipeline.protocols.fingerprint import Fingerprintable
-from episteme_pipeline.protocols.modality import ModalStrengthResolver
 from episteme_pipeline.protocols.prompts import PromptContextual
 from episteme_pipeline.refinement._shared import (
     compact_theory_lens,
@@ -86,7 +86,6 @@ from episteme_pipeline.refinement._shared import (
     resolve_schema_relation_type,
 )
 from episteme_pipeline.runs.fingerprints import fingerprint_method
-from episteme_pipeline.schema.default_schema import DEFAULT_SCHEMA, SchemaConfig
 from episteme_pipeline.utils.identifiers import dedup_preserve_order
 
 logger = logging.getLogger(__name__)

@@ -27,6 +27,28 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from episteme_contracts.curation import EpistemicCurationLedger, RelationOverride
+from episteme_contracts.domain import (
+    CandidatePair,
+    EntityConception,
+    EpistemicDeficitKind,
+    L1Chunk,
+    L1Document,
+    L2Entity,
+    L2Triple,
+    Measurement,
+    TenabilityResult,
+    TheoryAtom,
+    TheoryRelation,
+)
+from episteme_contracts.protocols.extractors import EmbeddingModel, RelationReranker
+from episteme_contracts.protocols.phase import PipelineInput
+from episteme_contracts.schema import (
+    DEFAULT_SCHEMA,
+    STRUCTURAL_EDGE_TYPES,
+    SchemaConfig,
+    StructuralRelationType,
+)
 from episteme_pipeline.artifacts.builders import (
     build_chunk_artifact,
     build_document_artifact,
@@ -71,24 +93,6 @@ from episteme_pipeline.config import (
     PipelineConfig,
     TheoreticalEnrichmentConfig,
 )
-from episteme_pipeline.contracts.domain import (
-    CandidatePair,
-    EntityConception,
-    EpistemicDeficitKind,
-    L1Chunk,
-    L1Document,
-    L2Entity,
-    L2Triple,
-    Measurement,
-    TenabilityResult,
-    TheoryAtom,
-    TheoryRelation,
-)
-from episteme_pipeline.contracts.phase_contracts import (
-    EpistemicCurationLedger,
-    PipelineInput,
-    RelationOverride,
-)
 from episteme_pipeline.events import MetricsObserver, PhaseReused, SimpleEventEmitter
 from episteme_pipeline.graph.in_memory_store import InMemoryGraphStore
 from episteme_pipeline.phases.phase1_foundation import Phase1Runner
@@ -119,11 +123,9 @@ from episteme_pipeline.protocols.argument_mining import (
     ARCClassifier,
 )
 from episteme_pipeline.protocols.extractors import (
-    EmbeddingModel,
     EntityLinker,
     GlobalRelationExtractor,
     NERExtractor,
-    RelationReranker,
 )
 from episteme_pipeline.protocols.phase_runner import PhaseRunner
 from episteme_pipeline.refinement import (
@@ -140,12 +142,6 @@ from episteme_pipeline.refinement.axiom_grounder import (
 from episteme_pipeline.runs.models import RunStatus
 from episteme_pipeline.runtime.pipeline_factory import PipelineFactory
 from episteme_pipeline.runtime.workflow_dag import WorkflowDAG
-from episteme_pipeline.schema.default_schema import (
-    DEFAULT_SCHEMA,
-    STRUCTURAL_EDGE_TYPES,
-    SchemaConfig,
-    StructuralRelationType,
-)
 
 
 class _OrthogonalEmbeddingModel(EmbeddingModel):
@@ -607,16 +603,37 @@ def _build_full_test_pipeline(
         schema=DEFAULT_SCHEMA,
         registry=_seed_kant_registry(),
     )
-    pipe = Pipeline.for_task(
-        llm=llm_stub,
-        relation_reranker=_StubReranker(),
-        embedding_model=embedder,
-        config=cfg,
-        projection_graph=projection_graph,
-        ner_extractor=_TwoChunkNERExtractor(tag=tag),
-        entity_linker=_NoOpEntityLinker(),
-        acc_classifier=_DuplicateClaimACCClassifier(),
-        arc_classifier=_NoOpARCClassifier(),
+    from episteme_pipeline.runtime import (
+        ArgumentMiningPorts,
+        ExtractionPorts,
+        ModelPorts,
+        PipelineBuilder,
+        StoragePorts,
+    )
+
+    pipe = (
+        PipelineBuilder(
+            config=cfg,
+            models=ModelPorts(
+                llm=llm_stub,
+                relation_reranker=_StubReranker(),
+                embedding_model=embedder,
+            ),
+        )
+        .with_storage(StoragePorts(projection_graph=projection_graph))
+        .with_extraction(
+            ExtractionPorts(
+                ner_extractor=_TwoChunkNERExtractor(tag=tag),
+                entity_linker=_NoOpEntityLinker(),
+            )
+        )
+        .with_argument_mining(
+            ArgumentMiningPorts(
+                acc_classifier=_DuplicateClaimACCClassifier(),
+                arc_classifier=_NoOpARCClassifier(),
+            )
+        )
+        .build()
     )
     for idx, phase in enumerate(pipe.phases):
         if isinstance(phase, Phase4Runner):
@@ -905,7 +922,7 @@ def test_fingerprint_curation_ledger_deterministic_across_pythonhashseed() -> No
     """Verify ``fingerprint_curation_ledger`` ignores ``PYTHONHASHSEED`` and pair order."""
     code = (
         "import sys; "
-        "from episteme_pipeline.contracts.phase_contracts import EpistemicCurationLedger; "
+        "from episteme_contracts.curation import EpistemicCurationLedger; "
         "from episteme_pipeline.runs.fingerprints import fingerprint_curation_ledger; "
         "flip = sys.argv[1] == 'flip'; "
         "must = {('b', 'a'), ('d', 'c')} if flip else {('a', 'b'), ('c', 'd')}; "
@@ -1851,7 +1868,7 @@ async def test_standalone_refinement_wires_premise_recoverer_and_handles_missing
         is True
     )
 
-    # Auto-discovery from Pipeline phases without getattr/hasattr
+    # Explicit LLM collaborator wiring without reflective phase-scraping
     p_llm = Phase3Runner(
         cfg.phase3,
         DEFAULT_SCHEMA,
@@ -1859,7 +1876,7 @@ async def test_standalone_refinement_wires_premise_recoverer_and_handles_missing
         embedding_model=_OrthogonalEmbeddingModel(),
         global_extractor=_OfflineGlobalExtractor(),
     )
-    standalone_pipe = Pipeline(phases=[p_llm], config=cfg)
+    standalone_pipe = Pipeline(phases=[p_llm], config=cfg, llm=llm_stub)
     assert isinstance(
         standalone_pipe.refinement_coordinator, ClosedLoopRefinementCoordinator
     )
@@ -2097,7 +2114,7 @@ async def test_orchestrated_refinement_reuse_on_identical_run_and_invalidation_o
     assert res1.manifest.status == RunStatus.COMPLETED
     assert coord1.refine_calls == 1
     assert res1.manifest.refinement_pass == 1
-    assert res1.manifest.refinement_lineage_fingerprint is not None
+    assert res1.manifest.post_forward_lineage_fingerprints.get("refinement") is not None
 
     # Run 2: identical inputs & config -> refinement skipped and reused
     events2: list[Any] = []

@@ -8,12 +8,13 @@ import re
 from collections.abc import Callable
 from typing import Any
 
+from episteme_contracts.protocols.query import GraphReader
+
 from episteme_pipeline.evaluation.extrinsic import (
     calculate_hits_at_k,
     calculate_mrr,
     calculate_ndcg,
 )
-from episteme_pipeline.protocols.graph_store import GraphReader
 
 
 def default_deterministic_embedder(

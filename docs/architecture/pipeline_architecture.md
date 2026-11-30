@@ -109,7 +109,7 @@ flowchart TB
 
 ## Phase-by-Phase Breakdown
 
-The theory-graph construction process is organized into sequential phase runners in [`Pipeline.for_task()`](../reference/pipeline.md):
+The theory-graph construction process is organized into sequential phase runners assembled by [`PipelineBuilder`](../reference/pipeline.md):
 
 ### Phase 1: Data Foundation (`Phase1Runner`)
 
@@ -171,7 +171,7 @@ The theory-graph construction process is organized into sequential phase runners
 - **Purpose**: Resolve entity-level epistemic drift across continuous extraction.
 - **Key Operations**:
   - **Epistemic Centroid Calculation**: Computes geometric centroid $C = \frac{1}{N} \sum E_{\text{ctx}}(T_i)$ of accumulated empirical envelopes from `input.entity_envelopes_by_id`.
-  - **Batch Epistemic Synthesis**: Synthesizes canonical descriptions to eliminate description mutation drift. Detailed in [Dense Alignment & Maturation](../concepts/dense_alignment.md#24-two-stage-entity-maturation-protocol).
+  - **Batch Epistemic Synthesis**: Synthesizes canonical descriptions to eliminate description mutation drift. Detailed in [Dense Alignment & Maturation](../concepts/dense_alignment.md#two-stage-entity-maturation-protocol).
 - **Emitted Artifacts**: Updated [`LinkedEntityArtifact`](../reference/artifacts.md) payloads (`is_mature=True`) that supersede raw Phase 2 entities via `ArtifactCollection` identity-key resolution.
 - **See**: [Phase 4: Entity Maturation Workflow](../workflow/4_entity_maturation/index.md).
 
@@ -217,7 +217,7 @@ The theory-graph construction process is organized into sequential phase runners
 
 ## Post-Processing & Analytical Passes
 
-Beyond core graph construction (Phases 1–6), modular post-processors can be attached via `Pipeline.for_task(..., post_processors=[...])` or enabled in `PipelineConfig`:
+Beyond core graph construction (Phases 1–6), modular post-processors and post-forward stages can be attached via `PipelineBuilder(...).with_refinement(RefinementPorts(post_processors=[...], post_forward_stages=[...]))` or enabled in `PipelineConfig`:
 
 ### Theoretical Enrichment & Tenability Evaluation (`TheoreticalEnrichmentRunner`)
 
@@ -288,7 +288,7 @@ flowchart TD
         direction TB
         Runners["Phase Runners"]
         Protocols["Protocols / ABCs:<br/>• GlobalRelationExtractor<br/>• RelationReranker<br/>• CrossEncoder<br/>• GraphReader / GraphWriter"]
-        Runners -.->|"Injected via Pipeline.for_task()"| Protocols
+        Runners -.->|"Injected via PipelineBuilder"| Protocols
     end
 
     subgraph MicroLevel ["Level 3: Micro-Level Data & Prompt Transformation (Strategy Pattern)"]
@@ -309,11 +309,11 @@ flowchart TD
 
 ### Level 1: Macro Extensibility (`PhaseRunner`, `WorkflowDAG`, & `EpistemicQualityGate`)
 
-- **Declarative Orchestration Trio (`runtime/`)**:
-  - **`PipelineFactory`**: Composition root that normalizes LLMs, embedders, rerankers, `DecisionEngine`, `ModalStrengthResolver`, `EpistemicQualityGate`s, and (when `config.refinement.max_refinement_cycles > 0`) wires `ResolvedPipelineComponents.deficit_detector`, `refinement_coordinator`, and shared `enrichment_runner` via `_build_theorynet_projector`, `resolve_components`, `build_phases`, and `create_for_task`.
+- **Declarative Orchestration (`runtime/`)**:
+  - **`PipelineBuilder` & `PipelineFactory`**: Composition root that normalizes LLMs, embedders, rerankers, `DecisionEngine`, `ModalStrengthResolver`, `EpistemicQualityGate`s, and (when `config.refinement.max_refinement_cycles > 0`) wires `ResolvedPipelineComponents.deficit_detector`, `refinement_coordinator`, and shared `enrichment_runner` via `_build_theorynet_projector`, `resolve_components`, `build_phases`, and `from_bundles`.
   - **`WorkflowDAG`**: Declarative topology graph resolving `WorkflowNode` dataflow dependencies (`reads_kinds` / `writes_kinds`), topological ordering, and per-phase quality gate bindings. Supports both linear pipelines and multi-branch research workflows.
-  - **`ArtifactExecutionEngine`**: Executes any `WorkflowDAG` and, when `_is_refinement_active()` holds (`refinement_coordinator` wired and `config.refinement.max_refinement_cycles > 0`), runs `_run_refinement_stage()` (`ClosedLoopRefinementCoordinator.refine(...)`) after the forward DAG loop, persists newly emitted artifacts, records `ArtifactReportEntry`s via `_record_new_artifacts_in_report()`, and preserves manifest fingerprints identically when `max_refinement_cycles == 0`.
-  - **`Pipeline` Facade (`pipeline.py`)**: Accepts and forwards optional `deficit_detector` and `refinement_coordinator` parameters on `Pipeline.__init__` and `Pipeline.for_task(...)`, constructing a standalone deterministic `ClosedLoopRefinementCoordinator` when `max_refinement_cycles > 0`.
+  - **`ArtifactExecutionEngine` & `PostForwardRunner`**: Executes any `WorkflowDAG` across five single-responsibility services (`ManifestTracker`, `RunHydrationService`, `PhaseExecutor`, `ProjectionCoordinator`, `PostForwardRunner`), invoking enabled `PostForwardStage` plugins (such as `ClosedLoopRefinementStage`) after the forward DAG loop, persisting newly emitted artifacts, recording `ArtifactReportEntry`s via `ManifestTracker.record_new_artifacts_in_report()`, and preserving forward manifest fingerprints identically when `max_refinement_cycles == 0`.
+  - **`Pipeline` Facade (`pipeline.py`)**: Exposes `Pipeline.builder(...)` and accepts optional `deficit_detector`, `refinement_coordinator`, and `post_forward_stages` parameters on `Pipeline.__init__`, constructing a standalone deterministic `ClosedLoopRefinementCoordinator` when `max_refinement_cycles > 0`.
 - **Inter-Phase Epistemic Quality Gates (`protocols/quality_gate.py`, `runtime/quality_gates.py`)**:
   - **`OntologyEntropyGate` (Post-Phase 2)**: Verifies Shannon entropy $H(\text{entity\_types}) \ge H_{\min}$, bounds single-type dominance ratio, and checks non-empty chunk entity density.
   - **`PercolationQualityGate` (Post-Phase 3b & Phase 5)**: Verifies that the largest merged equivalence class does not exceed $\rho_{\max} \cdot |E|$, preventing giant-component percolation collapse.
@@ -327,7 +327,7 @@ flowchart TD
 - **Phases vs. Post-Processors**:
   - **Core Phases (Phases 1–6)** form the sequential epistemic construction backbone: each stage depends on the ontology constructed by preceding stages.
   - **Post-Processors** (e.g., `TheoreticalEnrichmentRunner`, standalone Epistemetrics evaluation) run *after* core construction. They inspect, enrich, or score the synthesized graph without altering foundational entity/relation boundaries.
-  - **Ordering Rules**: In `Pipeline.for_task(...)`, `post_processors` and `extra_phases` are appended after Phase 6. When instantiating `Pipeline(phases=[...])` directly, runners can be arranged in any order, provided each runner's declared `input_view` is satisfied by the accumulated `ArtifactCollection`.
+  - **Ordering Rules**: In `PipelineBuilder` (`PipelineFactory.build_phases`), `post_processors` and `extra_phases` are appended after Phase 6. When instantiating `Pipeline(phases=[...])` directly, runners can be arranged in any order, provided each runner's declared `input_view` is satisfied by the accumulated `ArtifactCollection`.
 
 ### Level 2: Component Subsystem Injection (Protocols)
 
@@ -338,7 +338,7 @@ Rather than hardcoding algorithms into phase runners, subsystem behaviors are de
 - **`EmbeddingModel`**: Normalized embedding interface supporting LlamaIndex, sentence-transformers, or custom embedding providers.
 - **`EpistemicDeficitDetector` & Refinement Ports (`protocols/refinement.py`, `refinement/`)**: Top-down deficit detection (`TheoryNetDeficitDetector`), coordinator (`ClosedLoopRefinementCoordinator` implementing `HermeneuticRefinementCoordinator` and `TargetedRefinementPort`), and localized recovery ports (`LLMTheoryGuidedPremiseRecoverer`, `ConceptionConceptSplitter`, `TheoryGuidedAxiomGrounder`).
 
-These components are injected at composition time via `Pipeline.for_task(...)`, allowing alternative retrieval, reranking, or refinement strategies to be swapped without modifying phase runners.
+These components are injected at composition time via `PipelineBuilder` port bundles, allowing alternative retrieval, reranking, or refinement strategies to be swapped without modifying phase runners.
 
 ### Level 3: Micro-Level Data Transformation & Strategy Pattern
 

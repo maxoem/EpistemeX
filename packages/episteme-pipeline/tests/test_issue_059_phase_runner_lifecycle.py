@@ -10,6 +10,11 @@ from __future__ import annotations
 from unittest.mock import AsyncMock
 
 import pytest
+from episteme_contracts.domain import (
+    L1Chunk,
+)
+from episteme_contracts.protocols.phase import PipelineInput
+from episteme_contracts.schema import DEFAULT_SCHEMA
 from episteme_pipeline.artifacts.execution import (
     ArtifactCollection,
     ArtifactExecutionContext,
@@ -21,10 +26,6 @@ from episteme_pipeline.config import (
     Phase2Config,
     Phase4Config,
 )
-from episteme_pipeline.contracts.domain import (
-    L1Chunk,
-)
-from episteme_pipeline.contracts.phase_contracts import PipelineInput
 from episteme_pipeline.events.models import (
     ProgressAdvanced,
     ProgressCompleted,
@@ -50,7 +51,6 @@ from episteme_pipeline.phases.phase4_argument_mining.adu_segmenter import (
 )
 from episteme_pipeline.protocols.phase_runner import PhaseRunner
 from episteme_pipeline.runs.models import RunManifest
-from episteme_pipeline.schema.default_schema import DEFAULT_SCHEMA
 
 
 class DummyRunner(PhaseRunner[None]):

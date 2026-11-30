@@ -12,7 +12,7 @@ from enum import Enum
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
-    from episteme_pipeline.contracts.domain import SubGraph, TheoryAtom
+    from episteme_contracts.domain import SubGraph, TheoryAtom
 
 
 class InputFormatStrategy(str, Enum):

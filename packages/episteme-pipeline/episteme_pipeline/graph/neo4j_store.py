@@ -24,9 +24,7 @@ import re
 import threading
 from typing import Any
 
-from pydantic import BaseModel
-
-from episteme_pipeline.contracts.domain import (
+from episteme_contracts.domain import (
     EntityConception,
     L1Chunk,
     L2Entity,
@@ -39,6 +37,9 @@ from episteme_pipeline.contracts.domain import (
     TheoryAtom,
     TheoryRelation,
 )
+from episteme_contracts.schema import StructuralRelationType
+from pydantic import BaseModel
+
 from episteme_pipeline.graph.theory_graph_mapper import (
     theory_atom_to_graph_properties,
     theory_relation_from_graph_properties,
@@ -51,7 +52,6 @@ from episteme_pipeline.protocols.graph_store import (
     ProcessingGraph,
     ProjectionGraph,
 )
-from episteme_pipeline.schema.default_schema import StructuralRelationType
 
 logger = logging.getLogger(__name__)
 

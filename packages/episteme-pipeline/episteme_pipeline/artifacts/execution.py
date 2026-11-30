@@ -14,10 +14,25 @@ Implements:
 
 from __future__ import annotations
 
+from collections import deque
 from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, ClassVar
+
+from episteme_contracts.curation import CURATION_LEDGER_RESOLVER_TYPE
+from episteme_contracts.domain import (
+    CandidatePair,
+    EntityConception,
+    EpistemicDeficit,
+    L1Chunk,
+    L1Document,
+    L2Entity,
+    L2Triple,
+    TheoryAtom,
+    TheoryRelation,
+)
+from episteme_contracts.protocols.phase import PipelineInput
 
 from episteme_pipeline.artifacts.builders import parse_mention_id
 from episteme_pipeline.artifacts.models import (
@@ -38,21 +53,6 @@ from episteme_pipeline.artifacts.models import (
     TheoryRelationArtifact,
 )
 from episteme_pipeline.artifacts.subgraph_reader import ArtifactSubgraphReader
-from episteme_pipeline.contracts.domain import (
-    CandidatePair,
-    EntityConception,
-    EpistemicDeficit,
-    L1Chunk,
-    L1Document,
-    L2Entity,
-    L2Triple,
-    TheoryAtom,
-    TheoryRelation,
-)
-from episteme_pipeline.contracts.phase_contracts import (
-    CURATION_LEDGER_RESOLVER_TYPE,
-    PipelineInput,
-)
 from episteme_pipeline.runs.fingerprints import is_phase_unchanged
 from episteme_pipeline.runs.models import RunManifest
 
@@ -777,6 +777,39 @@ def _full_state_kwargs(collection: ArtifactCollection) -> dict[str, Any]:
     }
 
 
+def _atom_matches_perspective(atom: TheoryAtom, perspective: str) -> bool:
+    """Return whether ``atom`` belongs to the requested intensional ``perspective``.
+
+    Parameters
+    ----------
+    atom : TheoryAtom
+        Candidate Layer-3 theory atom.
+    perspective : str
+        Perspective identifier (``"all"``, ``"author"``, ``"asserted"``,
+        ``"suppositional"``, or an attributed agent/school name).
+
+    Returns
+    -------
+    bool
+        ``True`` if ``atom`` is admissible under ``perspective``.
+    """
+    active = perspective.strip().lower()
+    if active == "all":
+        return True
+    if atom.intensional_mode == "suppositional":
+        return active == "suppositional"
+    if active == "suppositional":
+        return False
+
+    attr_norm = (atom.attributed_to or "").strip().lower()
+    is_unattributed = attr_norm in ("", "author", "self")
+    if active in ("author", "asserted"):
+        return atom.intensional_mode in ("asserted", "historical") and is_unattributed
+    return attr_norm == active or (
+        atom.intensional_mode == "historical" and is_unattributed
+    )
+
+
 @dataclass(slots=True)
 class EpistemicStateView:
     """Base contract for cumulative inter-phase artifact views."""
@@ -839,6 +872,222 @@ class EpistemicStateView:
             Deterministic in-memory graph reader over this view's state.
         """
         return ArtifactSubgraphReader.from_view(self)
+
+    def _l3_atoms_and_relations(self) -> tuple[list[TheoryAtom], list[TheoryRelation]]:
+        """Return canonical L3 atoms/relations with raw L3 fallback.
+
+        Returns
+        -------
+        tuple of (list of TheoryAtom, list of TheoryRelation)
+            Active Layer-3 atoms and relations visible in this state view.
+        """
+        atoms = self.canonical_theory_atoms or self.theory_atoms
+        relations = self.canonical_theory_relations or self.theory_relations
+        return atoms, relations
+
+    def poset_ancestors(self, atom_ids: tuple[str, ...]) -> list[TheoryAtom]:
+        """Return root ``T_0`` and intermediate specialization ancestors for ``atom_ids``.
+
+        Parameters
+        ----------
+        atom_ids : tuple of str
+            Seed Layer-3 ``TheoryAtom`` identifiers.
+
+        Returns
+        -------
+        list of TheoryAtom
+            Strict ancestor atoms ordered from deepest root toward immediate parents.
+        """
+        if not atom_ids:
+            return []
+        atoms, relations = self._l3_atoms_and_relations()
+        atom_by_id = {atom.id: atom for atom in atoms}
+        parents_by_child: dict[str, list[str]] = {}
+        for rel in relations:
+            rel_norm = rel.relation_type.strip().upper()
+            if rel_norm in {"SPECIALIZES", "SPECIALIZES_TO", "SPECIALIZED_BY"}:
+                bucket = parents_by_child.setdefault(rel.target_id, [])
+                for parent_id in rel.effective_premise_ids:
+                    if parent_id != rel.target_id and parent_id not in bucket:
+                        bucket.append(parent_id)
+
+        seed_set = set(atom_ids)
+        seen: set[str] = set(seed_set)
+        queue: deque[str] = deque(atom_ids)
+        while queue:
+            current = queue.popleft()
+            for parent_id in parents_by_child.get(current, ()):
+                if parent_id not in seen:
+                    seen.add(parent_id)
+                    queue.append(parent_id)
+
+        distances: dict[str, int] = {aid: 0 for aid in seed_set}
+        max_iters = len(seen)
+        for _ in range(max_iters):
+            changed = False
+            for child_id in seen:
+                if child_id not in distances:
+                    continue
+                next_dist = distances[child_id] + 1
+                for parent_id in parents_by_child.get(child_id, ()):
+                    if parent_id in seed_set:
+                        continue
+                    if next_dist > distances.get(parent_id, 0):
+                        distances[parent_id] = next_dist
+                        changed = True
+            if not changed:
+                break
+
+        ancestor_ids = [
+            aid for aid in distances if aid not in seed_set and aid in atom_by_id
+        ]
+        ancestor_ids.sort(key=lambda aid: (-distances[aid], aid))
+        return [atom_by_id[aid] for aid in ancestor_ids]
+
+    def k_hop_cone(
+        self,
+        atom_ids: tuple[str, ...],
+        *,
+        perspective: str,
+        depth: int = 2,
+    ) -> tuple[list[TheoryAtom], list[TheoryRelation], tuple[str, ...]]:
+        """Return perspective-filtered atoms, relations, and excluded suppositional IDs.
+
+        Parameters
+        ----------
+        atom_ids : tuple of str
+            Seed Layer-3 ``TheoryAtom`` identifiers.
+        perspective : str
+            Perspective filter (e.g., ``"author"``, ``"all"``, or agent name).
+        depth : int, default 2
+            Maximum undirected relation hop distance from ``atom_ids``.
+
+        Returns
+        -------
+        tuple of (list of TheoryAtom, list of TheoryRelation, tuple of str)
+            Filtered cone atoms, induced relations, and excluded suppositional IDs.
+        """
+        atoms, relations = self._l3_atoms_and_relations()
+        atom_by_id = {atom.id: atom for atom in atoms}
+        adjacency: dict[str, set[str]] = {}
+        for rel in relations:
+            target = rel.target_id
+            for premise in rel.effective_premise_ids:
+                adjacency.setdefault(premise, set()).add(target)
+                adjacency.setdefault(target, set()).add(premise)
+
+        max_depth = max(0, depth)
+        visited: set[str] = set()
+        included_ids: set[str] = set()
+        excluded_suppositional: set[str] = set()
+        queue: deque[tuple[str, int]] = deque((aid, 0) for aid in atom_ids)
+
+        while queue:
+            aid, dist = queue.popleft()
+            if aid in visited:
+                continue
+            visited.add(aid)
+            atom = atom_by_id.get(aid)
+            if atom is None:
+                continue
+            if not _atom_matches_perspective(atom, perspective):
+                if atom.intensional_mode == "suppositional":
+                    excluded_suppositional.add(aid)
+                continue
+            included_ids.add(aid)
+            if dist < max_depth:
+                for neighbor in sorted(adjacency.get(aid, ())):
+                    if neighbor not in visited:
+                        queue.append((neighbor, dist + 1))
+
+        cone_atoms = sorted(
+            (atom_by_id[aid] for aid in included_ids),
+            key=lambda atom: atom.id,
+        )
+        cone_relations = sorted(
+            (
+                rel
+                for rel in relations
+                if rel.target_id in included_ids
+                and all(p in included_ids for p in rel.effective_premise_ids)
+            ),
+            key=lambda rel: rel.relation_id,
+        )
+        return cone_atoms, cone_relations, tuple(sorted(excluded_suppositional))
+
+    def contrastive_anchors(
+        self,
+        entity_ids: tuple[str, ...],
+        *,
+        perspective: str,
+    ) -> list[TheoryAtom]:
+        """Return polarity-opposed asserted atoms sharing canonical ``L2Entity`` referents.
+
+        Parameters
+        ----------
+        entity_ids : tuple of str
+            Canonical ``L2Entity`` identifiers to anchor contrastive claims.
+        perspective : str
+            Perspective filter applied alongside ``intensional_mode == "asserted"``.
+
+        Returns
+        -------
+        list of TheoryAtom
+            Contrastive asserted atoms ordered deterministically by ``id``.
+        """
+        target_entities = set(entity_ids)
+        if not target_entities:
+            return []
+
+        atoms, relations = self._l3_atoms_and_relations()
+        candidates = [
+            atom
+            for atom in atoms
+            if atom.intensional_mode == "asserted"
+            and _atom_matches_perspective(atom, perspective)
+            and bool(set(atom.entity_ids) & target_entities)
+        ]
+        if not candidates:
+            return []
+
+        cand_by_id = {atom.id: atom for atom in candidates}
+        matched_ids: set[str] = set()
+        pos_incident: set[str] = set()
+        neg_incident: set[str] = set()
+
+        for rel in relations:
+            pol = rel.polarity
+            endpoints = (*rel.effective_premise_ids, rel.target_id)
+            if pol < 0:
+                if rel.target_id in cand_by_id:
+                    target_ents = (
+                        set(cand_by_id[rel.target_id].entity_ids) & target_entities
+                    )
+                    for premise_id in rel.effective_premise_ids:
+                        if premise_id in cand_by_id and (
+                            set(cand_by_id[premise_id].entity_ids) & target_ents
+                        ):
+                            matched_ids.add(premise_id)
+                            matched_ids.add(rel.target_id)
+                for aid in endpoints:
+                    if aid in cand_by_id:
+                        neg_incident.add(aid)
+            elif pol > 0:
+                for aid in endpoints:
+                    if aid in cand_by_id:
+                        pos_incident.add(aid)
+
+        for eid in target_entities:
+            sharing = [atom.id for atom in candidates if eid in atom.entity_ids]
+            neg_sharing = [aid for aid in sharing if aid in neg_incident]
+            pos_sharing = [aid for aid in sharing if aid in pos_incident]
+            if neg_sharing and pos_sharing:
+                matched_ids.update(neg_sharing)
+                matched_ids.update(pos_sharing)
+
+        return sorted(
+            (cand_by_id[aid] for aid in matched_ids), key=lambda atom: atom.id
+        )
 
 
 @dataclass(slots=True)
@@ -1024,7 +1273,7 @@ class Phase4ArtifactsView(EpistemicStateView):
                 enrichments.append(payload)
 
         if enrichments:
-            from episteme_pipeline.contracts.domain import TenabilityResult
+            from episteme_contracts.domain import TenabilityResult
 
             edge_tenability_map: dict[str, float] = {}
             atom_enrichment_map: dict[str, TheoreticalEnrichmentArtifact] = {}

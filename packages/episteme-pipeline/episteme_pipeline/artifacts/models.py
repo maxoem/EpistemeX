@@ -12,9 +12,7 @@ from datetime import UTC, datetime
 from enum import StrEnum
 from typing import TYPE_CHECKING, Any, ClassVar, Literal, TypeVar
 
-from pydantic import BaseModel, Field, model_validator
-
-from episteme_pipeline.contracts.domain import (
+from episteme_contracts.domain import (
     EntityConception,
     EpistemicDeficit,
     EpistemicDeficitKind,
@@ -29,7 +27,8 @@ from episteme_pipeline.contracts.domain import (
     TheoryAtom,
     TheoryRelation,
 )
-from episteme_pipeline.schema.default_schema import StructuralRelationType
+from episteme_contracts.schema import StructuralRelationType
+from pydantic import BaseModel, Field, model_validator
 
 if TYPE_CHECKING:
     from episteme_pipeline.protocols.graph_projection import (

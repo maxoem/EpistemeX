@@ -60,7 +60,7 @@ enabling cross-document argument analysis and Theoriennetz (TF) community detect
   Requires `Phase5Config.theory_fusion_enabled = True`.
 - **Similarity Threshold**: Configured via `Phase5Config.fusion_similarity_threshold` (default: 0.85).
 - **Embedding Model**: Any LlamaIndex `BaseEmbedding` or `EmbeddingModel` protocol; injected via
-  `Pipeline.for_task(embedding_model=...)`.
+  `PipelineBuilder(..., models=ModelPorts(..., embedding_model=...))`.
 
 ## ADR References
 

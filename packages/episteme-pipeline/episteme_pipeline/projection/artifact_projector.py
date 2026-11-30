@@ -8,6 +8,15 @@ from dataclasses import dataclass, field
 from itertools import batched
 from typing import TYPE_CHECKING, Any
 
+from episteme_contracts.domain import (
+    L1Chunk,
+    L2Entity,
+    L2Triple,
+    TheoryAtom,
+    TheoryRelation,
+)
+from episteme_contracts.fingerprint import Fingerprintable
+from episteme_contracts.schema import SchemaConfig, StructuralRelationType
 from pydantic import BaseModel
 
 from episteme_pipeline.artifacts.models import (
@@ -17,25 +26,16 @@ from episteme_pipeline.artifacts.models import (
     TheoreticalEnrichmentArtifact,
     TheoryRelationArtifact,
 )
-from episteme_pipeline.contracts.domain import (
-    L1Chunk,
-    L2Entity,
-    L2Triple,
-    TheoryAtom,
-    TheoryRelation,
-)
 from episteme_pipeline.events import ArtifactProjected, get_event_emitter
 from episteme_pipeline.graph.theory_graph_mapper import (
     build_reified_inference_edges,
     theory_inference_node_properties,
 )
-from episteme_pipeline.protocols.fingerprint import Fingerprintable
 from episteme_pipeline.protocols.graph_projection import (
     GraphProjectionProtocol,
     ProjectionBatchAccumulator,
 )
 from episteme_pipeline.protocols.graph_store import ProjectionGraph
-from episteme_pipeline.schema.default_schema import SchemaConfig, StructuralRelationType
 
 if TYPE_CHECKING:
     from episteme_pipeline.artifacts.execution import ArtifactCollection

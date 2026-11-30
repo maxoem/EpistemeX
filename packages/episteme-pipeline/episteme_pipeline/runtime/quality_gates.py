@@ -28,6 +28,11 @@ from __future__ import annotations
 import math
 from typing import TYPE_CHECKING, Any, Literal
 
+from episteme_contracts.protocols.quality_gate import (
+    EpistemicQualityGate,
+    QualityGateResult,
+)
+
 from episteme_pipeline.artifacts.execution import (
     ArtifactCollection,
     ArtifactExecutionContext,
@@ -45,13 +50,9 @@ from episteme_pipeline.artifacts.models import (
 )
 from episteme_pipeline.config import PipelineConfig, QualityGatesConfig
 from episteme_pipeline.decision.observable import ObservableDecisionEngine
-from episteme_pipeline.protocols.quality_gate import (
-    EpistemicQualityGate,
-    QualityGateResult,
-)
 
 if TYPE_CHECKING:
-    from episteme_pipeline.protocols.decision import DecisionEngine
+    from episteme_contracts.protocols.decision import DecisionEngine
 
 
 def _build_gate_result(

@@ -13,8 +13,7 @@ from typing import Any
 
 import epistemetrics as em
 import networkx as nx
-
-from episteme_pipeline.contracts.domain import L1Chunk
+from episteme_contracts.domain import L1Chunk
 
 
 def _as_list(value: Any) -> list[str]:

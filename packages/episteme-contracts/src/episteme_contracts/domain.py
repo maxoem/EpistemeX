@@ -909,7 +909,7 @@ class TheoryRelation(BaseModel):
         int
             Sign of relational polarity (+1, -1, 0).
         """
-        from episteme_pipeline.schema.default_schema import DEFAULT_SCHEMA
+        from episteme_contracts.schema import DEFAULT_SCHEMA
 
         return DEFAULT_SCHEMA.resolve_edge_polarity(
             self.relation_type,
@@ -1034,7 +1034,7 @@ class CandidatePair(BaseModel):
         str
             Canonical pair key.
         """
-        from episteme_pipeline.runs.fingerprints import stable_fingerprint
+        from episteme_contracts.fingerprint import stable_fingerprint
 
         h_a = stable_fingerprint(self.entity_a.textual_envelope or self.entity_a.name)[
             :8

@@ -14,8 +14,8 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 
 if TYPE_CHECKING:
-    from episteme_pipeline.contracts.domain import TheoryAtom, TheoryRelation
-    from episteme_pipeline.schema.default_schema import SchemaConfig
+    from episteme_contracts.domain import TheoryAtom, TheoryRelation
+    from episteme_contracts.schema import SchemaConfig
 
 
 def union_find_components(n: int, edges: Sequence[tuple[int, int]]) -> list[list[int]]:

@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from episteme_pipeline.schema.default_schema import SchemaConfig
+from episteme_contracts.schema import SchemaConfig
 from episteme_studio.adapters.engine_storage import FileEngineSettingsStorage
 from episteme_studio.adapters.schema_mapper import SchemaMapper
 from episteme_studio.app import create_app

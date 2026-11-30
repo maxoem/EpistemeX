@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "episteme-contracts"
+version = "0.1.0"
+description = "Pure Pydantic v2 domain contracts, schema definitions, fingerprinting, and protocol ports for Episteme."
+requires-python = ">=3.13"
+dependencies = [
+    "pydantic>=2.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.0.3",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]

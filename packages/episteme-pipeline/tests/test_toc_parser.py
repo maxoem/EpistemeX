@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from episteme_pipeline.contracts.domain import GlobalStructuralAnchor
+from episteme_contracts.domain import GlobalStructuralAnchor
 from episteme_pipeline.phases.phase1_foundation.toc_parser import (
     AutoToCParser,
     FallbackToCParser,

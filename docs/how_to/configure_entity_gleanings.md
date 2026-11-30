@@ -21,7 +21,7 @@ iterations or until the LLM yields no new entities.
 To enable entity gleanings, update the `Phase2Config` in your pipeline configuration:
 
 ```python
-from pipeline.config import PipelineConfig, Phase2Config
+from episteme_pipeline.config import PipelineConfig, Phase2Config
 
 config = PipelineConfig(
     phase2=Phase2Config(

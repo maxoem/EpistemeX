@@ -11,6 +11,9 @@ Verifies that:
 from __future__ import annotations
 
 import pytest
+from episteme_contracts.domain import TheoryAtom, TheoryNet, TheoryRelation
+from episteme_contracts.protocols.phase import PipelineInput
+from episteme_contracts.schema import SchemaConfig
 from episteme_pipeline.artifacts.builders import (
     build_argument_relation_artifact,
 )
@@ -19,7 +22,6 @@ from episteme_pipeline.artifacts.execution import (
     ArtifactExecutionContext,
     Phase4ArtifactsView,
 )
-from episteme_pipeline.contracts.domain import TheoryAtom, TheoryNet, TheoryRelation
 from episteme_pipeline.evaluation.strategies import ArgumentationStrategy
 from episteme_pipeline.graph.in_memory_store import InMemoryGraphStore
 from episteme_pipeline.phases.phase6_theorynet.runner import Phase6Runner
@@ -29,7 +31,6 @@ from episteme_pipeline.projection.theorynet_projector import (
     derive_relation_warrant,
     get_cypher_projection_query,
 )
-from episteme_pipeline.schema.default_schema import SchemaConfig
 
 
 class TestTheoryRelationContracts:
@@ -386,7 +387,6 @@ class TestPhase6RunnerProjection:
             schema=SchemaConfig(),
             graph_store=graph_store,
         )
-        from episteme_pipeline.artifacts.execution import PipelineInput
         from episteme_pipeline.runs.models import RunManifest
 
         ctx = ArtifactExecutionContext(

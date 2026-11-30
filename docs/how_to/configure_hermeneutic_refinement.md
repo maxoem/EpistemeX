@@ -59,21 +59,27 @@ for deficit in view.to_domain_deficits():
 
 ## 3. Inject Custom Detectors or Handlers
 
-To emit deficits inside standalone `Phase6Runner` or `TheoreticalEnrichmentRunner` invocations or swap in a custom `EpistemicDeficitDetector` / `HermeneuticRefinementCoordinator`, pass instances into `Pipeline.for_task(...)`:
+To emit deficits inside standalone `Phase6Runner` or `TheoreticalEnrichmentRunner` invocations or swap in a custom `EpistemicDeficitDetector` / `HermeneuticRefinementCoordinator`, pass instances into `PipelineBuilder`:
 
 ```python
-from episteme_pipeline.pipeline import Pipeline
+from episteme_pipeline import (
+    DecisionPorts,
+    ModelPorts,
+    PipelineBuilder,
+    RefinementPorts,
+)
 from episteme_pipeline.refinement import TheoryNetDeficitDetector
 
 detector = TheoryNetDeficitDetector(config=config.refinement, schema=config.graph_schema)
 
-pipeline = Pipeline.for_task(
-    task="knowledge_graph",
-    config=config,
-    llm=llm,
-    embedding_model=embed_model,
-    decision_engine=decision_engine,
-    deficit_detector=detector,
+pipeline = (
+    PipelineBuilder(
+        config=config,
+        models=ModelPorts(llm=llm, embedding_model=embed_model, cross_encoder=reranker),
+    )
+    .with_decision(DecisionPorts(decision_engine=decision_engine))
+    .with_refinement(RefinementPorts(deficit_detector=detector))
+    .build(task="knowledge_graph")
 )
 ```
 

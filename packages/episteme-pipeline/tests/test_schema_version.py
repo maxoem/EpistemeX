@@ -1,8 +1,8 @@
 """Tests for schema_version on RunManifest and SchemaConfig."""
 
-from episteme_pipeline.contracts.phase_contracts import PipelineInput
+from episteme_contracts.protocols.phase import PipelineInput
+from episteme_contracts.schema import SchemaConfig
 from episteme_pipeline.pipeline import Pipeline
-from episteme_pipeline.schema.default_schema import SchemaConfig
 
 
 def test_schema_config_has_version_field():

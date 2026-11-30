@@ -1,14 +1,15 @@
 from abc import ABC, abstractmethod
 
-from episteme_pipeline.contracts.domain import (
+from episteme_contracts.domain import (
     L2Entity,
     TheoryAtom,
     TheoryRelation,
 )
+from episteme_contracts.fingerprint import Fingerprintable
+from episteme_contracts.protocols.query import GraphReader
+from episteme_contracts.schema import SchemaConfig
+
 from episteme_pipeline.protocols.extractors import GlobalRelationExtractor
-from episteme_pipeline.protocols.fingerprint import Fingerprintable
-from episteme_pipeline.protocols.graph_store import GraphReader
-from episteme_pipeline.schema.default_schema import SchemaConfig
 
 
 class ADUSegmenter(Fingerprintable, ABC):

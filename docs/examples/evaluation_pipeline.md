@@ -63,7 +63,7 @@ You can invoke the evaluation harness directly in code or tests:
 ```python
 import asyncio
 from episteme_pipeline.evaluation.harness import EvaluationHarness
-from episteme_pipeline.contracts.domain import TheoryNet
+from episteme_contracts.domain import TheoryNet
 
 harness = EvaluationHarness()
 

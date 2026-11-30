@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from episteme_contracts.schema import SchemaConfig
 from episteme_pipeline.llm import (
     LlamaIndexStructuredLLMAdapter,
     StructuredPredictionError,
@@ -9,7 +10,6 @@ from episteme_pipeline.llm.structured import sanitize_structured_output
 from episteme_pipeline.phases.phase2_entity_discovery.ner_extractor import (
     LLMNERExtractor,
 )
-from episteme_pipeline.schema.default_schema import SchemaConfig
 from llama_index.core import PromptTemplate
 from pydantic import BaseModel
 

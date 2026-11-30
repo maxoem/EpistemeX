@@ -6,7 +6,7 @@
 | **Domain / Category** | `13-Core Architecture & Docs Refactoring` (Technical Documentation, Information Architecture, `README.md`, `zensical.toml`) |
 | **Target Paths** | [`README.md`](../../README.md), [`zensical.toml`](../../zensical.toml), [`docs/index.md`](../../docs/index.md), [`docs/overview.md`](../../docs/overview.md), [`docs/architecture/overview.md`](../../docs/architecture/overview.md), [`docs/concepts/glossary.md`](../../docs/concepts/glossary.md) |
 | **Priority** | **High** |
-| **Status** | `Proposal` |
+| **Status** | `Implemented` |
 | **Roadmap Horizon** | Horizon 1 & 2 |
 | **Prerequisites** | Coordinates with [ISSUE-116](ISSUE-116-extract-episteme-contracts-and-workspace-dependency-inversion.md) – [ISSUE-119](ISSUE-119-monorepo-uv-packaging-hygiene-and-plugin-isolation.md) |
 | **Governing ADR & Plan** | [ADR-0026 Proposal](ADR-0026-PROPOSAL-contract-first-workspace-modular-runtime-and-systems-first-framing.md) \| [Execution Plan (`WP-5`)](EXECUTION-PLAN.md) |
@@ -85,7 +85,7 @@ Consolidate the current 6 slightly overlapping pillars into **5 crisp Diátaxis 
 
 ## 5. Acceptance Criteria
 
-- [ ] Consolidate `docs/index.md` and `docs/overview.md` into one canonical `docs/index.md`, update `zensical.toml` `"Home" = "index.md"`, and delete broken `../paper/index.md` references.
-- [ ] Rewrite root [`README.md`](../../README.md) with accurate package table, 8-stage + post-forward diagram, Systems-First positioning, `PipelineBuilder` quickstart, and the Systems $\leftrightarrow$ Epistemology Rosetta Stone.
-- [ ] Reorganize `zensical.toml` into the 5-pillar Diátaxis structure with per-package API reference subsections and fix all stale version/phase/ADR counts (`Python >= 3.13`, 8 forward stages, 25+ ADRs) across `docs/`.
-- [ ] Verify clean documentation build via `rtk uv run zensical build --strict` with zero broken relative links.
+- [x] Consolidate `docs/index.md` and `docs/overview.md` into one canonical `docs/index.md`, update `zensical.toml` `"Home" = "index.md"`, and delete broken `../paper/index.md` references.
+- [x] Rewrite root [`README.md`](../../README.md) with accurate package table, 8-stage + post-forward diagram, Systems-First positioning, `PipelineBuilder` quickstart, and the Systems $\leftrightarrow$ Epistemology Rosetta Stone.
+- [x] Reorganize `zensical.toml` into the 5-pillar Diátaxis structure with per-package API reference subsections and fix all stale version/phase/ADR counts (`Python >= 3.13`, 8 forward stages, 25+ ADRs) across `docs/`.
+- [x] Verify clean documentation build via `rtk uv run zensical build --strict` with zero broken relative links.

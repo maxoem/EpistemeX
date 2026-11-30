@@ -89,7 +89,8 @@ class LLMADUSegmenter(ADUSegmenter):
             Dictionary containing class identifier, prompt template, and LLM fingerprint.
         """
 
-        from episteme_pipeline.protocols.fingerprint import Fingerprintable
+        from episteme_contracts.fingerprint import Fingerprintable
+
         from episteme_pipeline.runs.fingerprints import fingerprint_method
 
         return {

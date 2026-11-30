@@ -11,6 +11,9 @@ import logging
 import math
 from typing import Any, Literal
 
+from episteme_contracts.domain import TheoryAtom, TheoryNet, TheoryRelation
+from episteme_contracts.protocols.decision import ModalStrengthResolver
+from episteme_contracts.schema import SchemaConfig
 from epistemetrics.core.models import RelationType, TheoryEdge, TheoryNode
 from epistemetrics.epistemic.qbaf import (
     GradualSemanticsModel,
@@ -19,10 +22,7 @@ from epistemetrics.epistemic.qbaf import (
 )
 
 from episteme_pipeline.artifacts.execution import Phase4ArtifactsView
-from episteme_pipeline.contracts.domain import TheoryAtom, TheoryNet, TheoryRelation
 from episteme_pipeline.decision.modal_resolver import StructuralistModalResolver
-from episteme_pipeline.protocols.modality import ModalStrengthResolver
-from episteme_pipeline.schema.default_schema import SchemaConfig
 
 logger = logging.getLogger(__name__)
 
@@ -233,7 +233,7 @@ class TheoryNetProjector:
         dict of str to Any
             Projector configuration and dependency fingerprints.
         """
-        from episteme_pipeline.protocols.fingerprint import Fingerprintable
+        from episteme_contracts.fingerprint import Fingerprintable
 
         return {
             "class": self.__class__.__name__,

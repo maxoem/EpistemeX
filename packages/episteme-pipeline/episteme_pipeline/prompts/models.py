@@ -74,7 +74,7 @@ class StructuredPromptBundle(BaseModel):
         DecisionQuestion
             Instantiated typed decision question specification.
         """
-        from episteme_pipeline.protocols.decision import DecisionQuestion
+        from episteme_contracts.protocols.decision import DecisionQuestion
 
         return DecisionQuestion.from_bundle(
             bundle=self,

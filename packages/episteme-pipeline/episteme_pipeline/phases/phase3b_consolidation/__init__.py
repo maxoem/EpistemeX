@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from episteme_contracts.protocols.decision import DecisionEngine
+from episteme_contracts.protocols.query import GraphReader
+
 from episteme_pipeline.artifacts.builders import build_canonicalization_artifact
 from episteme_pipeline.artifacts.execution import (
     ArtifactCollection,
@@ -18,9 +21,8 @@ from episteme_pipeline.phases.phase3b_consolidation.clustering import (
 from episteme_pipeline.phases.phase3b_consolidation.consolidation import (
     LatentGraphConsolidation,
 )
-from episteme_pipeline.protocols.decision import DecisionEngine
 from episteme_pipeline.protocols.fusion import InstanceFusion
-from episteme_pipeline.protocols.graph_store import FusionGraph, GraphReader
+from episteme_pipeline.protocols.graph_store import FusionGraph
 from episteme_pipeline.protocols.phase_runner import PhaseRunner
 
 

@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Generic, TypeVar
 
 if TYPE_CHECKING:
-    from episteme_pipeline.protocols.decision import DecisionScore
+    from episteme_contracts.protocols.decision import DecisionScore
 
 T = TypeVar("T")
 

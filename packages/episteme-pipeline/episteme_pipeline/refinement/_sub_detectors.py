@@ -16,10 +16,8 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any
 
-from episteme_pipeline.artifacts.execution import EpistemicStateView
-from episteme_pipeline.artifacts.models import TheoreticalEnrichmentArtifact
-from episteme_pipeline.config import HermeneuticRefinementConfig
-from episteme_pipeline.contracts.domain import (
+from episteme_contracts.curation import EpistemicCurationLedger
+from episteme_contracts.domain import (
     EpistemicDeficit,
     EpistemicDeficitKind,
     L2Entity,
@@ -27,7 +25,11 @@ from episteme_pipeline.contracts.domain import (
     TheoryAtom,
     TheoryRelation,
 )
-from episteme_pipeline.contracts.phase_contracts import EpistemicCurationLedger
+from episteme_contracts.schema import SchemaConfig
+
+from episteme_pipeline.artifacts.execution import EpistemicStateView
+from episteme_pipeline.artifacts.models import TheoreticalEnrichmentArtifact
+from episteme_pipeline.config import HermeneuticRefinementConfig
 from episteme_pipeline.refinement._detector_analysis import (
     METADATA_PARAM_KEYS,
     DetectorStateAnalysis,
@@ -36,7 +38,6 @@ from episteme_pipeline.refinement._detector_analysis import (
     extract_required_dimensions,
     lookup_edge_tenability,
 )
-from episteme_pipeline.schema.default_schema import SchemaConfig
 from episteme_pipeline.utils.identifiers import dedup_preserve_order
 
 

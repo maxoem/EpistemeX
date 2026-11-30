@@ -14,11 +14,12 @@ import json
 from pathlib import Path
 from typing import Any
 
-from episteme_pipeline.contracts.domain import (
+from episteme_contracts.domain import (
     L1Chunk,
     L2Triple,
     PhaseItemRecord,
 )
+
 from episteme_pipeline.protocols.graph_store import PhaseCheckpointStore
 
 

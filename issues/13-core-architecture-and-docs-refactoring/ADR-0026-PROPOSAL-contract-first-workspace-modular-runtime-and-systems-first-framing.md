@@ -1,6 +1,6 @@
 # [ADR-0026 Proposal] Contract-First Workspace Dependency Inversion, Decomposed Runtime & Systems-First Documentation Framing
 
-- **Status:** Proposed
+- **Status:** Accepted (Implemented in [`docs/adr/0026-contract-first-workspace-modular-runtime-and-systems-first-framing.md`](../../docs/adr/0026-contract-first-workspace-modular-runtime-and-systems-first-framing.md))
 - **Date:** 2026-11-26
 - **Extends:** [ADR-0008](../../docs/adr/0008-diataxis-documentation-framework.md) (Diátaxis Documentation), [ADR-0017](../../docs/adr/0017-explicit-batch-contracts-and-bulk-io.md) (Artifact-Native Execution), [ADR-0018](../../docs/adr/0018-decision-engine-architecture-and-contracts.md) (Decision Engine), [ADR-0021](../../docs/adr/0021-incremental-corpus-evolution-and-persistent-hitl-constraint-ledger.md) (Incremental Corpus & Curation Ledgers), [ADR-0024](../../docs/adr/0024-closed-loop-hermeneutic-refinement.md) (Closed-Loop Refinement)
 - **Prerequisite Foundation For:** [ADR-0025 Proposal](../12-neuro-symbolic-world-models-and-lean/ADR-0025-PROPOSAL-epistemic-commit-cascade-and-world-models.md)

@@ -11,14 +11,7 @@ import math
 import re
 from typing import Any
 
-from episteme_pipeline.artifacts.execution import (
-    ArtifactCollection,
-    Phase1ArtifactsView,
-    Phase2ArtifactsView,
-    Phase3ArtifactsView,
-    Phase4ArtifactsView,
-)
-from episteme_pipeline.contracts.domain import (
+from episteme_contracts.domain import (
     L1Chunk,
     L2Entity,
     L2Triple,
@@ -28,16 +21,24 @@ from episteme_pipeline.contracts.domain import (
     TheoryAtom,
     TheoryRelation,
 )
+from episteme_contracts.schema import (
+    DEFAULT_SCHEMA,
+    StructuralRelationType,
+)
+
+from episteme_pipeline.artifacts.execution import (
+    ArtifactCollection,
+    Phase1ArtifactsView,
+    Phase2ArtifactsView,
+    Phase3ArtifactsView,
+    Phase4ArtifactsView,
+)
 from episteme_pipeline.graph.theory_graph_mapper import (
     is_theory_edge,
     theory_relation_from_graph_properties,
     theory_relation_to_graph_properties,
 )
 from episteme_pipeline.protocols.graph_store import ProcessingGraph
-from episteme_pipeline.schema.default_schema import (
-    DEFAULT_SCHEMA,
-    StructuralRelationType,
-)
 
 
 def deterministic_text_embedding(text: str, dim: int = 128) -> list[float]:

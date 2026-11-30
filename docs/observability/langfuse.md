@@ -19,9 +19,9 @@ To use Langfuse:
 
 ```python
 import os
-from pipeline import Pipeline
-from pipeline.events import SimpleEventEmitter, LangfuseObserver
-from pipeline.runs.observability import run_observability_context
+from episteme_pipeline import Pipeline
+from episteme_pipeline.events import SimpleEventEmitter, LangfuseObserver
+from episteme_pipeline.runs.observability import run_observability_context
 
 # 1. Instantiate the event emitter and inject LangfuseObserver
 emitter = SimpleEventEmitter()
@@ -108,8 +108,8 @@ When `DiskCachedStructuredLLM` serves a prediction from local cache:
 Episteme supports managing and versioning prompt bundles in Langfuse via `LangfusePromptProvider`.
 
 ```python
-from pipeline.prompts import LangfusePromptProvider
-from pipeline.config import PipelineConfig
+from episteme_pipeline.prompts import LangfusePromptProvider
+from episteme_pipeline.config import PipelineConfig
 
 # 1. Initialize prompt provider (with automatic fallback to local defaults)
 prompt_provider = LangfusePromptProvider()

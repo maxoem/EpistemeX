@@ -11,17 +11,18 @@ import hashlib
 import logging
 from typing import TYPE_CHECKING, Any
 
-if TYPE_CHECKING:
-    from episteme_pipeline.config import GleaningConfig
+from episteme_contracts.domain import L2Entity, TheoryAtom
+from episteme_contracts.fingerprint import Fingerprintable
+from episteme_contracts.protocols.decision import DecisionEngine, GleaningStoppingOracle
 
-from episteme_pipeline.contracts.domain import L2Entity, TheoryAtom
 from episteme_pipeline.decision.cascade import should_audit_deterministically
 from episteme_pipeline.events.context import get_event_emitter
 from episteme_pipeline.events.models import DecisionGatingTriggered
 from episteme_pipeline.prompts.default_prompts import DECISION_GLEANING_QUESTION
 from episteme_pipeline.prompts.models import StructuredPromptBundle
-from episteme_pipeline.protocols.decision import DecisionEngine, GleaningStoppingOracle
-from episteme_pipeline.protocols.fingerprint import Fingerprintable
+
+if TYPE_CHECKING:
+    from episteme_pipeline.config import GleaningConfig
 
 logger = logging.getLogger(__name__)
 

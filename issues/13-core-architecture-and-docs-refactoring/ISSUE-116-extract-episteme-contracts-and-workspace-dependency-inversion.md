@@ -6,7 +6,7 @@
 | **Domain / Category** | `13-Core Architecture & Docs Refactoring` (Packaging, Dependency Inversion, Pure Domain Contracts) |
 | **Target Package(s)** | `packages/episteme-contracts/` (new), `packages/episteme-pipeline/`, `packages/epistemetrics/`, `packages/episteme-studio/` |
 | **Priority** | **High** (Blocking Prerequisite for `ISSUE-117`, `ISSUE-118`, and Suite 12 packages) |
-| **Status** | `Proposal` |
+| **Status** | `Implemented` |
 | **Roadmap Horizon** | Horizon 1 & 2 |
 | **Governing ADR & Plan** | [ADR-0026 Proposal](ADR-0026-PROPOSAL-contract-first-workspace-modular-runtime-and-systems-first-framing.md) \| [Execution Plan (`WP-1`)](EXECUTION-PLAN.md) |
 
@@ -115,7 +115,7 @@ class TheorySubgraphQuery(Protocol):
 
 ## 5. Acceptance Criteria
 
-- [ ] Scaffold `packages/episteme-contracts/` (`src/` layout, `requires-python = ">=3.13"`, only `pydantic>=2.0` dependency) and register in root [`pyproject.toml`](../../pyproject.toml).
-- [ ] Move `Fingerprintable`, `stable_fingerprint`, `SchemaConfig` / `DEFAULT_SCHEMA`, pure L1–L4 Pydantic models, `EpistemicCurationLedger`, and narrow protocols into `episteme_contracts`.
-- [ ] Verify `import episteme_contracts` succeeds in an isolated environment with zero `neo4j`, `torch`, `numpy`, or `llama_index` packages installed.
-- [ ] Migrate all callers across `episteme-pipeline` and `episteme-studio` with zero legacy shims and verify full `rtk uv run pytest` pass.
+- [x] Scaffold `packages/episteme-contracts/` (`src/` layout, `requires-python = ">=3.13"`, only `pydantic>=2.0` dependency) and register in root [`pyproject.toml`](../../pyproject.toml).
+- [x] Move `Fingerprintable`, `stable_fingerprint`, `SchemaConfig` / `DEFAULT_SCHEMA`, pure L1–L4 Pydantic models, `EpistemicCurationLedger`, and narrow protocols into `episteme_contracts`.
+- [x] Verify `import episteme_contracts` succeeds in an isolated environment with zero `neo4j`, `torch`, `numpy`, or `llama_index` packages installed.
+- [x] Migrate all callers across `episteme-pipeline` and `episteme-studio` with zero legacy shims and verify full `rtk uv run pytest` pass.

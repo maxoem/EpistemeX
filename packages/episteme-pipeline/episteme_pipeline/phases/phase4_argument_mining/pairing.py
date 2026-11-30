@@ -11,9 +11,9 @@ from collections import defaultdict
 from typing import Any
 
 import numpy as np
+from episteme_contracts.domain import TheoryAtom
+from episteme_contracts.schema import SchemaConfig
 
-from episteme_pipeline.contracts.domain import TheoryAtom
-from episteme_pipeline.schema.default_schema import SchemaConfig
 from episteme_pipeline.utils.similarity import (
     cosine_similarity_matrix,
     csls_similarity_matrix,

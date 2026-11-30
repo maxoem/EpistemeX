@@ -14,21 +14,17 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
+from episteme_contracts.protocols.decision import DecisionEngine, ModalStrengthResolver
+from episteme_contracts.protocols.phase import PipelineInput
+from episteme_contracts.protocols.quality_gate import EpistemicQualityGate
+
 from episteme_pipeline.artifacts.checkpoint_store import FileSystemCheckpointStore
 from episteme_pipeline.artifacts.store import JsonArtifactStore
 from episteme_pipeline.config import PipelineConfig
-from episteme_pipeline.contracts.phase_contracts import PipelineInput
 from episteme_pipeline.events import EventEmitter, NoOpEventEmitter
 from episteme_pipeline.projection.artifact_projector import ArtifactGraphProjector
-from episteme_pipeline.protocols.decision import DecisionEngine
-from episteme_pipeline.protocols.extractors import (
-    CrossEncoder,
-    EmbeddingModel,
-    RelationReranker,
-)
-from episteme_pipeline.protocols.modality import ModalStrengthResolver
 from episteme_pipeline.protocols.phase_runner import PhaseRunner
-from episteme_pipeline.protocols.quality_gate import EpistemicQualityGate
+from episteme_pipeline.protocols.post_forward import PostForwardStage
 from episteme_pipeline.protocols.refinement import (
     EpistemicDeficitDetector,
     HermeneuticRefinementCoordinator,
@@ -41,14 +37,16 @@ from episteme_pipeline.runs.models import (
     RunReport,
 )
 from episteme_pipeline.runs.persistence import JsonRunManifestStore
-from episteme_pipeline.runtime.execution_engine import (
-    ArtifactExecutionEngine,
-    _artifact_kind_str,
+from episteme_pipeline.runtime.builder import PipelineBuilder
+from episteme_pipeline.runtime.execution_engine import ArtifactExecutionEngine
+from episteme_pipeline.runtime.manifest_tracker import (
+    artifact_kind_str as _artifact_kind_str,
 )
 from episteme_pipeline.runtime.pipeline_factory import (
     SUPPORTED_TASKS,
     PipelineFactory,
 )
+from episteme_pipeline.runtime.ports import ModelPorts
 from episteme_pipeline.runtime.quality_gates import build_default_quality_gates
 from episteme_pipeline.runtime.workflow_dag import WorkflowDAG, WorkflowNode
 
@@ -103,6 +101,7 @@ class Pipeline:
         *,
         phases: list[PhaseRunner[Any]] | None = None,
         config: PipelineConfig,
+        llm: Any = None,
         graph_reader: Any = None,
         projection_graph: Any = None,
         checkpoint_store: Any = None,
@@ -114,8 +113,11 @@ class Pipeline:
         engine: ArtifactExecutionEngine | None = None,
         deficit_detector: EpistemicDeficitDetector | None = None,
         refinement_coordinator: HermeneuticRefinementCoordinator | None = None,
+        post_forward_stages: Sequence[PostForwardStage] = (),
+        extensions: dict[str, Any] | None = None,
     ) -> None:
         self.config = config
+        self.extensions: dict[str, Any] = dict(extensions or {})
         self.graph_reader = graph_reader
         self.projection_graph = projection_graph
         if checkpoint_store is None:
@@ -161,7 +163,7 @@ class Pipeline:
                     decision_engine=self.decision_engine,
                     modal_resolver=self.modal_resolver,
                     detector=resolved_detector,
-                    phases=self.phases,
+                    llm=llm,
                 )
             )
             self.deficit_detector = resolved_detector
@@ -174,6 +176,8 @@ class Pipeline:
             event_emitter=self.event_emitter,
             decision_engine=self.decision_engine,
             refinement_coordinator=resolved_coordinator,
+            post_forward_stages=post_forward_stages,
+            extensions=self.extensions,
         )
 
     def fingerprint(self) -> dict[str, Any]:
@@ -236,112 +240,27 @@ class Pipeline:
         self.engine.refinement_coordinator = ensure_refinement_coordinator(value)
 
     @classmethod
-    def for_task(
+    def builder(
         cls,
         *,
-        task: str = "knowledge_graph",
-        llm: Any,
-        relation_reranker: RelationReranker | None = None,
-        cross_encoder: CrossEncoder | None = None,
-        entity_linker: Any | None = None,
-        embedding_model: EmbeddingModel | Any = None,
         config: PipelineConfig,
-        graph_reader: Any = None,
-        projection_graph: Any = None,
-        checkpoint_store: Any = None,
-        event_emitter: EventEmitter | None = None,
-        extra_phases: list[PhaseRunner[Any]] | None = None,
-        post_processors: list[PhaseRunner[Any]] | None = None,
-        working_memory_manager: Any | None = None,
-        decision_engine: DecisionEngine | None = None,
-        acc_classifier: Any | None = None,
-        arc_classifier: Any | None = None,
-        ner_extractor: Any | None = None,
-        modal_resolver: ModalStrengthResolver | None = None,
-        quality_gates: Sequence[EpistemicQualityGate] | None = None,
-        deficit_detector: EpistemicDeficitDetector | None = None,
-        refinement_coordinator: HermeneuticRefinementCoordinator | None = None,
-    ) -> Pipeline:
-        """Create a pipeline for a specific task via :class:`PipelineFactory`.
+        models: ModelPorts,
+    ) -> PipelineBuilder:
+        """Create a fluent :class:`PipelineBuilder` bound to ``config`` and ``models``.
 
         Parameters
         ----------
-        task : str, default "knowledge_graph"
-            Workflow task identifier.
-        llm : Any
-            Generative LLM instance.
-        relation_reranker : RelationReranker or None, optional
-            Scores candidate relations between entities and their subgraph envelopes.
-        cross_encoder : CrossEncoder or None, optional
-            Scores raw ``(query, document)`` text pairs.
-        entity_linker : Any or None, optional
-            Optional pre-constructed ``EntityLinker`` instance for Phase 2.
-        embedding_model : EmbeddingModel or Any, optional
-            Embedding model instance (normalized via ``ensure_embedding_model``).
         config : PipelineConfig
             Pipeline configuration.
-        graph_reader : Any, optional
-            Graph reader implementation.
-        projection_graph : Any, optional
-            Projection graph implementation.
-        checkpoint_store : Any, optional
-            Within-phase checkpoint store.
-        event_emitter : EventEmitter or None, optional
-            Domain event emitter.
-        extra_phases : list of PhaseRunner or None, optional
-            Additional phases appended to the workflow.
-        post_processors : list of PhaseRunner or None, optional
-            Post-processing phases appended after Phase 6.
-        working_memory_manager : Any or None, optional
-            Working memory manager for Phase 2.
-        decision_engine : DecisionEngine or None, optional
-            System 1 decision engine.
-        acc_classifier : Any or None, optional
-            Argument component classifier for Phase 4.
-        arc_classifier : Any or None, optional
-            Argument relation classifier for Phase 4.
-        ner_extractor : Any or None, optional
-            NER extractor for Phase 2.
-        modal_resolver : ModalStrengthResolver or None, optional
-            Modal strength resolver for Phase 4 and Phase 6.
-        quality_gates : Sequence of EpistemicQualityGate or None, optional
-            Explicit inter-phase quality gates.
-        deficit_detector : EpistemicDeficitDetector or None, optional
-            Optional override for top-down epistemic deficit detection.
-        refinement_coordinator : HermeneuticRefinementCoordinator or None, optional
-            Optional override for closed-loop hermeneutic refinement coordination.
+        models : ModelPorts
+            Foundational generative, embedding, and reranking model collaborators.
 
         Returns
         -------
-        Pipeline
-            Configured pipeline instance backed by :class:`WorkflowDAG` and
-            :class:`ArtifactExecutionEngine`.
+        PipelineBuilder
+            Fluent composition-root builder.
         """
-        return PipelineFactory.create_for_task(
-            pipeline_cls=cls,
-            task=task,
-            llm=llm,
-            relation_reranker=relation_reranker,
-            cross_encoder=cross_encoder,
-            entity_linker=entity_linker,
-            embedding_model=embedding_model,
-            config=config,
-            graph_reader=graph_reader,
-            projection_graph=projection_graph,
-            checkpoint_store=checkpoint_store,
-            event_emitter=event_emitter,
-            extra_phases=extra_phases,
-            post_processors=post_processors,
-            working_memory_manager=working_memory_manager,
-            decision_engine=decision_engine,
-            acc_classifier=acc_classifier,
-            arc_classifier=arc_classifier,
-            ner_extractor=ner_extractor,
-            modal_resolver=modal_resolver,
-            quality_gates=quality_gates,
-            deficit_detector=deficit_detector,
-            refinement_coordinator=refinement_coordinator,
-        )
+        return PipelineBuilder(config=config, models=models)
 
     def phase_boundaries(self) -> list[tuple[int, str]]:
         """Return ``(ordinal, phase_name)`` boundaries for all workflow nodes.

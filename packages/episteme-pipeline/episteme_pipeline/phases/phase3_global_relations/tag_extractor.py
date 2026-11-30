@@ -32,18 +32,19 @@ import logging
 from collections import defaultdict
 from typing import Any
 
-from episteme_pipeline.config import Phase3Config
-from episteme_pipeline.contracts.domain import (
+from episteme_contracts.domain import (
     CandidatePair,
     L2Entity,
     L2Triple,
     SubGraph,
 )
+from episteme_contracts.protocols.query import GraphReader
+from episteme_contracts.schema import SchemaConfig
+
+from episteme_pipeline.config import Phase3Config
 from episteme_pipeline.llm import ensure_structured_llm
 from episteme_pipeline.phases.phase3_global_relations.models import GlobalRelationOutput
 from episteme_pipeline.protocols.extractors import GlobalRelationExtractor
-from episteme_pipeline.protocols.graph_store import GraphReader
-from episteme_pipeline.schema.default_schema import SchemaConfig
 from episteme_pipeline.utils import format_envelope
 
 logger = logging.getLogger(__name__)

@@ -9,7 +9,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from episteme_pipeline.schema.default_schema import L3_COMPONENT_TYPES
+from episteme_contracts.schema import L3_COMPONENT_TYPES
 
 logger = logging.getLogger(__name__)
 

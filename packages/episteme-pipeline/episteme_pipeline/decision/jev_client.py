@@ -1,7 +1,7 @@
 """TypeSafe Jev & Laya Decision Engine client adapters.
 
 This module provides concrete implementations of the
-:class:`~episteme_pipeline.protocols.decision.DecisionEngine` protocol:
+:class:`~episteme_contracts.protocols.decision.DecisionEngine` protocol:
 
 - :class:`LayaDecisionEngine`: High-performance local Apple Silicon MLX inference
   via ``laya_mlx`` ($7–15\\text{ms}$, 0 output tokens).
@@ -18,24 +18,25 @@ import platform
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
 
-from pydantic import BaseModel
-
-if TYPE_CHECKING:
-    from episteme_pipeline.config import DecisionEngineConfig
-from episteme_pipeline.decision.mock import compute_conformal_prediction_set
-from episteme_pipeline.decision.strategies import (
-    estimate_tokens_saved,
-    evaluate_questions_sequentially,
-    get_question_strategy,
-)
-from episteme_pipeline.protocols.decision import (
+from episteme_contracts.fingerprint import Fingerprintable
+from episteme_contracts.protocols.decision import (
     DecisionEngine,
     DecisionNoulResult,
     DecisionQuestion,
     DecisionScore,
     ensure_decision_question,
 )
-from episteme_pipeline.protocols.fingerprint import Fingerprintable
+from pydantic import BaseModel
+
+from episteme_pipeline.decision.mock import compute_conformal_prediction_set
+from episteme_pipeline.decision.strategies import (
+    estimate_tokens_saved,
+    evaluate_questions_sequentially,
+    get_question_strategy,
+)
+
+if TYPE_CHECKING:
+    from episteme_pipeline.config import DecisionEngineConfig
 
 logger = logging.getLogger(__name__)
 

@@ -28,6 +28,10 @@ import logging
 from collections import defaultdict
 from itertools import batched
 
+from episteme_contracts.domain import CandidatePair, L2Triple, PhaseItemRecord
+from episteme_contracts.protocols.query import GraphReader
+from episteme_contracts.schema import SchemaConfig
+
 from episteme_pipeline.artifacts.builders import build_global_relation_artifact
 from episteme_pipeline.artifacts.execution import (
     ArtifactCollection,
@@ -36,27 +40,23 @@ from episteme_pipeline.artifacts.execution import (
 )
 from episteme_pipeline.artifacts.models import ArtifactKind
 from episteme_pipeline.config import Phase3Config
-from episteme_pipeline.contracts.domain import CandidatePair, L2Triple, PhaseItemRecord
 from episteme_pipeline.phases.phase3_global_relations.tag_extractor import (
     TAGRelationExtractor,
 )
 from episteme_pipeline.protocols.extractors import GlobalRelationExtractor
 from episteme_pipeline.protocols.graph_store import (
     EntityGraph,
-    GraphReader,
     GraphWriter,
     PhaseCheckpointStore,
     ProcessingGraph,
 )
 from episteme_pipeline.protocols.phase_runner import PhaseRunner
-from episteme_pipeline.schema.default_schema import SchemaConfig
-
-logger = logging.getLogger(__name__)
-
 from episteme_pipeline.runtime.batch_executor import (
     CheckpointedBatchExecutor,
     SystematicBatchFailureError,
 )
+
+logger = logging.getLogger(__name__)
 
 _PHASE_TAG = "phase3"
 

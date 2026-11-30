@@ -4,7 +4,7 @@ from abc import ABC, abstractmethod
 from pathlib import Path
 from typing import Any
 
-from episteme_pipeline.protocols.fingerprint import Fingerprintable
+from episteme_contracts.fingerprint import Fingerprintable
 
 
 class DataSourceAdapter(Fingerprintable, ABC):

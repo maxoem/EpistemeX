@@ -12,9 +12,10 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from episteme_pipeline.contracts.domain import L1Chunk
+from episteme_contracts.domain import L1Chunk
+from episteme_contracts.protocols.query import GraphReader
+
 from episteme_pipeline.protocols.graph_store import (
-    GraphReader,
     PhaseCheckpointStore,
     ProcessingGraph,
 )

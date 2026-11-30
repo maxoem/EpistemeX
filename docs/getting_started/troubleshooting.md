@@ -130,7 +130,7 @@ uv pip list | grep -E "(Episteme|epistemetrics|neo4j|llama-index)"
 echo "=== Neo4j Connectivity ==="
 uv run python -c "
 import os
-from pipeline.graph import Neo4jProcessingGraph
+from episteme_pipeline.graph import Neo4jProcessingGraph
 g = Neo4jProcessingGraph(
     url=os.getenv('NEO4J_URL', 'neo4j://127.0.0.1:7687'),
     username=os.getenv('NEO4J_USERNAME', 'neo4j'),

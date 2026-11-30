@@ -9,8 +9,8 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-from episteme_pipeline.contracts.domain import TheoryAtom, TheoryRelation
-from episteme_pipeline.schema.default_schema import (
+from episteme_contracts.domain import TheoryAtom, TheoryRelation
+from episteme_contracts.schema import (
     DEFAULT_SCHEMA,
     STRUCTURAL_EDGE_TYPES,
     SchemaConfig,

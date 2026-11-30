@@ -4,7 +4,7 @@ from unittest.mock import AsyncMock
 
 import epistemetrics as em
 import pytest
-from episteme_pipeline.contracts.domain import (
+from episteme_contracts.domain import (
     L2Entity,
     L2Triple,
     TheoryAtom,

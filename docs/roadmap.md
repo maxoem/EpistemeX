@@ -88,7 +88,7 @@ Operationalizes [Future Research Goals §1.8 (Synergized Bidirectional Reasoning
 
 - **Typed Deficit Detection (`TheoryNetDeficitDetector`)**: Emits `EpistemicDeficitArtifact` signals (`ENTHYMEME_GAP`, `POLYSEMY_COLLISION`, `UNGROUNDED_AXIOM`) from `epistemetrics.page_rank`, $Z_1$ reachability, $TS_{\text{local}}$, $TS_{\text{edge}}$, and $\mathcal{V}$.
 - **Localized Recovery Handlers**: `LLMTheoryGuidedPremiseRecoverer`, `ConceptionConceptSplitter` (upgrading [ADR 0023](adr/0023-intensional-perspectival-scoping-and-conception-stratification.md) `EntityConception` stratification with `cannot_link` guards), and `TheoryGuidedAxiomGrounder`.
-- **Bounded Outer Loop & Orchestrator Wiring (`ClosedLoopRefinementCoordinator`)**: Wired across `PipelineFactory`, `Pipeline`, and `ArtifactExecutionEngine._run_refinement_stage()`, executing `1..max_refinement_cycles` via `HermeneuticRefinementConfig` using `ArtifactCollection.latest_by_identity` overlays and `refinement_pass` / `deficit_id` provenance without invalidating unaffected subgraphs.
+- **Bounded Outer Loop & Orchestrator Wiring (`ClosedLoopRefinementCoordinator`)**: Wired across `PipelineFactory`, `Pipeline`, and `ClosedLoopRefinementStage` (`PostForwardRunner`), executing `1..max_refinement_cycles` via `HermeneuticRefinementConfig` using `ArtifactCollection.latest_by_identity` overlays and `refinement_pass` / `deficit_id` provenance without invalidating unaffected subgraphs.
 
 ---
 

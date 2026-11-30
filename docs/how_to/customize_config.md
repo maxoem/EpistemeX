@@ -11,7 +11,7 @@ Pipeline behavior is controlled through a hierarchical configuration system.
 The main configuration object:
 
 ```python
-from pipeline.config import PipelineConfig
+from episteme_pipeline.config import PipelineConfig
 
 config = PipelineConfig(
     execution=ExecutionConfig(...),
@@ -40,7 +40,7 @@ Settings can be specified through:
 Control overall pipeline execution behavior:
 
 ```python
-from pipeline.config import ExecutionConfig
+from episteme_pipeline.config import ExecutionConfig
 
 execution_cfg = ExecutionConfig(
     project_artifacts_to_graph=True,    # Enable Neo4j projection
@@ -58,7 +58,7 @@ execution_cfg = ExecutionConfig(
 Define the structure of the resulting theory graph:
 
 ```python
-from pipeline.config import GraphSchemaConfig
+from episteme_pipeline.config import GraphSchemaConfig
 
 schema_cfg = GraphSchemaConfig(
     allowed_entity_types=[
@@ -83,7 +83,7 @@ schema_cfg = GraphSchemaConfig(
 Document parsing and chunking parameters:
 
 ```python
-from pipeline.config import Phase1Config
+from episteme_pipeline.config import Phase1Config
 
 phase1_cfg = Phase1Config(
     chunk_size=1000,           # Target characters per chunk
@@ -100,7 +100,7 @@ phase1_cfg = Phase1Config(
 Entity extraction and linking settings:
 
 ```python
-from pipeline.config import Phase2Config
+from episteme_pipeline.config import Phase2Config
 
 phase2_cfg = Phase2Config(
     # Entity Recognition
@@ -126,7 +126,7 @@ phase2_cfg = Phase2Config(
 Relationship discovery parameters:
 
 ```python
-from pipeline.config import Phase3Config
+from episteme_pipeline.config import Phase3Config
 
 phase3_cfg = Phase3Config(
     # Local Relations
@@ -150,7 +150,7 @@ phase3_cfg = Phase3Config(
 Argument structure extraction settings:
 
 ```python
-from pipeline.config import Phase4Config
+from episteme_pipeline.config import Phase4Config
 
 phase4_cfg = Phase4Config(
     # ADU Segmentation
@@ -174,7 +174,7 @@ phase4_cfg = Phase4Config(
 Entity canonicalization parameters:
 
 ```python
-from pipeline.config import Phase5Config
+from episteme_pipeline.config import Phase5Config
 
 phase5_cfg = Phase5Config(
     # Matching Thresholds
@@ -260,7 +260,7 @@ Load configuration from file:
 
 ```python
 import yaml
-from pipeline.config import PipelineConfig
+from episteme_pipeline.config import PipelineConfig
 
 with open("config.yaml", "r") as f:
     config_dict = yaml.safe_load(f)

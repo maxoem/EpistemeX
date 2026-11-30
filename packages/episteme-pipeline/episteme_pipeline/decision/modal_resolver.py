@@ -15,10 +15,11 @@ import logging
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal
 
-from episteme_pipeline.contracts.domain import EpistemicStatus, ScopeType, TheoryAtom
+from episteme_contracts.domain import EpistemicStatus, ScopeType, TheoryAtom
+from episteme_contracts.protocols.decision import DecisionEngine, DecisionScore
+
 from episteme_pipeline.events.context import get_event_emitter
 from episteme_pipeline.events.models import ModalStrengthResolved
-from episteme_pipeline.protocols.decision import DecisionEngine, DecisionScore
 
 if TYPE_CHECKING:
     from episteme_pipeline.config import ModalResolverConfig
@@ -275,7 +276,7 @@ class DecisionEngineModalResolver:
             Dictionary containing class identifier, question template, levels,
             and underlying decision engine fingerprint.
         """
-        from episteme_pipeline.protocols.fingerprint import Fingerprintable
+        from episteme_contracts.fingerprint import Fingerprintable
 
         eng_fp = (
             self.decision_engine.fingerprint()
@@ -418,7 +419,7 @@ class HybridModalResolver:
         dict of str to Any
             Dictionary containing mode, fusion alpha, and component resolver fingerprints.
         """
-        from episteme_pipeline.protocols.fingerprint import Fingerprintable
+        from episteme_contracts.fingerprint import Fingerprintable
 
         return {
             "class": self.__class__.__name__,

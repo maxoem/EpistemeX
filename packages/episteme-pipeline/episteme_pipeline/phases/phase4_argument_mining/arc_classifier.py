@@ -18,10 +18,13 @@ import asyncio
 import logging
 from typing import Any
 
-from episteme_pipeline.contracts.domain import (
+from episteme_contracts.domain import (
     TheoryAtom,
     TheoryRelation,
 )
+from episteme_contracts.protocols.query import GraphReader
+from episteme_contracts.schema import SchemaConfig
+
 from episteme_pipeline.llm import ensure_structured_llm
 from episteme_pipeline.phases.phase4_argument_mining.models import ARCRelationOutput
 from episteme_pipeline.phases.phase4_argument_mining.pairing import (
@@ -33,7 +36,6 @@ from episteme_pipeline.prompts.input_formatters import format_component_type_wit
 from episteme_pipeline.protocols.argument_mining import ARCClassifier
 from episteme_pipeline.protocols.extractors import GlobalRelationExtractor
 from episteme_pipeline.protocols.graph_store import (
-    GraphReader,
     NoOpCheckpointStore,
     PhaseCheckpointStore,
 )
@@ -41,7 +43,6 @@ from episteme_pipeline.runtime.batch_executor import (
     CheckpointedBatchExecutor,
     PydanticOutputCodec,
 )
-from episteme_pipeline.schema.default_schema import SchemaConfig
 from episteme_pipeline.utils import format_envelope
 
 logger = logging.getLogger(__name__)

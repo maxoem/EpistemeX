@@ -13,7 +13,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from typing import TYPE_CHECKING, Any
 
-from episteme_pipeline.contracts.domain import (
+from episteme_contracts.domain import (
     L1Chunk,
     L1Document,
     L2Entity,
@@ -23,7 +23,8 @@ from episteme_pipeline.contracts.domain import (
     TheoryAtom,
     TheoryRelation,
 )
-from episteme_pipeline.protocols.graph_store import GraphReader
+from episteme_contracts.protocols.query import GraphReader
+
 from episteme_pipeline.utils.similarity import cosine_similarity
 
 if TYPE_CHECKING:

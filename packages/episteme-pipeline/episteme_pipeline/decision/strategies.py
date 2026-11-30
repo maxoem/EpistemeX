@@ -12,14 +12,15 @@ import logging
 from collections.abc import Sequence
 from typing import Any, Protocol, runtime_checkable
 
-from episteme_pipeline.decision.mock import compute_conformal_prediction_set
-from episteme_pipeline.protocols.decision import (
+from episteme_contracts.protocols.decision import (
     DecisionEngine,
     DecisionNoulResult,
     DecisionQuestion,
     DecisionScore,
     ensure_decision_question,
 )
+
+from episteme_pipeline.decision.mock import compute_conformal_prediction_set
 
 logger = logging.getLogger(__name__)
 

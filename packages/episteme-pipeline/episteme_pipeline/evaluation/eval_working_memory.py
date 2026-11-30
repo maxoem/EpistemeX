@@ -25,8 +25,9 @@ from pathlib import Path
 from typing import Any
 
 import tiktoken
+from episteme_contracts.domain import GlobalStructuralAnchor, L1Chunk, L2Entity
+from episteme_contracts.schema import DEFAULT_SCHEMA
 
-from episteme_pipeline.contracts.domain import GlobalStructuralAnchor, L1Chunk, L2Entity
 from episteme_pipeline.phases.phase2_entity_discovery.models import (
     NERExtractionOutput,
     WorkingMemorySignal,
@@ -37,7 +38,6 @@ from episteme_pipeline.phases.phase2_entity_discovery.ner_extractor import (
 from episteme_pipeline.phases.phase2_entity_discovery.working_memory import (
     EpisodicWorkingMemoryManager,
 )
-from episteme_pipeline.schema.default_schema import DEFAULT_SCHEMA
 
 # Sample sequential benchmark document (multi-chapter philosophical text)
 BENCHMARK_CHUNKS: list[dict[str, Any]] = [

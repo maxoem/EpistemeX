@@ -3,6 +3,15 @@
 from pathlib import Path
 
 import pytest
+from episteme_contracts.domain import (
+    L1Chunk,
+    L1Document,
+    L2Entity,
+    L2Triple,
+    TheoryAtom,
+    TheoryRelation,
+)
+from episteme_contracts.protocols.phase import PipelineInput
 from episteme_pipeline.artifacts.execution import (
     ArtifactCollection,
     ArtifactExecutionContext,
@@ -13,19 +22,10 @@ from episteme_pipeline.artifacts.execution import (
 from episteme_pipeline.artifacts.models import ArtifactKind
 from episteme_pipeline.artifacts.store import JsonArtifactStore
 from episteme_pipeline.config import PipelineConfig
-from episteme_pipeline.contracts.domain import (
-    L1Chunk,
-    L1Document,
-    L2Entity,
-    L2Triple,
-    TheoryAtom,
-    TheoryRelation,
-)
 from episteme_pipeline.contracts.phase_contracts import (
     Phase1Output,
     Phase2Output,
     Phase3Output,
-    PipelineInput,
 )
 from episteme_pipeline.pipeline import Pipeline
 from episteme_pipeline.protocols.phase_runner import PhaseRunner

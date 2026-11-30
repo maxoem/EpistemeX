@@ -172,7 +172,7 @@ Artifacts are stored using content-addressed identifiers to enable automatic ded
 
 ### Fingerprinting
 
-::: episteme_pipeline.runs.fingerprints.stable_fingerprint
+::: episteme_contracts.fingerprint.stable_fingerprint
     options:
       show_root_heading: false
       show_root_toc_entry: false

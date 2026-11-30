@@ -1,5 +1,14 @@
 """Tests for ArtifactsView kind validation in execution.py."""
 
+from episteme_contracts.domain import (
+    L1Chunk,
+    L1Document,
+    L2Entity,
+    L2Triple,
+    TheoryAtom,
+    TheoryRelation,
+)
+from episteme_contracts.protocols.phase import PipelineInput
 from episteme_pipeline.artifacts.builders import (
     build_argument_component_artifact,
     build_argument_relation_artifact,
@@ -17,15 +26,6 @@ from episteme_pipeline.artifacts.execution import (
     Phase1ArtifactsView,
     Phase2ArtifactsView,
 )
-from episteme_pipeline.contracts.domain import (
-    L1Chunk,
-    L1Document,
-    L2Entity,
-    L2Triple,
-    TheoryAtom,
-    TheoryRelation,
-)
-from episteme_pipeline.contracts.phase_contracts import PipelineInput
 from episteme_pipeline.runs.models import RunManifest
 
 _run_manifest = RunManifest(run_id="test-run")

@@ -14,11 +14,12 @@ import logging
 import math
 from typing import Any
 
-from episteme_pipeline.contracts.domain import TenabilityResult, TheoryRelation
+from episteme_contracts.domain import TenabilityResult, TheoryRelation
+from episteme_contracts.fingerprint import Fingerprintable
+
 from episteme_pipeline.post_processing.theoretical_enrichment.enrichment_models import (
     TheoryElementDefinition,
 )
-from episteme_pipeline.protocols.fingerprint import Fingerprintable
 
 logger = logging.getLogger(__name__)
 

@@ -11,8 +11,15 @@ import logging
 from typing import Any
 
 import torch
+from episteme_contracts.domain import L2Entity
+from episteme_contracts.fingerprint import Fingerprintable
+from episteme_contracts.protocols.decision import (
+    DecisionEngine,
+    ensure_decision_engine,
+)
+from episteme_contracts.protocols.extractors import EmbeddingModel
+from episteme_contracts.protocols.query import GraphReader
 
-from episteme_pipeline.contracts.domain import L2Entity
 from episteme_pipeline.decision.cascade import (
     TriageDecision,
     should_audit_deterministically,
@@ -27,18 +34,11 @@ from episteme_pipeline.events.models import (
 from episteme_pipeline.phases.phase2_entity_discovery.candidate_cache import (
     CandidateEmbeddingCache,
 )
-from episteme_pipeline.protocols.decision import (
-    DecisionEngine,
-    ensure_decision_engine,
-)
 from episteme_pipeline.protocols.extractors import (
-    EmbeddingModel,
     EntityLinker,
     as_tensor,
     ensure_embedding_model,
 )
-from episteme_pipeline.protocols.fingerprint import Fingerprintable
-from episteme_pipeline.protocols.graph_store import GraphReader
 from episteme_pipeline.utils.similarity import cosine_similarity_matrix
 
 logger = logging.getLogger(__name__)

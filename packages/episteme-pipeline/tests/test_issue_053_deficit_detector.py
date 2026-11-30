@@ -24,6 +24,23 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from episteme_contracts.domain import (
+    EntityConception,
+    EpistemicDeficit,
+    EpistemicDeficitKind,
+    L1Chunk,
+    L2Entity,
+    Measurement,
+    TenabilityResult,
+    TheoryAtom,
+    TheoryRelation,
+)
+from episteme_contracts.fingerprint import (
+    Fingerprintable,
+    find_components,
+)
+from episteme_contracts.protocols.phase import PipelineInput
+from episteme_contracts.schema import DEFAULT_SCHEMA
 from episteme_pipeline.artifacts.builders import (
     build_epistemic_deficit_artifact,
     build_theory_atom_artifact,
@@ -48,18 +65,6 @@ from episteme_pipeline.config import (
     Phase6Config,
     TheoreticalEnrichmentConfig,
 )
-from episteme_pipeline.contracts.domain import (
-    EntityConception,
-    EpistemicDeficit,
-    EpistemicDeficitKind,
-    L1Chunk,
-    L2Entity,
-    Measurement,
-    TenabilityResult,
-    TheoryAtom,
-    TheoryRelation,
-)
-from episteme_pipeline.contracts.phase_contracts import PipelineInput
 from episteme_pipeline.events import (
     EpistemicDeficitDetected,
     MetricsObserver,
@@ -74,15 +79,12 @@ from episteme_pipeline.post_processing.theoretical_enrichment import (
     TheoryLaw,
     TheoryRegistry,
 )
-from episteme_pipeline.protocols import (
+from episteme_pipeline.protocols.refinement import (
     EpistemicDeficitDetector,
-    Fingerprintable,
     ensure_deficit_detector,
-    find_components,
 )
 from episteme_pipeline.refinement.detector import TheoryNetDeficitDetector
 from episteme_pipeline.runs.models import RunManifest
-from episteme_pipeline.schema.default_schema import DEFAULT_SCHEMA
 
 
 class _RecordingObserver:

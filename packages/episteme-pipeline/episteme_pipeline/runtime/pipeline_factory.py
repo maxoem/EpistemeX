@@ -9,10 +9,27 @@ execution.
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
+from collections.abc import Iterable
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
+
+from episteme_contracts.fingerprint import Fingerprintable
+from episteme_contracts.protocols.decision import (
+    DecisionEngine,
+    ModalStrengthResolver,
+    ensure_decision_engine,
+    ensure_modal_strength_resolver,
+)
+from episteme_contracts.protocols.extractors import (
+    CrossEncoder,
+    EmbeddingModel,
+    RelationReranker,
+)
+from episteme_contracts.protocols.quality_gate import (
+    EpistemicQualityGate,
+    ensure_quality_gates,
+)
 
 from episteme_pipeline.artifacts.checkpoint_store import FileSystemCheckpointStore
 from episteme_pipeline.config import PipelineConfig
@@ -22,33 +39,27 @@ from episteme_pipeline.decision.observable import ObservableDecisionEngine
 from episteme_pipeline.events import EventEmitter, NoOpEventEmitter
 from episteme_pipeline.llm.cache import DiskCachedStructuredLLM, default_cache_dir
 from episteme_pipeline.llm.structured import (
-    StructuredPredictable,
     ensure_structured_llm,
 )
-from episteme_pipeline.protocols.decision import DecisionEngine, ensure_decision_engine
 from episteme_pipeline.protocols.extractors import (
-    CrossEncoder,
-    EmbeddingModel,
     GlobalRelationExtractor,
-    RelationReranker,
     ensure_embedding_model,
 )
-from episteme_pipeline.protocols.fingerprint import Fingerprintable
 from episteme_pipeline.protocols.graph_store import PhaseCheckpointStore
-from episteme_pipeline.protocols.modality import (
-    ModalStrengthResolver,
-    ensure_modal_strength_resolver,
-)
 from episteme_pipeline.protocols.phase_runner import PhaseRunner
-from episteme_pipeline.protocols.quality_gate import (
-    EpistemicQualityGate,
-    ensure_quality_gates,
-)
 from episteme_pipeline.protocols.refinement import (
     EpistemicDeficitDetector,
     HermeneuticRefinementCoordinator,
     ensure_deficit_detector,
     ensure_refinement_coordinator,
+)
+from episteme_pipeline.runtime.ports import (
+    ArgumentMiningPorts,
+    DecisionPorts,
+    ExtractionPorts,
+    ModelPorts,
+    RefinementPorts,
+    StoragePorts,
 )
 from episteme_pipeline.runtime.quality_gates import build_default_quality_gates
 from episteme_pipeline.runtime.workflow_dag import WorkflowDAG
@@ -104,6 +115,8 @@ class ResolvedPipelineComponents:
     arc_classifier : Any or None, optional
         Shared Phase 4 ARC classifier reused across forward argument mining and
         theory-guided premise recovery.
+    extensions : dict of str to Any, optional
+        Optional extension capability bundles forwarded from ``PipelineBuilder``.
     """
 
     llm: Any
@@ -122,6 +135,7 @@ class ResolvedPipelineComponents:
     entity_linker: Any | None = None
     ner_extractor: Any | None = None
     arc_classifier: Any | None = None
+    extensions: dict[str, Any] = field(default_factory=dict)
 
 
 class PipelineFactory(Fingerprintable):
@@ -295,7 +309,12 @@ class PipelineFactory(Fingerprintable):
         modal_resolver: ModalStrengthResolver | None = None,
         detector: EpistemicDeficitDetector | None = None,
         llm: Any | None = None,
-        phases: Sequence[PhaseRunner[Any]] = (),
+        arc_classifier: Any | None = None,
+        global_extractor: Any | None = None,
+        entity_linker: Any | None = None,
+        ner_extractor: Any | None = None,
+        embedding_model: Any | None = None,
+        enrichment_runner: Any | None = None,
     ) -> tuple[EpistemicDeficitDetector, HermeneuticRefinementCoordinator]:
         """Construct default refinement detector and coordinator for standalone ``Pipeline``.
 
@@ -311,9 +330,18 @@ class PipelineFactory(Fingerprintable):
             Optional pre-constructed deficit detector.
         llm : Any or None, optional
             Optional LLM facade used by premise recovery, splitting, and grounding.
-        phases : Sequence of PhaseRunner, optional
-            Optional standalone workflow phase runners inspected for reusable
-            collaborators (LLM, ARC classifier, extractors, enrichment runner).
+        arc_classifier : Any or None, optional
+            Optional Phase 4 ARC classifier reused during premise recovery.
+        global_extractor : Any or None, optional
+            Optional Phase 3 global relation extractor reused during recovery/splitting.
+        entity_linker : Any or None, optional
+            Optional Phase 2 entity linker reused during recovery/grounding.
+        ner_extractor : Any or None, optional
+            Optional Phase 2 NER extractor reused during localized axiom grounding.
+        embedding_model : Any or None, optional
+            Optional embedding model reused during splitting/grounding.
+        enrichment_runner : Any or None, optional
+            Optional shared theoretical enrichment runner supplying a projector.
 
         Returns
         -------
@@ -328,12 +356,6 @@ class PipelineFactory(Fingerprintable):
             LLMTheoryProjector,
             TheoryProjector,
         )
-        from episteme_pipeline.protocols.argument_mining import ARCClassifier
-        from episteme_pipeline.protocols.extractors import (
-            EntityLinker,
-            NERExtractor,
-        )
-        from episteme_pipeline.protocols.fingerprint import find_components
         from episteme_pipeline.refinement import (
             ClosedLoopRefinementCoordinator,
             ConceptionConceptSplitter,
@@ -343,44 +365,16 @@ class PipelineFactory(Fingerprintable):
         )
 
         resolved_llm: Any = llm
-        resolved_arc: Any = None
-        resolved_global: Any = None
-        resolved_linker: Any = None
-        resolved_ner: Any = None
-        resolved_embedding: Any = None
-        resolved_enrichment: TheoreticalEnrichmentRunner | None = None
-
-        for phase in phases:
-            if (
-                isinstance(phase, TheoreticalEnrichmentRunner)
-                and resolved_enrichment is None
-            ):
-                resolved_enrichment = phase
-            comps = (
-                phase.components()
-                if isinstance(phase, PhaseRunner)
-                else find_components(phase)
-            )
-            for comp_key, comp in comps.items():
-                if comp is None:
-                    continue
-                if resolved_llm is None and (
-                    isinstance(comp, StructuredPredictable)
-                    or comp_key.split(".")[-1] == "llm"
-                ):
-                    resolved_llm = comp
-                if resolved_arc is None and isinstance(comp, ARCClassifier):
-                    resolved_arc = comp
-                if resolved_global is None and isinstance(
-                    comp, GlobalRelationExtractor
-                ):
-                    resolved_global = comp
-                if resolved_linker is None and isinstance(comp, EntityLinker):
-                    resolved_linker = comp
-                if resolved_ner is None and isinstance(comp, NERExtractor):
-                    resolved_ner = comp
-                if resolved_embedding is None and isinstance(comp, EmbeddingModel):
-                    resolved_embedding = comp
+        resolved_arc: Any = arc_classifier
+        resolved_global: Any = global_extractor
+        resolved_linker: Any = entity_linker
+        resolved_ner: Any = ner_extractor
+        resolved_embedding: Any = embedding_model
+        resolved_enrichment: TheoreticalEnrichmentRunner | None = (
+            enrichment_runner
+            if isinstance(enrichment_runner, TheoreticalEnrichmentRunner)
+            else None
+        )
 
         resolved_modal = ensure_modal_strength_resolver(
             modal_resolver
@@ -460,68 +454,63 @@ class PipelineFactory(Fingerprintable):
         cls,
         *,
         config: PipelineConfig,
-        llm: Any,
-        relation_reranker: RelationReranker | None = None,
-        cross_encoder: CrossEncoder | None = None,
-        embedding_model: EmbeddingModel | Any = None,
-        projection_graph: Any = None,
-        checkpoint_store: Any = None,
-        event_emitter: EventEmitter | None = None,
-        decision_engine: DecisionEngine | None = None,
-        modal_resolver: ModalStrengthResolver | None = None,
-        quality_gates: Iterable[EpistemicQualityGate] | None = None,
-        entity_linker: Any | None = None,
-        ner_extractor: Any | None = None,
-        arc_classifier: Any | None = None,
-        deficit_detector: EpistemicDeficitDetector | None = None,
-        refinement_coordinator: HermeneuticRefinementCoordinator | None = None,
-        enrichment_runner: PhaseRunner[Any] | None = None,
+        models: ModelPorts,
+        extraction: ExtractionPorts | None = None,
+        argument_mining: ArgumentMiningPorts | None = None,
+        decision: DecisionPorts | None = None,
+        refinement: RefinementPorts | None = None,
+        storage: StoragePorts | None = None,
+        extensions: dict[str, Any] | None = None,
     ) -> ResolvedPipelineComponents:
-        """Resolve and normalize all pipeline collaborators from ``config``.
+        """Resolve and normalize all pipeline collaborators from typed port bundles.
 
         Parameters
         ----------
         config : PipelineConfig
             Pipeline configuration.
-        llm : Any
-            Generative LLM instance.
-        relation_reranker : RelationReranker or None, optional
-            Candidate relation reranker.
-        cross_encoder : CrossEncoder or None, optional
-            Text-pair cross-encoder.
-        embedding_model : EmbeddingModel or Any, optional
-            Embedding model to normalize via ``ensure_embedding_model``.
-        projection_graph : Any, optional
-            Target projection graph store.
-        checkpoint_store : Any, optional
-            Within-phase checkpoint store.
-        event_emitter : EventEmitter or None, optional
-            Domain event emitter.
-        decision_engine : DecisionEngine or None, optional
-            System 1 decision engine.
-        modal_resolver : ModalStrengthResolver or None, optional
-            Propositional modal strength resolver.
-        quality_gates : Iterable of EpistemicQualityGate or None, optional
-            Explicit quality gates override. If ``None``, built from
-            ``config.quality_gates``.
-        ner_extractor : Any or None, optional
-            Optional custom Phase 2 NER extractor reused by localized axiom
-            grounding when hermeneutic refinement is active.
-        arc_classifier : Any or None, optional
-            Optional custom Phase 4 ARC classifier reused by theory-guided
-            premise recovery when hermeneutic refinement is active.
-        deficit_detector : EpistemicDeficitDetector or None, optional
-            Optional override for top-down epistemic deficit detection.
-        refinement_coordinator : HermeneuticRefinementCoordinator or None, optional
-            Optional override for closed-loop hermeneutic refinement coordination.
-        enrichment_runner : PhaseRunner or None, optional
-            Optional shared theoretical enrichment post-processor instance.
+        models : ModelPorts
+            Foundational generative, embedding, and reranking model collaborators.
+        extraction : ExtractionPorts or None, optional
+            Optional Phase 2 entity/working-memory overrides.
+        argument_mining : ArgumentMiningPorts or None, optional
+            Optional Phase 4 classifier and modal strength resolver overrides.
+        decision : DecisionPorts or None, optional
+            Optional System-1 decision engine and quality-gate overrides.
+        refinement : RefinementPorts or None, optional
+            Optional closed-loop refinement and workflow extension overrides.
+        storage : StoragePorts or None, optional
+            Optional graph storage, checkpointing, and event emitter ports.
+        extensions : dict of str to Any or None, optional
+            Optional extension capability bundles (e.g., ``'verification'``).
 
         Returns
         -------
         ResolvedPipelineComponents
             Normalized collaborators ready for phase injection.
         """
+        ext = extraction or ExtractionPorts()
+        arg = argument_mining or ArgumentMiningPorts()
+        dec = decision or DecisionPorts()
+        ref = refinement or RefinementPorts()
+        stor = storage or StoragePorts()
+
+        llm = models.llm
+        relation_reranker = models.relation_reranker
+        cross_encoder = models.cross_encoder
+        embedding_model = models.embedding_model
+        projection_graph = stor.projection_graph
+        checkpoint_store = stor.checkpoint_store
+        event_emitter = stor.event_emitter
+        decision_engine = dec.decision_engine
+        modal_resolver = arg.modal_resolver
+        quality_gates = dec.quality_gates
+        entity_linker = ext.entity_linker
+        ner_extractor = ext.ner_extractor
+        arc_classifier = arg.arc_classifier
+        deficit_detector = ref.deficit_detector
+        refinement_coordinator = ref.refinement_coordinator
+        enrichment_runner: PhaseRunner[Any] | None = None
+
         emitter = event_emitter or NoOpEventEmitter()
         normalized_embedding = ensure_embedding_model(embedding_model)
 
@@ -802,6 +791,7 @@ class PipelineFactory(Fingerprintable):
             entity_linker=resolved_entity_linker,
             ner_extractor=resolved_ner,
             arc_classifier=resolved_arc_classifier,
+            extensions=dict(extensions or {}),
         )
 
     @classmethod
@@ -811,13 +801,9 @@ class PipelineFactory(Fingerprintable):
         task: str = "knowledge_graph",
         config: PipelineConfig,
         components: ResolvedPipelineComponents,
-        entity_linker: Any | None = None,
-        working_memory_manager: Any | None = None,
-        acc_classifier: Any | None = None,
-        arc_classifier: Any | None = None,
-        ner_extractor: Any | None = None,
-        post_processors: list[PhaseRunner[Any]] | None = None,
-        extra_phases: list[PhaseRunner[Any]] | None = None,
+        extraction: ExtractionPorts | None = None,
+        argument_mining: ArgumentMiningPorts | None = None,
+        refinement: RefinementPorts | None = None,
     ) -> list[PhaseRunner[Any]]:
         """Assemble the ordered list of phase runners for ``task``.
 
@@ -829,20 +815,12 @@ class PipelineFactory(Fingerprintable):
             Pipeline configuration.
         components : ResolvedPipelineComponents
             Normalized collaborators from :meth:`resolve_components`.
-        entity_linker : Any or None, optional
-            Custom Phase 2 entity linker.
-        working_memory_manager : Any or None, optional
-            Custom Phase 2 working memory manager.
-        acc_classifier : Any or None, optional
-            Custom Phase 4 ACC classifier.
-        arc_classifier : Any or None, optional
-            Custom Phase 4 ARC classifier.
-        ner_extractor : Any or None, optional
-            Custom Phase 2 NER extractor.
-        post_processors : list of PhaseRunner or None, optional
-            Additional post-processing runners.
-        extra_phases : list of PhaseRunner or None, optional
-            Extra phase runners appended after post-processors.
+        extraction : ExtractionPorts or None, optional
+            Optional Phase 2 entity/working-memory overrides.
+        argument_mining : ArgumentMiningPorts or None, optional
+            Optional Phase 4 classifier overrides.
+        refinement : RefinementPorts or None, optional
+            Optional workflow extension runners (``post_processors``, ``extra_phases``).
 
         Returns
         -------
@@ -853,6 +831,17 @@ class PipelineFactory(Fingerprintable):
             raise ValueError(
                 f"Unknown task {task!r}. Supported: {sorted(SUPPORTED_TASKS)}."
             )
+
+        ext = extraction or ExtractionPorts()
+        arg = argument_mining or ArgumentMiningPorts()
+        ref = refinement or RefinementPorts()
+        entity_linker = ext.entity_linker
+        working_memory_manager = ext.working_memory_manager
+        acc_classifier = arg.acc_classifier
+        arc_classifier = arg.arc_classifier
+        ner_extractor = ext.ner_extractor
+        post_processors = list(ref.post_processors) if ref.post_processors else None
+        extra_phases = list(ref.extra_phases) if ref.extra_phases else None
 
         from episteme_pipeline.phases.phase1_foundation import Phase1Runner
         from episteme_pipeline.phases.phase2_entity_discovery import Phase2Runner
@@ -1000,123 +989,73 @@ class PipelineFactory(Fingerprintable):
         )
 
     @classmethod
-    def create_for_task(
+    def from_bundles(
         cls,
         *,
         pipeline_cls: type[Pipeline],
-        task: str = "knowledge_graph",
-        llm: Any,
-        relation_reranker: RelationReranker | None = None,
-        cross_encoder: CrossEncoder | None = None,
-        entity_linker: Any | None = None,
-        embedding_model: EmbeddingModel | Any = None,
         config: PipelineConfig,
-        graph_reader: Any = None,
-        projection_graph: Any = None,
-        checkpoint_store: Any = None,
-        event_emitter: EventEmitter | None = None,
-        extra_phases: list[PhaseRunner[Any]] | None = None,
-        post_processors: list[PhaseRunner[Any]] | None = None,
-        working_memory_manager: Any | None = None,
-        decision_engine: DecisionEngine | None = None,
-        acc_classifier: Any | None = None,
-        arc_classifier: Any | None = None,
-        ner_extractor: Any | None = None,
-        modal_resolver: ModalStrengthResolver | None = None,
-        quality_gates: Iterable[EpistemicQualityGate] | None = None,
-        deficit_detector: EpistemicDeficitDetector | None = None,
-        refinement_coordinator: HermeneuticRefinementCoordinator | None = None,
+        models: ModelPorts,
+        extraction: ExtractionPorts | None = None,
+        argument_mining: ArgumentMiningPorts | None = None,
+        decision: DecisionPorts | None = None,
+        refinement: RefinementPorts | None = None,
+        storage: StoragePorts | None = None,
+        extensions: dict[str, Any] | None = None,
+        task: str = "knowledge_graph",
     ) -> Pipeline:
-        """Create a fully wired :class:`Pipeline` for ``task``.
+        """Create a fully wired :class:`Pipeline` from typed port bundles.
 
         Parameters
         ----------
         pipeline_cls : type of Pipeline
-            Target Pipeline class to instantiate.
-        task : str, default "knowledge_graph"
-            Workflow task name.
-        llm : Any
-            Generative LLM.
-        relation_reranker : RelationReranker or None, optional
-            Candidate relation reranker.
-        cross_encoder : CrossEncoder or None, optional
-            Cross-encoder for entity linking or reranking fallback.
-        entity_linker : Any or None, optional
-            Custom Phase 2 entity linker.
-        embedding_model : EmbeddingModel or Any, optional
-            Embedding model.
+            Target ``Pipeline`` class to instantiate.
         config : PipelineConfig
             Pipeline configuration.
-        graph_reader : Any, optional
-            Graph reader instance.
-        projection_graph : Any, optional
-            Projection graph store.
-        checkpoint_store : Any, optional
-            Phase checkpoint store.
-        event_emitter : EventEmitter or None, optional
-            Domain event emitter.
-        extra_phases : list of PhaseRunner or None, optional
-            Additional phases appended at the end of the workflow.
-        post_processors : list of PhaseRunner or None, optional
-            Post-processing runners.
-        working_memory_manager : Any or None, optional
-            Custom working memory manager for Phase 2.
-        decision_engine : DecisionEngine or None, optional
-            System 1 decision engine.
-        acc_classifier : Any or None, optional
-            Custom Phase 4 ACC classifier.
-        arc_classifier : Any or None, optional
-            Custom Phase 4 ARC classifier.
-        ner_extractor : Any or None, optional
-            Custom Phase 2 NER extractor.
-        modal_resolver : ModalStrengthResolver or None, optional
-            Propositional modal strength resolver.
-        quality_gates : Iterable of EpistemicQualityGate or None, optional
-            Explicit inter-phase quality gates.
-        deficit_detector : EpistemicDeficitDetector or None, optional
-            Optional override for top-down epistemic deficit detection.
-        refinement_coordinator : HermeneuticRefinementCoordinator or None, optional
-            Optional override for closed-loop hermeneutic refinement coordination.
+        models : ModelPorts
+            Foundational generative, embedding, and reranking model collaborators.
+        extraction : ExtractionPorts or None, optional
+            Optional Phase 2 entity/working-memory overrides.
+        argument_mining : ArgumentMiningPorts or None, optional
+            Optional Phase 4 classifier and modal strength resolver overrides.
+        decision : DecisionPorts or None, optional
+            Optional System-1 decision engine and quality-gate overrides.
+        refinement : RefinementPorts or None, optional
+            Optional closed-loop refinement and workflow extension overrides.
+        storage : StoragePorts or None, optional
+            Optional graph storage, checkpointing, and event emitter ports.
+        extensions : dict of str to Any or None, optional
+            Optional extension capability bundles (e.g., ``'verification'``).
+        task : str, default "knowledge_graph"
+            Workflow task identifier.
 
         Returns
         -------
         Pipeline
-            Constructed pipeline orchestrator.
+            Constructed and validated pipeline orchestrator.
         """
-        if task not in SUPPORTED_TASKS:
-            raise ValueError(
-                f"Unknown task {task!r}. Supported: {sorted(SUPPORTED_TASKS)}."
-            )
+        ext = extraction or ExtractionPorts()
+        arg = argument_mining or ArgumentMiningPorts()
+        dec = decision or DecisionPorts()
+        ref = refinement or RefinementPorts()
+        stor = storage or StoragePorts()
 
         components = cls.resolve_components(
             config=config,
-            llm=llm,
-            relation_reranker=relation_reranker,
-            cross_encoder=cross_encoder,
-            embedding_model=embedding_model,
-            projection_graph=projection_graph,
-            checkpoint_store=checkpoint_store,
-            event_emitter=event_emitter,
-            decision_engine=decision_engine,
-            modal_resolver=modal_resolver,
-            quality_gates=quality_gates,
-            entity_linker=entity_linker,
-            ner_extractor=ner_extractor,
-            arc_classifier=arc_classifier,
-            deficit_detector=deficit_detector,
-            refinement_coordinator=refinement_coordinator,
+            models=models,
+            extraction=ext,
+            argument_mining=arg,
+            decision=dec,
+            refinement=ref,
+            storage=stor,
+            extensions=extensions,
         )
         phases = cls.build_phases(
             task=task,
             config=config,
             components=components,
-            entity_linker=entity_linker,
-            working_memory_manager=working_memory_manager,
-            acc_classifier=acc_classifier,
-            arc_classifier=arc_classifier,
-            ner_extractor=ner_extractor,
-            post_processors=post_processors,
-            extra_phases=extra_phases,
+            extraction=ext,
+            argument_mining=arg,
+            refinement=ref,
         )
         workflow = cls.build_workflow(
             task=task,
@@ -1133,13 +1072,16 @@ class PipelineFactory(Fingerprintable):
         return pipeline_cls(
             phases=phases,
             config=config,
-            graph_reader=graph_reader,
-            projection_graph=projection_graph,
+            llm=components.llm,
+            graph_reader=stor.graph_reader,
+            projection_graph=stor.projection_graph,
             checkpoint_store=components.checkpoint_store,
             event_emitter=components.event_emitter,
             decision_engine=components.decision_engine,
             modal_resolver=components.modal_resolver,
             quality_gates=components.quality_gates,
             workflow=workflow,
+            post_forward_stages=ref.post_forward_stages,
+            extensions=components.extensions,
             **extra_pipeline_kwargs,
         )

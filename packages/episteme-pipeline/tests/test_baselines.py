@@ -11,7 +11,7 @@ from typing import Any
 
 import networkx as nx
 import pytest
-from episteme_pipeline.contracts.domain import (
+from episteme_contracts.domain import (
     L1Chunk,
     L2Entity,
     L2Triple,
@@ -229,7 +229,7 @@ class TestBaselineNaiveKG:
 
     def test_custom_schema_and_polarity_injection(self):
         """Verify BaselineNaiveKG extracts domain relations and assigns polarity from custom schema."""
-        from episteme_pipeline.schema.default_schema import SchemaConfig
+        from episteme_contracts.schema import SchemaConfig
 
         custom_schema = SchemaConfig(
             relation_types=["BINDS_TO", "INHIBITS"],

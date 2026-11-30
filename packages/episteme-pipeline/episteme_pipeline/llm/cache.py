@@ -8,12 +8,12 @@ from enum import Enum
 from pathlib import Path
 from typing import Any, TypeVar
 
+from episteme_contracts.fingerprint import Fingerprintable, stable_fingerprint
 from pydantic import BaseModel
 
 from episteme_pipeline.llm.structured import StructuredLLM
 from episteme_pipeline.prompts.models import StructuredPromptBundle
-from episteme_pipeline.protocols.fingerprint import Fingerprintable
-from episteme_pipeline.runs.fingerprints import fingerprint_method, stable_fingerprint
+from episteme_pipeline.runs.fingerprints import fingerprint_method
 
 logger = logging.getLogger(__name__)
 

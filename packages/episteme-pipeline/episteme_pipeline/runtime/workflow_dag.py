@@ -12,14 +12,15 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from episteme_pipeline.artifacts.execution import EpistemicStateView
-from episteme_pipeline.artifacts.models import ArtifactKind
-from episteme_pipeline.protocols.fingerprint import Fingerprintable
-from episteme_pipeline.protocols.phase_runner import PhaseRunner
-from episteme_pipeline.protocols.quality_gate import (
+from episteme_contracts.fingerprint import Fingerprintable
+from episteme_contracts.protocols.quality_gate import (
     EpistemicQualityGate,
     ensure_quality_gates,
 )
+
+from episteme_pipeline.artifacts.execution import EpistemicStateView
+from episteme_pipeline.artifacts.models import ArtifactKind
+from episteme_pipeline.protocols.phase_runner import PhaseRunner
 
 
 @dataclass(frozen=True)

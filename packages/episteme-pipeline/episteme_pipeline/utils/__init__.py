@@ -10,7 +10,7 @@ from episteme_pipeline.prompts.input_formatters import (
 )
 
 if TYPE_CHECKING:
-    from episteme_pipeline.contracts.domain import SubGraph
+    from episteme_contracts.domain import SubGraph
 
 
 def format_envelope(

@@ -29,6 +29,17 @@ from unittest.mock import AsyncMock, MagicMock
 
 import numpy as np
 import pytest
+from episteme_contracts.domain import (
+    L1Document,
+    L2Entity,
+    PhaseItemRecord,
+    TheoryAtom,
+    TheoryRelation,
+)
+from episteme_contracts.fingerprint import Fingerprintable
+from episteme_contracts.protocols.decision import GleaningStoppingOracle
+from episteme_contracts.protocols.phase import PipelineInput
+from episteme_contracts.schema import SchemaConfig
 from episteme_pipeline.artifacts.builders import (
     build_document_artifact,
     build_theory_atom_artifact,
@@ -41,14 +52,6 @@ from episteme_pipeline.artifacts.execution import (
 )
 from episteme_pipeline.artifacts.models import ArtifactKind
 from episteme_pipeline.config import Phase3Config, PipelineConfig, QualityGatesConfig
-from episteme_pipeline.contracts.domain import (
-    L1Document,
-    L2Entity,
-    PhaseItemRecord,
-    TheoryAtom,
-    TheoryRelation,
-)
-from episteme_pipeline.contracts.phase_contracts import PipelineInput
 from episteme_pipeline.evaluation.scorers.gm_gbs import GraphBERTScoreEvaluator
 from episteme_pipeline.events import (
     ComponentCompleted,
@@ -73,12 +76,9 @@ from episteme_pipeline.post_processing.theoretical_enrichment.enrichment_models 
     TheoryRegistry,
 )
 from episteme_pipeline.projection.artifact_projector import ArtifactGraphProjector
-from episteme_pipeline.protocols.decision import GleaningStoppingOracle
-from episteme_pipeline.protocols.fingerprint import Fingerprintable
 from episteme_pipeline.protocols.phase_runner import PhaseRunner
 from episteme_pipeline.runs.models import RunStatus
 from episteme_pipeline.runtime import ArtifactExecutionEngine, WorkflowDAG
-from episteme_pipeline.schema.default_schema import SchemaConfig
 
 # ---------------------------------------------------------------------------
 # 1. Neo4j Lineage-Scoped Phase Key Checkpointing & Bulk UNWIND Projection

@@ -19,8 +19,8 @@ from unittest.mock import AsyncMock, MagicMock
 
 import numpy as np
 import pytest
-from episteme_pipeline.contracts.domain import L2Entity, TheoryAtom
-from episteme_pipeline.contracts.phase_contracts import PipelineInput
+from episteme_contracts.domain import L2Entity, TheoryAtom
+from episteme_contracts.protocols.phase import PipelineInput
 from episteme_pipeline.events.context import get_event_emitter
 from episteme_pipeline.phases.phase2_entity_discovery.candidate_cache import (
     CandidateEmbeddingCache,
@@ -187,7 +187,7 @@ def test_stable_component_id() -> None:
 
 def test_build_cross_chunk_candidate_pairs() -> None:
     """Verify build_cross_chunk_candidate_pairs filters same-chunk and respects limits."""
-    from episteme_pipeline.schema.default_schema import DEFAULT_SCHEMA
+    from episteme_contracts.schema import DEFAULT_SCHEMA
 
     # Atoms in chunk A
     a1 = TheoryAtom(

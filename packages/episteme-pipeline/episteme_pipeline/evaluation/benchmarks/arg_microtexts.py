@@ -10,7 +10,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from episteme_pipeline.contracts.domain import TheoryAtom, TheoryRelation
+from episteme_contracts.domain import TheoryAtom, TheoryRelation
 
 
 def load_arg_microtexts_subset(

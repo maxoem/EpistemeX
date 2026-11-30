@@ -14,10 +14,11 @@ from typing import Any, Protocol, runtime_checkable
 import epistemetrics as em
 import networkx as nx
 import yaml
+from episteme_contracts.domain import TheoryNet
+from episteme_contracts.protocols.phase import PipelineInput
+from episteme_contracts.schema import DEFAULT_SCHEMA, SchemaConfig
 
 from episteme_pipeline.artifacts.execution import ArtifactCollection
-from episteme_pipeline.contracts.domain import TheoryNet
-from episteme_pipeline.contracts.phase_contracts import PipelineInput
 from episteme_pipeline.evaluation.baselines import (
     BaselineNaiveKG,
     BaselineTextRAG,
@@ -61,7 +62,6 @@ from episteme_pipeline.events.models import (
 from episteme_pipeline.graph.in_memory_store import InMemoryGraphStore
 from episteme_pipeline.graph.validation import GraphValidator
 from episteme_pipeline.protocols.graph_store import ProcessingGraph
-from episteme_pipeline.schema.default_schema import DEFAULT_SCHEMA, SchemaConfig
 
 logger = logging.getLogger(__name__)
 

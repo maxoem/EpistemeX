@@ -12,11 +12,7 @@ from typing import Any, Protocol, runtime_checkable
 
 import networkx as nx
 import numpy as np
-from epistemetrics.core.models import TheoryEdge, TheoryNode
-from epistemetrics.graph.theory_graph import TheoryGraph
-from pydantic import BaseModel, Field
-
-from episteme_pipeline.contracts.domain import (
+from episteme_contracts.domain import (
     L1Chunk,
     L2Entity,
     L2Triple,
@@ -24,6 +20,10 @@ from episteme_pipeline.contracts.domain import (
     TheoryNet,
     TheoryRelation,
 )
+from epistemetrics.core.models import TheoryEdge, TheoryNode
+from epistemetrics.graph.theory_graph import TheoryGraph
+from pydantic import BaseModel, Field
+
 from episteme_pipeline.evaluation.models import (
     EvaluationLevel,
     EvaluationMetric,

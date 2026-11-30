@@ -4,8 +4,8 @@ import os
 from pathlib import Path
 
 import pytest
+from episteme_contracts.protocols.phase import PipelineInput
 from episteme_pipeline.config import PipelineConfig
-from episteme_pipeline.contracts.phase_contracts import PipelineInput
 from episteme_pipeline.pipeline import Pipeline
 from episteme_pipeline.protocols.phase_runner import PhaseRunner
 from episteme_pipeline.runs.persistence import JsonRunManifestStore

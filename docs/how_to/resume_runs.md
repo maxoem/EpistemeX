@@ -29,7 +29,7 @@ Locate runs available for resumption:
 
 ```python
 # List recent runs
-from pipeline.runs.persistence import JsonRunManifestStore
+from episteme_pipeline.runs.persistence import JsonRunManifestStore
 
 manifest_store = JsonRunManifestStore("./.pipeline_runs")
 recent_runs = manifest_store.list_recent_manifests(limit=10)

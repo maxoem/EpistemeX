@@ -18,6 +18,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from episteme_contracts.protocols.phase import PipelineInput
 from episteme_pipeline.artifacts.execution import (
     ArtifactCollection,
     ArtifactExecutionContext,
@@ -144,7 +145,7 @@ def test_manifest_phase_config_fingerprints_semantic_keying(
     manifest = pipeline.engine.build_manifest(
         run_id="run-test",
         pipeline_input=pytest.importorskip(
-            "episteme_pipeline.contracts.phase_contracts"
+            "episteme_contracts.protocols.phase"
         ).PipelineInput(source_paths=[], bib_paths=[]),
     )
     assert (
@@ -514,9 +515,8 @@ async def test_modifying_branch_b_does_not_invalidate_branch_a(
 
 def test_artifact_hydrator_uses_semantic_phase_key_over_hardcoded_ordinal() -> None:
     """Verify ArtifactHydrator checks semantic phase_key ('phase4') instead of ordinal ('phase_4' = phase3b)."""
+    from episteme_contracts.domain import L1Chunk, TheoryAtom
     from episteme_pipeline.artifacts.builders import build_theory_atom_artifact
-    from episteme_pipeline.contracts.domain import L1Chunk, TheoryAtom
-    from episteme_pipeline.contracts.phase_contracts import PipelineInput
 
     chunk_unchanged = L1Chunk(
         id="chunk-1",

@@ -6,21 +6,21 @@ from typing import Any
 
 import epistemetrics as em
 import networkx as nx
-
-from episteme_pipeline.artifacts.execution import (
-    ArtifactCollection,
-    Phase4ArtifactsView,
-)
-from episteme_pipeline.contracts.domain import (
+from episteme_contracts.domain import (
     L2Entity,
     L2Triple,
     TheoryAtom,
     TheoryNet,
     TheoryRelation,
 )
+from episteme_contracts.schema import SchemaConfig
+
+from episteme_pipeline.artifacts.execution import (
+    ArtifactCollection,
+    Phase4ArtifactsView,
+)
 from episteme_pipeline.evaluation.scorers.networkx_builder import build_digraph
 from episteme_pipeline.projection.theorynet_projector import TheoryNetProjector
-from episteme_pipeline.schema.default_schema import SchemaConfig
 
 
 def l2_triples_to_digraph(

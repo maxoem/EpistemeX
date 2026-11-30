@@ -31,6 +31,18 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from episteme_contracts.domain import (
+    CandidatePair,
+    L1Chunk,
+    L1Document,
+    L2Entity,
+    L2Triple,
+    TheoryAtom,
+    TheoryRelation,
+)
+from episteme_contracts.protocols.extractors import EmbeddingModel, RelationReranker
+from episteme_contracts.protocols.phase import PipelineInput
+from episteme_contracts.schema import DEFAULT_SCHEMA, SchemaConfig
 from episteme_pipeline.artifacts.builders import (
     build_argument_component_artifact,
     build_argument_relation_artifact,
@@ -67,16 +79,6 @@ from episteme_pipeline.config import (
     PipelineConfig,
     TheoreticalEnrichmentConfig,
 )
-from episteme_pipeline.contracts.domain import (
-    CandidatePair,
-    L1Chunk,
-    L1Document,
-    L2Entity,
-    L2Triple,
-    TheoryAtom,
-    TheoryRelation,
-)
-from episteme_pipeline.contracts.phase_contracts import PipelineInput
 from episteme_pipeline.phases.phase3_global_relations import Phase3Runner
 from episteme_pipeline.phases.phase4_argument_mining import Phase4Runner
 from episteme_pipeline.phases.phase4_entity_maturation import (
@@ -100,15 +102,12 @@ from episteme_pipeline.protocols.argument_mining import (
     ARCClassifier,
 )
 from episteme_pipeline.protocols.extractors import (
-    EmbeddingModel,
     EntityLinker,
     GlobalRelationExtractor,
     NERExtractor,
-    RelationReranker,
 )
 from episteme_pipeline.protocols.graph_store import ProjectionGraph
 from episteme_pipeline.runs.models import RunManifest
-from episteme_pipeline.schema.default_schema import DEFAULT_SCHEMA, SchemaConfig
 
 # ---------------------------------------------------------------------------
 # Deterministic Fakes & Recording Spies
@@ -1094,18 +1093,37 @@ async def test_full_pipeline_executes_offline_and_isolates_alternating_runs(
         llm_stub = DeterministicMaturationLLM(tag=tag)
         acc_clf = OfflineACCClassifier()
 
-        pipe = Pipeline.for_task(
-            llm=llm_stub,
-            relation_reranker=DeterministicReranker(),
-            embedding_model=DeterministicEmbeddingModel(),
-            config=cfg,
-            graph_reader=None,
-            projection_graph=projection_graph,
-            checkpoint_store=None,
-            ner_extractor=ner_ext,
-            entity_linker=NoOpEntityLinker(),
-            acc_classifier=acc_clf,
-            arc_classifier=OfflineARCClassifier(),
+        from episteme_pipeline.runtime import (
+            ArgumentMiningPorts,
+            ExtractionPorts,
+            ModelPorts,
+            PipelineBuilder,
+            StoragePorts,
+        )
+
+        pipe = (
+            PipelineBuilder(
+                config=cfg,
+                models=ModelPorts(
+                    llm=llm_stub,
+                    relation_reranker=DeterministicReranker(),
+                    embedding_model=DeterministicEmbeddingModel(),
+                ),
+            )
+            .with_storage(StoragePorts(projection_graph=projection_graph))
+            .with_extraction(
+                ExtractionPorts(
+                    ner_extractor=ner_ext,
+                    entity_linker=NoOpEntityLinker(),
+                )
+            )
+            .with_argument_mining(
+                ArgumentMiningPorts(
+                    acc_classifier=acc_clf,
+                    arc_classifier=OfflineARCClassifier(),
+                )
+            )
+            .build()
         )
         # Inject OfflineADUSegmenter into Phase 4
         for phase in pipe.phases:

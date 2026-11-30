@@ -8,28 +8,28 @@ schema validation, graph commits, and emitted global-relation artifacts.
 from __future__ import annotations
 
 import pytest
+from episteme_contracts.domain import (
+    CandidatePair,
+    L2Entity,
+    L2Triple,
+    PhaseItemRecord,
+    SubGraph,
+)
+from episteme_contracts.protocols.phase import PipelineInput
+from episteme_contracts.protocols.query import GraphReader
+from episteme_contracts.schema import SchemaConfig
 from episteme_pipeline.artifacts.execution import (
     ArtifactExecutionContext,
     Phase2ArtifactsView,
 )
 from episteme_pipeline.config import Phase3Config
-from episteme_pipeline.contracts.phase_contracts import (
-    CandidatePair,
-    L2Entity,
-    L2Triple,
-    PhaseItemRecord,
-    PipelineInput,
-    SubGraph,
-)
 from episteme_pipeline.phases.phase3_global_relations import Phase3Runner
 from episteme_pipeline.phases.phase3_global_relations.models import GlobalRelationOutput
 from episteme_pipeline.phases.phase3_global_relations.tag_extractor import (
     TAGRelationExtractor,
 )
 from episteme_pipeline.protocols.extractors import GlobalRelationExtractor
-from episteme_pipeline.protocols.graph_store import GraphReader
 from episteme_pipeline.runs.models import RunManifest
-from episteme_pipeline.schema.default_schema import SchemaConfig
 
 
 class StubGlobalExtractor(GlobalRelationExtractor):

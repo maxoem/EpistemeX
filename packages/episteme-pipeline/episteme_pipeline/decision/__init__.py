@@ -1,7 +1,7 @@
 """Decision engine module for System 1 non-generative, typed inference.
 
 This package provides concrete implementations of the
-:class:`~episteme_pipeline.protocols.decision.DecisionEngine` protocol,
+:class:`~episteme_contracts.protocols.decision.DecisionEngine` protocol,
 including :class:`LayaDecisionEngine` for local Apple Silicon MLX inference,
 :class:`TransformersDecisionEngine` for cross-platform PyTorch execution,
 :class:`MockJevDecisionEngine` for deterministic in-memory testing, and

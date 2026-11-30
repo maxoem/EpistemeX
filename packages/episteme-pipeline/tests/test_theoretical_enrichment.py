@@ -11,17 +11,17 @@ from __future__ import annotations
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from episteme_contracts.domain import (
+    Measurement,
+    TheoryAtom,
+    TheoryRelation,
+)
 from episteme_pipeline.artifacts.execution import (
     ArtifactExecutionContext,
     Phase4ArtifactsView,
 )
 from episteme_pipeline.artifacts.models import ArtifactKind
 from episteme_pipeline.config import PipelineConfig, TheoreticalEnrichmentConfig
-from episteme_pipeline.contracts.domain import (
-    Measurement,
-    TheoryAtom,
-    TheoryRelation,
-)
 from episteme_pipeline.events.bus import SimpleEventEmitter
 from episteme_pipeline.events.context import use_event_emitter
 from episteme_pipeline.post_processing.theoretical_enrichment import (
@@ -574,7 +574,6 @@ def test_pipeline_for_task_with_post_processors():
     from unittest.mock import MagicMock
 
     from episteme_pipeline.artifacts.execution import ArtifactCollection
-    from episteme_pipeline.pipeline import Pipeline
     from episteme_pipeline.protocols.phase_runner import PhaseRunner
 
     config = PipelineConfig(
@@ -593,17 +592,32 @@ def test_pipeline_for_task_with_post_processors():
 
     mock_post_proc = CustomPostProcessor()
 
-    pipe = Pipeline.for_task(
-        task="knowledge_graph",
-        llm=MagicMock(),
-        embedding_model=MagicMock(),
-        relation_reranker=MagicMock(),
-        cross_encoder=None,
-        graph_reader=MagicMock(),
-        projection_graph=MagicMock(),
-        checkpoint_store=MagicMock(),
-        config=config,
-        post_processors=[mock_post_proc],
+    from episteme_pipeline.runtime import (
+        ModelPorts,
+        PipelineBuilder,
+        RefinementPorts,
+        StoragePorts,
+    )
+
+    pipe = (
+        PipelineBuilder(
+            config=config,
+            models=ModelPorts(
+                llm=MagicMock(),
+                embedding_model=MagicMock(),
+                relation_reranker=MagicMock(),
+                cross_encoder=None,
+            ),
+        )
+        .with_storage(
+            StoragePorts(
+                graph_reader=MagicMock(),
+                projection_graph=MagicMock(),
+                checkpoint_store=MagicMock(),
+            )
+        )
+        .with_refinement(RefinementPorts(post_processors=[mock_post_proc]))
+        .build(task="knowledge_graph")
     )
 
     assert pipe.phases[-1] == mock_post_proc

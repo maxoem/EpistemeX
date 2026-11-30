@@ -11,6 +11,13 @@ from __future__ import annotations
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from episteme_contracts.curation import EpistemicCurationLedger
+from episteme_contracts.domain import (
+    TheoryAtom,
+    TheoryInference,
+    TheoryRelation,
+)
+from episteme_contracts.schema import DEFAULT_SCHEMA
 from episteme_pipeline.artifacts.builders import (
     build_theory_atom_artifact,
     build_theory_relation_artifact,
@@ -27,12 +34,6 @@ from episteme_pipeline.artifacts.models import (
     TheoryRelationArtifact,
 )
 from episteme_pipeline.config import Phase6Config
-from episteme_pipeline.contracts.domain import (
-    TheoryAtom,
-    TheoryInference,
-    TheoryRelation,
-)
-from episteme_pipeline.contracts.phase_contracts import EpistemicCurationLedger
 from episteme_pipeline.events import (
     ArtifactProjected,
     EventObserver,
@@ -68,7 +69,6 @@ from episteme_pipeline.prompts.default_prompts import (
     ACC_FORMAT_PROMPT,
     ACC_REASONING_PROMPT,
 )
-from episteme_pipeline.schema.default_schema import DEFAULT_SCHEMA
 
 
 class _RecordingObserver(EventObserver):

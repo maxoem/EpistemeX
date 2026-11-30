@@ -11,6 +11,7 @@ version = "0.1.0"
 description = "Episteme pipeline engine"
 requires-python = ">=3.13"
 dependencies = [
+    "episteme-contracts",
     "ipykernel>=7.3.0",
     "langfuse==4.15.0",
     "llama-index-embeddings-litellm>=0.5.0",
@@ -43,6 +44,7 @@ dependencies = [
 ]
 
 [tool.uv.sources]
+episteme-contracts = { workspace = true }
 epistemetrics = { workspace = true }
 
 [dependency-groups]

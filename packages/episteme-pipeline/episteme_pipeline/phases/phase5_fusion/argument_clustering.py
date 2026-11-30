@@ -27,7 +27,10 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from episteme_pipeline.contracts.domain import L2Entity, TheoryAtom
+from episteme_contracts.domain import L2Entity, TheoryAtom
+from episteme_contracts.protocols.decision import DecisionEngine
+from episteme_contracts.protocols.query import GraphReader
+
 from episteme_pipeline.decision.cascade import should_audit_deterministically
 from episteme_pipeline.decision.conformal import ConformalCalibrator
 from episteme_pipeline.events.context import get_event_emitter
@@ -37,9 +40,7 @@ from episteme_pipeline.prompts.default_prompts import (
     DECISION_THEORY_FUSION_QUESTION,
 )
 from episteme_pipeline.prompts.models import StructuredPromptBundle
-from episteme_pipeline.protocols.decision import DecisionEngine
 from episteme_pipeline.protocols.fusion import ArgumentClustering
-from episteme_pipeline.protocols.graph_store import GraphReader
 from episteme_pipeline.utils.graph_algorithms import (
     clique_constrained_components,
 )
@@ -106,7 +107,8 @@ class EmbeddingArgumentClustering(ArgumentClustering):
             Dictionary containing class identifier, similarity threshold, max components,
             and embedding model fingerprint.
         """
-        from episteme_pipeline.protocols.fingerprint import Fingerprintable
+        from episteme_contracts.fingerprint import Fingerprintable
+
         from episteme_pipeline.runs.fingerprints import fingerprint_method
 
         return {
@@ -308,7 +310,8 @@ class InterDocumentClusterVerifier:
         dict of str to Any
             Dictionary containing class identifier, thresholds, and decision engine fingerprint.
         """
-        from episteme_pipeline.protocols.fingerprint import Fingerprintable
+        from episteme_contracts.fingerprint import Fingerprintable
+
         from episteme_pipeline.runs.fingerprints import fingerprint_method
 
         return {

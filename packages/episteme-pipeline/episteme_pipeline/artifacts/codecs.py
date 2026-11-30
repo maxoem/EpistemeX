@@ -8,6 +8,17 @@ from __future__ import annotations
 
 from typing import Protocol, TypeVar
 
+from episteme_contracts.domain import (
+    EntityConception,
+    EpistemicDeficit,
+    L1Chunk,
+    L1Document,
+    L2Entity,
+    L2Triple,
+    TheoryAtom,
+    TheoryRelation,
+)
+
 from episteme_pipeline.artifacts.models import (
     ChunkArtifact,
     DocumentArtifact,
@@ -18,16 +29,6 @@ from episteme_pipeline.artifacts.models import (
     MentionId,
     TheoryAtomArtifact,
     TheoryRelationArtifact,
-)
-from episteme_pipeline.contracts.domain import (
-    EntityConception,
-    EpistemicDeficit,
-    L1Chunk,
-    L1Document,
-    L2Entity,
-    L2Triple,
-    TheoryAtom,
-    TheoryRelation,
 )
 
 DomainT = TypeVar("DomainT")

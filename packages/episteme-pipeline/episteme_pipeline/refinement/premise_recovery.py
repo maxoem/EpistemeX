@@ -25,14 +25,7 @@ import logging
 from enum import Enum
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
-
-from episteme_pipeline.artifacts.execution import (
-    ArtifactExecutionContext,
-    EpistemicStateView,
-)
-from episteme_pipeline.config import HermeneuticRefinementConfig
-from episteme_pipeline.contracts.domain import (
+from episteme_contracts.domain import (
     EpistemicDeficit,
     EpistemicDeficitKind,
     L2Entity,
@@ -40,6 +33,16 @@ from episteme_pipeline.contracts.domain import (
     TheoryAtom,
     TheoryRelation,
 )
+from episteme_contracts.fingerprint import Fingerprintable
+from episteme_contracts.protocols.decision import DecisionEngine, ModalStrengthResolver
+from episteme_contracts.schema import DEFAULT_SCHEMA, SchemaConfig
+from pydantic import BaseModel, Field
+
+from episteme_pipeline.artifacts.execution import (
+    ArtifactExecutionContext,
+    EpistemicStateView,
+)
+from episteme_pipeline.config import HermeneuticRefinementConfig
 from episteme_pipeline.llm.structured import (
     StructuredLLM,
     StructuredPredictable,
@@ -47,13 +50,10 @@ from episteme_pipeline.llm.structured import (
 )
 from episteme_pipeline.prompts.models import StructuredPromptBundle
 from episteme_pipeline.protocols.argument_mining import ARCClassifier
-from episteme_pipeline.protocols.decision import DecisionEngine
 from episteme_pipeline.protocols.extractors import (
     EntityLinker,
     GlobalRelationExtractor,
 )
-from episteme_pipeline.protocols.fingerprint import Fingerprintable
-from episteme_pipeline.protocols.modality import ModalStrengthResolver
 from episteme_pipeline.refinement._shared import (
     compact_theory_lens,
     entity_ids_matching_text,
@@ -67,7 +67,6 @@ from episteme_pipeline.refinement._shared import (
     resolve_schema_relation_type,
 )
 from episteme_pipeline.runs.fingerprints import fingerprint_method
-from episteme_pipeline.schema.default_schema import DEFAULT_SCHEMA, SchemaConfig
 from episteme_pipeline.utils.identifiers import dedup_preserve_order
 
 logger = logging.getLogger(__name__)

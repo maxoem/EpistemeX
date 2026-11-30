@@ -15,14 +15,14 @@ from collections import defaultdict
 from typing import TYPE_CHECKING, Any
 
 import networkx as nx
-
-from episteme_pipeline.contracts.domain import (
+from episteme_contracts.domain import (
     L2Entity,
     L2Triple,
     TheoryAtom,
     TheoryRelation,
 )
-from episteme_pipeline.protocols.decision import DecisionEngine
+from episteme_contracts.protocols.decision import DecisionEngine
+
 from episteme_pipeline.protocols.fusion import TheoryFusion
 from episteme_pipeline.protocols.graph_store import FusionGraph
 
@@ -132,7 +132,8 @@ class LeidenTheoryClustering(TheoryFusion):
             Dictionary containing class identifier, max cluster size, cluster layer,
             and cluster verifier fingerprint.
         """
-        from episteme_pipeline.protocols.fingerprint import Fingerprintable
+        from episteme_contracts.fingerprint import Fingerprintable
+
         from episteme_pipeline.runs.fingerprints import fingerprint_method
 
         return {

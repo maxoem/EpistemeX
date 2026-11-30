@@ -6,7 +6,7 @@
 | **Domain / Category** | `13-Core Architecture & Docs Refactoring` (Runtime Orchestration, SOLID Single Responsibility) |
 | **Target Package(s)** | `packages/episteme-pipeline` (`runtime/`, `runs/`, `artifacts/`) |
 | **Priority** | **High** |
-| **Status** | `Proposal` |
+| **Status** | `Implemented` |
 | **Roadmap Horizon** | Horizon 1 & 2 |
 | **Prerequisites** | [ISSUE-116](ISSUE-116-extract-episteme-contracts-and-workspace-dependency-inversion.md) |
 | **Governing ADR & Plan** | [ADR-0026 Proposal](ADR-0026-PROPOSAL-contract-first-workspace-modular-runtime-and-systems-first-framing.md) \| [Execution Plan (`WP-2`)](EXECUTION-PLAN.md) |
@@ -105,7 +105,7 @@ Replace `RunManifest.refinement_lineage_fingerprint: str | None` with:
 
 ## 4. Acceptance Criteria
 
-- [ ] Extract `ManifestTracker`, `RunHydrationService`, `PhaseExecutor`, `ProjectionCoordinator`, and `PostForwardRunner` cleanly under `episteme_pipeline/runtime/` with complete NumPy-style docstrings.
-- [ ] Replace `ArtifactExecutionEngine._run_refinement_stage()` and `RunManifest.refinement_lineage_fingerprint` with `PostForwardStage` and `RunManifest.post_forward_lineage_fingerprints` (`[NO LEGACY]`).
-- [ ] Shrink `execution_engine.py` into a clean facade preserving identical external behavior for `run()`, `run_from_phase()`, `resume_from_run()`, `diff_artifacts()`, `get_run_report()`, and `get_run_artifacts()`.
-- [ ] Verify zero regressions across all existing caching, parent-chain hydration, quality-gate, and closed-loop refinement tests (`rtk uv run pytest`).
+- [x] Extract `ManifestTracker`, `RunHydrationService`, `PhaseExecutor`, `ProjectionCoordinator`, and `PostForwardRunner` cleanly under `episteme_pipeline/runtime/` with complete NumPy-style docstrings.
+- [x] Replace `ArtifactExecutionEngine._run_refinement_stage()` and `RunManifest.refinement_lineage_fingerprint` with `PostForwardStage` and `RunManifest.post_forward_lineage_fingerprints` (`[NO LEGACY]`).
+- [x] Shrink `execution_engine.py` into a clean facade preserving identical external behavior for `run()`, `run_from_phase()`, `resume_from_run()`, `diff_artifacts()`, `get_run_report()`, and `get_run_artifacts()`.
+- [x] Verify zero regressions across all existing caching, parent-chain hydration, quality-gate, and closed-loop refinement tests (`rtk uv run pytest`).

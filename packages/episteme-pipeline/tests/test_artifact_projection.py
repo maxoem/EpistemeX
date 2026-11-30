@@ -1,11 +1,6 @@
 import pytest
-from episteme_pipeline.contracts.phase_contracts import (
-    L1Chunk,
-    L1Document,
-    L2Entity,
-    Phase1Output,
-    Phase2Output,
-)
+from episteme_contracts.domain import L1Chunk, L1Document, L2Entity
+from episteme_pipeline.contracts.phase_contracts import Phase1Output, Phase2Output
 from episteme_pipeline.projection.artifact_projector import ArtifactGraphProjector
 
 from tests.helpers.artifact_mappers import (

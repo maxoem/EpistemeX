@@ -92,4 +92,3 @@ Authoritative bilingual reference defining core technical, graph-theoretic, and 
 - **System Architecture**: [System Architecture Overview](../architecture/overview.md) and [Pipeline Architecture](../architecture/pipeline_architecture.md)
 - **Execution Workflow**: [Workflow Overview](../workflow/index.md)
 - **Decisions**: [Architectural Decision Records](../adr/index.md)
-- **Research Paper**: [Paper Overview](/paper/index.md)

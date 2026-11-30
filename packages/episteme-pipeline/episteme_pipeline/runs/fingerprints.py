@@ -3,46 +3,106 @@
 from __future__ import annotations
 
 import hashlib
-import json
 import logging
 from pathlib import Path
 from typing import Any
 
+from episteme_contracts.fingerprint import (
+    Fingerprintable,
+    extract_public_attributes,
+    is_fingerprint_excluded,
+    is_json_serializable,
+    stable_fingerprint,
+)
+from pydantic import BaseModel
+
 logger = logging.getLogger(__name__)
-
-
-def stable_fingerprint(value: Any) -> str:
-    payload = json.dumps(
-        value, sort_keys=True, separators=(",", ":"), ensure_ascii=False
-    )
-    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
 _SimpleTypes = str | int | float | bool | type(None)
 
 
-def _is_fully_serializable(value: Any) -> bool:
-    """Recursively check if a value is JSON-serializable by our constraints."""
-    if isinstance(value, _SimpleTypes):
-        return True
-    if isinstance(value, (list, tuple)):
-        return all(_is_fully_serializable(item) for item in value)
-    if isinstance(value, dict):
-        return all(
-            isinstance(k, str) and _is_fully_serializable(v) for k, v in value.items()
+def _is_mock_object(val: Any) -> bool:
+    """Return ``True`` when ``val`` is a ``unittest.mock`` test double.
+
+    Parameters
+    ----------
+    val : Any
+        Candidate object to inspect via its MRO.
+
+    Returns
+    -------
+    bool
+        ``True`` if ``val`` inherits from ``unittest.mock.NonCallableMock``.
+    """
+    return any(
+        cls.__module__ == "unittest.mock" and cls.__name__ == "NonCallableMock"
+        for cls in type(val).__mro__
+    )
+
+
+def _read_known_attribute(obj: Any, public_attrs: dict[str, Any], name: str) -> Any:
+    """Resolve an attribute by name without calling ``getattr`` or ``hasattr``.
+
+    Parameters
+    ----------
+    obj : Any
+        Target object instance.
+    public_attrs : dict of str to Any
+        Pre-extracted public instance attributes from ``extract_public_attributes``.
+    name : str
+        Attribute name to look up.
+
+    Returns
+    -------
+    Any
+        Resolved attribute value, or ``None`` if absent.
+    """
+    if name in public_attrs:
+        return public_attrs[name]
+    if _is_mock_object(obj):
+        return None
+    obj_type = type(obj)
+    for cls in obj_type.__mro__:
+        if name not in cls.__dict__:
+            continue
+        descr = cls.__dict__[name]
+        is_descriptor = any(
+            "__get__" in descr_cls.__dict__ for descr_cls in type(descr).__mro__
         )
-    return False
+        if is_descriptor:
+            try:
+                return descr.__get__(obj, obj_type)
+            except AttributeError:
+                return None
+        return descr
+    return None
 
 
 def fingerprint_phase_config(config: Any) -> str:
-    if hasattr(config, "model_dump"):
+    """Compute a deterministic SHA-256 fingerprint for a phase configuration object.
+
+    Parameters
+    ----------
+    config : Any
+        Phase configuration model or plain attribute container.
+
+    Returns
+    -------
+    str
+        Deterministic hexadecimal SHA-256 fingerprint.
+    """
+    if isinstance(config, BaseModel):
         return stable_fingerprint(config.model_dump(mode="json"))
-    phase_dict = getattr(config, "__dict__", None)
+    try:
+        phase_dict = vars(config)
+    except TypeError:
+        phase_dict = None
     if isinstance(phase_dict, dict):
         serializable = {
             key: value
             for key, value in phase_dict.items()
-            if _is_fully_serializable(value)
+            if is_json_serializable(value)
         }
         if serializable:
             return stable_fingerprint(serializable)
@@ -57,16 +117,19 @@ def fingerprint_phase_config_nested(config: Any) -> dict[str, str]:
     leaf field in the config. This lets invalidation detect which
     specific leaf changed rather than just that "the config changed".
     """
-    if hasattr(config, "model_dump"):
+    if isinstance(config, BaseModel):
         dumped = config.model_dump(mode="json")
     else:
         dumped: dict[str, Any] = {}
-        phase_dict = getattr(config, "__dict__", None)
+        try:
+            phase_dict = vars(config)
+        except TypeError:
+            phase_dict = None
         if isinstance(phase_dict, dict):
             for key, value in phase_dict.items():
-                if hasattr(value, "model_dump"):
+                if isinstance(value, BaseModel):
                     dumped[key] = value.model_dump(mode="json")
-                elif _is_fully_serializable(value):
+                elif is_json_serializable(value):
                     dumped[key] = value
 
     return _fingerprint_nested_leafs(dumped, prefix="")
@@ -84,7 +147,7 @@ def _fingerprint_nested_leafs(obj: Any, prefix: str) -> dict[str, str]:
                     result.update(sub)
                 else:
                     result[new_prefix] = stable_fingerprint(value)
-            elif _is_fully_serializable(value):
+            elif is_json_serializable(value):
                 result[new_prefix] = stable_fingerprint(value)
     elif isinstance(obj, list):
         for i, item in enumerate(obj):
@@ -95,9 +158,9 @@ def _fingerprint_nested_leafs(obj: Any, prefix: str) -> dict[str, str]:
                     result.update(sub)
                 else:
                     result[new_key] = stable_fingerprint(item)
-            elif _is_fully_serializable(item):
+            elif is_json_serializable(item):
                 result[new_key] = stable_fingerprint(item)
-    elif _is_fully_serializable(obj) and prefix:
+    elif is_json_serializable(obj) and prefix:
         result[prefix] = stable_fingerprint(obj)
     return result
 
@@ -119,81 +182,101 @@ def fingerprint_method(method_obj: Any) -> str | None:
 
     Returns None if the object is None or exposes nothing recognisable.
     """
-    if method_obj is None:
+    if method_obj is None or is_fingerprint_excluded(method_obj):
         return None
 
-    explicit = getattr(method_obj, "fingerprint", None)
-    if callable(explicit):
+    is_mock = _is_mock_object(method_obj)
+    if is_mock:
+        mock_vars = vars(method_obj)
+        explicit = mock_vars.get("fingerprint")
+        if callable(explicit):
+            try:
+                value = explicit()
+                if is_json_serializable(value):
+                    return stable_fingerprint(
+                        {"class": method_obj.__class__.__name__, "fingerprint": value}
+                    )
+            except Exception as ex:
+                logger.exception(ex)  # noqa: TRY401 baseline
+    elif isinstance(method_obj, Fingerprintable) and callable(method_obj.fingerprint):
         try:
-            value = explicit()
-            if _is_fully_serializable(value):
+            value = method_obj.fingerprint()
+            if is_json_serializable(value):
                 return stable_fingerprint(
                     {"class": method_obj.__class__.__name__, "fingerprint": value}
                 )
         except Exception as ex:
             logger.exception(ex)  # noqa: TRY401 baseline
 
+    public_attrs = extract_public_attributes(method_obj)
     fingerprint_data: dict[str, Any] = {"class": method_obj.__class__.__name__}
-    model_name = getattr(method_obj, "model_name", None)
+    model_name = _read_known_attribute(method_obj, public_attrs, "model_name")
     if model_name:
         fingerprint_data["model"] = str(model_name)
-    model_name_or_provider = getattr(method_obj, "model_name_or_provider", None)
+    model_name_or_provider = _read_known_attribute(
+        method_obj, public_attrs, "model_name_or_provider"
+    )
     if model_name_or_provider:
         fingerprint_data["model_provider"] = str(model_name_or_provider)
-    model = getattr(method_obj, "model", None)
+    model = _read_known_attribute(method_obj, public_attrs, "model")
     if model is not None:
         fingerprint_data["model_ref"] = str(model)
 
     # API version detection — important for LLM API changes
-    api_version = getattr(method_obj, "api_version", None)
-    if api_version is not None and _is_fully_serializable(api_version):
+    api_version = _read_known_attribute(method_obj, public_attrs, "api_version")
+    if api_version is not None and is_json_serializable(api_version):
         fingerprint_data["api_version"] = str(api_version)
 
     # Provider/endpoint configuration
-    base_url = getattr(method_obj, "base_url", None)
-    if base_url is not None and _is_fully_serializable(base_url):
+    base_url = _read_known_attribute(method_obj, public_attrs, "base_url")
+    if base_url is not None and is_json_serializable(base_url):
         fingerprint_data["base_url"] = str(base_url)
 
     # Runtime parameters that affect model output
-    temperature = getattr(method_obj, "temperature", None)
-    if temperature is not None and _is_fully_serializable(temperature):
+    temperature = _read_known_attribute(method_obj, public_attrs, "temperature")
+    if temperature is not None and is_json_serializable(temperature):
         fingerprint_data["temperature"] = temperature
 
-    max_tokens = getattr(method_obj, "max_tokens", None)
-    if max_tokens is not None and _is_fully_serializable(max_tokens):
+    max_tokens = _read_known_attribute(method_obj, public_attrs, "max_tokens")
+    if max_tokens is not None and is_json_serializable(max_tokens):
         fingerprint_data["max_tokens"] = max_tokens
 
-    top_p = getattr(method_obj, "top_p", None)
-    if top_p is not None and _is_fully_serializable(top_p):
+    top_p = _read_known_attribute(method_obj, public_attrs, "top_p")
+    if top_p is not None and is_json_serializable(top_p):
         fingerprint_data["top_p"] = top_p
 
-    n = getattr(method_obj, "n", None)
-    if n is not None and _is_fully_serializable(n):
+    n = _read_known_attribute(method_obj, public_attrs, "n")
+    if n is not None and is_json_serializable(n):
         fingerprint_data["n"] = n
 
-    seed = getattr(method_obj, "seed", None)
-    if seed is not None and _is_fully_serializable(seed):
+    seed = _read_known_attribute(method_obj, public_attrs, "seed")
+    if seed is not None and is_json_serializable(seed):
         fingerprint_data["seed"] = seed
 
     # Embedding-specific parameters
-    dimensions = getattr(method_obj, "dimensions", None)
-    if dimensions is not None and _is_fully_serializable(dimensions):
+    dimensions = _read_known_attribute(method_obj, public_attrs, "dimensions")
+    if dimensions is not None and is_json_serializable(dimensions):
         fingerprint_data["dimensions"] = dimensions
 
-    embedding_api_version = getattr(method_obj, "embedding_api_version", None)
-    if embedding_api_version is not None and _is_fully_serializable(
+    embedding_api_version = _read_known_attribute(
+        method_obj, public_attrs, "embedding_api_version"
+    )
+    if embedding_api_version is not None and is_json_serializable(
         embedding_api_version
     ):
         fingerprint_data["embedding_api_version"] = str(embedding_api_version)
 
     # Catch model_kwargs / kwargs that may contain additional params
-    model_kwargs = getattr(method_obj, "model_kwargs", None)
+    model_kwargs = _read_known_attribute(method_obj, public_attrs, "model_kwargs")
     if (
         model_kwargs
         and isinstance(model_kwargs, dict)
-        and _is_fully_serializable(model_kwargs)
+        and is_json_serializable(model_kwargs)
     ):
         fingerprint_data["model_kwargs"] = model_kwargs
+
+    if is_mock and len(fingerprint_data) == 1:
+        fingerprint_data["mock_instance_id"] = id(method_obj)
 
     return stable_fingerprint(fingerprint_data)
 

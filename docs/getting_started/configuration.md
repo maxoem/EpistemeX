@@ -108,18 +108,35 @@ class InstitutionalLLM(CustomLLM):
 Assemble the pipeline with your custom components:
 
 ```python
-from pipeline import Pipeline, PipelineConfig
-from pipeline.graph import Neo4jGraphReader, Neo4jGraphWriter, Neo4jProcessingGraph
+from episteme_pipeline import (
+    ModelPorts,
+    PipelineBuilder,
+    PipelineConfig,
+    StoragePorts,
+)
+from episteme_pipeline.graph import (
+    Neo4jGraphReader,
+    Neo4jGraphWriter,
+    Neo4jProcessingGraph,
+)
 
-pipeline = Pipeline.for_task(
-    task="knowledge_graph",
-    llm=my_custom_llm,
-    embedding_model=CustomEmbedding(),
-    cross_encoder=CustomReranker(),
-    config=PipelineConfig(),
-    graph_reader=graph_reader,
-    projection_graph=projection_graph,
-    checkpoint_store=checkpoint_store,
+pipeline = (
+    PipelineBuilder(
+        config=PipelineConfig(),
+        models=ModelPorts(
+            llm=my_custom_llm,
+            embedding_model=CustomEmbedding(),
+            cross_encoder=CustomReranker(),
+        ),
+    )
+    .with_storage(
+        StoragePorts(
+            graph_reader=graph_reader,
+            projection_graph=projection_graph,
+            checkpoint_store=checkpoint_store,
+        )
+    )
+    .build(task="knowledge_graph")
 )
 ```
 
@@ -134,7 +151,7 @@ uv run python -c "
 import asyncio, os
 from dotenv import load_dotenv
 from llama_index.llms.litellm import LiteLLM
-from pipeline.graph import Neo4jProcessingGraph
+from episteme_pipeline.graph import Neo4jProcessingGraph
 
 load_dotenv()
 

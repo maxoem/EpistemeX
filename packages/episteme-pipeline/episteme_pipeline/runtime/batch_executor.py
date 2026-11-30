@@ -14,9 +14,9 @@ from collections.abc import Awaitable, Callable, Sequence
 from itertools import batched
 from typing import Any, Protocol, runtime_checkable
 
+from episteme_contracts.domain import PhaseItemRecord
 from pydantic import BaseModel
 
-from episteme_pipeline.contracts.domain import PhaseItemRecord
 from episteme_pipeline.protocols.graph_store import (
     NoOpCheckpointStore,
     PhaseCheckpointStore,

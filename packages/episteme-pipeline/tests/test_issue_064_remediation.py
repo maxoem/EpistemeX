@@ -14,6 +14,12 @@ import inspect
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from episteme_contracts.domain import (
+    SubGraph,
+    TheoryAtom,
+    TheoryRelation,
+)
+from episteme_contracts.schema import DEFAULT_SCHEMA
 from episteme_pipeline.artifacts.execution import (
     ArtifactExecutionContext,
     Phase3ArtifactsView,
@@ -21,11 +27,6 @@ from episteme_pipeline.artifacts.execution import (
 )
 from episteme_pipeline.artifacts.models import TheoreticalEnrichmentArtifact
 from episteme_pipeline.config import Phase4Config
-from episteme_pipeline.contracts.domain import (
-    SubGraph,
-    TheoryAtom,
-    TheoryRelation,
-)
 from episteme_pipeline.phases.phase4_argument_mining import Phase4Runner
 from episteme_pipeline.phases.phase4_argument_mining.arc_classifier import (
     TAGARCClassifier,
@@ -39,7 +40,6 @@ from episteme_pipeline.post_processing.theoretical_enrichment import (
 from episteme_pipeline.post_processing.theoretical_enrichment.solvers import (
     TenabilitySolver,
 )
-from episteme_pipeline.schema.default_schema import DEFAULT_SCHEMA
 
 # ---------------------------------------------------------------------------
 # Defect 1: Phase4Runner Empty Chunks UnboundLocalError

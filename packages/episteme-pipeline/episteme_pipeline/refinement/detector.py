@@ -13,13 +13,15 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+from episteme_contracts.curation import EpistemicCurationLedger
+from episteme_contracts.domain import EpistemicDeficit
+from episteme_contracts.schema import DEFAULT_SCHEMA, SchemaConfig
+
 from episteme_pipeline.artifacts.execution import (
     ArtifactExecutionContext,
     EpistemicStateView,
 )
 from episteme_pipeline.config import HermeneuticRefinementConfig
-from episteme_pipeline.contracts.domain import EpistemicDeficit
-from episteme_pipeline.contracts.phase_contracts import EpistemicCurationLedger
 from episteme_pipeline.events.context import get_event_emitter
 from episteme_pipeline.events.models import EpistemicDeficitDetected
 from episteme_pipeline.refinement._detector_analysis import analyze_detector_state
@@ -29,7 +31,6 @@ from episteme_pipeline.refinement._sub_detectors import (
     PolysemyCollisionSubDetector,
     UngroundedAxiomSubDetector,
 )
-from episteme_pipeline.schema.default_schema import DEFAULT_SCHEMA, SchemaConfig
 
 logger = logging.getLogger(__name__)
 

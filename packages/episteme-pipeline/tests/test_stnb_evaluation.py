@@ -15,13 +15,13 @@ import epistemetrics as em
 import networkx as nx
 import pytest
 import yaml
+from episteme_contracts.domain import TheoryAtom, TheoryNet
 from episteme_pipeline.artifacts.execution import ArtifactCollection
 from episteme_pipeline.artifacts.models import (
     ArtifactEnvelope,
     ArtifactKind,
     TheoryAtomArtifact,
 )
-from episteme_pipeline.contracts.domain import TheoryAtom, TheoryNet
 from episteme_pipeline.evaluation.benchmarks.structuralist import (
     _as_list,
     load_structuralist_benchmark,

@@ -4,19 +4,20 @@ from abc import ABC, abstractmethod
 from typing import TYPE_CHECKING, Any, Protocol
 
 if TYPE_CHECKING:
+    from episteme_contracts.domain import (
+        L1Chunk,
+        L2Entity,
+        L2Triple,
+        TheoryAtom,
+        TheoryRelation,
+    )
+
     from episteme_pipeline.artifacts.execution import ArtifactCollection
     from episteme_pipeline.artifacts.models import (
         ArtifactEnvelope,
         ArtifactPayload,
         DocumentArtifact,
         TheoreticalEnrichmentArtifact,
-    )
-    from episteme_pipeline.contracts.domain import (
-        L1Chunk,
-        L2Entity,
-        L2Triple,
-        TheoryAtom,
-        TheoryRelation,
     )
 
 

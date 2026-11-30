@@ -16,7 +16,7 @@ This empirical study demonstrates how teacher biases induce self-fulfilling inte
 
 ## Executing the Pipeline
 
-The primary runnable example is located at `packages/episteme-pipeline/examples/pipeline_langfuse_full_run.py`. It orchestrates all 5 conceptual phases (7 runners) with live Rich progress bars and optional Langfuse tracing.
+The primary runnable example is located at `packages/episteme-pipeline/examples/pipeline_langfuse_full_run.py`. It orchestrates all 6 conceptual phases (8 forward stages) with live Rich progress bars and optional Langfuse tracing.
 
 Run the pipeline from the repository root:
 
@@ -33,13 +33,14 @@ uv run python packages/episteme-pipeline/examples/pipeline_langfuse_full_run.py
   Phase 4: Entity Maturation     ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 100%
   Phase 4: Argument Mining       ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 100%
   Phase 5: Theory Fusion         ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 100%
+  Phase 6: TheoryNet Assembly    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 100%
 ```
 
 ---
 
 ## What Happens During Execution
 
-The script executes the complete 7-runner pipeline lifecycle:
+The script executes the complete 8-stage forward pipeline lifecycle:
 
 1. **Index Verification**: Ensures the Neo4j vector index matches the configured `EMBED_DIM` (e.g. 1536) before writing chunks.
 2. **Phase 1 (Data Foundation)**: Ingests markdown, extracts bibliographic metadata, generates semantic chunks, and creates Layer 1 nodes in Neo4j.
@@ -47,8 +48,9 @@ The script executes the complete 7-runner pipeline lifecycle:
 4. **Phase 3 (Global Relations)**: Employs dense vector retrieval and cross-encoder reranking to discover non-local semantic edges across chunks.
 5. **Phase 3b (Latent Consolidation)**: Clusters and resolves synonym concepts in the vector latent space.
 6. **Phase 4 (Maturation & Argument Mining)**: Synthesizes structured epistemic profiles and segments argument discourse units (ADUs), classifying claims, premises, and objections.
-7. **Phase 5 (Theory Fusion & TheoryNet)**: Projects the higher-level dialectical argument web (`SUPPORT` and `ATTACK` edges) and calculates coherence structures.
-8. **Observability & Telemetry**: If Langfuse credentials are set in `.env`, a complete distributed trace session is logged with exact prompt token counts and execution latencies.
+7. **Phase 5 (Theory Fusion)**: Clusters argument hypergraphs and resolves cross-document coreference across theories.
+8. **Phase 6 (TheoryNet Construction)**: Assembles structuralist TheoryNets, specialization posets, and coherence structures (`SUPPORT` and `ATTACK` edges).
+9. **Observability & Telemetry**: If Langfuse credentials are set in `.env`, a complete distributed trace session is logged with exact prompt token counts and execution latencies.
 
 ---
 
@@ -73,6 +75,7 @@ Phase Records:
   [✓] Phase 4: Entity Maturation         (34 profiles, 0 reused)
   [✓] Phase 4: Argument Mining           (28 arguments, 0 reused)
   [✓] Phase 5: Theory Fusion             (42 edges, 0 reused)
+  [✓] Phase 6: TheoryNet Construction    (8 theory nets, 0 reused)
 
 Artifacts Stored:
   Manifest: .pipeline_runs/kg-session-a1b2c3d4/manifest.json

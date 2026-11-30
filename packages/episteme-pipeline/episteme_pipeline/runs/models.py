@@ -66,7 +66,7 @@ class RunManifest(BaseModel):
     decision_metrics: dict[str, object] | None = None
     invalidation_reason: str | None = None
     refinement_pass: int = Field(default=0, ge=0)
-    refinement_lineage_fingerprint: str | None = None
+    post_forward_lineage_fingerprints: dict[str, str] = Field(default_factory=dict)
     observer_telemetry: dict[str, Any] = Field(default_factory=dict)
 
 

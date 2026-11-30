@@ -17,7 +17,7 @@ Base interface implemented by all pipeline phases.
 
 Standard input structure for pipeline execution.
 
-::: episteme_pipeline.contracts.phase_contracts.PipelineInput
+::: episteme_contracts.protocols.phase.PipelineInput
     options:
       show_root_heading: false
       show_root_toc_entry: false
@@ -26,12 +26,12 @@ Standard input structure for pipeline execution.
 
 Persistent Human-in-the-Loop (HITL) curation ledger for expert constraints and relation overrides.
 
-::: episteme_pipeline.contracts.phase_contracts.EpistemicCurationLedger
+::: episteme_contracts.curation.EpistemicCurationLedger
     options:
       show_root_heading: false
       show_root_toc_entry: false
 
-::: episteme_pipeline.contracts.phase_contracts.RelationOverride
+::: episteme_contracts.curation.RelationOverride
     options:
       show_root_heading: false
       show_root_toc_entry: false
@@ -48,12 +48,12 @@ Accepts raw document paths and bibliographic information.
 
 Produces chunked text representations with provenance metadata.
 
-::: episteme_pipeline.contracts.domain.L1Chunk
+::: episteme_contracts.domain.L1Chunk
     options:
       show_root_heading: false
       show_root_toc_entry: false
 
-::: episteme_pipeline.contracts.domain.L1Document
+::: episteme_contracts.domain.L1Document
     options:
       show_root_heading: false
       show_root_toc_entry: false
@@ -64,7 +64,7 @@ Extracts and types entities from chunked text.
 
 ### Domain Objects
 
-::: episteme_pipeline.contracts.domain.L2Entity
+::: episteme_contracts.domain.L2Entity
     options:
       show_root_heading: false
       show_root_toc_entry: false
@@ -75,7 +75,7 @@ Identifies relationships between entities.
 
 ### Domain Objects
 
-::: episteme_pipeline.contracts.domain.L2Triple
+::: episteme_contracts.domain.L2Triple
     options:
       show_root_heading: false
       show_root_toc_entry: false
@@ -109,7 +109,7 @@ Constructs argumentative structures from text components.
 
 ### Domain Objects
 
-::: episteme_pipeline.contracts.domain.TheoryAtom
+::: episteme_contracts.domain.TheoryAtom
     options:
       show_root_heading: false
       show_root_toc_entry: false
@@ -168,19 +168,19 @@ Standardized views of phase outputs for downstream consumption.
 
 ## Closed-Loop Refinement Contracts
 
-Domain objects emitted by `TheoryNetDeficitDetector` and refinement handlers (`episteme_pipeline/contracts/domain.py`).
+Domain objects emitted by `TheoryNetDeficitDetector` and refinement handlers (`episteme_contracts/domain.py`).
 
-::: episteme_pipeline.contracts.domain.EpistemicDeficitKind
+::: episteme_contracts.domain.EpistemicDeficitKind
     options:
       show_root_heading: false
       show_root_toc_entry: false
 
-::: episteme_pipeline.contracts.domain.EpistemicDeficit
+::: episteme_contracts.domain.EpistemicDeficit
     options:
       show_root_heading: false
       show_root_toc_entry: false
 
-::: episteme_pipeline.contracts.domain.RefinementDelta
+::: episteme_contracts.domain.RefinementDelta
     options:
       show_root_heading: false
       show_root_toc_entry: false

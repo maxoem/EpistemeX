@@ -4,7 +4,8 @@ from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-from episteme_pipeline.contracts.domain import L2Entity
+from episteme_contracts.domain import L2Entity
+from episteme_contracts.protocols.query import GraphReader
 from episteme_pipeline.decision.mock import MockJevDecisionEngine
 from episteme_pipeline.events.bus import SimpleEventEmitter
 from episteme_pipeline.events.context import set_event_emitter
@@ -19,7 +20,6 @@ from episteme_pipeline.phases.phase2_entity_discovery import (
     Phase2Runner,
 )
 from episteme_pipeline.protocols.extractors import EntityLinker
-from episteme_pipeline.protocols.graph_store import GraphReader
 
 
 class MockEmbeddingModel:

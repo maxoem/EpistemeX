@@ -125,8 +125,8 @@ The event system includes several built-in observers located in `pipeline/events
 Components retrieve the active emitter via `get_event_emitter()` from task-local context and emit typed event instances:
 
 ```python
-from pipeline.events import get_event_emitter
-from pipeline.events.models import DenseCandidatesGenerated, RerankerScoreAssigned
+from episteme_pipeline.events import get_event_emitter
+from episteme_pipeline.events.models import DenseCandidatesGenerated, RerankerScoreAssigned
 
 class DenseRetrievalService:
     def retrieve_candidates(self, entities: list[dict], run_id: str) -> list[dict]:
@@ -157,14 +157,14 @@ Use `CompositeObserver` to fan out events to multiple sinks, and bind the emitte
 
 ```python
 from pathlib import Path
-from pipeline.events import (
+from episteme_pipeline.events import (
     SimpleEventEmitter,
     CompositeObserver,
     LoggingObserver,
     JsonlRunObserver,
     use_event_emitter,
 )
-from pipeline.events.langfuse_observer import LangfuseObserver
+from episteme_pipeline.events.langfuse_observer import LangfuseObserver
 
 # 1. Instantiate desired observers:
 observers = [
@@ -191,8 +191,8 @@ To implement a new observer, subclass `EventObserver` and define the `on_event` 
 
 ```python
 import logging
-from pipeline.events.bus import EventObserver
-from pipeline.events.models import PipelineEvent, TripleCommitted
+from episteme_pipeline.events.bus import EventObserver
+from episteme_pipeline.events.models import PipelineEvent, TripleCommitted
 
 logger = logging.getLogger(__name__)
 

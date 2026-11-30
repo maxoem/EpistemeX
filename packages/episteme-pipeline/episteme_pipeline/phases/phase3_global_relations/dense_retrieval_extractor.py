@@ -34,17 +34,20 @@ from dataclasses import dataclass
 from typing import Any
 
 import numpy as np
-from pydantic import BaseModel
-
-from episteme_pipeline.config import Phase3Config
-from episteme_pipeline.contracts.domain import (
+from episteme_contracts.domain import (
     CandidatePair,
     L2Entity,
     L2Triple,
     SubGraph,
 )
+from episteme_contracts.fingerprint import Fingerprintable
+from episteme_contracts.protocols.decision import DecisionEngine
+from episteme_contracts.protocols.extractors import EmbeddingModel, RelationReranker
+from episteme_contracts.protocols.query import GraphReader
+from episteme_contracts.schema import SchemaConfig
+from pydantic import BaseModel
 
-# Events support
+from episteme_pipeline.config import Phase3Config
 from episteme_pipeline.events.bus import EventEmitter
 from episteme_pipeline.events.models import (
     CandidateRejectedByThreshold,
@@ -65,16 +68,8 @@ from episteme_pipeline.phases.phase3_global_relations.rerankers import (
     summarize_reranker_text_pair,
 )
 from episteme_pipeline.prompts.default_prompts import PAIR_GATING_DECISION_PROMPT
-from episteme_pipeline.protocols import DecisionEngine
-from episteme_pipeline.protocols.extractors import (
-    EmbeddingModel,
-    GlobalRelationExtractor,
-    RelationReranker,
-)
-from episteme_pipeline.protocols.fingerprint import Fingerprintable
-from episteme_pipeline.protocols.graph_store import GraphReader
+from episteme_pipeline.protocols.extractors import GlobalRelationExtractor
 from episteme_pipeline.protocols.tracing import NoOpTraceSink, TraceSink
-from episteme_pipeline.schema.default_schema import SchemaConfig
 from episteme_pipeline.utils import format_envelope
 from episteme_pipeline.utils.similarity import (
     cosine_similarity_matrix,
@@ -82,6 +77,8 @@ from episteme_pipeline.utils.similarity import (
     dynamic_k_effective,
     z_score_normalize,
 )
+
+# Events support
 
 logger = logging.getLogger(__name__)
 
@@ -1071,7 +1068,9 @@ def _reranker_input_summary(
         Size metadata for the reranker pair.
     """
     if isinstance(reranker, RelationReranker):
-        return reranker.describe_relation_input(entity_a, env_a, entity_b, env_b)
+        summary = reranker.describe_relation_input(entity_a, env_a, entity_b, env_b)
+        if summary:
+            return summary
     query, doc = build_relation_reranker_inputs(entity_a, env_a, entity_b, env_b)
     return summarize_reranker_text_pair(query, doc)
 

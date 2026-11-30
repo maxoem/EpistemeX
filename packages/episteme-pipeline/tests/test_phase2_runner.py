@@ -11,14 +11,15 @@ from __future__ import annotations
 from datetime import UTC
 
 import pytest
+from episteme_contracts.domain import L1Chunk, L1Document, L2Entity, L2Triple
+from episteme_contracts.protocols.phase import PipelineInput
+from episteme_contracts.schema import SchemaConfig
 from episteme_pipeline.artifacts.execution import (
     ArtifactExecutionContext,
     Phase1ArtifactsView,
     Phase2ArtifactsView,
 )
 from episteme_pipeline.config import Phase2Config
-from episteme_pipeline.contracts.domain import L1Chunk, L1Document, L2Entity, L2Triple
-from episteme_pipeline.contracts.phase_contracts import PipelineInput
 from episteme_pipeline.phases.phase2_entity_discovery import Phase2Runner
 from episteme_pipeline.phases.phase2_entity_discovery.models import (
     ExtractedEntity,
@@ -27,7 +28,6 @@ from episteme_pipeline.phases.phase2_entity_discovery.models import (
 )
 from episteme_pipeline.protocols.extractors import EntityLinker, NERExtractor
 from episteme_pipeline.runs.models import RunManifest
-from episteme_pipeline.schema.default_schema import SchemaConfig
 
 # ---------------------------------------------------------------------------
 # Stub implementations

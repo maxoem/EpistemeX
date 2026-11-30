@@ -69,7 +69,7 @@ class ExtractedComponent(BaseModel):
         cls, v: Any
     ) -> Literal["asserted", "attributed", "suppositional", "historical"]:
         """Normalize intensional_mode via IntensionalMode enum."""
-        from episteme_pipeline.contracts.domain import IntensionalMode
+        from episteme_contracts.domain import IntensionalMode
 
         norm = IntensionalMode.from_str(v).value
         if norm == "attributed":
@@ -99,7 +99,7 @@ class ExtractedComponent(BaseModel):
     @field_validator("scope_type", mode="before")
     @classmethod
     def normalize_scope_type(cls, v: Any) -> str | None:
-        from episteme_pipeline.contracts.domain import ScopeType
+        from episteme_contracts.domain import ScopeType
 
         st = ScopeType.from_str(v)
         return st.value if st is not None else (str(v).strip() if v else None)
@@ -107,7 +107,7 @@ class ExtractedComponent(BaseModel):
     @field_validator("epistemic_status", mode="before")
     @classmethod
     def normalize_epistemic_status(cls, v: Any) -> str | None:
-        from episteme_pipeline.contracts.domain import EpistemicStatus
+        from episteme_contracts.domain import EpistemicStatus
 
         es = EpistemicStatus.from_str(v)
         return es.value if es is not None else (str(v).strip() if v else None)

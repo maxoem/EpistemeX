@@ -14,12 +14,13 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from episteme_pipeline.contracts.domain import (
+from episteme_contracts.domain import (
     L1Chunk,
     TheoryAtom,
     TheoryNet,
     TheoryRelation,
 )
+
 from episteme_pipeline.evaluation.benchmarks.structuralist import (
     load_structuralist_benchmark,
 )

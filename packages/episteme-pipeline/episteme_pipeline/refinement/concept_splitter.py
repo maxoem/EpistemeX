@@ -31,16 +31,7 @@ from enum import Enum
 from typing import Any
 
 import numpy as np
-from pydantic import BaseModel, Field
-
-from episteme_pipeline.artifacts.execution import (
-    ArtifactExecutionContext,
-    EpistemicStateView,
-)
-from episteme_pipeline.config import (
-    HermeneuticRefinementConfig,
-)
-from episteme_pipeline.contracts.domain import (
+from episteme_contracts.domain import (
     EntityConception,
     EpistemicDeficit,
     EpistemicDeficitKind,
@@ -50,6 +41,19 @@ from episteme_pipeline.contracts.domain import (
     RefinementDelta,
     TheoryAtom,
     TheoryRelation,
+)
+from episteme_contracts.fingerprint import Fingerprintable
+from episteme_contracts.protocols.decision import DecisionEngine
+from episteme_contracts.protocols.extractors import EmbeddingModel
+from episteme_contracts.schema import DEFAULT_SCHEMA, SchemaConfig
+from pydantic import BaseModel, Field
+
+from episteme_pipeline.artifacts.execution import (
+    ArtifactExecutionContext,
+    EpistemicStateView,
+)
+from episteme_pipeline.config import (
+    HermeneuticRefinementConfig,
 )
 from episteme_pipeline.decision.cascade import (
     TriageDecision,
@@ -67,22 +71,18 @@ from episteme_pipeline.phases.phase3_global_relations.dense_retrieval_extractor 
 )
 from episteme_pipeline.phases.phase4_entity_maturation import ConceptionClusterer
 from episteme_pipeline.prompts.models import StructuredPromptBundle
-from episteme_pipeline.protocols.decision import DecisionEngine
 from episteme_pipeline.protocols.entity_maturation import ConceptionClustererProtocol
 from episteme_pipeline.protocols.extractors import (
     CandidatePair,
-    EmbeddingModel,
     GlobalRelationExtractor,
     ensure_embedding_model,
 )
-from episteme_pipeline.protocols.fingerprint import Fingerprintable
 from episteme_pipeline.refinement._shared import (
     compact_theory_lens,
     refinement_component_scope,
     resolve_refinement_pass,
 )
 from episteme_pipeline.runs.fingerprints import fingerprint_method
-from episteme_pipeline.schema.default_schema import DEFAULT_SCHEMA, SchemaConfig
 from episteme_pipeline.utils.identifiers import dedup_preserve_order
 from episteme_pipeline.utils.similarity import cosine_similarity
 

@@ -17,12 +17,13 @@ import logging
 from enum import Enum
 from typing import Any
 
-from episteme_pipeline.contracts.domain import L2Entity, TheoryAtom, TheoryRelation
+from episteme_contracts.domain import L2Entity, TheoryAtom, TheoryRelation
+from episteme_contracts.schema import SchemaConfig
+
 from episteme_pipeline.llm import ensure_structured_llm
 from episteme_pipeline.phases.phase4_argument_mining.models import ACCOutput
 from episteme_pipeline.phases.phase4_argument_mining.pairing import stable_component_id
 from episteme_pipeline.protocols.argument_mining import ACCClassifier
-from episteme_pipeline.schema.default_schema import SchemaConfig
 
 logger = logging.getLogger(__name__)
 

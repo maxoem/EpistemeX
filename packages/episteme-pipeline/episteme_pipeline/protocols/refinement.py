@@ -1,7 +1,7 @@
 """Hexagonal port protocols for closed-loop hermeneutic refinement (ISSUE-053).
 
 Defines narrow, ``@runtime_checkable`` interfaces extending
-:class:`~episteme_pipeline.protocols.fingerprint.Fingerprintable` for top-down
+:class:`~episteme_contracts.fingerprint.Fingerprintable` for top-down
 epistemic deficit detection (L4/L3 -> L2/L1) and localized targeted refinement
 across enthymeme gaps, polysemy collisions, and ungrounded axioms.
 """
@@ -10,8 +10,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, Protocol, TypeVar, runtime_checkable
 
-from episteme_pipeline.contracts.domain import EpistemicDeficit, RefinementDelta
-from episteme_pipeline.protocols.fingerprint import Fingerprintable
+from episteme_contracts.domain import EpistemicDeficit, RefinementDelta
+from episteme_contracts.fingerprint import Fingerprintable
 
 if TYPE_CHECKING:
     from episteme_pipeline.artifacts.execution import (

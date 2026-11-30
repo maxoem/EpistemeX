@@ -180,11 +180,7 @@ class ArtifactDependencyGraph:
         result: dict[str, list[str]] = {}
         for nid in stale_nodes:
             art = self.nodes[nid]
-            kind_key = (
-                str(art.kind)
-                if hasattr(art.kind, "__str__")
-                else str(type(art.kind).__name__)
-            )
+            kind_key = str(art.kind)
             result.setdefault(kind_key, []).append(nid)
         return result
 

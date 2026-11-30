@@ -29,6 +29,17 @@ from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
+from episteme_contracts.curation import EpistemicCurationLedger
+from episteme_contracts.domain import (
+    EpistemicDeficit,
+    EpistemicDeficitKind,
+    RefinementDelta,
+    TheoryAtom,
+)
+from episteme_contracts.fingerprint import Fingerprintable, stable_fingerprint
+from episteme_contracts.protocols.decision import ModalStrengthResolver
+from episteme_contracts.schema import DEFAULT_SCHEMA, SchemaConfig
+
 from episteme_pipeline.artifacts.builders import (
     build_theory_atom_artifact,
     build_theory_relation_artifact,
@@ -59,20 +70,11 @@ from episteme_pipeline.artifacts.refinement_overlay import (
     theory_relation_changed,
 )
 from episteme_pipeline.config import HermeneuticRefinementConfig
-from episteme_pipeline.contracts.domain import (
-    EpistemicDeficit,
-    EpistemicDeficitKind,
-    RefinementDelta,
-    TheoryAtom,
-)
-from episteme_pipeline.contracts.phase_contracts import EpistemicCurationLedger
 from episteme_pipeline.events.context import get_event_emitter
 from episteme_pipeline.events.models import (
     RefinementCycleCompleted,
     RefinementCycleStarted,
 )
-from episteme_pipeline.protocols.fingerprint import Fingerprintable
-from episteme_pipeline.protocols.modality import ModalStrengthResolver
 from episteme_pipeline.protocols.phase_runner import PhaseRunner
 from episteme_pipeline.protocols.refinement import (
     ConditionalRefinementHandler,
@@ -82,9 +84,8 @@ from episteme_pipeline.protocols.refinement import (
     TheoryGuidedPremiseRecoverer,
     ensure_deficit_detector,
 )
-from episteme_pipeline.runs.fingerprints import fingerprint_method, stable_fingerprint
+from episteme_pipeline.runs.fingerprints import fingerprint_method
 from episteme_pipeline.runs.models import RunPhaseRecord, RunStatus
-from episteme_pipeline.schema.default_schema import DEFAULT_SCHEMA, SchemaConfig
 from episteme_pipeline.utils.identifiers import dedup_preserve_order
 
 if TYPE_CHECKING:

@@ -7,13 +7,13 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from episteme_pipeline.contracts.domain import (
+from episteme_contracts.domain import (
     L2Entity,
     L2Triple,
     TheoryAtom,
     TheoryRelation,
 )
-from episteme_pipeline.protocols.graph_store import GraphReader
+from episteme_contracts.protocols.query import GraphReader
 
 
 async def export_baseline(graph_reader: GraphReader, output_path: str | Path) -> None:

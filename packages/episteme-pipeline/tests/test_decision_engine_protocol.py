@@ -7,6 +7,14 @@ from typing import Any
 from unittest.mock import MagicMock
 
 import pytest
+from episteme_contracts.protocols.decision import (
+    DecisionEngine,
+    DecisionNoulResult,
+    DecisionQuestion,
+    DecisionScore,
+    ensure_decision_engine,
+    ensure_decision_question,
+)
 from episteme_pipeline.config import DecisionEngineConfig, PipelineConfig
 from episteme_pipeline.prompts.default_prompts import (
     ACC_DIRECT_PROMPT,
@@ -24,14 +32,6 @@ from episteme_pipeline.prompts.models import StructuredPromptBundle
 from episteme_pipeline.prompts.providers import (
     DefaultPromptProvider,
     LangfusePromptProvider,
-)
-from episteme_pipeline.protocols.decision import (
-    DecisionEngine,
-    DecisionNoulResult,
-    DecisionQuestion,
-    DecisionScore,
-    ensure_decision_engine,
-    ensure_decision_question,
 )
 
 
@@ -335,7 +335,6 @@ async def test_conforming_mock_decision_engine_execution() -> None:
 def test_pipeline_for_task_decision_engine_injection() -> None:
     """Verify Pipeline.for_task accepts and stores decision_engine."""
     from episteme_pipeline.llm.cache import DiskCachedStructuredLLM
-    from episteme_pipeline.pipeline import Pipeline
 
     mock_llm = MagicMock(spec=DiskCachedStructuredLLM)
     mock_reranker = MagicMock()
@@ -346,17 +345,31 @@ def test_pipeline_for_task_decision_engine_injection() -> None:
     config = PipelineConfig()
     engine = ConformingMockDecisionEngine()
 
-    # Pass conforming engine
-    pipeline = Pipeline.for_task(
+    from episteme_pipeline.runtime import (
+        DecisionPorts,
+        ModelPorts,
+        PipelineBuilder,
+        StoragePorts,
+    )
+
+    models = ModelPorts(
         llm=mock_llm,
         relation_reranker=mock_reranker,
         cross_encoder=mock_reranker,
         embedding_model=mock_embed,
-        config=config,
+    )
+    storage = StoragePorts(
         graph_reader=mock_reader,
         projection_graph=mock_proj,
         checkpoint_store=mock_ckpt,
-        decision_engine=engine,
+    )
+
+    # Pass conforming engine
+    pipeline = (
+        PipelineBuilder(config=config, models=models)
+        .with_storage(storage)
+        .with_decision(DecisionPorts(decision_engine=engine))
+        .build()
     )
     from episteme_pipeline.decision.observable import ObservableDecisionEngine
 
@@ -364,31 +377,21 @@ def test_pipeline_for_task_decision_engine_injection() -> None:
     assert pipeline.decision_engine.inner is engine
 
     # Pass None (default behavior)
-    pipeline_none = Pipeline.for_task(
-        llm=mock_llm,
-        relation_reranker=mock_reranker,
-        cross_encoder=mock_reranker,
-        embedding_model=mock_embed,
-        config=config,
-        graph_reader=mock_reader,
-        projection_graph=mock_proj,
-        checkpoint_store=mock_ckpt,
-        decision_engine=None,
+    pipeline_none = (
+        PipelineBuilder(config=config, models=models)
+        .with_storage(storage)
+        .with_decision(DecisionPorts(decision_engine=None))
+        .build()
     )
     assert pipeline_none.decision_engine is None
 
     # Invalid engine raises TypeError
     with pytest.raises(TypeError, match="does not satisfy the DecisionEngine protocol"):
-        Pipeline.for_task(
-            llm=mock_llm,
-            relation_reranker=mock_reranker,
-            cross_encoder=mock_reranker,
-            embedding_model=mock_embed,
-            config=config,
-            graph_reader=mock_reader,
-            projection_graph=mock_proj,
-            checkpoint_store=mock_ckpt,
-            decision_engine="not_an_engine",
+        (
+            PipelineBuilder(config=config, models=models)
+            .with_storage(storage)
+            .with_decision(DecisionPorts(decision_engine="not_an_engine"))  # type: ignore[arg-type]
+            .build()
         )
 
 

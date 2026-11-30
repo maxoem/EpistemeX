@@ -151,4 +151,4 @@ Episteme**, anchored in *Pan et al. (2024)* ("Unifying Large Language Models and
 ---
 
 *Note: For tracking concrete implementation tasks resulting from these research goals,
-see the [Issue & Feature Specification Registry](../../issues/README.md).*
+see the `issues/` Issue & Feature Specification Registry in the repository root.*

@@ -31,7 +31,7 @@ By default, the LLM caching layer is enabled and writes cache entries to the `.p
 The cache is initialized inside the `ensure_structured_llm` adapter helper:
 
 ```python
-from pipeline.llm import ensure_structured_llm
+from episteme_pipeline.llm import ensure_structured_llm
 
 # Caching enabled (default)
 llm = ensure_structured_llm(base_llm, use_cache=True)

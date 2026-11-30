@@ -4,6 +4,7 @@ import os
 from enum import Enum
 from typing import Any, Literal
 
+from episteme_contracts.schema import DEFAULT_SCHEMA, SchemaConfig
 from pydantic import BaseModel, Field, SecretStr
 
 from episteme_pipeline.prompts.default_prompts import (
@@ -38,7 +39,6 @@ from episteme_pipeline.prompts.default_prompts import (
     PREMISE_RECOVERY_PROMPT,
 )
 from episteme_pipeline.prompts.models import StructuredPromptBundle
-from episteme_pipeline.schema.default_schema import DEFAULT_SCHEMA, SchemaConfig
 
 
 class StructuredDecodingStrategy(str, Enum):

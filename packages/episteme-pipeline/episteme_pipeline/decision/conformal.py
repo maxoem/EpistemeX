@@ -12,9 +12,9 @@ import math
 from typing import Any
 
 import numpy as np
+from episteme_contracts.fingerprint import Fingerprintable
+from episteme_contracts.protocols.decision import DecisionScore
 
-from episteme_pipeline.protocols.decision import DecisionScore
-from episteme_pipeline.protocols.fingerprint import Fingerprintable
 from episteme_pipeline.protocols.phase_runner import PhaseRunner
 
 

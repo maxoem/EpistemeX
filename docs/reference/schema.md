@@ -10,7 +10,7 @@ structuralist philosophy, coherence models, and formal graph representations tha
 
 The graph schema defines the expected structure of the constructed theory graph.
 
-::: episteme_pipeline.schema.default_schema.SchemaConfig
+::: episteme_contracts.schema.SchemaConfig
     options:
       show_root_heading: false
       show_root_toc_entry: false

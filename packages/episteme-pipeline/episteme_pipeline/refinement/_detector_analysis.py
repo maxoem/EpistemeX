@@ -12,6 +12,13 @@ from dataclasses import dataclass
 from typing import Any
 
 import networkx as nx
+from episteme_contracts.domain import (
+    L1Chunk,
+    L2Entity,
+    TheoryAtom,
+    TheoryRelation,
+)
+from episteme_contracts.schema import SchemaConfig
 from epistemetrics import (
     AlgorithmError,
     betweenness_centrality,
@@ -21,13 +28,6 @@ from epistemetrics import (
 
 from episteme_pipeline.artifacts.execution import EpistemicStateView
 from episteme_pipeline.artifacts.models import TheoreticalEnrichmentArtifact
-from episteme_pipeline.contracts.domain import (
-    L1Chunk,
-    L2Entity,
-    TheoryAtom,
-    TheoryRelation,
-)
-from episteme_pipeline.schema.default_schema import SchemaConfig
 from episteme_pipeline.utils.graph_algorithms import compute_z1_grounding
 from episteme_pipeline.utils.identifiers import dedup_preserve_order
 

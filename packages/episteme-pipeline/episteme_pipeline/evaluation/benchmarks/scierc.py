@@ -10,7 +10,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from episteme_pipeline.contracts.domain import L2Entity, L2Triple
+from episteme_contracts.domain import L2Entity, L2Triple
 
 
 def load_scierc_subset(

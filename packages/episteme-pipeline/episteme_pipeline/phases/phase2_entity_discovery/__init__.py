@@ -29,6 +29,21 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+from episteme_contracts.curation import EpistemicCurationLedger
+from episteme_contracts.domain import (
+    GlobalStructuralAnchor,
+    L1Chunk,
+    L2Entity,
+    L2Triple,
+)
+from episteme_contracts.protocols.decision import DecisionEngine
+from episteme_contracts.protocols.extractors import CrossEncoder, EmbeddingModel
+from episteme_contracts.protocols.query import GraphReader
+from episteme_contracts.schema import (
+    SchemaConfig,
+    StructuralRelationType,
+)
+
 from episteme_pipeline.artifacts.builders import (
     build_entity_mention_artifact,
     build_linked_entity_artifact,
@@ -44,13 +59,6 @@ from episteme_pipeline.artifacts.models import (
 )
 from episteme_pipeline.artifacts.subgraph_reader import ArtifactSubgraphReader
 from episteme_pipeline.config import Phase2Config
-from episteme_pipeline.contracts.domain import (
-    GlobalStructuralAnchor,
-    L1Chunk,
-    L2Entity,
-    L2Triple,
-)
-from episteme_pipeline.contracts.phase_contracts import EpistemicCurationLedger
 from episteme_pipeline.events.models import UnlinkableMentionError
 from episteme_pipeline.phases.chunk_selection import select_pending_chunks
 from episteme_pipeline.phases.phase2_entity_discovery.entity_linker import (
@@ -69,15 +77,8 @@ from episteme_pipeline.phases.phase2_entity_discovery.sota_entity_linker import 
 from episteme_pipeline.phases.phase2_entity_discovery.working_memory import (
     EpisodicWorkingMemoryManager,
 )
-from episteme_pipeline.protocols import DecisionEngine
-from episteme_pipeline.protocols.extractors import (
-    CrossEncoder,
-    EmbeddingModel,
-    EntityLinker,
-    NERExtractor,
-)
+from episteme_pipeline.protocols.extractors import EntityLinker, NERExtractor
 from episteme_pipeline.protocols.graph_store import (
-    GraphReader,
     GraphWriter,
     NoOpCheckpointStore,
     PhaseCheckpointStore,
@@ -88,10 +89,6 @@ from episteme_pipeline.runtime.batch_executor import (
     CallableOutputCodec,
     CheckpointedStreamExecutor,
     SystematicBatchFailureError,
-)
-from episteme_pipeline.schema.default_schema import (
-    SchemaConfig,
-    StructuralRelationType,
 )
 
 logger = logging.getLogger(__name__)

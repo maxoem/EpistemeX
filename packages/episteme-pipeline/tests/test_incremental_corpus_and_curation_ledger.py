@@ -18,6 +18,20 @@ from typing import Any
 from unittest.mock import AsyncMock
 
 import pytest
+from episteme_contracts.curation import EpistemicCurationLedger, RelationOverride
+from episteme_contracts.domain import (
+    CandidatePair,
+    L1Chunk,
+    L1Document,
+    L2Entity,
+    L2Triple,
+    PhaseItemRecord,
+    TheoryAtom,
+    TheoryRelation,
+)
+from episteme_contracts.protocols.extractors import EmbeddingModel
+from episteme_contracts.protocols.phase import PipelineInput
+from episteme_contracts.schema import DEFAULT_SCHEMA, SchemaConfig
 from episteme_pipeline.artifacts.builders import (
     build_argument_component_artifact,
     build_argument_relation_artifact,
@@ -44,21 +58,6 @@ from episteme_pipeline.config import (
     Phase4Config,
     Phase6Config,
 )
-from episteme_pipeline.contracts.domain import (
-    CandidatePair,
-    L1Chunk,
-    L1Document,
-    L2Entity,
-    L2Triple,
-    PhaseItemRecord,
-    TheoryAtom,
-    TheoryRelation,
-)
-from episteme_pipeline.contracts.phase_contracts import (
-    EpistemicCurationLedger,
-    PipelineInput,
-    RelationOverride,
-)
 from episteme_pipeline.phases.phase1_foundation import Phase1Runner
 from episteme_pipeline.phases.phase1_foundation.provenance import doc_id
 from episteme_pipeline.phases.phase2_entity_discovery import Phase2Runner
@@ -69,7 +68,6 @@ from episteme_pipeline.phases.phase3b_consolidation.consolidation import (
 from episteme_pipeline.phases.phase4_argument_mining import Phase4Runner
 from episteme_pipeline.phases.phase6_theorynet.runner import Phase6Runner
 from episteme_pipeline.protocols.extractors import (
-    EmbeddingModel,
     EntityLinker,
     GlobalRelationExtractor,
     NERExtractor,
@@ -78,7 +76,6 @@ from episteme_pipeline.runs.fingerprints import (
     compute_document_fingerprints,
 )
 from episteme_pipeline.runs.models import RunManifest, RunStatus
-from episteme_pipeline.schema.default_schema import DEFAULT_SCHEMA, SchemaConfig
 
 # ---------------------------------------------------------------------------
 # Test Mocks & Stubs
@@ -583,7 +580,7 @@ async def test_phase3b_latent_consolidation_curation_constraints() -> None:
         textual_envelope="Kant's philosophy",
     )
 
-    from episteme_pipeline.contracts.domain import SubGraph
+    from episteme_contracts.domain import SubGraph
 
     reader = AsyncMock()
     reader.get_entities = AsyncMock(return_value=[e1, e2])

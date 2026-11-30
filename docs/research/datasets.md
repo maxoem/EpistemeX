@@ -101,7 +101,7 @@ Each adapter performs three normalization steps:
 from pathlib import Path
 import json
 import networkx as nx
-from pipeline.contracts.domain import L1Chunk
+from episteme_contracts.domain import L1Chunk
 
 
 def load_dataset(data_path: Path) -> list[dict]:

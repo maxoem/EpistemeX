@@ -14,13 +14,15 @@ from unittest.mock import AsyncMock, MagicMock
 
 import numpy as np
 import pytest
-from episteme_pipeline.config import (
-    Phase2Config,
-)
-from episteme_pipeline.contracts.domain import (
+from episteme_contracts.curation import EpistemicCurationLedger
+from episteme_contracts.domain import (
     L1Chunk,
     L2Entity,
     TheoryAtom,
+)
+from episteme_contracts.schema import SchemaConfig
+from episteme_pipeline.config import (
+    Phase2Config,
 )
 from episteme_pipeline.graph.in_memory_store import InMemoryGraphStore
 from episteme_pipeline.phases.phase2_entity_discovery import Phase2Runner
@@ -37,7 +39,6 @@ from episteme_pipeline.runtime.batch_executor import (
     CheckpointedBatchExecutor,
     SystematicBatchFailureError,
 )
-from episteme_pipeline.schema.default_schema import SchemaConfig
 from episteme_pipeline.utils.similarity import (
     csls_similarity_matrix,
     dynamic_k_effective,
@@ -285,7 +286,7 @@ async def test_checkpointed_batch_executor_upfront_filter_and_uow_order():
     call_log: list[str] = []
 
     # Pre-mark item_1 and item_3 as already processed
-    from episteme_pipeline.contracts.domain import PhaseItemRecord
+    from episteme_contracts.domain import PhaseItemRecord
 
     await store.commit_phase_items(
         phase,
@@ -436,10 +437,10 @@ async def test_phase2_runner_mid_chapter_crash_resume_restores_stm_eviction_and_
     tmp_path,
 ):
     """Verify Phase2Runner mid-chapter crash resume restores STM, eviction state, stream isolation, and pre-crash artifacts."""
+    from episteme_contracts.domain import L2Triple
     from episteme_pipeline.artifacts.checkpoint_store import FileSystemCheckpointStore
     from episteme_pipeline.artifacts.models import ArtifactKind
     from episteme_pipeline.artifacts.subgraph_reader import ArtifactSubgraphReader
-    from episteme_pipeline.contracts.domain import L2Triple
 
     chk_store = FileSystemCheckpointStore(tmp_path / "checkpoints")
     config = Phase2Config(max_concurrent_chapters=1)
@@ -606,7 +607,6 @@ def test_pipeline_for_task_wires_checkpoint_store_to_maturation_enrichment_and_a
     from episteme_pipeline.phases.phase4_argument_mining.classifiers import (
         CascadingARCClassifier,
     )
-    from episteme_pipeline.pipeline import Pipeline
 
     config = PipelineConfig()
     config.execution.runs_dir = str(tmp_path / "runs")
@@ -619,13 +619,16 @@ def test_pipeline_for_task_wires_checkpoint_store_to_maturation_enrichment_and_a
     reranker = MagicMock()
     reranker.arerank = MagicMock()
 
-    pipeline = Pipeline.for_task(
-        task="knowledge_graph",
-        llm=llm,
-        embedding_model=emb,
-        relation_reranker=reranker,
+    from episteme_pipeline.runtime import ModelPorts, PipelineBuilder
+
+    pipeline = PipelineBuilder(
         config=config,
-    )
+        models=ModelPorts(
+            llm=llm,
+            embedding_model=emb,
+            relation_reranker=reranker,
+        ),
+    ).build(task="knowledge_graph")
 
     by_key = {node.phase_key: node.runner for node in pipeline.workflow.nodes}
     assert isinstance(by_key["phase2"].checkpoint_store, FileSystemCheckpointStore)
@@ -652,8 +655,8 @@ async def test_arc_classifier_checkpointed_lineage_quarantine_and_systematic_gua
     tmp_path,
 ):
     """Verify TAGARCClassifier uses lineage-scoped checkpoints, quarantines poison pills, recovers relations, and guards systematic failure."""
+    from episteme_contracts.domain import TheoryRelation
     from episteme_pipeline.artifacts.checkpoint_store import FileSystemCheckpointStore
-    from episteme_pipeline.contracts.domain import TheoryRelation
 
     chk_store = FileSystemCheckpointStore(tmp_path / "arc_checkpoints")
     atoms = [
@@ -741,7 +744,6 @@ async def test_arc_classifier_checkpointed_lineage_quarantine_and_systematic_gua
 @pytest.mark.asyncio
 async def test_phase3b_consolidation_adaptive_k_and_z_score_pruning():
     """Verify LatentGraphConsolidation enforces dynamic K_eff and z-score pruning while respecting curation constraints."""
-    from episteme_pipeline.contracts.phase_contracts import EpistemicCurationLedger
     from episteme_pipeline.phases.phase3b_consolidation.consolidation import (
         LatentGraphConsolidation,
     )

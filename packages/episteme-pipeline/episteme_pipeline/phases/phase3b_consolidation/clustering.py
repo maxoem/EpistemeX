@@ -12,7 +12,9 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from episteme_pipeline.contracts.domain import L2Entity
+from episteme_contracts.domain import L2Entity
+from episteme_contracts.protocols.decision import DecisionEngine
+
 from episteme_pipeline.events.context import get_event_emitter
 from episteme_pipeline.events.models import DecisionGatingTriggered
 from episteme_pipeline.prompts.default_prompts import (
@@ -21,7 +23,6 @@ from episteme_pipeline.prompts.default_prompts import (
     DECISION_CANONICAL_ELECTION_QUESTION,
 )
 from episteme_pipeline.prompts.models import StructuredPromptBundle
-from episteme_pipeline.protocols.decision import DecisionEngine
 
 logger = logging.getLogger(__name__)
 
@@ -173,7 +174,8 @@ class BorderlinePairVerifier:
         dict of str to Any
             Dictionary containing class identifier, thresholds, and decision engine fingerprint.
         """
-        from episteme_pipeline.protocols.fingerprint import Fingerprintable
+        from episteme_contracts.fingerprint import Fingerprintable
+
         from episteme_pipeline.runs.fingerprints import fingerprint_method
 
         return {
@@ -334,7 +336,8 @@ class CanonicalRepresentativeElector:
         dict of str to Any
             Dictionary containing class identifier and decision engine fingerprint.
         """
-        from episteme_pipeline.protocols.fingerprint import Fingerprintable
+        from episteme_contracts.fingerprint import Fingerprintable
+
         from episteme_pipeline.runs.fingerprints import fingerprint_method
 
         de_fp = (

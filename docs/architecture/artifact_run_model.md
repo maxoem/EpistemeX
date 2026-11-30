@@ -190,7 +190,7 @@ Phases consume upstream data through cumulative typed views inheriting from `Epi
 - **`TheoreticalEnrichmentArtifactsView`**: Provides `enrichments: list[TheoreticalEnrichmentArtifact]`.
 - **`EpistemicDeficitArtifactsView`**: Hydrates full L1–L4 state plus active `epistemic_deficits: list[EpistemicDeficitArtifact]` (`to_domain_deficits()`). Kept intentionally separate from forward `Phase1ArtifactsView`–`Phase4ArtifactsView` `_allowed_kinds` so `WorkflowDAG` preserves strict forward acyclicity while refinement detectors and coordinators access complete state and active deficits.
 
-Every view tracks the exact list of `consumed_artifact_ids` read during `from_collection(collection)`, which `ArtifactExecutionEngine.execute()` records directly on `RunPhaseRecord.input_artifact_ids`. During post-forward refinement (`_run_refinement_stage()`), `ArtifactExecutionEngine._record_new_artifacts_in_report()` records newly emitted refinement and deficit artifacts as `ArtifactReportEntry` records in `RunReport` and updates per-kind/per-phase counts.
+Every view tracks the exact list of `consumed_artifact_ids` read during `from_collection(collection)`, which `PhaseExecutor.execute_forward_phases()` records directly on `RunPhaseRecord.input_artifact_ids`. During post-forward stages (`PostForwardRunner`), `ManifestTracker.record_new_artifacts_in_report()` records newly emitted refinement and deficit artifacts as `ArtifactReportEntry` records in `RunReport` and updates per-kind/per-phase counts.
 
 ### In-Memory `ArtifactSubgraphReader` & `FileSystemCheckpointStore`
 

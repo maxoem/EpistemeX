@@ -1,7 +1,7 @@
 """Observable decorator for DecisionEngine implementations.
 
 This module provides :class:`ObservableDecisionEngine`, which wraps any
-:class:`~episteme_pipeline.protocols.decision.DecisionEngine` protocol
+:class:`~episteme_contracts.protocols.decision.DecisionEngine` protocol
 implementation to measure latency, calculate state hashes, estimate token
 savings, apply stochastic false-negative auditing, and publish domain events
 to the active event emitter.
@@ -15,6 +15,15 @@ import json
 import time
 from typing import Any
 
+from episteme_contracts.fingerprint import Fingerprintable
+from episteme_contracts.protocols.decision import (
+    DecisionEngine,
+    DecisionNoulResult,
+    DecisionQuestion,
+    DecisionScore,
+    ensure_decision_question,
+)
+
 from episteme_pipeline.decision.strategies import (
     evaluate_questions_sequentially,
     get_question_strategy,
@@ -25,18 +34,10 @@ from episteme_pipeline.events.models import (
     DecisionEvaluationStarted,
 )
 from episteme_pipeline.prompts.models import StructuredPromptBundle
-from episteme_pipeline.protocols.decision import (
-    DecisionEngine,
-    DecisionNoulResult,
-    DecisionQuestion,
-    DecisionScore,
-    ensure_decision_question,
-)
-from episteme_pipeline.protocols.fingerprint import Fingerprintable
 
 
 class ObservableDecisionEngine:
-    """Decorates a :class:`~episteme_pipeline.protocols.decision.DecisionEngine` to emit domain events.
+    """Decorates a :class:`~episteme_contracts.protocols.decision.DecisionEngine` to emit domain events.
 
     Parameters
     ----------

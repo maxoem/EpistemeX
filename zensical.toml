@@ -19,11 +19,11 @@ extra_javascript = [
     "javascripts/theorynet-canvas.js"
 ]
 
-# Navigation Structure - Tri-Identity Architecture (Developer, Architect, Researcher)
+# Navigation Structure - 5-Pillar Diátaxis Architecture (Systems-First Core, Epistemology-Scoped Domain)
 nav = [
-    { "Home" = "overview.md" },
+    { "Home" = "index.md" },
 
-    # Pillar 1: Developer Experience & User Onboarding
+    # Pillar 1: Getting Started & Workbench Onboarding
     { "Getting Started" = [
         { "Overview & Pathways" = "getting_started/quick_start.md" },
         { "Interactive Workbench (Studio)" = [
@@ -49,27 +49,27 @@ nav = [
             { "Customizing Configuration" = "how_to/customize_config.md" },
             { "LLM Caching Strategies" = "how_to/use_llm_cache.md" },
             { "Entity Gleanings" = "how_to/configure_entity_gleanings.md" },
-            { "Hermeneutic Refinement" = "how_to/configure_hermeneutic_refinement.md" }
+            { "Closed-Loop Refinement" = "how_to/configure_hermeneutic_refinement.md" }
         ] }
     ] },
 
-    # Pillar 2: Pipeline Execution & Engineering
-    { "Pipeline & Engineering" = [
+    # Pillar 2: Language & Pipeline Engineering
+    { "Language & Pipeline Engineering" = [
         { "Pipeline Overview" = "workflow/index.md" },
-        { "Execution Phases" = [
-            { "Phase 1: Data Foundation" = "workflow/1_data_foundation/index.md" },
-            { "Phase 2: Entity Discovery" = "workflow/2_entity_discovery/index.md" },
-            { "Phase 3: Global Relation Extraction" = "workflow/3_relation_extraction/index.md" },
-            { "Phase 3b: Latent Graph Consolidation" = "workflow/3b_consolidation/index.md" },
-            { "Phase 4: Entity Maturation" = "workflow/4_entity_maturation/index.md" },
-            { "Phase 4b: Argument Mining" = "workflow/4_argument_mining/index.md" },
-            { "Phase 5: Alignment & Theory Fusion" = "workflow/5_inter_document_argument_web/index.md" },
-            { "Phase 6: TheoryNet Projection" = "workflow/6_theorynet/index.md" }
+        { "Forward Extraction DAG (8 Stages)" = [
+            { "Stage 1: Span-Grounded Ingestion" = "workflow/1_data_foundation/index.md" },
+            { "Stage 2: Entity Discovery" = "workflow/2_entity_discovery/index.md" },
+            { "Stage 3: Global Relation Extraction" = "workflow/3_relation_extraction/index.md" },
+            { "Stage 3b: Latent Graph Consolidation" = "workflow/3b_consolidation/index.md" },
+            { "Stage 4: Entity & Sense Maturation" = "workflow/4_entity_maturation/index.md" },
+            { "Stage 4b: Argument Hypergraph Mining" = "workflow/4_argument_mining/index.md" },
+            { "Stage 5: Cross-Document Fusion" = "workflow/5_inter_document_argument_web/index.md" },
+            { "Stage 6: TheoryNet Equilibrium & Projection" = "workflow/6_theorynet/index.md" }
         ] },
-        { "Post-Processing Engine" = [
-            { "Post-Processing Architecture" = "workflow/post_processing/index.md" },
+        { "Post-Forward Stages" = [
+            { "Post-Forward Architecture" = "workflow/post_processing/index.md" },
             { "Theoretical Enrichment & Tenability" = "workflow/post_processing/theoretical_enrichment.md" },
-            { "Deficit Graph Analysis & Refinement" = "workflow/post_processing/hermeneutic_refinement.md" }
+            { "Deficit Analysis & Recovery" = "workflow/post_processing/hermeneutic_refinement.md" }
         ] },
         { "Observability & Telemetry" = [
             { "Telemetry Architecture" = "observability/events.md" },
@@ -79,92 +79,8 @@ nav = [
         ] }
     ] },
 
-    # Pillar 3: Quantitative Epistemetrics & Scientific Validation Suite
-    { "Epistemetrics & Evaluation" = [
-        { "Epistemetrics Suite Overview" = "concepts/theory/metrics/index.md" },
-        { "Evaluation Methodology" = "research/evaluation_methodology.md" },
-        { "Evaluation Harness" = "research/evaluation_harness.md" },
-        { "Datasets Strategy" = "research/datasets.md" },
-        { "Empirical Metrics & Validation" = "research/metrics.md" },
-        { "Structuralist Theory Benchmark" = "research/structuralist_theory_benchmark.md" },
-        { "Structural Topology" = [
-            { "Overview" = "concepts/theory/metrics/structural_topology/index.md" },
-            { "Structural Elegance Index" = "concepts/theory/metrics/structural_topology/structural_elegance.md" },
-            { "Bottleneck Fragility Profile" = "concepts/theory/metrics/structural_topology/bottleneck_fragility.md" },
-            { "Community Bridges" = "concepts/theory/metrics/structural_topology/community_bridges.md" },
-            { "Centrality & Discrepancy" = "concepts/theory/metrics/structural_topology/centrality.md" },
-            { "DAG Property" = "concepts/theory/metrics/structural_topology/dag_property.md" },
-            { "Hierarchical Conformity" = "concepts/theory/metrics/structural_topology/hierarchical_conformity.md" },
-            { "Connectedness" = "concepts/theory/metrics/structural_topology/connectedness.md" },
-            { "Modesty" = "concepts/theory/metrics/structural_topology/modesty.md" },
-            { "Modularity & Clustering" = "concepts/theory/metrics/structural_topology/modularity_clustering.md" },
-            { "Structural Homogeneity" = "concepts/theory/metrics/structural_topology/structural_homogeneity.md" },
-            { "Structural Refutability" = "concepts/theory/metrics/structural_topology/structural_refutability.md" }
-        ] },
-        { "Epistemic Coherence" = [
-            { "Conservatism & Safety" = "concepts/theory/metrics/epistemic_coherence/conservatism.md" },
-            { "Consistency" = "concepts/theory/metrics/epistemic_coherence/consistency.md" },
-            { "Elegance & Economy" = "concepts/theory/metrics/epistemic_coherence/elegance_and_economy.md" },
-            { "Node Activation" = "concepts/theory/metrics/epistemic_coherence/node_activation.md" },
-            { "Simplicity" = "concepts/theory/metrics/epistemic_coherence/simplicity.md" },
-            { "System Coherence" = "concepts/theory/metrics/epistemic_coherence/system_coherence.md" },
-            { "Tenability" = "concepts/theory/metrics/epistemic_coherence/tenability.md" }
-        ] },
-        { "Empirical Power" = [
-            { "Empirical Adequacy & Grounding" = "concepts/theory/metrics/empirical_power/empirical_adequacy.md" },
-            { "Empirical Content" = "concepts/theory/metrics/empirical_power/empirical_content.md" },
-            { "Explanatory Breadth & Coverage" = "concepts/theory/metrics/empirical_power/explanatory_breadth.md" },
-            { "Theoretical Achievements" = "concepts/theory/metrics/empirical_power/theoretical_achievements.md" }
-        ] },
-        { "Theory Dynamics" = [
-            { "Degeneration Index & Immunization" = "concepts/theory/metrics/theory_dynamics/degeneration_index.md" },
-            { "Paradigm Guidance" = "concepts/theory/metrics/theory_dynamics/paradigm_guidance.md" },
-            { "Progressiveness & Perfectness" = "concepts/theory/metrics/theory_dynamics/progressiveness.md" },
-            { "Cognitive Weight" = "concepts/theory/metrics/metatheoretical/foundations/cognitive_weight.md" }
-        ] },
-        { "Metatheoretical Framework" = [
-            { "Analogical Support" = "concepts/theory/metrics/metatheoretical/analogical_support.md" },
-            { "Higher-Level Warrant" = "concepts/theory/metrics/metatheoretical/higher_level_warrant.md" },
-            { "Reduction Capacity" = "concepts/theory/metrics/metatheoretical/reduction_capacity.md" },
-            { "Semantic Homogeneity" = "concepts/theory/metrics/metatheoretical/semantic_homogeneity.md" },
-            { "T-Theoreticity" = "concepts/theory/metrics/metatheoretical/t_theoreticity.md" },
-            { "Unification" = "concepts/theory/metrics/metatheoretical/unification.md" }
-        ] },
-        { "Reproducibility & Provenance" = [
-            { "Model Provenance & Transparency" = "research/model_provenance.md" },
-            { "Reproducibility Guide" = "research/reproducibility.md" },
-            { "Experiment Logs" = "experiments/README.md" }
-        ] }
-    ] },
-
-    # Pillar 4: The Researcher / Scientist (Epistemic Foundations, TheoryNet Math, Publication)
-    { "Research & Epistemology" = [
-        { "Conceptual Overview" = "concepts/index.md" },
-        { "Epistemic Foundations" = [
-            { "From Knowledge Graphs to Theory Graphs" = "concepts/kg_vs_tg.md" },
-            { "Epistemology & Wissenschaftstheorie" = "concepts/epistemology.md" },
-            { "Assumptions & Limitations" = "concepts/assumptions_limitations.md" }
-        ] },
-        { "Formal Mathematical Models" = [
-            { "Formal Graph Schema (TheoryNet)" = "concepts/formal_graph_model.md" },
-            { "Dense Alignment & Grounding" = "concepts/dense_alignment.md" },
-            { "Theory-Nets, Posets & Topologies" = "concepts/theory_nets_and_topologies.md" },
-            { "LPG-ECHO Algorithm" = "concepts/theory/metrics/adapted_echo_algorithm.md" },
-            { "Episodic Working Memory" = "concepts/episodic_working_memory.md" }
-        ] },
-        { "Publications & Agenda" = [
-            { "Project & Research Roadmap" = "roadmap.md" },
-            { "Future Research Agenda" = "research/future_research_goals.md" }
-        ] },
-        { "Research Artifacts" = [
-            { "Constrained Decoding Problem" =  "research/constrained_decoding.md"}
-        ]
-
-        }
-    ] },
-
-    # Pillar 5: The Architect (Macro/Micro System Design, Invalidation, Runtime Analysis, Complete ADR Suite)
-    { "Architecture & Decisions" = [
+    # Pillar 3: Architecture & API Reference
+    { "Architecture & API Reference" = [
         { "System Design" = [
             { "Architecture Overview" = "architecture/overview.md" },
             { "Pipeline Architecture" = "architecture/pipeline_architecture.md" },
@@ -173,7 +89,26 @@ nav = [
             { "Constrained Decoding Engine" = "architecture/constrained_decoding.md" },
             { "Runtime & Complexity Analysis" = "architecture/runtime_analysis.md" },
             { "Cross-Cutting Concerns" = "architecture/cross_cutting_concerns.md" },
-            { "Design Patterns & Standards" = "architecture/design_patterns_and_standards.md"}
+            { "Design Patterns & Standards" = "architecture/design_patterns_and_standards.md" }
+        ] },
+        { "Package Reference" = [
+            { "episteme-contracts (Pure Contracts)" = "reference/contracts.md" },
+            { "episteme-pipeline (Orchestrator & Builder)" = "reference/pipeline.md" },
+            { "epistemetrics (Graph Math & Solvers)" = "reference/epistemetrics.md" },
+            { "episteme-studio (Workbench API)" = "reference/studio.md" }
+        ] },
+        { "Subsystem Specifications" = [
+            { "Configuration Reference" = "reference/config.md" },
+            { "Phase Contracts" = "reference/phase_contracts.md" },
+            { "Artifacts & Fingerprinting" = "reference/artifacts.md" },
+            { "Schema Taxonomies" = "reference/schema.md" },
+            { "Core Protocols & Discovery" = "reference/protocols.md" },
+            { "Decision Engines" = "reference/decision.md" },
+            { "Phase Components" = "reference/phase-components.md" },
+            { "Theoretical Enrichment API" = "reference/theoretical_enrichment.md" },
+            { "Refinement & Deficit Detection" = "reference/refinement.md" },
+            { "Events API" = "reference/events-api.md" },
+            { "Graph API" = "reference/graph-api.md" }
         ] },
         { "Architecture Decision Records (ADRs)" = [
             { "ADR Overview & Register" = "adr/index.md" },
@@ -201,27 +136,85 @@ nav = [
             { "ADR 0021: Incremental Corpus Evolution & HITL Constraint Ledger" = "adr/0021-incremental-corpus-evolution-and-persistent-hitl-constraint-ledger.md" },
             { "ADR 0022: Unified Stratified Epistemic Metamodel" = "adr/0022-unified-stratified-epistemic-metamodel.md" },
             { "ADR 0023: Intensional Scoping & Conception Stratification" = "adr/0023-intensional-perspectival-scoping-and-conception-stratification.md" },
-            { "ADR 0024: Closed-Loop Hermeneutic Refinement" = "adr/0024-closed-loop-hermeneutic-refinement.md" }
+            { "ADR 0024: Closed-Loop Hermeneutic Refinement" = "adr/0024-closed-loop-hermeneutic-refinement.md" },
+            { "ADR 0026: Contract-First Workspace & Modular Runtime" = "adr/0026-contract-first-workspace-modular-runtime-and-systems-first-framing.md" }
         ] }
     ] },
 
-    # Pillar 6: Precision Specifications & Type-Safe Contracts
-    { "Reference & Contracts" = [
-        { "API Reference" = [
-            { "Pipeline API" = "reference/pipeline.md" },
-            { "Configuration Reference" = "reference/config.md" },
-            { "Phase Contracts" = "reference/phase_contracts.md" },
-            { "Events API" = "reference/events-api.md" },
-            { "Graph API" = "reference/graph-api.md" },
-            { "Artifacts System" = "reference/artifacts.md" },
-            { "Schema Taxonomies" = "reference/schema.md" },
-            { "Core Protocols & Fingerprinting" = "reference/protocols.md" },
-            { "Decision Engines" = "reference/decision.md" },
-            { "Phase Components" = "reference/phase-components.md" },
-            { "Refinement & Deficit Detection" = "reference/refinement.md" }
-        ] },
-        { "Domain Glossaries" = [
+    # Pillar 4: Epistemology, Metrics & Research
+    { "Epistemology, Metrics & Research" = [
+        { "Conceptual Foundations" = [
+            { "Conceptual Overview" = "concepts/index.md" },
+            { "From Knowledge Graphs to Theory Graphs" = "concepts/kg_vs_tg.md" },
+            { "Epistemology & Wissenschaftstheorie" = "concepts/epistemology.md" },
+            { "Formal Graph Schema (TheoryNet)" = "concepts/formal_graph_model.md" },
+            { "Dense Alignment & Grounding" = "concepts/dense_alignment.md" },
+            { "Theory-Nets, Posets & Topologies" = "concepts/theory_nets_and_topologies.md" },
+            { "LPG-ECHO Algorithm" = "concepts/theory/metrics/adapted_echo_algorithm.md" },
+            { "Episodic Working Memory" = "concepts/episodic_working_memory.md" },
+            { "Assumptions & Limitations" = "concepts/assumptions_limitations.md" },
             { "Glossary" = "concepts/glossary.md" }
+        ] },
+        { "Epistemetrics Evaluation Suite" = [
+            { "Epistemetrics Suite Overview" = "concepts/theory/metrics/index.md" },
+            { "Structural Topology" = [
+                { "Overview" = "concepts/theory/metrics/structural_topology/index.md" },
+                { "Structural Elegance Index" = "concepts/theory/metrics/structural_topology/structural_elegance.md" },
+                { "Bottleneck Fragility Profile" = "concepts/theory/metrics/structural_topology/bottleneck_fragility.md" },
+                { "Community Bridges" = "concepts/theory/metrics/structural_topology/community_bridges.md" },
+                { "Centrality & Discrepancy" = "concepts/theory/metrics/structural_topology/centrality.md" },
+                { "DAG Property" = "concepts/theory/metrics/structural_topology/dag_property.md" },
+                { "Hierarchical Conformity" = "concepts/theory/metrics/structural_topology/hierarchical_conformity.md" },
+                { "Connectedness" = "concepts/theory/metrics/structural_topology/connectedness.md" },
+                { "Modesty" = "concepts/theory/metrics/structural_topology/modesty.md" },
+                { "Modularity & Clustering" = "concepts/theory/metrics/structural_topology/modularity_clustering.md" },
+                { "Structural Homogeneity" = "concepts/theory/metrics/structural_topology/structural_homogeneity.md" },
+                { "Structural Refutability" = "concepts/theory/metrics/structural_topology/structural_refutability.md" }
+            ] },
+            { "Epistemic Coherence" = [
+                { "Conservatism & Safety" = "concepts/theory/metrics/epistemic_coherence/conservatism.md" },
+                { "Consistency" = "concepts/theory/metrics/epistemic_coherence/consistency.md" },
+                { "Elegance & Economy" = "concepts/theory/metrics/epistemic_coherence/elegance_and_economy.md" },
+                { "Node Activation" = "concepts/theory/metrics/epistemic_coherence/node_activation.md" },
+                { "Simplicity" = "concepts/theory/metrics/epistemic_coherence/simplicity.md" },
+                { "System Coherence" = "concepts/theory/metrics/epistemic_coherence/system_coherence.md" },
+                { "Tenability" = "concepts/theory/metrics/epistemic_coherence/tenability.md" }
+            ] },
+            { "Empirical Power" = [
+                { "Empirical Adequacy & Grounding" = "concepts/theory/metrics/empirical_power/empirical_adequacy.md" },
+                { "Empirical Content" = "concepts/theory/metrics/empirical_power/empirical_content.md" },
+                { "Explanatory Breadth & Coverage" = "concepts/theory/metrics/empirical_power/explanatory_breadth.md" },
+                { "Theoretical Achievements" = "concepts/theory/metrics/empirical_power/theoretical_achievements.md" }
+            ] },
+            { "Theory Dynamics" = [
+                { "Degeneration Index & Immunization" = "concepts/theory/metrics/theory_dynamics/degeneration_index.md" },
+                { "Paradigm Guidance" = "concepts/theory/metrics/theory_dynamics/paradigm_guidance.md" },
+                { "Progressiveness & Perfectness" = "concepts/theory/metrics/theory_dynamics/progressiveness.md" },
+                { "Cognitive Weight" = "concepts/theory/metrics/metatheoretical/foundations/cognitive_weight.md" }
+            ] },
+            { "Metatheoretical Framework" = [
+                { "Analogical Support" = "concepts/theory/metrics/metatheoretical/analogical_support.md" },
+                { "Higher-Level Warrant" = "concepts/theory/metrics/metatheoretical/higher_level_warrant.md" },
+                { "Reduction Capacity" = "concepts/theory/metrics/metatheoretical/reduction_capacity.md" },
+                { "Semantic Homogeneity" = "concepts/theory/metrics/metatheoretical/semantic_homogeneity.md" },
+                { "T-Theoreticity" = "concepts/theory/metrics/metatheoretical/t_theoreticity.md" },
+                { "Unification" = "concepts/theory/metrics/metatheoretical/unification.md" }
+            ] }
+        ] },
+        { "Evaluation & Reproducibility" = [
+            { "Evaluation Methodology" = "research/evaluation_methodology.md" },
+            { "Evaluation Harness" = "research/evaluation_harness.md" },
+            { "Datasets Strategy" = "research/datasets.md" },
+            { "Empirical Metrics & Validation" = "research/metrics.md" },
+            { "Structuralist Theory Benchmark" = "research/structuralist_theory_benchmark.md" },
+            { "Model Provenance & Transparency" = "research/model_provenance.md" },
+            { "Reproducibility Guide" = "research/reproducibility.md" },
+            { "Experiment Logs" = "experiments/README.md" }
+        ] },
+        { "Roadmap & Research Agenda" = [
+            { "Project & Research Roadmap" = "roadmap.md" },
+            { "Future Research Agenda" = "research/future_research_goals.md" },
+            { "Constrained Decoding Problem" = "research/constrained_decoding.md" }
         ] }
     ] }
 ]
@@ -240,7 +233,7 @@ features = [
     "content.code.annotate",
     "header.autohide",
     "content.footnote.tooltips",
-    "content.action.view"  # View source of this page
+    "content.action.view"
 ]
 
 [[project.theme.palette]]
@@ -254,8 +247,6 @@ scheme = "default"
 primary = "white"
 accent = "amber"
 toggle = { icon = "material/brightness-7", name = "Switch to dark mode" }
-# Note: Zensical manages palettes, default search engines, and modern light/dark toggle
-# workflows natively without requiring explicit readthedocs theme overrides.
 
 # Markdown Extension Implementations
 [project.markdown_extensions.toc]
@@ -265,7 +256,6 @@ permalink = true
 
 [project.markdown_extensions.pymdownx.blocks.caption]
 [project.markdown_extensions.md_in_html]
-
 
 [project.markdown_extensions.pymdownx.arithmatex]
 generic = true
@@ -285,9 +275,15 @@ custom_fences = [
 [project.markdown_extensions.pymdownx.emoji]
 emoji_generator = "zensical.extensions.emoji.to_svg"
 emoji_index = "zensical.extensions.emoji.twemoji"
+
 # Code Documentation Integration (mkdocstrings compatibility)
 [project.plugins.mkdocstrings.handlers.python]
-paths = ["."]
+paths = [
+    "packages/episteme-contracts/src",
+    "packages/episteme-pipeline",
+    "packages/epistemetrics/src",
+    "packages/episteme-studio/src",
+]
 options = { show_source = true, show_root_heading = true }
 
 [[project.markdown_extensions.zensical.extensions.preview.configurations]]

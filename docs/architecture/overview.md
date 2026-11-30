@@ -18,8 +18,8 @@ The technologies below are organized into the **agnostic core engine** and the *
 
 | Component | Technology | Version / Spec | Architectural Role |
 |:---|:---|:---|:---|
-| **Language & Runtime** | Python | `>= 3.12` | Core execution environment, strict typing, and async protocols |
-| **Data Contracts** | Pydantic | `v2.x` | Strictly typed phase contracts, inputs, artifact models, and configs |
+| **Language & Runtime** | Python | `>= 3.13` | Core execution environment, strict typing, and async protocols |
+| **Pure Domain Contracts** | `episteme-contracts` | Pydantic `v2.x` | Zero-heavy-dependency schemas, `SchemaConfig`, `Fingerprintable`, and narrow `Protocol` ports |
 | **Package Management** | `uv` | SOTA Cargo-like | Fast dependency resolution & reproducible virtual environments |
 | **Testing & Quality** | Pytest + Ruff | Standard suite | Non-LLM deterministic test harness, linting, and formatting |
 | **Documentation** | Zensical / MkDocs | Material Theme | Static documentation build & API reference generation |
@@ -30,7 +30,7 @@ Every external capability is decoupled from business logic via abstract protocol
 
 | Subsystem | Core Protocol (Agnostic Contract) | Default Reference Adapter | Capabilities & Role |
 |:---|:---|:---|:---|
-| **Property Graph** | `GraphReader` / `GraphWriter` | `Neo4jGraphReader` / `Neo4jGraphWriter` | Async Cypher driver, APOC, GDS Leiden clustering, native vector indexing |
+| **Property Graph** | `GraphReader` / `GraphWriter` / `TheorySubgraphQuery` | `Neo4jGraphReader` / `Neo4jGraphWriter` / `EpistemicStateView` | Async Cypher driver, APOC, GDS Leiden clustering, native vector indexing, L3 cone queries |
 | **LLM Inference** | `StructuredLLM` / `BaseLLM` | `LiteLLM` / `LlamaIndex` | Multi-provider router supporting OpenAI, Anthropic, Ollama, vLLM |
 | **Embedding Model** | `EmbeddingModel` | `LiteLLMEmbedding` / LlamaIndex | Normalized async text and batch vector embeddings |
 | **Reranking & Scoring** | `CrossEncoder` / `RelationReranker` | `SentenceTransformerCrossEncoderReranker` | PyTorch / HuggingFace joint-attention candidate relation scoring |
@@ -44,24 +44,24 @@ Every external capability is decoupled from business logic via abstract protocol
 
 ## Subsystem & Layered Architecture
 
-The codebase inside `episteme_pipeline/` follows a clean, decoupled layered architecture separating orchestrators, business
-logic, persistence, and telemetry observers.
-
-![Episteme System Architecture Overview](/paper/graphics/architecture/out/system_architecture_overview.png)
+The codebase separates pure contracts (`episteme_contracts/`) from runtime orchestration, persistence, and telemetry adapters (`episteme_pipeline/`):
 
 ```mermaid
 flowchart TD
-    subgraph L1 ["1. Orchestration & Refinement Layer"]
-        Pipeline["Pipeline & Runtime<br/>(episteme_pipeline/pipeline.py, runtime/)"]
-        PhaseRunner["PhaseRunner<br/>(ABC Interface)"]
-        Refinement["Hermeneutic Refinement<br/>(episteme_pipeline/refinement/)"]
-        Pipeline --- PhaseRunner
-        Pipeline --- Refinement
+    subgraph Contracts ["0. Pure Contracts Layer (episteme_contracts/)"]
+        Schemas["Domain Contracts, SchemaConfig, Fingerprinting & Protocols"]
+    end
+
+    subgraph L1 ["1. Composition Root & 5-Service Runtime"]
+        Builder["PipelineBuilder & Typed Port Bundles<br/>(episteme_pipeline/runtime/builder.py, ports.py)"]
+        Engine["ArtifactExecutionEngine Facade<br/>(ManifestTracker, RunHydrationService, PhaseExecutor, ProjectionCoordinator, PostForwardRunner)"]
+        Stages["Pluggable PostForwardStage Plugins<br/>(ClosedLoopRefinementStage, Verification/Operationalization)"]
+        Builder --> Engine
+        Engine --> Stages
     end
 
     subgraph L2 ["2. Core Subsystems"]
-        Contracts["Contracts & Specs<br/>(episteme_pipeline/contracts/)"]
-        GraphStore["Graph Persistence<br/>(episteme_pipeline/graph/)"]
+        GraphStore["Graph Persistence & Projection<br/>(episteme_pipeline/graph/, projection/)"]
         Events["Domain Event Bus<br/>(episteme_pipeline/events/)"]
     end
 
@@ -71,25 +71,32 @@ flowchart TD
         Observers["Telemetry Observers<br/>(Langfuse Observer)"]
     end
 
+    L1 --> Contracts
     L1 --> L2
-    Contracts --> LLM
+    L2 --> Contracts
+    LLM --- L1
     GraphStore --> Neo4j
     Events --> Observers
 ```
 
-### Orchestration & Refinement Layer (`pipeline.py`, `runtime/`, `refinement/`)
+### Composition Root & 5-Service Execution Runtime (`pipeline.py`, `runtime/`, `refinement/`)
 
-- **`Pipeline`**: High-level facade coordinating composition, declarative topology, optional `deficit_detector` / `refinement_coordinator` overrides (`Pipeline.for_task`), and runtime execution.
-- **`PipelineFactory` (`runtime/pipeline_factory.py`)**: Composition root wiring LLMs, embedders, rerankers, `DecisionEngine`, `ModalStrengthResolver`, `EpistemicQualityGate` instances, and (when `config.refinement.max_refinement_cycles > 0`) `ResolvedPipelineComponents.deficit_detector`, `refinement_coordinator`, and shared `enrichment_runner` via `_build_theorynet_projector`, `resolve_components`, and `build_phases`.
-- **`WorkflowDAG` (`runtime/workflow_dag.py`)**: Declarative dataflow topology defining `WorkflowNode`s, data dependencies (`reads_kinds`/`writes_kinds`), topological ordering, and bound `EpistemicQualityGate`s.
-- **`ArtifactExecutionEngine` (`runtime/execution_engine.py`)**: Executes any `WorkflowDAG` (and post-forward bounded refinement cycles via `_run_refinement_stage()` when `_is_refinement_active()` holds) with manifest fingerprinting, DAG-based cache hydration, inter-phase epistemic quality gate evaluation (`OntologyEntropyGate`, `PercolationQualityGate`, `ConformalCalibrationGate`), batched graph projection, and symmetric lifecycle event emission.
+- **`PipelineBuilder` & Frozen Port Bundles (`runtime/builder.py`, `runtime/ports.py`)**: Fluent composition-root builder grouping collaborators into `ModelPorts`, `ExtractionPorts`, `ArgumentMiningPorts`, `DecisionPorts`, `RefinementPorts`, `StoragePorts`, and optional extension bundles.
+- **`PipelineFactory` (`runtime/pipeline_factory.py`)**: Wires LLMs, embedders, rerankers, `DecisionEngine`, `ModalStrengthResolver`, `EpistemicQualityGate` instances, and post-forward stages cleanly via `from_bundles(...)`.
+- **`WorkflowDAG` (`runtime/workflow_dag.py`)**: Declarative dataflow topology defining `WorkflowNode`s, data dependencies (`reads_kinds`/`writes_kinds`), topological ordering, and bound `EpistemicQualityGate`s across all **8 forward stages** (`1, 2, 3, 3b, 4, 4b, 5, 6`).
+- **`ArtifactExecutionEngine` (`runtime/execution_engine.py`)**: Thin coordinator delegating to five single-responsibility services:
+  - `ManifestTracker` (`manifest_tracker.py`): manifest assembly, prompt/method/config fingerprinting, DAG reuse invalidation, and `RunReport` generation.
+  - `RunHydrationService` (`hydration_service.py`): parent-run chain walking and deterministic envelope deduplication.
+  - `PhaseExecutor` (`phase_executor.py`): topological forward `WorkflowDAG` traversal, checkpoint clearing, quality gates, and symmetric lifecycle telemetry.
+  - `ProjectionCoordinator` (`projection_coordinator.py`): `latest_by_identity` overlay resolution and batched `ArtifactGraphProjector` writes.
+  - `PostForwardRunner` (`post_forward_runner.py`): uniform execution, lineage hashing (`RunManifest.post_forward_lineage_fingerprints`), and caching for any ordered `PostForwardStage` sequence.
 - **`PhaseRunner`**: Abstract base class enforcing a uniform async contract `run(input, context) -> ArtifactCollection` across all pipeline phases.
-- **Closed-Loop Hermeneutic Refinement (`episteme_pipeline/refinement/`, `protocols/refinement.py`)**: Implements top-down $\text{L4/L3} \to \text{L2/L1}$ feedback ([ADR 0024](../adr/0024-closed-loop-hermeneutic-refinement.md)) via `TheoryNetDeficitDetector` (`EpistemicDeficitDetector`), `ClosedLoopRefinementCoordinator` (`HermeneuticRefinementCoordinator` / `TargetedRefinementPort`), and strictly localized recovery handlers (`LLMTheoryGuidedPremiseRecoverer`, `ConceptionConceptSplitter`, `TheoryGuidedAxiomGrounder`).
+- **Closed-Loop Post-Forward Recovery (`refinement/stage.py`, `refinement/`)**: Implements top-down $\text{L4/L3} \to \text{L2/L1}$ feedback ([ADR 0024](../adr/0024-closed-loop-hermeneutic-refinement.md)) via `ClosedLoopRefinementStage` (`PostForwardStage` with `stage_key = "refinement"`), `TheoryNetDeficitDetector`, `ClosedLoopRefinementCoordinator`, and localized recovery handlers (`LLMTheoryGuidedPremiseRecoverer`, `ConceptionConceptSplitter`, `TheoryGuidedAxiomGrounder`).
 
-### Domain Contracts & Data Layer (`episteme_pipeline/contracts/`)
+### Pure Domain Contracts & Schema Layer (`episteme_contracts/`)
 
-- Pure data models (Pydantic v2) defining explicit input/output boundaries for each phase.
-- Guarantees strict serialization/deserialization for intermediate file artifacts stored under `.pipeline_artifacts/`.
+- Pure Pydantic v2 models (`L1Document`, `L1Chunk`, `L2Entity`, `L2Triple`, `TheoryAtom`, `TheoryRelation`, `TheoryNet`, `EpistemicDeficit`, `RefinementDelta`), `EpistemicCurationLedger`, `FormalSignatureLedger`, `SchemaConfig`, `stable_fingerprint`, dataclass-safe `find_components()`, and narrow read-only `Protocol` ports (`TheorySubgraphQuery`, `DecisionEngine`, `EpistemicQualityGate`, `GraphReader`, `PipelineInput`).
+- Guarantees zero heavyweight ML/DB dependencies at the bottom of the workspace DAG.
 
 ### Persistence & Graph Layer (`episteme_pipeline/graph/`)
 
@@ -109,17 +116,17 @@ flowchart TD
 - Registered observers (such as `LangfuseObserver`) handle event delivery asynchronously without blocking pipeline
   progress.
 
-### Schema & Vocabulary (`episteme_pipeline/schema/`)
+### Schema & Vocabulary (`episteme_contracts/schema.py`)
 
 - Enforces entity types, relationship taxonomy, property constraints, and validation rules applied during extraction and
-  alignment fusion.
+  alignment fusion via `SchemaConfig` and `DEFAULT_SCHEMA`.
 
-### System 1 Decision Engine Subsystem (`episteme_pipeline/protocols/decision.py`, `episteme_pipeline/decision/`)
+### System 1 Decision Engine Subsystem (`episteme_contracts/protocols/decision.py`, `episteme_pipeline/decision/`)
 
 - Implements a Dual-Process Neuro-Symbolic Architecture (System 1 fast gating + System 2 generative synthesis).
 - Encapsulated via the abstract `DecisionEngine` protocol providing three core primitives: `evaluate_noul` (binary gating), `evaluate_choice` (categorical selection with conformal prediction sets), and `evaluate_score` (ordered scale evaluation).
 - Returns strictly typed `DecisionScore` and `DecisionNoulResult` contracts decoupling softmax class probabilities from empirical accuracy calibration.
-- Normalised at the composition root (`Pipeline.for_task`) via `ensure_decision_engine`, providing an optional, zero-regression dependency.
+- Normalized at the composition root (`PipelineBuilder` / `PipelineFactory.from_bundles`) via `ensure_decision_engine`, providing an optional, zero-regression dependency.
 
 ---
 
@@ -175,4 +182,5 @@ Engineering and architectural decisions made over the evolution of this project 
     - **[ADR 0022](../adr/0022-unified-stratified-epistemic-metamodel.md)**: Unified Stratified Epistemic Metamodel
     - **[ADR 0023](../adr/0023-intensional-perspectival-scoping-and-conception-stratification.md)**: Intensional & Perspectival Scoping and Conception Stratification
     - **[ADR 0024](../adr/0024-closed-loop-hermeneutic-refinement.md)**: Closed-Loop Hermeneutic Refinement
+    - **[ADR 0026](../adr/0026-contract-first-workspace-modular-runtime-and-systems-first-framing.md)**: Contract-First Workspace Dependency Inversion, Decomposed Runtime & Systems-First Documentation Framing
 

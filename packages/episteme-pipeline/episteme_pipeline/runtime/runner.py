@@ -13,6 +13,8 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
+from episteme_contracts.domain import GlobalStructuralAnchor
+from episteme_contracts.protocols.phase import PipelineInput
 from llama_index.embeddings.litellm import LiteLLMEmbedding
 from llama_index.llms.litellm import LiteLLM
 
@@ -25,14 +27,11 @@ from episteme_pipeline.config import (
     Phase5Config,
     PipelineConfig,
 )
-from episteme_pipeline.contracts.domain import GlobalStructuralAnchor
-from episteme_pipeline.contracts.phase_contracts import PipelineInput
 from episteme_pipeline.events.bus import EventEmitter
 from episteme_pipeline.graph import Neo4jProcessingGraph
 from episteme_pipeline.phases.phase3_global_relations.rerankers import (
     SentenceTransformerCrossEncoderReranker,
 )
-from episteme_pipeline.pipeline import Pipeline
 from episteme_pipeline.prompts import LangfusePromptProvider
 from episteme_pipeline.runs.models import ExecutionResult
 
@@ -172,18 +171,29 @@ async def run_pipeline(
     projection_graph = neo4j_graph
     checkpoint_store = neo4j_graph
 
-    # 6. Instantiate Pipeline via Pipeline.for_task()
-    pipeline = Pipeline.for_task(
-        task="knowledge_graph",
-        llm=llm,
-        relation_reranker=reranker,
-        cross_encoder=reranker,
-        embedding_model=embed_model,
-        config=cfg,
-        graph_reader=graph_reader,
-        projection_graph=projection_graph,
-        checkpoint_store=checkpoint_store,
-        event_emitter=event_emitter,
+    from episteme_pipeline.runtime.builder import PipelineBuilder
+    from episteme_pipeline.runtime.ports import ModelPorts, StoragePorts
+
+    # 6. Instantiate Pipeline via PipelineBuilder
+    pipeline = (
+        PipelineBuilder(
+            config=cfg,
+            models=ModelPorts(
+                llm=llm,
+                relation_reranker=reranker,
+                cross_encoder=reranker,
+                embedding_model=embed_model,
+            ),
+        )
+        .with_storage(
+            StoragePorts(
+                graph_reader=graph_reader,
+                projection_graph=projection_graph,
+                checkpoint_store=checkpoint_store,
+                event_emitter=event_emitter,
+            )
+        )
+        .build(task="knowledge_graph")
     )
 
     try:

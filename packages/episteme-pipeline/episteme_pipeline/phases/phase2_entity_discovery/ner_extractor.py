@@ -23,8 +23,12 @@ import logging
 from enum import Enum
 from typing import Any
 
+from episteme_contracts.domain import L2Entity, L2Triple
+from episteme_contracts.fingerprint import Fingerprintable
+from episteme_contracts.protocols.decision import DecisionEngine, GleaningStoppingOracle
+from episteme_contracts.schema import SchemaConfig
+
 from episteme_pipeline.config import StructuredPromptBundle
-from episteme_pipeline.contracts.domain import L2Entity, L2Triple
 from episteme_pipeline.decision.gleaning import FixedPassGleaningOracle
 from episteme_pipeline.llm import ensure_structured_llm
 from episteme_pipeline.phases.phase2_entity_discovery.mention_context_injector import (
@@ -37,11 +41,8 @@ from episteme_pipeline.prompts import (
     NER_GLEANING_PROMPT,
     NER_REASONING_PROMPT,
 )
-from episteme_pipeline.protocols.decision import DecisionEngine, GleaningStoppingOracle
 from episteme_pipeline.protocols.extractors import NERExtractor
-from episteme_pipeline.protocols.fingerprint import Fingerprintable
 from episteme_pipeline.protocols.prompts import PromptContextual
-from episteme_pipeline.schema.default_schema import SchemaConfig
 from episteme_pipeline.utils.identifiers import stable_entity_id as _stable_entity_id
 
 logger = logging.getLogger(__name__)

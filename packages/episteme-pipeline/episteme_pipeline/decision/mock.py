@@ -1,7 +1,7 @@
 """Deterministic in-memory mock decision engine.
 
 This module provides :class:`MockJevDecisionEngine`, an in-memory implementation
-of the :class:`~episteme_pipeline.protocols.decision.DecisionEngine` protocol designed
+of the :class:`~episteme_contracts.protocols.decision.DecisionEngine` protocol designed
 for deterministic unit and integration testing without requiring GPU acceleration,
 model checkpoint downloads, or API keys.
 """
@@ -11,7 +11,7 @@ from __future__ import annotations
 import asyncio
 from typing import Any
 
-from episteme_pipeline.protocols.decision import (
+from episteme_contracts.protocols.decision import (
     DecisionNoulResult,
     DecisionQuestion,
     DecisionScore,

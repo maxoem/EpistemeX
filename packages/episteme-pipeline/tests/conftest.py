@@ -7,31 +7,32 @@ from __future__ import annotations
 import os
 from typing import Any
 
-# Ensure Hugging Face, Transformers, and Tiktoken operate in offline mode during unit tests
-os.environ.setdefault("HF_HUB_OFFLINE", "1")
-os.environ.setdefault("TRANSFORMERS_OFFLINE", "1")
-os.environ.setdefault("TIKTOKEN_OFFLINE", "1")
-
 import pytest
-from episteme_pipeline.config import PipelineConfig
-from episteme_pipeline.contracts.domain import TheoryAtom, TheoryRelation
-from episteme_pipeline.contracts.phase_contracts import (
+from episteme_contracts.domain import (
     L1Chunk,
     L2Entity,
     L2Triple,
     PhaseItemRecord,
     SearchResult,
     SubGraph,
+    TheoryAtom,
+    TheoryRelation,
 )
-from episteme_pipeline.graph.theory_graph_mapper import (
-    theory_relation_to_graph_properties,
-)
-from episteme_pipeline.protocols.graph_store import ProcessingGraph
-from episteme_pipeline.schema.default_schema import (
+from episteme_contracts.schema import (
     DEFAULT_SCHEMA,
     SchemaConfig,
     StructuralRelationType,
 )
+from episteme_pipeline.config import PipelineConfig
+from episteme_pipeline.graph.theory_graph_mapper import (
+    theory_relation_to_graph_properties,
+)
+from episteme_pipeline.protocols.graph_store import ProcessingGraph
+
+# Ensure Hugging Face, Transformers, and Tiktoken operate in offline mode during unit tests
+os.environ.setdefault("HF_HUB_OFFLINE", "1")
+os.environ.setdefault("TRANSFORMERS_OFFLINE", "1")
+os.environ.setdefault("TIKTOKEN_OFFLINE", "1")
 
 # ---------------------------------------------------------------------------
 # In-memory GraphStore (no Neo4j required)

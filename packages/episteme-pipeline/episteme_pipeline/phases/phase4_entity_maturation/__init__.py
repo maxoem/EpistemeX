@@ -25,6 +25,14 @@ from typing import Any
 
 import numpy as np
 import torch
+from episteme_contracts.domain import (
+    EntityConception,
+    L2Entity,
+    PhaseItemRecord,
+)
+from episteme_contracts.fingerprint import Fingerprintable
+from episteme_contracts.protocols.extractors import EmbeddingModel
+from episteme_contracts.protocols.query import GraphReader
 from pydantic import BaseModel
 
 from episteme_pipeline.artifacts.execution import (
@@ -34,21 +42,14 @@ from episteme_pipeline.artifacts.execution import (
 )
 from episteme_pipeline.artifacts.models import ArtifactKind
 from episteme_pipeline.config import Phase4EntityMaturationConfig
-from episteme_pipeline.contracts.domain import (
-    EntityConception,
-    L2Entity,
-    PhaseItemRecord,
-)
 from episteme_pipeline.events.models import (
     EntityConceptionStratified,
     EntityMaturationSynthesized,
 )
 from episteme_pipeline.llm import ensure_structured_llm
 from episteme_pipeline.protocols.entity_maturation import ConceptionClustererProtocol
-from episteme_pipeline.protocols.extractors import EmbeddingModel, as_tensor
-from episteme_pipeline.protocols.fingerprint import Fingerprintable
+from episteme_pipeline.protocols.extractors import as_tensor
 from episteme_pipeline.protocols.graph_store import (
-    GraphReader,
     GraphWriter,
     NoOpCheckpointStore,
     PhaseCheckpointStore,

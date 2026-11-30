@@ -1,20 +1,19 @@
 """
 episteme-pipeline library.
 
-Public API — import from here:
+Public API — import runtime orchestration and configs from here, and pure
+contracts/schema/query ports from ``episteme_contracts``:
 
-    from episteme_pipeline import Pipeline, PipelineConfig
-    from episteme_pipeline import PipelineInput
-    from episteme_pipeline.schema import SchemaConfig, DEFAULT_SCHEMA
+    from episteme_contracts import PipelineInput, SchemaConfig, DEFAULT_SCHEMA
+    from episteme_pipeline import Pipeline, PipelineBuilder, PipelineConfig, ModelPorts
     from episteme_pipeline.protocols import (
         PhaseRunner,
         EntityGraph,
-    FusionGraph,
-    GraphReader,
-    GraphWriter,
-    PhaseCheckpointStore,
-    ProcessingGraph,
-    ProjectionGraph,
+        FusionGraph,
+        GraphWriter,
+        PhaseCheckpointStore,
+        ProcessingGraph,
+        ProjectionGraph,
         NERExtractor,
         GlobalRelationExtractor,
         EntityLinker,
@@ -29,9 +28,6 @@ Public API — import from here:
 
 import warnings
 
-# Suppress SyntaxWarning from graspologic 3rd-party library
-warnings.filterwarnings("ignore", category=SyntaxWarning, module="graspologic.*")
-
 from episteme_pipeline.config import (
     Phase1Config,
     Phase2Config,
@@ -40,67 +36,70 @@ from episteme_pipeline.config import (
     Phase5Config,
     PipelineConfig,
 )
-from episteme_pipeline.contracts.domain import (
-    L1Chunk,
-    L1Document,
-    L2Entity,
-    L2Triple,
-    TheoryAtom,
-    TheoryNet,
-    TheoryRelation,
-)
-from episteme_pipeline.contracts.phase_contracts import PipelineInput
 from episteme_pipeline.phases.phase2_entity_discovery import (
     CascadingEntityLinker,
     DenseEntityLinker,
     JevEntityLinker,
 )
 from episteme_pipeline.pipeline import Pipeline
-from episteme_pipeline.protocols import (
+from episteme_pipeline.protocols.argument_mining import (
     ACCClassifier,
     ADUSegmenter,
     ARCClassifier,
-    ArgumentClustering,
-    DataSourceAdapter,
-    EntityGraph,
+)
+from episteme_pipeline.protocols.data_source import DataSourceAdapter
+from episteme_pipeline.protocols.extractors import (
     EntityLinker,
-    FusionGraph,
     GlobalRelationExtractor,
-    GraphReader,
-    GraphWriter,
-    InstanceFusion,
     NERExtractor,
-    PhaseCheckpointStore,
-    PhaseRunner,
-    ProcessingGraph,
-    ProjectionGraph,
+)
+from episteme_pipeline.protocols.fusion import (
+    ArgumentClustering,
+    InstanceFusion,
     TheoryFusion,
 )
-from episteme_pipeline.schema.default_schema import DEFAULT_SCHEMA, SchemaConfig
+from episteme_pipeline.protocols.graph_store import (
+    EntityGraph,
+    FusionGraph,
+    GraphWriter,
+    PhaseCheckpointStore,
+    ProcessingGraph,
+    ProjectionGraph,
+)
+from episteme_pipeline.protocols.phase_runner import PhaseRunner
+from episteme_pipeline.runtime import (
+    ArgumentMiningPorts,
+    DecisionPorts,
+    ExtractionPorts,
+    ModelPorts,
+    PipelineBuilder,
+    RefinementPorts,
+    StoragePorts,
+)
+
+# Suppress SyntaxWarning from graspologic 3rd-party library
+warnings.filterwarnings("ignore", category=SyntaxWarning, module="graspologic.*")
 
 __all__ = [
-    "DEFAULT_SCHEMA",
     "ACCClassifier",
     "ADUSegmenter",
     "ARCClassifier",
     "ArgumentClustering",
+    "ArgumentMiningPorts",
     "CascadingEntityLinker",
     "DataSourceAdapter",
+    "DecisionPorts",
     # Linkers
     "DenseEntityLinker",
     "EntityGraph",
     "EntityLinker",
+    "ExtractionPorts",
     "FusionGraph",
     "GlobalRelationExtractor",
-    "GraphReader",
     "GraphWriter",
     "InstanceFusion",
     "JevEntityLinker",
-    # Contracts
-    "L1Chunk",
-    "L1Document",
-    "L2Entity",
-    "L2Triple",
+    "ModelPorts",
     "NERExtractor",
     "Phase1Config",
     "Phase2Config",
@@ -112,14 +111,11 @@ __all__ = [
     "PhaseRunner",
     # Orchestration
     "Pipeline",
+    "PipelineBuilder",
     "PipelineConfig",
-    "PipelineInput",
     "ProcessingGraph",
     "ProjectionGraph",
-    # Schema
-    "SchemaConfig",
-    "TheoryAtom",
+    "RefinementPorts",
+    "StoragePorts",
     "TheoryFusion",
-    "TheoryNet",
-    "TheoryRelation",
 ]

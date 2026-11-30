@@ -15,17 +15,11 @@ References
 from __future__ import annotations
 
 from collections.abc import Iterable
-from typing import TYPE_CHECKING, Any, Literal, Protocol, runtime_checkable
+from typing import Any, Literal, Protocol, runtime_checkable
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from episteme_pipeline.protocols.fingerprint import Fingerprintable
-
-if TYPE_CHECKING:
-    from episteme_pipeline.artifacts.execution import (
-        ArtifactCollection,
-        ArtifactExecutionContext,
-    )
+from episteme_contracts.fingerprint import Fingerprintable
 
 
 class QualityGateWarning(UserWarning):
@@ -87,11 +81,10 @@ class QualityGateViolationError(RuntimeError):
 class EpistemicQualityGate(Fingerprintable, Protocol):
     """Protocol for inter-phase homeostatic circuit breakers over artifact collections.
 
-    Implementations inspect the phase-emitted and cumulative
-    :class:`~episteme_pipeline.artifacts.execution.ArtifactCollection` between
-    phases to detect structural or calibration pathologies (such as ontological
-    collapse, giant-component percolation, or conformal OOD spikes) before
-    downstream compute is expended.
+    Implementations inspect the phase-emitted and cumulative artifact
+    collections between phases to detect structural or calibration pathologies
+    (such as ontological collapse, giant-component percolation, or conformal OOD
+    spikes) before downstream compute is expended.
     """
 
     @property
@@ -119,9 +112,9 @@ class EpistemicQualityGate(Fingerprintable, Protocol):
     def evaluate(
         self,
         phase_key: str,
-        phase_collection: ArtifactCollection,
-        cumulative_collection: ArtifactCollection,
-        context: ArtifactExecutionContext | None = None,
+        phase_collection: Any,
+        cumulative_collection: Any,
+        context: Any | None = None,
     ) -> QualityGateResult:
         """Evaluate epistemic quality invariants after ``phase_key`` completes.
 
@@ -129,12 +122,12 @@ class EpistemicQualityGate(Fingerprintable, Protocol):
         ----------
         phase_key : str
             Machine key of the completed phase.
-        phase_collection : ArtifactCollection
+        phase_collection : Any
             Artifacts emitted specifically by ``phase_key``.
-        cumulative_collection : ArtifactCollection
+        cumulative_collection : Any
             Cumulative artifacts accumulated across the workflow up to and
             including ``phase_key``.
-        context : ArtifactExecutionContext or None, optional
+        context : Any or None, optional
             Active phase execution context.
 
         Returns

@@ -32,6 +32,10 @@ from unittest.mock import AsyncMock, MagicMock
 
 import numpy as np
 import pytest
+from episteme_contracts.domain import L2Entity, TheoryAtom
+from episteme_contracts.fingerprint import Fingerprintable
+from episteme_contracts.protocols.decision import DecisionNoulResult, DecisionScore
+from episteme_contracts.schema import DEFAULT_SCHEMA
 from episteme_pipeline.config import (
     DecisionEngineConfig,
     Phase3Config,
@@ -39,7 +43,6 @@ from episteme_pipeline.config import (
     PipelineConfig,
     StructuredDecodingStrategy,
 )
-from episteme_pipeline.contracts.domain import L2Entity, TheoryAtom
 from episteme_pipeline.decision.conformal import ConformalCalibrator
 from episteme_pipeline.decision.gleaning import JevGleaningGate
 from episteme_pipeline.decision.mock import MockJevDecisionEngine
@@ -67,11 +70,8 @@ from episteme_pipeline.phases.phase5_fusion.argument_clustering import (
 )
 from episteme_pipeline.prompts.models import StructuredPromptBundle
 from episteme_pipeline.protocols.argument_mining import ACCClassifier
-from episteme_pipeline.protocols.decision import DecisionNoulResult, DecisionScore
-from episteme_pipeline.protocols.fingerprint import Fingerprintable
 from episteme_pipeline.runs.fingerprints import fingerprint_method
 from episteme_pipeline.runtime.pipeline_factory import PipelineFactory
-from episteme_pipeline.schema.default_schema import DEFAULT_SCHEMA
 from pydantic import BaseModel
 
 # ===========================================================================

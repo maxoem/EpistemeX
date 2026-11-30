@@ -25,6 +25,11 @@ from itertools import batched
 from pathlib import Path
 from typing import Any
 
+from episteme_contracts.domain import L1Chunk, L1Document
+from episteme_contracts.protocols.extractors import EmbeddingModel
+from episteme_contracts.protocols.phase import PipelineInput
+from episteme_contracts.schema import StructuralRelationType
+
 from episteme_pipeline.artifacts.builders import (
     build_chunk_artifact,
     build_document_artifact,
@@ -40,8 +45,6 @@ from episteme_pipeline.artifacts.models import (
     DocumentArtifact,  # noqa: F401 baseline
 )
 from episteme_pipeline.config import Phase1Config
-from episteme_pipeline.contracts.domain import L1Chunk, L1Document
-from episteme_pipeline.contracts.phase_contracts import PipelineInput
 from episteme_pipeline.events import ChunksGenerated
 from episteme_pipeline.phases.phase1_foundation.adapters import (
     DEFAULT_ADAPTERS,
@@ -58,10 +61,8 @@ from episteme_pipeline.phases.phase1_foundation.provenance import (
 )
 from episteme_pipeline.phases.phase1_foundation.toc_parser import AutoToCParser
 from episteme_pipeline.protocols.data_source import DataSourceAdapter
-from episteme_pipeline.protocols.extractors import EmbeddingModel
 from episteme_pipeline.protocols.graph_store import GraphWriter
 from episteme_pipeline.protocols.phase_runner import PhaseRunner
-from episteme_pipeline.schema.default_schema import StructuralRelationType
 
 logger = logging.getLogger(__name__)
 

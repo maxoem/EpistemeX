@@ -35,6 +35,25 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from episteme_contracts.curation import EpistemicCurationLedger
+from episteme_contracts.domain import (
+    EntityConception,
+    EpistemicDeficit,
+    EpistemicDeficitKind,
+    L1Chunk,
+    L1Document,
+    L2Entity,
+    L2Triple,
+    Measurement,
+    RefinementDelta,
+    SearchResult,
+    TenabilityResult,
+    TheoryAtom,
+    TheoryRelation,
+)
+from episteme_contracts.fingerprint import Fingerprintable, find_components
+from episteme_contracts.protocols.phase import PipelineInput
+from episteme_contracts.schema import DEFAULT_SCHEMA, SchemaConfig
 from episteme_pipeline.artifacts.builders import (
     build_chunk_artifact,
     build_document_artifact,
@@ -63,25 +82,6 @@ from episteme_pipeline.config import (
     PipelineConfig,
     TheoreticalEnrichmentConfig,
 )
-from episteme_pipeline.contracts.domain import (
-    EntityConception,
-    EpistemicDeficit,
-    EpistemicDeficitKind,
-    L1Chunk,
-    L1Document,
-    L2Entity,
-    L2Triple,
-    Measurement,
-    RefinementDelta,
-    SearchResult,
-    TenabilityResult,
-    TheoryAtom,
-    TheoryRelation,
-)
-from episteme_pipeline.contracts.phase_contracts import (
-    EpistemicCurationLedger,
-    PipelineInput,
-)
 from episteme_pipeline.events import (
     EpistemicDeficitDetected,
     MetricsObserver,
@@ -100,7 +100,6 @@ from episteme_pipeline.post_processing.theoretical_enrichment.runner import (
 )
 from episteme_pipeline.projection.theorynet_projector import TheoryNetProjector
 from episteme_pipeline.protocols.extractors import NERExtractor
-from episteme_pipeline.protocols.fingerprint import Fingerprintable, find_components
 from episteme_pipeline.protocols.graph_store import ProjectionGraph
 from episteme_pipeline.protocols.phase_runner import PhaseRunner
 from episteme_pipeline.protocols.prompts import PromptContextual
@@ -127,7 +126,6 @@ from episteme_pipeline.refinement.premise_recovery import (
 )
 from episteme_pipeline.runs.models import RunManifest, RunStatus
 from episteme_pipeline.runtime.pipeline_factory import PipelineFactory
-from episteme_pipeline.schema.default_schema import DEFAULT_SCHEMA, SchemaConfig
 
 PACKAGE_ROOT = Path(__file__).resolve().parent.parent / "episteme_pipeline"
 
@@ -1985,16 +1983,14 @@ def test_pipeline_factory_and_for_task_wiring(tmp_path: Path) -> None:
     cfg_on = _make_config(tmp_path / "on", max_cycles=2, project_to_graph=False)
     cfg_on.theoretical_enrichment = TheoreticalEnrichmentConfig(enabled=True)
 
+    from episteme_pipeline.runtime import ModelPorts, PipelineBuilder, RefinementPorts
+
     llm = _StubStructuredLLM()
     embedder = _StubEmbeddingModel()
     reranker = _StubReranker()
+    models = ModelPorts(llm=llm, embedding_model=embedder, relation_reranker=reranker)
 
-    pipe = Pipeline.for_task(
-        llm=llm,
-        embedding_model=embedder,
-        relation_reranker=reranker,
-        config=cfg_on,
-    )
+    pipe = PipelineBuilder(config=cfg_on, models=models).build()
     assert isinstance(pipe.refinement_coordinator, ClosedLoopRefinementCoordinator)
     assert isinstance(pipe.refinement_coordinator.detector, TheoryNetDeficitDetector)
     assert isinstance(
@@ -2033,31 +2029,26 @@ def test_pipeline_factory_and_for_task_wiring(tmp_path: Path) -> None:
 
     # Disabled refinement leaves coordinator unset on factory resolution
     cfg_off = _make_config(tmp_path / "off", max_cycles=0, project_to_graph=False)
-    pipe_off = Pipeline.for_task(
-        llm=llm,
-        embedding_model=embedder,
-        relation_reranker=reranker,
-        config=cfg_off,
-    )
+    pipe_off = PipelineBuilder(config=cfg_off, models=models).build()
     assert pipe_off.refinement_coordinator is None
 
     # Invalid protocol overrides fail loudly at composition root
     with pytest.raises(TypeError, match="HermeneuticRefinementCoordinator"):
-        Pipeline.for_task(
-            llm=llm,
-            embedding_model=embedder,
-            relation_reranker=reranker,
-            config=cfg_on,
-            refinement_coordinator="invalid-coord",  # type: ignore[arg-type]
+        (
+            PipelineBuilder(config=cfg_on, models=models)
+            .with_refinement(
+                RefinementPorts(refinement_coordinator="invalid-coord")  # type: ignore[arg-type]
+            )
+            .build()
         )
 
     with pytest.raises(TypeError, match="EpistemicDeficitDetector"):
-        Pipeline.for_task(
-            llm=llm,
-            embedding_model=embedder,
-            relation_reranker=reranker,
-            config=cfg_on,
-            deficit_detector="invalid-detector",  # type: ignore[arg-type]
+        (
+            PipelineBuilder(config=cfg_on, models=models)
+            .with_refinement(
+                RefinementPorts(deficit_detector="invalid-detector")  # type: ignore[arg-type]
+            )
+            .build()
         )
 
     # PipelineFactory.fingerprint responds only when refinement is enabled

@@ -13,8 +13,8 @@ from pathlib import Path
 from typing import Any
 
 import yaml
+from episteme_contracts.domain import L1Chunk
 
-from episteme_pipeline.contracts.domain import L1Chunk
 from episteme_pipeline.evaluation.benchmarks.structuralist import (
     load_structuralist_benchmark,
 )

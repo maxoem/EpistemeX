@@ -29,6 +29,21 @@ from typing import Any, get_args
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from episteme_contracts.domain import (
+    EpistemicDeficit,
+    EpistemicDeficitKind,
+    L1Chunk,
+    L2Entity,
+    L2Triple,
+    RefinementDelta,
+    TheoryAtom,
+    TheoryRelation,
+)
+from episteme_contracts.fingerprint import (
+    Fingerprintable,
+    find_components,
+)
+from episteme_contracts.schema import DEFAULT_SCHEMA
 from episteme_pipeline.artifacts import (
     ArtifactEnvelope,
     ArtifactKind,
@@ -63,16 +78,6 @@ from episteme_pipeline.config import (
     HermeneuticRefinementConfig,
     PipelineConfig,
 )
-from episteme_pipeline.contracts import (
-    EpistemicDeficit,
-    EpistemicDeficitKind,
-    L1Chunk,
-    L2Entity,
-    L2Triple,
-    RefinementDelta,
-    TheoryAtom,
-    TheoryRelation,
-)
 from episteme_pipeline.events import (
     EpistemicDeficitDetected,
     JsonlRunObserver,
@@ -84,9 +89,8 @@ from episteme_pipeline.events import (
     RefinementCycleStarted,
 )
 from episteme_pipeline.projection.artifact_projector import ArtifactGraphProjector
-from episteme_pipeline.protocols import (
+from episteme_pipeline.protocols.refinement import (
     EpistemicDeficitDetector,
-    Fingerprintable,
     HermeneuticRefinementCoordinator,
     LocalizedAxiomGrounder,
     TargetedConceptSplitter,
@@ -94,11 +98,9 @@ from episteme_pipeline.protocols import (
     TheoryGuidedPremiseRecoverer,
     ensure_deficit_detector,
     ensure_refinement_coordinator,
-    find_components,
 )
 from episteme_pipeline.runs.models import RunManifest, RunPhaseRecord, RunStatus
 from episteme_pipeline.runs.persistence import JsonRunManifestStore
-from episteme_pipeline.schema.default_schema import DEFAULT_SCHEMA
 from pydantic import ValidationError
 
 # ---------------------------------------------------------------------------
@@ -792,9 +794,12 @@ def test_refinement_protocols_and_fingerprintable_discovery() -> None:
 def test_zero_reflection_and_docstrings_in_step1_files() -> None:
     """Verify zero getattr/hasattr in Step 1 files and docstrings on new symbols."""
     root_dir = Path(__file__).resolve().parent.parent / "episteme_pipeline"
+    contracts_dir = (
+        root_dir.parent.parent / "episteme-contracts" / "src" / "episteme_contracts"
+    )
 
     full_audit_files = [
-        root_dir / "contracts" / "domain.py",
+        contracts_dir / "domain.py",
         root_dir / "contracts" / "__init__.py",
         root_dir / "artifacts" / "models.py",
         root_dir / "artifacts" / "__init__.py",
@@ -817,7 +822,7 @@ def test_zero_reflection_and_docstrings_in_step1_files() -> None:
             if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):  # noqa: SIM102 baseline
                 if node.func.id in {"getattr", "hasattr"}:
                     violations.append(
-                        f"{py_file.relative_to(root_dir)}:{node.lineno} calls {node.func.id}"
+                        f"{py_file.name}:{node.lineno} calls {node.func.id}"
                     )
 
     # Also verify newly added LangfuseObserver event handling blocks contain zero reflection.

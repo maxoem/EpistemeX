@@ -11,6 +11,14 @@ import math
 from collections import Counter, deque
 from collections.abc import Sequence
 
+from episteme_contracts.domain import (
+    EpistemicDeficit,
+    L2Entity,
+    RefinementDelta,
+    TheoryAtom,
+    TheoryRelation,
+)
+
 from episteme_pipeline.artifacts.builders import (
     build_chunk_artifact,
     build_entity_mention_artifact,
@@ -32,13 +40,6 @@ from episteme_pipeline.artifacts.models import (
     ArtifactPayload,
     EntityMentionArtifact,
     LinkedEntityArtifact,
-)
-from episteme_pipeline.contracts.domain import (
-    EpistemicDeficit,
-    L2Entity,
-    RefinementDelta,
-    TheoryAtom,
-    TheoryRelation,
 )
 from episteme_pipeline.utils.identifiers import (
     canonical_relation_key,

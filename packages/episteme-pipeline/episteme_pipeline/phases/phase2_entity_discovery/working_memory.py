@@ -12,9 +12,9 @@ import json
 import logging
 from typing import Any
 
+from episteme_contracts.domain import GlobalStructuralAnchor, L1Chunk
 from pydantic import BaseModel, Field
 
-from episteme_pipeline.contracts.domain import GlobalStructuralAnchor, L1Chunk
 from episteme_pipeline.protocols.memory import EvictionSignal, WorkingMemoryState
 
 logger = logging.getLogger(__name__)

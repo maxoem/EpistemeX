@@ -21,7 +21,7 @@ A critical architectural invariant of this subsystem is the **strict separation 
 flowchart LR
     FWD["Forward WorkflowDAG Complete<br/>(Phases 1–6 + Optional Enrichment)"] --> GATE{"max_refinement_cycles > 0?"}
     GATE -->|No (default 0)| END_FF["Zero Fingerprint Drift<br/>Return Forward Collection"]
-    GATE -->|Yes| INIT["ArtifactExecutionEngine._run_refinement_stage()<br/>ClosedLoopRefinementCoordinator.refine()"]
+    GATE -->|Yes| INIT["PostForwardRunner -> ClosedLoopRefinementStage<br/>ClosedLoopRefinementCoordinator.refine()"]
     INIT --> P1["Pass 1: EpistemicDeficitArtifactsView<br/>+ detector.detect_deficits(pass=0)"]
     P1 --> PREP["analyze_detector_state(state, schema)<br/>Z_1 BFS, PageRank, Betweenness, Louvain"]
     PREP --> SUB["Run 3 Sub-Detectors<br/>(EnthymemeGap, PolysemyCollision, UngroundedAxiom)"]
@@ -38,7 +38,7 @@ flowchart LR
 ### Invocation Notes
 
 1. **Primary Runtime Loop (`ClosedLoopRefinementCoordinator.refine`)**:
-   - Triggered by `ArtifactExecutionEngine._run_refinement_stage()` after all forward `WorkflowDAG` nodes complete whenever `config.refinement.max_refinement_cycles > 0`.
+   - Triggered via `ClosedLoopRefinementStage` inside `PostForwardRunner` after all forward `WorkflowDAG` nodes complete whenever `config.refinement.max_refinement_cycles > 0`.
    - On Pass 1 (`pending_detected is None`), calls `self.detector.detect_deficits(state, refinement_pass=0, ...)` directly over the live cumulative state (including Phase 6 D-QBAF equilibrium scores and Theoretical Enrichment tenability scores).
    - Within a pass, after each non-empty deficit `RefinementDelta`, updates the working `ArtifactCollection` and `EpistemicStateView` before handling subsequent deficits. At pass tail, slices affected connected components via `slice_phase4_component_view`, runs `TheoryNetProjector` (and optional localized `TheoreticalEnrichmentRunner` re-scoring), then runs `detect_deficits(post_state, refinement_pass=pass_idx, ...)` to test convergence and seed `pending_detected` for the next pass.
 2. **Optional Forward Emission Hooks (`Phase6Runner`, `TheoreticalEnrichmentRunner`)**:

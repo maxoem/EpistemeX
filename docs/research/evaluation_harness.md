@@ -22,7 +22,7 @@ flowchart TD
 
     subgraph Execution ["2. Pipeline Execution"]
         ORCH["Evaluation Orchestrator (run_eval.py)"]
-        PIPE["Core Pipeline (Pipeline.for_task)"]
+        PIPE["Core Pipeline (PipelineBuilder)"]
         BUS["Contextual Event Bus (EventEmitter)"]
     end
 
@@ -94,7 +94,7 @@ without polluting pipeline business logic.
 ### Implementation Architecture (`pipeline/events/langfuse_observer.py`)
 
 In accordance
-with [ADR 0012: Phase Config Redesign & Langfuse Integration](docs/adr/0012-phase-config-redesign-and-langfuse-integration.md),
+with [ADR 0012: Phase Config Redesign & Langfuse Integration](../adr/0012-phase-config-redesign-and-langfuse-integration.md),
 observability is decoupled from phase runners using an event bus observer pattern:
 
 * **Event Bus Subscription:** The `LangfuseObserver` subscribes to domain events published by `ContextualEventEmitter`.
@@ -192,7 +192,7 @@ Neo4j database or network connectivity:
 ```python
 import asyncio
 from episteme_pipeline.evaluation.harness import EvaluationHarness
-from episteme_pipeline.contracts.domain import TheoryNet
+from episteme_contracts.domain import TheoryNet
 
 harness = EvaluationHarness()
 

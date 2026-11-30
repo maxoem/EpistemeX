@@ -9,21 +9,60 @@ if TYPE_CHECKING:
 
 
 def _outputs(manifest: RunManifest | None) -> dict[str, Any]:
+    """Read output target metadata from the manifest's config snapshot.
+
+    Parameters
+    ----------
+    manifest : RunManifest or None
+        Run manifest whose ``config_snapshot`` records output settings.
+
+    Returns
+    -------
+    dict of str to Any
+        Normalized mapping of output locations and projection state.
     """
-    Where this run actually wrote things, read off the manifest's config snapshot.
-    """
-    snapshot = getattr(manifest, "config_snapshot", None) or {}
-    execution = snapshot.get("execution") or {}
-    projected = bool(execution.get("project_artifacts_to_graph", False))
+    snapshot = manifest.config_snapshot if manifest is not None else {}
+    execution = snapshot.get("execution") if isinstance(snapshot, dict) else None
+    execution_cfg = execution if isinstance(execution, dict) else {}
+    projected = bool(execution_cfg.get("project_artifacts_to_graph", False))
     outputs: dict[str, Any] = {
         "graph": "projected"
         if projected
         else "not projected (project_artifacts_to_graph=False)",
     }
-    if execution.get("persist_run_manifests", True):
-        outputs["runs_dir"] = execution.get("runs_dir")
-    outputs["artifacts_dir"] = execution.get("artifacts_dir")
+    if execution_cfg.get("persist_run_manifests", True):
+        outputs["runs_dir"] = execution_cfg.get("runs_dir")
+    outputs["artifacts_dir"] = execution_cfg.get("artifacts_dir")
     return {key: value for key, value in outputs.items() if value is not None}
+
+
+def _derive_run_identity(
+    report: RunReport | None, manifest: RunManifest | None
+) -> tuple[str | None, str | None]:
+    """Derive ``(run_id, parent_run_id)`` from optional report and manifest models.
+
+    Parameters
+    ----------
+    report : RunReport or None
+        Execution report for the run.
+    manifest : RunManifest or None
+        Run manifest containing primary identity metadata.
+
+    Returns
+    -------
+    tuple of (str or None, str or None)
+        Resolved ``(run_id, parent_run_id)`` pair.
+    """
+    run_id: str | None = None
+    parent_run_id: str | None = None
+    if manifest is not None:
+        run_id = manifest.run_id
+        parent_run_id = manifest.parent_run_id
+    if run_id is None and report is not None:
+        run_id = report.run_id or (
+            report.manifest.run_id if report.manifest is not None else None
+        )
+    return run_id, parent_run_id
 
 
 def format_text(report: RunReport | None, manifest: RunManifest | None) -> str:
@@ -35,16 +74,7 @@ def format_text(report: RunReport | None, manifest: RunManifest | None) -> str:
     """
     lines: list[str] = []
 
-    # Derive identity safely
-    run_id = None
-    parent_run_id = None
-    if manifest is not None:
-        run_id = getattr(manifest, "run_id", None)
-        parent_run_id = getattr(manifest, "parent_run_id", None)
-    if run_id is None and report is not None:
-        run_id = getattr(report, "run_id", None) or getattr(
-            getattr(report, "manifest", None), "run_id", None
-        )
+    run_id, parent_run_id = _derive_run_identity(report, manifest)
 
     lines.append("Run completed")
     lines.append(f"  run_id: {run_id or 'unknown'}")
@@ -82,16 +112,7 @@ def format_markdown(report: RunReport | None, manifest: RunManifest | None) -> s
     """
     lines: list[str] = []
 
-    # Derive identity safely
-    run_id = None
-    parent_run_id = None
-    if manifest is not None:
-        run_id = getattr(manifest, "run_id", None)
-        parent_run_id = getattr(manifest, "parent_run_id", None)
-    if run_id is None and report is not None:
-        run_id = getattr(report, "run_id", None) or getattr(
-            getattr(report, "manifest", None), "run_id", None
-        )
+    run_id, parent_run_id = _derive_run_identity(report, manifest)
 
     lines.append("# Run Report")
     lines.append("")
@@ -134,22 +155,14 @@ def format_json(report: RunReport | None, manifest: RunManifest | None) -> dict:
     Works when ``manifest`` and/or ``report`` are ``None`` by filling
     sensible defaults.
     """
-    run_id = None
-    parent_run_id = None
-    if manifest is not None:
-        run_id = getattr(manifest, "run_id", None)
-        parent_run_id = getattr(manifest, "parent_run_id", None)
-    if run_id is None and report is not None:
-        run_id = getattr(report, "run_id", None) or getattr(
-            getattr(report, "manifest", None), "run_id", None
-        )
+    run_id, parent_run_id = _derive_run_identity(report, manifest)
 
-    status = getattr(report, "status", None)
-    started_at = getattr(report, "started_at", None)
-    completed_at = getattr(report, "completed_at", None)
-    reused = getattr(report, "reused_phase_ordinals", []) or []
-    executed = getattr(report, "invalidated_phase_ordinals", []) or []
-    by_kind = getattr(report, "artifact_counts_by_kind", {}) or {}
+    status = report.status if report is not None else None
+    started_at = report.started_at if report is not None else None
+    completed_at = report.completed_at if report is not None else None
+    reused = (report.reused_phase_ordinals or []) if report is not None else []
+    executed = (report.invalidated_phase_ordinals or []) if report is not None else []
+    by_kind = (report.artifact_counts_by_kind or {}) if report is not None else {}
 
     return {
         "run_id": run_id,

@@ -14,8 +14,9 @@ from pathlib import Path
 from typing import Any
 
 import networkx as nx
+from episteme_contracts.domain import L1Chunk, L2Entity, L2Triple
+from episteme_contracts.schema import DEFAULT_SCHEMA, SchemaConfig
 
-from episteme_pipeline.contracts.domain import L1Chunk, L2Entity, L2Triple
 from episteme_pipeline.evaluation.benchmarks.scierc import load_scierc_subset
 from episteme_pipeline.evaluation.benchmarks.structuralist import (
     load_structuralist_benchmark,
@@ -23,7 +24,6 @@ from episteme_pipeline.evaluation.benchmarks.structuralist import (
 from episteme_pipeline.evaluation.models import EvaluationMetric, EvaluationResult
 from episteme_pipeline.evaluation.scorers.domain_bridge import l2_triples_to_digraph
 from episteme_pipeline.evaluation.strategies import ExtractionStrategy
-from episteme_pipeline.schema.default_schema import DEFAULT_SCHEMA, SchemaConfig
 
 logger = logging.getLogger(__name__)
 

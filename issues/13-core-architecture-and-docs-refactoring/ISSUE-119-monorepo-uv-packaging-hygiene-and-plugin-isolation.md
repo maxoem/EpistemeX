@@ -6,7 +6,7 @@
 | **Domain / Category** | `13-Core Architecture & Docs Refactoring` (Workspace Packaging, CI Isolation, Architecture Governance) |
 | **Target Package(s)** | Root [`pyproject.toml`](../../pyproject.toml), `packages/*`, `tests/architecture/` |
 | **Priority** | **High** |
-| **Status** | `Proposal` |
+| **Status** | `Implemented` |
 | **Roadmap Horizon** | Horizon 1 & 2 |
 | **Prerequisites** | [ISSUE-116](ISSUE-116-extract-episteme-contracts-and-workspace-dependency-inversion.md) |
 | **Governing ADR & Plan** | [ADR-0026 Proposal](ADR-0026-PROPOSAL-contract-first-workspace-modular-runtime-and-systems-first-framing.md) \| [Execution Plan (`WP-4`)](EXECUTION-PLAN.md) |
@@ -44,7 +44,7 @@ Inspection of the four existing `pyproject.toml` files reveals concrete drift ac
 
 ## 3. Acceptance Criteria
 
-- [ ] Align `requires-python = ">=3.13"` across all workspace `pyproject.toml` files.
-- [ ] Configure root `pyproject.toml` so `episteme-contracts` is shared by core packages while optional neuro-symbolic/world-model plugins stay outside mandatory root `[project].dependencies`.
-- [ ] Decouple `episteme-studio` response/domain models onto `episteme-contracts` directly where execution-engine internals are not required.
-- [ ] Add `test_package_boundaries.py` and `test_no_getattr_dispatch.py` to pytest and verify full green execution via `rtk uv run pytest`.
+- [x] Align `requires-python = ">=3.13"` across all workspace `pyproject.toml` files.
+- [x] Configure root `pyproject.toml` so `episteme-contracts` is shared by core packages while optional neuro-symbolic/world-model plugins stay outside mandatory root `[project].dependencies` *(plugin optional extras deferred until Suite 12 scaffolds `episteme-formal` / `episteme-worldmodel`)*.
+- [x] Decouple `episteme-studio` response/domain models onto `episteme-contracts` directly where execution-engine internals are not required *(runtime `episteme-pipeline` dependency for job runner/config/eval adapters retained until Suite 12 Phase 4 / `ISSUE-114`)*.
+- [x] Add `test_package_boundaries.py` and `test_no_getattr_dispatch.py` to pytest and verify full green execution via `rtk uv run pytest`.

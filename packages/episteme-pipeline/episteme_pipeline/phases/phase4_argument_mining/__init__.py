@@ -29,6 +29,23 @@ from __future__ import annotations
 import logging
 from collections.abc import Iterable
 
+from episteme_contracts.domain import (
+    L1Chunk,
+    PhaseItemRecord,
+    TheoryAtom,
+    TheoryRelation,
+)
+from episteme_contracts.protocols.decision import (
+    DecisionEngine,
+    ModalStrengthResolver,
+    ensure_modal_strength_resolver,
+)
+from episteme_contracts.protocols.query import GraphReader
+from episteme_contracts.schema import (
+    SchemaConfig,
+    StructuralRelationType,
+)
+
 from episteme_pipeline.artifacts.builders import (
     build_argument_component_artifact,
     build_argument_relation_artifact,
@@ -40,11 +57,41 @@ from episteme_pipeline.artifacts.execution import (
 )
 from episteme_pipeline.artifacts.models import ArtifactKind
 from episteme_pipeline.config import Phase4Config
-from episteme_pipeline.contracts.domain import (
-    L1Chunk,
-    PhaseItemRecord,
-    TheoryAtom,
-    TheoryRelation,
+from episteme_pipeline.decision.gleaning import GleaningStoppingOracle, JevGleaningGate
+from episteme_pipeline.decision.modal_resolver import HybridModalResolver
+from episteme_pipeline.phases.phase2_entity_discovery import SystematicChunkFailure
+from episteme_pipeline.phases.phase4_argument_mining.acc_classifier import (
+    LLMACCClassifier,
+)
+from episteme_pipeline.phases.phase4_argument_mining.adu_segmenter import (
+    LLMADUSegmenter,
+)
+from episteme_pipeline.phases.phase4_argument_mining.arc_classifier import (
+    TAGARCClassifier,
+)
+from episteme_pipeline.phases.phase4_argument_mining.classifiers import (
+    CascadingACCClassifier,
+    CascadingARCClassifier,
+    JevACCClassifier,
+    JevARCClassifier,
+)
+from episteme_pipeline.protocols.argument_mining import (
+    ACCClassifier,
+    ADUSegmenter,
+    ARCClassifier,
+)
+from episteme_pipeline.protocols.extractors import GlobalRelationExtractor
+from episteme_pipeline.protocols.graph_store import (
+    GraphWriter,
+    NoOpCheckpointStore,
+    PhaseCheckpointStore,
+    ProcessingGraph,
+)
+from episteme_pipeline.protocols.phase_runner import PhaseRunner
+from episteme_pipeline.runtime.batch_executor import (
+    CallableOutputCodec,
+    CheckpointedBatchExecutor,
+    SystematicBatchFailureError,
 )
 
 
@@ -96,53 +143,6 @@ def _filter_valid_local_relations(
             return next_retained
         retained = next_retained
 
-
-from episteme_pipeline.decision.gleaning import GleaningStoppingOracle, JevGleaningGate
-from episteme_pipeline.decision.modal_resolver import HybridModalResolver
-from episteme_pipeline.phases.phase2_entity_discovery import SystematicChunkFailure
-from episteme_pipeline.phases.phase4_argument_mining.acc_classifier import (
-    LLMACCClassifier,
-)
-from episteme_pipeline.phases.phase4_argument_mining.adu_segmenter import (
-    LLMADUSegmenter,
-)
-from episteme_pipeline.phases.phase4_argument_mining.arc_classifier import (
-    TAGARCClassifier,
-)
-from episteme_pipeline.phases.phase4_argument_mining.classifiers import (
-    CascadingACCClassifier,
-    CascadingARCClassifier,
-    JevACCClassifier,
-    JevARCClassifier,
-)
-from episteme_pipeline.protocols.argument_mining import (
-    ACCClassifier,
-    ADUSegmenter,
-    ARCClassifier,
-)
-from episteme_pipeline.protocols.decision import DecisionEngine
-from episteme_pipeline.protocols.extractors import GlobalRelationExtractor
-from episteme_pipeline.protocols.graph_store import (
-    GraphReader,
-    GraphWriter,
-    NoOpCheckpointStore,
-    PhaseCheckpointStore,
-    ProcessingGraph,
-)
-from episteme_pipeline.protocols.modality import (
-    ModalStrengthResolver,
-    ensure_modal_strength_resolver,
-)
-from episteme_pipeline.protocols.phase_runner import PhaseRunner
-from episteme_pipeline.runtime.batch_executor import (
-    CallableOutputCodec,
-    CheckpointedBatchExecutor,
-    SystematicBatchFailureError,
-)
-from episteme_pipeline.schema.default_schema import (
-    SchemaConfig,
-    StructuralRelationType,
-)
 
 logger = logging.getLogger(__name__)
 

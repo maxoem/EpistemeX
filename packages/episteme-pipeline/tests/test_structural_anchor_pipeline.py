@@ -16,30 +16,29 @@ from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from episteme_contracts.domain import (
+    GlobalStructuralAnchor,
+    L1Chunk,
+    L1Document,
+)
+from episteme_contracts.protocols.phase import PipelineInput
+from episteme_contracts.schema import SchemaConfig
 from episteme_pipeline.artifacts.execution import (
     ArtifactExecutionContext,
     Phase1ArtifactsView,
 )
 from episteme_pipeline.artifacts.models import DocumentArtifact
 from episteme_pipeline.config import Phase1Config, Phase2Config, PipelineConfig
-from episteme_pipeline.contracts.domain import (
-    GlobalStructuralAnchor,
-    L1Chunk,
-    L1Document,
-)
-from episteme_pipeline.contracts.phase_contracts import PipelineInput
 from episteme_pipeline.llm.cache import DiskCachedStructuredLLM
 from episteme_pipeline.phases.phase1_foundation import Phase1Runner
 from episteme_pipeline.phases.phase2_entity_discovery import Phase2Runner
 from episteme_pipeline.phases.phase2_entity_discovery.working_memory import (
     EpisodicWorkingMemoryManager,
 )
-from episteme_pipeline.pipeline import Pipeline
 from episteme_pipeline.runs.fingerprints import (
     fingerprint_structural_anchor,
 )
 from episteme_pipeline.runs.models import RunManifest
-from episteme_pipeline.schema.default_schema import SchemaConfig
 
 # ---------------------------------------------------------------------------
 # 1. Domain Contract & Formatting Tests
@@ -129,15 +128,26 @@ def test_manifest_invalidated_when_structural_anchor_changes(tmp_path: Path) -> 
     sample_doc = tmp_path / "sample.md"
     sample_doc.write_text("# Chapter 1\nContent", encoding="utf-8")
 
+    from episteme_pipeline.runtime import ModelPorts, PipelineBuilder, StoragePorts
+
     mock_llm = MagicMock(spec=DiskCachedStructuredLLM)
-    pipeline = Pipeline.for_task(
-        llm=mock_llm,
-        relation_reranker=MagicMock(),
-        embedding_model=MagicMock(),
-        config=PipelineConfig(),
-        graph_reader=MagicMock(),
-        projection_graph=MagicMock(),
-        checkpoint_store=MagicMock(),
+    pipeline = (
+        PipelineBuilder(
+            config=PipelineConfig(),
+            models=ModelPorts(
+                llm=mock_llm,
+                relation_reranker=MagicMock(),
+                embedding_model=MagicMock(),
+            ),
+        )
+        .with_storage(
+            StoragePorts(
+                graph_reader=MagicMock(),
+                projection_graph=MagicMock(),
+                checkpoint_store=MagicMock(),
+            )
+        )
+        .build()
     )
 
     input_no_anchor = PipelineInput(source_paths=[str(sample_doc)])
@@ -330,15 +340,31 @@ def test_pipeline_for_task_accepts_working_memory_manager() -> None:
     mock_llm = MagicMock(spec=DiskCachedStructuredLLM)
     custom_manager = EpisodicWorkingMemoryManager()
 
-    pipeline = Pipeline.for_task(
-        llm=mock_llm,
-        relation_reranker=MagicMock(),
-        embedding_model=MagicMock(),
-        config=PipelineConfig(),
-        graph_reader=MagicMock(),
-        projection_graph=MagicMock(),
-        checkpoint_store=MagicMock(),
-        working_memory_manager=custom_manager,
+    from episteme_pipeline.runtime import (
+        ExtractionPorts,
+        ModelPorts,
+        PipelineBuilder,
+        StoragePorts,
+    )
+
+    pipeline = (
+        PipelineBuilder(
+            config=PipelineConfig(),
+            models=ModelPorts(
+                llm=mock_llm,
+                relation_reranker=MagicMock(),
+                embedding_model=MagicMock(),
+            ),
+        )
+        .with_extraction(ExtractionPorts(working_memory_manager=custom_manager))
+        .with_storage(
+            StoragePorts(
+                graph_reader=MagicMock(),
+                projection_graph=MagicMock(),
+                checkpoint_store=MagicMock(),
+            )
+        )
+        .build()
     )
 
     phase2_runner: Phase2Runner = pipeline.phases[1]

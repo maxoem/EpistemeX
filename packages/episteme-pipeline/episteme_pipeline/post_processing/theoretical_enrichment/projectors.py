@@ -11,6 +11,8 @@ import re
 from abc import ABC, abstractmethod
 from typing import Any
 
+from episteme_contracts.fingerprint import Fingerprintable
+
 from episteme_pipeline.llm.structured import StructuredLLM, ensure_structured_llm
 from episteme_pipeline.post_processing.theoretical_enrichment.enrichment_models import (
     ClusterProjectionOutput,
@@ -19,7 +21,6 @@ from episteme_pipeline.post_processing.theoretical_enrichment.enrichment_models 
 )
 from episteme_pipeline.prompts.default_prompts import CLUSTER_PROJECTION_DIRECT_PROMPT
 from episteme_pipeline.prompts.models import StructuredPromptBundle
-from episteme_pipeline.protocols.fingerprint import Fingerprintable
 
 logger = logging.getLogger(__name__)
 

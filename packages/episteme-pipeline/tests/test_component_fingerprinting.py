@@ -9,15 +9,22 @@ Grounding & Verification:
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import Any
 from unittest.mock import MagicMock, Mock
 
 import pytest
+from episteme_contracts.fingerprint import (
+    Fingerprintable,
+    FingerprintExcluded,
+    find_components,
+    is_component,
+)
 from episteme_pipeline.artifacts.execution import (
     ArtifactCollection,
     ArtifactExecutionContext,
 )
-from episteme_pipeline.config import PipelineConfig
+from episteme_pipeline.config import HermeneuticRefinementConfig, PipelineConfig
 from episteme_pipeline.decision.jev_client import LayaDecisionEngine
 from episteme_pipeline.decision.mock import MockJevDecisionEngine
 from episteme_pipeline.decision.modal_resolver import (
@@ -27,11 +34,6 @@ from episteme_pipeline.decision.modal_resolver import (
 )
 from episteme_pipeline.decision.observable import ObservableDecisionEngine
 from episteme_pipeline.pipeline import Pipeline
-from episteme_pipeline.protocols.fingerprint import (
-    Fingerprintable,
-    find_components,
-    is_component,
-)
 from episteme_pipeline.protocols.phase_runner import PhaseRunner
 from episteme_pipeline.runs.fingerprints import fingerprint_method
 from episteme_pipeline.runs.models import (
@@ -39,6 +41,7 @@ from episteme_pipeline.runs.models import (
     RunPhaseRecord,
     RunStatus,
 )
+from episteme_pipeline.runtime.ports import ModelPorts
 from pydantic import BaseModel
 
 
@@ -394,3 +397,233 @@ def test_pipeline_manifest_captures_nested_component_hierarchy(
     expected_key = "Phase: Custom Verification.component_a.sub_component"
     assert expected_key in manifest.method_fingerprints
     assert manifest.method_fingerprints[expected_key] == fingerprint_method(leaf)
+
+
+def test_pipeline_extension_bundles_fingerprint_components_and_exclude_sinks(
+    tmp_path,
+) -> None:
+    """Verify ``PipelineBuilder.with_extension`` hashes components and skips excluded sinks."""
+
+    class _Verifier:
+        def __init__(self, version: str) -> None:
+            self.version = version
+
+        def fingerprint(self) -> dict[str, str]:
+            return {"verifier": self.version}
+
+    class _TrajectorySink(FingerprintExcluded):
+        def __init__(self) -> None:
+            self.written_events: list[str] = []
+
+        def fingerprint(self) -> dict[str, Any]:
+            return {"events": list(self.written_events)}
+
+    @dataclass(frozen=True, slots=True)
+    class _VerificationPorts:
+        verifier: _Verifier
+        trajectory_sink: _TrajectorySink
+
+    config = PipelineConfig()
+    config.execution.runs_dir = str(tmp_path / "runs")
+    config.execution.artifacts_dir = str(tmp_path / "artifacts")
+
+    class _StubLLM:
+        async def apredict(self, prompt: Any, **kwargs: Any) -> str:
+            return ""
+
+        def fingerprint(self) -> dict[str, str]:
+            return {"model": "stub-llm"}
+
+    class _StubEmbedder:
+        async def aget_text_embedding(self, text: str) -> list[float]:
+            return [0.0, 0.0]
+
+        async def aget_text_embedding_batch(
+            self, texts: list[str]
+        ) -> list[list[float]]:
+            return [[0.0, 0.0] for _ in texts]
+
+        def fingerprint(self) -> dict[str, str]:
+            return {"embedder": "stub"}
+
+    class _StubReranker:
+        def score_pairs(self, pairs: list[tuple[str, str]]) -> list[float]:
+            return [1.0 for _ in pairs]
+
+        def fingerprint(self) -> dict[str, str]:
+            return {"reranker": "stub"}
+
+    sink = _TrajectorySink()
+    verifier = _Verifier("lean4-v1")
+
+    pipeline = (
+        Pipeline.builder(
+            config=config,
+            models=ModelPorts(
+                llm=_StubLLM(),
+                embedding_model=_StubEmbedder(),
+                relation_reranker=_StubReranker(),
+            ),
+        )
+        .with_extension(
+            "verification",
+            _VerificationPorts(verifier=verifier, trajectory_sink=sink),
+        )
+        .build()
+    )
+
+    manifest_before = pipeline.engine.build_manifest(
+        run_id="run-ext-1",
+        pipeline_input=MagicMock(
+            source_paths=[], bib_paths=[], metadata={}, structural_anchor=None
+        ),
+    )
+    assert "extensions.verification.verifier" in manifest_before.method_fingerprints
+    assert manifest_before.method_fingerprints[
+        "extensions.verification.verifier"
+    ] == fingerprint_method(verifier)
+    assert not any(
+        "trajectory_sink" in key for key in manifest_before.method_fingerprints
+    )
+
+    sink.written_events.append("mutated-after-run")
+    manifest_after = pipeline.engine.build_manifest(
+        run_id="run-ext-2",
+        pipeline_input=MagicMock(
+            source_paths=[], bib_paths=[], metadata={}, structural_anchor=None
+        ),
+    )
+    assert manifest_after.method_fingerprints == manifest_before.method_fingerprints
+
+
+def test_engine_fingerprint_records_post_forward_stages_uniformly(tmp_path) -> None:
+    """Verify ``ArtifactExecutionEngine.fingerprint()`` tracks refinement uniformly."""
+
+    class _StubCoordinator:
+        def fingerprint(self) -> dict[str, str]:
+            return {"coordinator": "stub"}
+
+        async def refine(
+            self, collection: Any, context: Any, *, config: Any = None
+        ) -> Any:
+            return collection
+
+    def _build_engine(cycles: int) -> Any:
+        cfg = PipelineConfig(
+            refinement=HermeneuticRefinementConfig(max_refinement_cycles=cycles)
+        )
+        cfg.execution.runs_dir = str(tmp_path / "runs")
+        cfg.execution.artifacts_dir = str(tmp_path / "artifacts")
+        pipe = Pipeline(
+            phases=[],
+            config=cfg,
+            refinement_coordinator=_StubCoordinator(),
+        )
+        return pipe.engine
+
+    fp_one = _build_engine(1).fingerprint()
+    fp_two = _build_engine(2).fingerprint()
+
+    assert "refinement_coordinator" not in fp_one
+    assert "max_refinement_cycles" not in fp_one
+    assert fp_one["post_forward_stages"]["refinement"] == {
+        "max_refinement_cycles": 1,
+        "coordinator": {"coordinator": "stub"},
+    }
+    assert fp_one != fp_two
+
+
+def test_post_forward_lineage_tracks_matching_extension_bundle_and_skips_sink(
+    tmp_path,
+) -> None:
+    """Verify ``PostForwardRunner.compute_stage_lineage_fingerprint`` includes ``extensions.<stage_key>``."""
+    from episteme_contracts.protocols.phase import PipelineInput
+    from episteme_pipeline.runtime.post_forward_runner import PostForwardRunner
+
+    class _Verifier:
+        def __init__(self, version: str) -> None:
+            self.version = version
+
+        def fingerprint(self) -> dict[str, str]:
+            return {"verifier": self.version}
+
+    class _TrajectorySink(FingerprintExcluded):
+        def __init__(self) -> None:
+            self.records: list[str] = []
+
+        def fingerprint(self) -> dict[str, Any]:
+            return {"records": list(self.records)}
+
+    @dataclass(frozen=True, slots=True)
+    class _VerificationPorts:
+        verifier: _Verifier
+        sink: _TrajectorySink
+
+    class _StubLLM:
+        def fingerprint(self) -> dict[str, str]:
+            return {"model": "stub-llm"}
+
+    class _StubEmbedder:
+        async def aget_text_embedding(self, text: str) -> list[float]:
+            return [0.0, 0.0]
+
+        async def aget_text_embedding_batch(
+            self, texts: list[str]
+        ) -> list[list[float]]:
+            return [[0.0, 0.0] for _ in texts]
+
+        def fingerprint(self) -> dict[str, str]:
+            return {"embedder": "stub"}
+
+    class _StubReranker:
+        def score_pairs(self, pairs: list[tuple[str, str]]) -> list[float]:
+            return [1.0 for _ in pairs]
+
+        def fingerprint(self) -> dict[str, str]:
+            return {"reranker": "stub"}
+
+    def _build_manifest(version: str, sink: _TrajectorySink) -> RunManifest:
+        cfg = PipelineConfig()
+        cfg.execution.runs_dir = str(tmp_path / "runs")
+        cfg.execution.artifacts_dir = str(tmp_path / "artifacts")
+        pipe = (
+            Pipeline.builder(
+                config=cfg,
+                models=ModelPorts(
+                    llm=_StubLLM(),
+                    embedding_model=_StubEmbedder(),
+                    relation_reranker=_StubReranker(),
+                ),
+            )
+            .with_extension(
+                "verification",
+                _VerificationPorts(verifier=_Verifier(version), sink=sink),
+            )
+            .build()
+        )
+        return pipe.engine.build_manifest(
+            run_id=f"run-{version}",
+            pipeline_input=PipelineInput(source_paths=[]),
+        )
+
+    sink = _TrajectorySink()
+    m1 = _build_manifest("v1", sink)
+    sink.records.append("new-trajectory-entry")
+    m1_after_sink_write = _build_manifest("v1", sink)
+    m2 = _build_manifest("v2", sink)
+
+    empty_upstream = ArtifactCollection([])
+    fp1 = PostForwardRunner.compute_stage_lineage_fingerprint(
+        stage_key="verification", manifest=m1, upstream_collection=empty_upstream
+    )
+    fp1_after_sink = PostForwardRunner.compute_stage_lineage_fingerprint(
+        stage_key="verification",
+        manifest=m1_after_sink_write,
+        upstream_collection=empty_upstream,
+    )
+    fp2 = PostForwardRunner.compute_stage_lineage_fingerprint(
+        stage_key="verification", manifest=m2, upstream_collection=empty_upstream
+    )
+
+    assert fp1 == fp1_after_sink
+    assert fp1 != fp2

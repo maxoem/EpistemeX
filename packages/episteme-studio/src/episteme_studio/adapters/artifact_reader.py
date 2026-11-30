@@ -1032,7 +1032,7 @@ class ArtifactReader:
         mapper = SchemaMapper()
         if schema_dict:
             try:
-                from episteme_pipeline.schema.default_schema import SchemaConfig
+                from episteme_contracts.schema import SchemaConfig
 
                 mapper = SchemaMapper(SchemaConfig.model_validate(schema_dict))
             except Exception:  # noqa: BLE001, S110 baseline

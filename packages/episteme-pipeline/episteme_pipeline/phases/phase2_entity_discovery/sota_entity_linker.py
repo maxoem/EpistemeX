@@ -17,8 +17,10 @@ import logging
 from typing import TYPE_CHECKING, Any
 
 import torch
+from episteme_contracts.domain import L2Entity, SubGraph
+from episteme_contracts.protocols.extractors import CrossEncoder, EmbeddingModel
+from episteme_contracts.protocols.query import GraphReader
 
-from episteme_pipeline.contracts.domain import L2Entity, SubGraph
 from episteme_pipeline.events.bus import EventEmitter
 from episteme_pipeline.events.models import (
     EntityLinkingCandidatesRetrieved,
@@ -29,15 +31,12 @@ from episteme_pipeline.phases.phase2_entity_discovery.candidate_cache import (
     CandidateEmbeddingCache,
 )
 from episteme_pipeline.protocols.extractors import (
-    CrossEncoder,
-    EmbeddingModel,
     EntityLinker,
     argmax,
     as_tensor,
     ensure_embedding_model,
     normalize_scores,
 )
-from episteme_pipeline.protocols.graph_store import GraphReader
 from episteme_pipeline.utils.similarity import cosine_similarity_matrix
 
 if TYPE_CHECKING:

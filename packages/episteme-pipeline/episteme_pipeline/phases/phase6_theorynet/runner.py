@@ -10,6 +10,15 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+from episteme_contracts.curation import CURATION_LEDGER_RESOLVER_TYPE
+from episteme_contracts.domain import TheoryAtom, TheoryNet
+from episteme_contracts.protocols.decision import (
+    DecisionEngine,
+    ModalStrengthResolver,
+    ensure_modal_strength_resolver,
+)
+from episteme_contracts.schema import SchemaConfig
+
 from episteme_pipeline.artifacts.builders import (
     build_epistemic_deficit_artifact,
     build_theory_graph_update_artifacts,
@@ -21,22 +30,14 @@ from episteme_pipeline.artifacts.execution import (
 )
 from episteme_pipeline.artifacts.models import ArtifactKind
 from episteme_pipeline.config import Phase6Config
-from episteme_pipeline.contracts.domain import TheoryAtom, TheoryNet
-from episteme_pipeline.contracts.phase_contracts import CURATION_LEDGER_RESOLVER_TYPE
 from episteme_pipeline.decision.modal_resolver import HybridModalResolver
 from episteme_pipeline.projection.theorynet_projector import TheoryNetProjector
-from episteme_pipeline.protocols.decision import DecisionEngine
 from episteme_pipeline.protocols.graph_store import ProjectionGraph
-from episteme_pipeline.protocols.modality import (
-    ModalStrengthResolver,
-    ensure_modal_strength_resolver,
-)
 from episteme_pipeline.protocols.phase_runner import PhaseRunner
 from episteme_pipeline.protocols.refinement import (
     EpistemicDeficitDetector,
     ensure_deficit_detector,
 )
-from episteme_pipeline.schema.default_schema import SchemaConfig
 from episteme_pipeline.utils.graph_algorithms import compute_z1_grounding
 
 logger = logging.getLogger(__name__)

@@ -13,8 +13,8 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any, Protocol
 
-from episteme_pipeline.contracts.domain import GlobalStructuralAnchor
-from episteme_pipeline.protocols.fingerprint import Fingerprintable
+from episteme_contracts.domain import GlobalStructuralAnchor
+from episteme_contracts.fingerprint import Fingerprintable
 
 # ---------------------------------------------------------------------------
 # Protocol / Interface

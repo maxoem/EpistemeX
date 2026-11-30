@@ -17,7 +17,7 @@ from typing import Any
 import epistemetrics as em
 import networkx as nx
 import yaml
-from episteme_pipeline.contracts.domain import (
+from episteme_contracts.domain import (
     L2Entity,
     L2Triple,
     TextAnchor,
@@ -25,6 +25,7 @@ from episteme_pipeline.contracts.domain import (
     TheoryNet,
     TheoryRelation,
 )
+from episteme_contracts.schema import DEFAULT_SCHEMA
 from episteme_pipeline.evaluation.baselines import (
     BaselineNaiveKG,
     BaselineTextRAG,
@@ -47,7 +48,6 @@ from episteme_pipeline.evaluation.scorers.domain_bridge import (
 )
 from episteme_pipeline.evaluation.scorers.retrieval import ExtrinsicRetrievalEvaluator
 from episteme_pipeline.graph.in_memory_store import InMemoryGraphStore
-from episteme_pipeline.schema.default_schema import DEFAULT_SCHEMA
 
 from episteme_studio.adapters.artifact_reader import ArtifactReader
 from episteme_studio.domain.evaluation import (

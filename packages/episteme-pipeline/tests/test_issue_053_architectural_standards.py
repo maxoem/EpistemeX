@@ -24,6 +24,25 @@ from typing import Any
 from unittest.mock import AsyncMock
 
 import pytest
+from episteme_contracts.curation import EpistemicCurationLedger
+from episteme_contracts.domain import (
+    EntityConception,
+    EpistemicDeficit,
+    EpistemicDeficitKind,
+    L1Chunk,
+    L2Entity,
+    RefinementDelta,
+    SubGraph,
+    TheoryAtom,
+    TheoryRelation,
+)
+from episteme_contracts.protocols.decision import (
+    DecisionNoulResult,
+    DecisionScore,
+)
+from episteme_contracts.protocols.extractors import EmbeddingModel, RelationReranker
+from episteme_contracts.protocols.phase import PipelineInput
+from episteme_contracts.schema import DEFAULT_SCHEMA, SchemaConfig
 from episteme_pipeline.artifacts.builders import (
     build_argument_component_artifact,
     build_chunk_artifact,
@@ -53,19 +72,6 @@ from episteme_pipeline.config import (
     HermeneuticRefinementConfig,
     PipelineConfig,
 )
-from episteme_pipeline.contracts import (
-    EntityConception,
-    EpistemicDeficit,
-    EpistemicDeficitKind,
-    L1Chunk,
-    L2Entity,
-    PipelineInput,
-    RefinementDelta,
-    SubGraph,
-    TheoryAtom,
-    TheoryRelation,
-)
-from episteme_pipeline.contracts.phase_contracts import EpistemicCurationLedger
 from episteme_pipeline.decision.mock import MockJevDecisionEngine
 from episteme_pipeline.decision.observable import ObservableDecisionEngine
 from episteme_pipeline.phases.phase2_entity_discovery.jev_entity_linker import (
@@ -82,14 +88,6 @@ from episteme_pipeline.prompts.providers import (
     DefaultPromptProvider,
     FilePromptProvider,
 )
-from episteme_pipeline.protocols.decision import (
-    DecisionNoulResult,
-    DecisionScore,
-)
-from episteme_pipeline.protocols.extractors import (
-    EmbeddingModel,
-    RelationReranker,
-)
 from episteme_pipeline.refinement import (
     ClosedLoopRefinementCoordinator,
     ConceptionConceptSplitter,
@@ -104,7 +102,6 @@ from episteme_pipeline.refinement.premise_recovery import (
 from episteme_pipeline.runs.models import RunManifest
 from episteme_pipeline.runtime.execution_engine import ArtifactExecutionEngine
 from episteme_pipeline.runtime.pipeline_factory import PipelineFactory
-from episteme_pipeline.schema.default_schema import DEFAULT_SCHEMA, SchemaConfig
 from episteme_pipeline.utils.similarity import cosine_similarity
 
 PACKAGE_ROOT = Path(__file__).resolve().parent.parent / "episteme_pipeline"
@@ -761,12 +758,16 @@ def test_pipeline_factory_shares_decision_engine_strategies_and_validates_projec
     llm.fingerprint = lambda: {"class": "LLMStub"}
     engine = _ScriptedDecisionEngine()
 
+    from episteme_pipeline.runtime.ports import DecisionPorts, ModelPorts
+
     components = PipelineFactory.resolve_components(
         config=cfg,
-        llm=llm,
-        relation_reranker=_RerankerStub(),
-        embedding_model=_EmbedderStub(),
-        decision_engine=engine,
+        models=ModelPorts(
+            llm=llm,
+            relation_reranker=_RerankerStub(),
+            embedding_model=_EmbedderStub(),
+        ),
+        decision=DecisionPorts(decision_engine=engine),
     )
     coord = components.refinement_coordinator
     assert isinstance(coord, ClosedLoopRefinementCoordinator)

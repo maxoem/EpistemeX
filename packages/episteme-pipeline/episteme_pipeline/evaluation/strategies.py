@@ -15,19 +15,20 @@ from typing import Any, Protocol, runtime_checkable
 
 import epistemetrics as em
 import networkx as nx
+from episteme_contracts.domain import (
+    L2Entity,
+    L2Triple,
+    TheoryAtom,
+    TheoryNet,
+    TheoryRelation,
+)
+from episteme_contracts.schema import SchemaConfig
 
 from episteme_pipeline.artifacts.execution import (
     ArtifactCollection,
     Phase2ArtifactsView,
     Phase3ArtifactsView,
     Phase4ArtifactsView,
-)
-from episteme_pipeline.contracts.domain import (
-    L2Entity,
-    L2Triple,
-    TheoryAtom,
-    TheoryNet,
-    TheoryRelation,
 )
 from episteme_pipeline.evaluation.benchmarks.arg_microtexts import (
     load_arg_microtexts_subset,
@@ -48,7 +49,6 @@ from episteme_pipeline.evaluation.scorers.domain_bridge import (
 )
 from episteme_pipeline.evaluation.scorers.model_scorer import ModelScorer
 from episteme_pipeline.evaluation.scorers.oep import OptimalEditPathEvaluator
-from episteme_pipeline.schema.default_schema import SchemaConfig
 
 logger = logging.getLogger(__name__)
 

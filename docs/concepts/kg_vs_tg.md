@@ -51,7 +51,7 @@ characterized by **competing paradigms, defeasible warrants, and dialectical opp
   `UNDERMINES`, `SPECIALIZES`).
 - **Ontological Assumption:** They acknowledge **truth pluralism and defeasibility**. Conflicting claims are not data
   errors; they are the very engine of scientific progress
-  ([Lakatos, 1978](epistemology.md#lakatos-research-programmes)). Utilitarianism attacking Kantian deontology is not a
+  ([Lakatos, 1978](epistemology.md#lakatosian-theory-dynamics-the-degeneration-index)). Utilitarianism attacking Kantian deontology is not a
   merge conflict—it is an essential dialectical edge that must be explicitly formalized.
 - **Primary Use Cases:** Theoretical analysis, argument evaluation, consistency verification, and comparative paradigm
   modeling.
@@ -113,7 +113,7 @@ oversimplified consensus.
 In academic literature, identical lexical terms denote radically different concepts across theoretical traditions (e.g.,
 *mass* in Newtonian vs. Relativistic physics, or *rationality* in economics vs. Frankfurt School critical theory).
 Classical entity linking fails when homonyms mask incommensurable theoretical paradigms
-([Kuhn, 1962](glossary.md#kuhn-thomas); [Stegmüller, 1976](glossary.md#stegmuller-wolfgang)).
+([Kuhn, 1962; Stegmüller, 1976](epistemology.md#references-bibliography)).
 
 ### 3. Implicit Assumptions & Enthymemes
 
@@ -138,13 +138,13 @@ triples. Evaluating a theory graph requires assessing **structural and epistemol
 - Does the graph preserve the deductive dependencies between axioms and theorems?
 - Does it reflect explanatory unification ([Schurz, 2014](epistemology.md#globality-and-empirical-unification))?
 - Can it quantify the empirical creativity and vulnerability of competing frameworks
-  ([Lakatos, 1978](epistemology.md#lakatos-research-programmes))?
+  ([Lakatos, 1978](epistemology.md#lakatosian-theory-dynamics-the-degeneration-index))?
 
 ---
 
 !!! info "How We Build Theory Graphs: Argument Mining as the Bridge"
 
-    In the structuralist philosophy of science ([Sneed, 1971](glossary.md#sneedian-structuralism); [Balzer, Moulines, & Sneed, 1987](theory_nets_and_topologies.md#structuralist-theory-nets-as-posets)), scientific theories are formalized as networks of mathematical law-skeletons, specialized sub-theories ($\alpha$), and intended application domains ($I$).
+    In the structuralist philosophy of science ([Sneed, 1971](glossary.md#sneedsches-funktionales-kriterium-fur-t-theoretizitat); [Balzer, Moulines, & Sneed, 1987](theory_nets_and_topologies.md#structuralist-theory-nets-as-posets)), scientific theories are formalized as networks of mathematical law-skeletons, specialized sub-theories ($\alpha$), and intended application domains ($I$).
 
     However, researchers rarely publish their work directly as formal model-theoretic structures; they write argumentative papers in natural language prose.
 
@@ -163,7 +163,7 @@ across multiple disciplines:
 - **Automated Coherence & Fallacy Checking:** Analyzing theoretical consistency, circular dependencies, and
   vulnerability to counterarguments.
 - **Tracking Theory Dynamics:** Formally evaluating whether theoretical modifications represent progressive problem
-  shifts or degenerating ad-hoc maneuvers ([Lakatos, 1978](epistemology.md#lakatos-research-programmes)).
+  shifts or degenerating ad-hoc maneuvers ([Lakatos, 1978](epistemology.md#lakatosian-theory-dynamics-the-degeneration-index)).
 
 ### Digital Humanities & History of Ideas
 

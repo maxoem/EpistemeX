@@ -6,7 +6,7 @@
 | **Domain / Category** | `13-Core Architecture & Docs Refactoring` (Composition Root, Dependency Injection, Fingerprinting) |
 | **Target Package(s)** | `packages/episteme-pipeline` (`pipeline.py`, `runtime/pipeline_factory.py`), `packages/episteme-contracts` (`fingerprint.py`) |
 | **Priority** | **High** |
-| **Status** | `Proposal` |
+| **Status** | `Implemented` |
 | **Roadmap Horizon** | Horizon 1 & 2 |
 | **Prerequisites** | [ISSUE-116](ISSUE-116-extract-episteme-contracts-and-workspace-dependency-inversion.md), [ISSUE-117](ISSUE-117-execution-engine-decomposition-and-post-forward-stage-port.md) |
 | **Governing ADR & Plan** | [ADR-0026 Proposal](ADR-0026-PROPOSAL-contract-first-workspace-modular-runtime-and-systems-first-framing.md) \| [Execution Plan (`WP-3`)](EXECUTION-PLAN.md) |
@@ -171,7 +171,7 @@ class PipelineBuilder:
 
 ## 3. Acceptance Criteria
 
-- [ ] Update `find_components()` in `episteme_contracts/fingerprint.py` to traverse dataclass fields safely (verified for `@dataclass(frozen=True, slots=True)`).
-- [ ] Introduce `ModelPorts`, `ExtractionPorts`, `ArgumentMiningPorts`, `DecisionPorts`, `RefinementPorts`, `StoragePorts`, and `PipelineBuilder` in `episteme_pipeline`.
-- [ ] Remove the 23-argument `Pipeline.for_task` signature and reflective phase-scraping in `PipelineFactory.build_standalone_refinement` (`[NO LEGACY]`), migrating all tests, examples, and `episteme-studio` callers.
-- [ ] Verify manifest `method_fingerprints` capture identical component trees before and after refactoring (`rtk uv run pytest`).
+- [x] Update `find_components()` in `episteme_contracts/fingerprint.py` to traverse dataclass fields safely (verified for `@dataclass(frozen=True, slots=True)`).
+- [x] Introduce `ModelPorts`, `ExtractionPorts`, `ArgumentMiningPorts`, `DecisionPorts`, `RefinementPorts`, `StoragePorts`, and `PipelineBuilder` in `episteme_pipeline`.
+- [x] Remove the 23-argument `Pipeline.for_task` signature and reflective phase-scraping in `PipelineFactory.build_standalone_refinement` (`[NO LEGACY]`), migrating all tests, examples, and `episteme-studio` callers.
+- [x] Verify manifest `method_fingerprints` capture identical component trees before and after refactoring (`rtk uv run pytest`).

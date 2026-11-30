@@ -2,6 +2,14 @@
 
 from unittest.mock import MagicMock
 
+from episteme_contracts.domain import (
+    L1Chunk,
+    L1Document,
+    TheoryAtom,
+    TheoryRelation,
+)
+from episteme_contracts.protocols.phase import PipelineInput
+from episteme_contracts.schema import DEFAULT_SCHEMA, L2_RELATION_TYPES
 from episteme_pipeline.artifacts.builders import (
     build_chunk_artifact,
     build_document_artifact,
@@ -17,16 +25,7 @@ from episteme_pipeline.artifacts.invalidate import (
     _compare_dag_structures,
 )
 from episteme_pipeline.config import ExecutionConfig, PipelineConfig
-from episteme_pipeline.contracts.domain import (
-    L1Chunk,
-    L1Document,
-    TheoryAtom,
-    TheoryRelation,
-)
-from episteme_pipeline.contracts.phase_contracts import PipelineInput
-from episteme_pipeline.pipeline import Pipeline
 from episteme_pipeline.projection.theorynet_projector import TheoryNetProjector
-from episteme_pipeline.schema.default_schema import DEFAULT_SCHEMA, L2_RELATION_TYPES
 
 
 def test_default_schema_has_no_empty_strings():
@@ -59,14 +58,25 @@ def test_pipeline_for_task_instantiation():
     mock_ckpt = MagicMock()
     config = PipelineConfig()
 
-    pipeline = Pipeline.for_task(
-        llm=mock_llm,
-        relation_reranker=mock_reranker,
-        embedding_model=mock_embed,
-        config=config,
-        graph_reader=mock_reader,
-        projection_graph=mock_proj,
-        checkpoint_store=mock_ckpt,
+    from episteme_pipeline.runtime import ModelPorts, PipelineBuilder, StoragePorts
+
+    pipeline = (
+        PipelineBuilder(
+            config=config,
+            models=ModelPorts(
+                llm=mock_llm,
+                relation_reranker=mock_reranker,
+                embedding_model=mock_embed,
+            ),
+        )
+        .with_storage(
+            StoragePorts(
+                graph_reader=mock_reader,
+                projection_graph=mock_proj,
+                checkpoint_store=mock_ckpt,
+            )
+        )
+        .build()
     )
 
     assert len(pipeline.phases) == 9
@@ -92,14 +102,25 @@ def test_phase_config_fingerprints_mapping():
     mock_ckpt = MagicMock()
     config = PipelineConfig()
 
-    pipeline = Pipeline.for_task(
-        llm=mock_llm,
-        relation_reranker=mock_reranker,
-        embedding_model=mock_embed,
-        config=config,
-        graph_reader=mock_reader,
-        projection_graph=mock_proj,
-        checkpoint_store=mock_ckpt,
+    from episteme_pipeline.runtime import ModelPorts, PipelineBuilder, StoragePorts
+
+    pipeline = (
+        PipelineBuilder(
+            config=config,
+            models=ModelPorts(
+                llm=mock_llm,
+                relation_reranker=mock_reranker,
+                embedding_model=mock_embed,
+            ),
+        )
+        .with_storage(
+            StoragePorts(
+                graph_reader=mock_reader,
+                projection_graph=mock_proj,
+                checkpoint_store=mock_ckpt,
+            )
+        )
+        .build()
     )
 
     cfg_fps = pipeline.engine.phase_config_fingerprints()
@@ -128,14 +149,25 @@ def test_prompt_fingerprints_includes_entity_synthesis():
     mock_ckpt = MagicMock()
     config = PipelineConfig()
 
-    pipeline = Pipeline.for_task(
-        llm=mock_llm,
-        relation_reranker=mock_reranker,
-        embedding_model=mock_embed,
-        config=config,
-        graph_reader=mock_reader,
-        projection_graph=mock_proj,
-        checkpoint_store=mock_ckpt,
+    from episteme_pipeline.runtime import ModelPorts, PipelineBuilder, StoragePorts
+
+    pipeline = (
+        PipelineBuilder(
+            config=config,
+            models=ModelPorts(
+                llm=mock_llm,
+                relation_reranker=mock_reranker,
+                embedding_model=mock_embed,
+            ),
+        )
+        .with_storage(
+            StoragePorts(
+                graph_reader=mock_reader,
+                projection_graph=mock_proj,
+                checkpoint_store=mock_ckpt,
+            )
+        )
+        .build()
     )
 
     prompts = pipeline.engine.prompt_fingerprints()
@@ -154,14 +186,25 @@ def test_build_phase_input_routing():
     mock_ckpt = MagicMock()
     config = PipelineConfig()
 
-    pipeline = Pipeline.for_task(
-        llm=mock_llm,
-        relation_reranker=mock_reranker,
-        embedding_model=mock_embed,
-        config=config,
-        graph_reader=mock_reader,
-        projection_graph=mock_proj,
-        checkpoint_store=mock_ckpt,
+    from episteme_pipeline.runtime import ModelPorts, PipelineBuilder, StoragePorts
+
+    pipeline = (
+        PipelineBuilder(
+            config=config,
+            models=ModelPorts(
+                llm=mock_llm,
+                relation_reranker=mock_reranker,
+                embedding_model=mock_embed,
+            ),
+        )
+        .with_storage(
+            StoragePorts(
+                graph_reader=mock_reader,
+                projection_graph=mock_proj,
+                checkpoint_store=mock_ckpt,
+            )
+        )
+        .build()
     )
 
     inp = PipelineInput(source_paths=["doc.txt"])

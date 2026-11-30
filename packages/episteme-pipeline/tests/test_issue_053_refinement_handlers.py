@@ -27,6 +27,22 @@ from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from episteme_contracts.curation import EpistemicCurationLedger
+from episteme_contracts.domain import (
+    EntityConception,
+    EpistemicDeficit,
+    EpistemicDeficitKind,
+    L1Chunk,
+    L1Document,
+    L2Entity,
+    L2Triple,
+    RefinementDelta,
+    TheoryAtom,
+    TheoryRelation,
+)
+from episteme_contracts.fingerprint import Fingerprintable, find_components
+from episteme_contracts.protocols.phase import PipelineInput
+from episteme_contracts.schema import DEFAULT_SCHEMA, SchemaConfig
 from episteme_pipeline.artifacts.builders import (
     build_argument_component_artifact,
     build_argument_relation_artifact,
@@ -43,22 +59,6 @@ from episteme_pipeline.artifacts.execution import (
 )
 from episteme_pipeline.artifacts.subgraph_reader import ArtifactSubgraphReader
 from episteme_pipeline.config import Phase4Config
-from episteme_pipeline.contracts.domain import (
-    EntityConception,
-    EpistemicDeficit,
-    EpistemicDeficitKind,
-    L1Chunk,
-    L1Document,
-    L2Entity,
-    L2Triple,
-    RefinementDelta,
-    TheoryAtom,
-    TheoryRelation,
-)
-from episteme_pipeline.contracts.phase_contracts import (
-    EpistemicCurationLedger,
-    PipelineInput,
-)
 from episteme_pipeline.decision.mock import MockJevDecisionEngine
 from episteme_pipeline.events import use_event_emitter
 from episteme_pipeline.events.bus import EventEmitter
@@ -83,7 +83,6 @@ from episteme_pipeline.protocols.argument_mining import ARCClassifier
 from episteme_pipeline.protocols.extractors import (
     NERExtractor,
 )
-from episteme_pipeline.protocols.fingerprint import Fingerprintable, find_components
 from episteme_pipeline.protocols.prompts import PromptContextual
 from episteme_pipeline.protocols.refinement import (
     LocalizedAxiomGrounder,
@@ -104,7 +103,6 @@ from episteme_pipeline.refinement.premise_recovery import (
     RecoveredImplicitPremise,
 )
 from episteme_pipeline.runs.models import RunManifest
-from episteme_pipeline.schema.default_schema import DEFAULT_SCHEMA, SchemaConfig
 
 
 class _RecordingEmitter:

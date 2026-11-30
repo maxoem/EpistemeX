@@ -1,7 +1,7 @@
 """Complete Grund GLP theory graph construction pipeline example.
 
-This module demonstrates executing a complete 7-runner pipeline pass across all
-5 conceptual phases as defined in `docs/concepts/pipeline_architecture.md`.
+This module demonstrates executing a complete 8-stage forward pipeline pass across
+all 6 conceptual phases as defined in `docs/concepts/pipeline_architecture.md`.
 
 Components used:
 - Generation: OpenAILike / LiteLLM (`llama_index.llms.litellm.LiteLLM`)
@@ -53,20 +53,21 @@ import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-# Ensure project root is on sys.path when run directly from examples/ directory
-_PROJECT_ROOT = str(Path(__file__).resolve().parents[1])
-if _PROJECT_ROOT not in sys.path:
-    sys.path.insert(0, _PROJECT_ROOT)
-
 from dotenv import load_dotenv
-from episteme_pipeline import Phase2Config, Phase3Config, Pipeline
+from episteme_contracts.domain import GlobalStructuralAnchor
+from episteme_contracts.protocols.phase import PipelineInput
+from episteme_pipeline import Phase2Config, Phase3Config
 from episteme_pipeline.config import (
     ExecutionConfig,
     Phase3bConfig,
     Phase5Config,
     PipelineConfig,
 )
-from episteme_pipeline.contracts.phase_contracts import PipelineInput
+from episteme_pipeline.events import (
+    LangfuseObserver,
+    RichProgressObserver,
+    SimpleEventEmitter,
+)
 from episteme_pipeline.graph import (
     Neo4jGraphReader,
     Neo4jGraphWriter,
@@ -80,16 +81,14 @@ from episteme_pipeline.runs.reporting import format_text
 from llama_index.embeddings.litellm import LiteLLMEmbedding
 from llama_index.llms.litellm import LiteLLM
 
+# Ensure project root is on sys.path when run directly from examples/ directory
+_PROJECT_ROOT = str(Path(__file__).resolve().parents[1])
+if _PROJECT_ROOT not in sys.path:
+    sys.path.insert(0, _PROJECT_ROOT)
+
 if TYPE_CHECKING:
     from episteme_pipeline.events import EventEmitter
     from episteme_pipeline.runs.models import ExecutionResult
-
-from episteme_pipeline.contracts.domain import GlobalStructuralAnchor
-from episteme_pipeline.events import (
-    LangfuseObserver,
-    RichProgressObserver,
-    SimpleEventEmitter,
-)
 
 _SOURCE_ROOT = Path(__file__).resolve().parents[1]
 
@@ -103,7 +102,7 @@ async def run_pipeline(
     *,
     event_emitter: EventEmitter | None = None,
 ) -> ExecutionResult:
-    """Run a complete 7-runner pipeline pass using LiteLLM, CrossEncoder, and Neo4j.
+    """Run a complete 8-stage pipeline pass using LiteLLM, CrossEncoder, and Neo4j.
 
     Parameters
     ----------
@@ -174,7 +173,10 @@ async def run_pipeline(
         phase5=Phase5Config(theory_fusion_enabled=True, cluster_layer="both"),
     )
 
-    # 6. Instantiate 7-Runner Pipeline via Pipeline.for_task()
+    from episteme_pipeline.runtime.builder import PipelineBuilder
+    from episteme_pipeline.runtime.ports import ModelPorts, StoragePorts
+
+    # 6. Instantiate 8-Stage Forward Pipeline via PipelineBuilder
     # Phases included:
     #   - Phase 1: Data Foundation (Phase1Runner)
     #   - Phase 2: Entity Discovery & Local Relations (Phase2Runner)
@@ -183,17 +185,25 @@ async def run_pipeline(
     #   - Phase 4: Entity Maturation (Phase4EntityMaturationRunner)
     #   - Phase 4: Argument Mining (Phase4Runner)
     #   - Phase 5: Alignment & Theory Fusion (Phase5bTheoryFusionRunner)
-    pipeline = Pipeline.for_task(
-        task="knowledge_graph",
-        llm=llm,
-        relation_reranker=reranker,
-        cross_encoder=reranker,
-        embedding_model=embed_model,
-        config=cfg,
-        graph_reader=graph_reader,
-        projection_graph=projection_graph,
-        checkpoint_store=checkpoint_store,
-        event_emitter=event_emitter,
+    pipeline = (
+        PipelineBuilder(
+            config=cfg,
+            models=ModelPorts(
+                llm=llm,
+                relation_reranker=reranker,
+                cross_encoder=reranker,
+                embedding_model=embed_model,
+            ),
+        )
+        .with_storage(
+            StoragePorts(
+                graph_reader=graph_reader,
+                projection_graph=projection_graph,
+                checkpoint_store=checkpoint_store,
+                event_emitter=event_emitter,
+            )
+        )
+        .build(task="knowledge_graph")
     )
 
     try:

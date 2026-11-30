@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+from episteme_contracts.protocols.decision import DecisionEngine
+from episteme_contracts.protocols.query import GraphReader
+
 from episteme_pipeline.artifacts.builders import build_fusion_cluster_artifact
 from episteme_pipeline.artifacts.execution import (
     ArtifactCollection,
@@ -12,9 +15,8 @@ from episteme_pipeline.phases.phase5_fusion.argument_clustering import (
     EmbeddingArgumentClustering,
     InterDocumentClusterVerifier,
 )
-from episteme_pipeline.protocols.decision import DecisionEngine
 from episteme_pipeline.protocols.fusion import ArgumentClustering, TheoryFusion
-from episteme_pipeline.protocols.graph_store import FusionGraph, GraphReader
+from episteme_pipeline.protocols.graph_store import FusionGraph
 from episteme_pipeline.protocols.phase_runner import PhaseRunner
 
 

@@ -11,6 +11,13 @@ import logging
 from typing import Any
 from uuid import uuid4
 
+from episteme_contracts.domain import (
+    PhaseItemRecord,
+    TheoryAtom,
+    TheoryRelation,
+)
+from episteme_contracts.schema import SchemaConfig
+
 from episteme_pipeline.artifacts.execution import (
     ArtifactCollection,
     ArtifactExecutionContext,
@@ -23,11 +30,6 @@ from episteme_pipeline.artifacts.models import (
     TheoreticalEnrichmentArtifact,
 )
 from episteme_pipeline.config import TheoreticalEnrichmentConfig
-from episteme_pipeline.contracts.domain import (
-    PhaseItemRecord,
-    TheoryAtom,
-    TheoryRelation,
-)
 from episteme_pipeline.llm.structured import StructuredLLM, ensure_structured_llm
 from episteme_pipeline.post_processing.theoretical_enrichment.enrichment_models import (
     EmpiricalCluster,
@@ -66,7 +68,6 @@ from episteme_pipeline.runtime.batch_executor import (
     CallableOutputCodec,
     CheckpointedBatchExecutor,
 )
-from episteme_pipeline.schema.default_schema import SchemaConfig
 
 logger = logging.getLogger(__name__)
 

@@ -1,7 +1,7 @@
 """Complete Grund GLP theory graph construction pipeline example.
 
-This module demonstrates executing a complete 7-runner pipeline pass across all
-5 conceptual phases as defined in `docs/concepts/pipeline_architecture.md`.
+This module demonstrates executing a complete 8-stage forward pipeline pass across
+all 6 conceptual phases as defined in `docs/concepts/pipeline_architecture.md`.
 
 Components used:
 - Generation: OpenAILike / LiteLLM (`llama_index.llms.litellm.LiteLLM`)
@@ -85,7 +85,7 @@ async def run_pipeline(
     event_emitter: EventEmitter | None = None,
     run_id: str | None = None,
 ) -> ExecutionResult:
-    """Run a complete 7-runner pipeline pass using LiteLLM, CrossEncoder, and Neo4j.
+    """Run a complete 8-stage pipeline pass using LiteLLM, CrossEncoder, and Neo4j.
 
     Parameters
     ----------

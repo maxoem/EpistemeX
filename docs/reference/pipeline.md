@@ -9,6 +9,30 @@ The main pipeline orchestrator and core execution interfaces.
       show_root_heading: false
       show_root_toc_entry: false
 
+## Fluent Composition Root (`PipelineBuilder`)
+
+::: episteme_pipeline.runtime.builder.PipelineBuilder
+    options:
+      show_root_heading: false
+      show_root_toc_entry: false
+
+::: episteme_pipeline.runtime.ports.ModelPorts
+    options:
+      show_root_heading: false
+      show_root_toc_entry: false
+
+::: episteme_pipeline.runtime.ports.StoragePorts
+    options:
+      show_root_heading: false
+      show_root_toc_entry: false
+
+## Generic Post-Forward Stage Port
+
+::: episteme_pipeline.protocols.post_forward.PostForwardStage
+    options:
+      show_root_heading: false
+      show_root_toc_entry: false
+
 ## Pipeline Construction
 
 Pipelines are constructed by providing all required components explicitly, allowing for maximum flexibility in

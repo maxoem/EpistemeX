@@ -125,7 +125,7 @@ Settings for bounded top-down epistemic deficit detection and localized refineme
 
 Defines the expected structure and constraints for the constructed theory graph.
 
-::: episteme_pipeline.schema.default_schema.SchemaConfig
+::: episteme_contracts.schema.SchemaConfig
     options:
       show_root_heading: false
       show_root_toc_entry: false

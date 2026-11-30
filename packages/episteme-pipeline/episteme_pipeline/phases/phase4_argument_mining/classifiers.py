@@ -12,8 +12,19 @@ import logging
 import re
 from typing import Any, Literal, Protocol, runtime_checkable
 
+from episteme_contracts.domain import L2Entity, TheoryAtom, TheoryRelation
+from episteme_contracts.fingerprint import Fingerprintable
+from episteme_contracts.protocols.decision import (
+    DecisionEngine,
+    DecisionNoulResult,
+    DecisionScore,
+    ModalStrengthResolver,
+)
+from episteme_contracts.protocols.extractors import EmbeddingModel
+from episteme_contracts.protocols.query import GraphReader
+from episteme_contracts.schema import SchemaConfig
+
 from episteme_pipeline.config import Phase4Config
-from episteme_pipeline.contracts.domain import L2Entity, TheoryAtom, TheoryRelation
 from episteme_pipeline.decision.cascade import (
     TriageDecision,
     should_audit_deterministically,
@@ -37,20 +48,9 @@ from episteme_pipeline.protocols.argument_mining import (
     ACCClassifier,
     ARCClassifier,
 )
-from episteme_pipeline.protocols.decision import (
-    DecisionEngine,
-    DecisionNoulResult,
-    DecisionScore,
-)
-from episteme_pipeline.protocols.extractors import (
-    EmbeddingModel,
-    GlobalRelationExtractor,
-)
-from episteme_pipeline.protocols.fingerprint import Fingerprintable
-from episteme_pipeline.protocols.graph_store import GraphReader, PhaseCheckpointStore
-from episteme_pipeline.protocols.modality import ModalStrengthResolver
+from episteme_pipeline.protocols.extractors import GlobalRelationExtractor
+from episteme_pipeline.protocols.graph_store import PhaseCheckpointStore
 from episteme_pipeline.runs.fingerprints import fingerprint_method
-from episteme_pipeline.schema.default_schema import SchemaConfig
 from episteme_pipeline.utils.similarity import dynamic_k_effective
 
 logger = logging.getLogger(__name__)

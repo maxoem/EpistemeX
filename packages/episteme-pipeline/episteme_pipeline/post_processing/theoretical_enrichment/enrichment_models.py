@@ -11,10 +11,9 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
+from episteme_contracts.domain import TheoryAtom, TheoryRelation
+from episteme_contracts.fingerprint import Fingerprintable
 from pydantic import BaseModel, Field
-
-from episteme_pipeline.contracts.domain import TheoryAtom, TheoryRelation
-from episteme_pipeline.protocols.fingerprint import Fingerprintable
 
 
 class InducedTheoryLaw(BaseModel):

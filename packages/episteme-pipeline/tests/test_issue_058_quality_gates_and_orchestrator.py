@@ -24,6 +24,22 @@ from typing import Any
 from unittest.mock import MagicMock
 
 import pytest
+from episteme_contracts.domain import (
+    L1Chunk,
+    L2Entity,
+    L2Triple,
+    TheoryAtom,
+)
+from episteme_contracts.fingerprint import Fingerprintable
+from episteme_contracts.protocols.phase import PipelineInput
+from episteme_contracts.protocols.quality_gate import (
+    EpistemicQualityGate,
+    QualityGateResult,
+    QualityGateViolationError,
+    QualityGateWarning,
+    ensure_quality_gate,
+    ensure_quality_gates,
+)
 from episteme_pipeline.artifacts.builders import (
     build_canonicalization_artifact,
     build_chunk_artifact,
@@ -39,13 +55,6 @@ from episteme_pipeline.artifacts.execution import (
 )
 from episteme_pipeline.artifacts.models import ArtifactKind
 from episteme_pipeline.config import PipelineConfig, QualityGatesConfig
-from episteme_pipeline.contracts.domain import (
-    L1Chunk,
-    L2Entity,
-    L2Triple,
-    TheoryAtom,
-)
-from episteme_pipeline.contracts.phase_contracts import PipelineInput
 from episteme_pipeline.decision.conformal import ConformalCalibrator
 from episteme_pipeline.decision.mock import MockJevDecisionEngine
 from episteme_pipeline.decision.observable import ObservableDecisionEngine
@@ -61,16 +70,7 @@ from episteme_pipeline.events import (
     use_event_emitter,
 )
 from episteme_pipeline.pipeline import Pipeline
-from episteme_pipeline.protocols.fingerprint import Fingerprintable
 from episteme_pipeline.protocols.phase_runner import PhaseRunner
-from episteme_pipeline.protocols.quality_gate import (
-    EpistemicQualityGate,
-    QualityGateResult,
-    QualityGateViolationError,
-    QualityGateWarning,
-    ensure_quality_gate,
-    ensure_quality_gates,
-)
 from episteme_pipeline.runs.fingerprints import fingerprint_method
 from episteme_pipeline.runs.models import RunStatus
 from episteme_pipeline.runtime import (
@@ -686,13 +686,12 @@ def test_pipeline_delegates_to_factory_workflow_and_execution_engine(
     reranker = MagicMock()
     reranker.arerank = MagicMock()
 
-    pipeline = Pipeline.for_task(
-        task="knowledge_graph",
-        llm=llm,
-        embedding_model=emb,
-        relation_reranker=reranker,
+    from episteme_pipeline.runtime import ModelPorts, PipelineBuilder
+
+    pipeline = PipelineBuilder(
         config=config,
-    )
+        models=ModelPorts(llm=llm, embedding_model=emb, relation_reranker=reranker),
+    ).build(task="knowledge_graph")
 
     assert isinstance(pipeline.workflow, WorkflowDAG)
     assert isinstance(pipeline.engine, ArtifactExecutionEngine)

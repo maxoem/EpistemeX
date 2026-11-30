@@ -275,6 +275,6 @@ class PhaseRunner[InputT](ABC):
         dict of str to object
             Mapping from dotted hierarchical path to component instances.
         """
-        from episteme_pipeline.protocols.fingerprint import find_components
+        from episteme_contracts.fingerprint import find_components
 
         return find_components(self)

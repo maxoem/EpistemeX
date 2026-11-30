@@ -10,19 +10,17 @@ from __future__ import annotations
 
 import logging
 from collections import defaultdict
-from typing import TYPE_CHECKING, Any
-
-if TYPE_CHECKING:
-    from episteme_pipeline.contracts.phase_contracts import EpistemicCurationLedger
+from typing import Any
 
 import numpy as np
+from episteme_contracts.curation import EpistemicCurationLedger
+from episteme_contracts.fingerprint import Fingerprintable
+from episteme_contracts.protocols.decision import DecisionEngine
 
 from episteme_pipeline.phases.phase3b_consolidation.clustering import (
     BorderlinePairVerifier,
     CanonicalRepresentativeElector,
 )
-from episteme_pipeline.protocols.decision import DecisionEngine
-from episteme_pipeline.protocols.fingerprint import Fingerprintable
 from episteme_pipeline.protocols.fusion import InstanceFusion
 from episteme_pipeline.protocols.graph_store import FusionGraph
 from episteme_pipeline.runs.fingerprints import fingerprint_method

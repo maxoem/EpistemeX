@@ -2,7 +2,8 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 import torch
-from episteme_pipeline.contracts.domain import L2Entity, L2Triple, SubGraph
+from episteme_contracts.domain import L2Entity, L2Triple, SubGraph
+from episteme_contracts.protocols.extractors import CrossEncoder, EmbeddingModel
 from episteme_pipeline.events.models import UnlinkableMentionError
 from episteme_pipeline.phases.phase2_entity_discovery.mention_context_injector import (
     DefaultMentionContextInjector,
@@ -276,7 +277,6 @@ def test_phase4_entity_maturation_bi_encoder_propagation():
 @pytest.mark.asyncio
 async def test_embedding_model_protocol_adherence():
     """The single embedding contract is async and returns list[float]."""
-    from episteme_pipeline.protocols.extractors import CrossEncoder, EmbeddingModel
 
     class AsyncEmbeddingModel:
         async def aget_text_embedding(self, text: str) -> list[float]:
@@ -305,7 +305,6 @@ async def test_embedding_model_protocol_adherence():
 async def test_ensure_embedding_model_normalises_sync_encoders():
     """A sync, tensor-returning encoder is adapted; async models pass through."""
     from episteme_pipeline.protocols.extractors import (
-        EmbeddingModel,
         SyncEncoderEmbeddingModel,
         ensure_embedding_model,
     )

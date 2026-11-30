@@ -138,7 +138,7 @@ If the `TheoryRegistry` is empty and `config.induce_theories=True`, `LLMTheoryIn
   * **`UNGROUNDED_AXIOM`**: Failing clusters (`is_tenable == False`, $TS_{\text{local}} < 0.5$, local anomalies, or missing $M_{pp}$ `required_dimensions`) or `A`-atoms lacking $Z_1$ empirical observations in their cluster.
   * **`POLYSEMY_COLLISION`**: Entities or atoms bridging incompatible clusters/conceptions with $TS_{\text{edge}} < 0.5$ or $\mathcal{V} \ge 0.25$.
   * **`ENTHYMEME_GAP`**: High-centrality `A`-partition claims lacking incoming positive support or $Z_1$ grounding.
-* During bounded outer refinement passes (`max_refinement_cycles > 0`), `ClosedLoopRefinementCoordinator` (`ArtifactExecutionEngine._run_refinement_stage()`) dispatches localized handlers to recover missing observations/premises or split conflated hub concepts and invokes optional localized `TheoreticalEnrichmentRunner` re-scoring without invalidating unaffected subgraphs.
+* During bounded outer refinement passes (`max_refinement_cycles > 0`), `ClosedLoopRefinementCoordinator` (`ClosedLoopRefinementStage` via `PostForwardRunner`) dispatches localized handlers to recover missing observations/premises or split conflated hub concepts and invokes optional localized `TheoreticalEnrichmentRunner` re-scoring without invalidating unaffected subgraphs.
 
 #### Step 5: Aggregation & Graph Persistence
 

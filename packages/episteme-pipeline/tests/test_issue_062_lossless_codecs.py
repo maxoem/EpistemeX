@@ -9,6 +9,21 @@ from __future__ import annotations
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from episteme_contracts.domain import (
+    GlobalStructuralAnchor,
+    L1Chunk,
+    L1Document,
+    L2Entity,
+    L2Triple,
+    Measurement,
+    TenabilityResult,
+    TextAnchor,
+    TheoryAtom,
+    TheoryNet,
+    TheoryRelation,
+)
+from episteme_contracts.protocols.phase import PipelineInput
+from episteme_contracts.schema import DEFAULT_SCHEMA
 from episteme_pipeline.artifacts.codecs import (
     ChunkCodec,
     DocumentCodec,
@@ -29,20 +44,6 @@ from episteme_pipeline.artifacts.models import (
     ArtifactKind,
     LinkedEntityArtifact,
 )
-from episteme_pipeline.contracts.domain import (
-    GlobalStructuralAnchor,
-    L1Chunk,
-    L1Document,
-    L2Entity,
-    L2Triple,
-    Measurement,
-    TenabilityResult,
-    TextAnchor,
-    TheoryAtom,
-    TheoryNet,
-    TheoryRelation,
-)
-from episteme_pipeline.contracts.phase_contracts import PipelineInput
 from episteme_pipeline.phases.phase4_entity_maturation import (
     EntitySynthesisOutput,
     Phase4EntityMaturationConfig,
@@ -58,7 +59,6 @@ from episteme_pipeline.post_processing.theoretical_enrichment.runner import (
 )
 from episteme_pipeline.projection.artifact_projector import ArtifactGraphProjector
 from episteme_pipeline.runs.models import RunManifest
-from episteme_pipeline.schema.default_schema import DEFAULT_SCHEMA
 
 
 def test_document_codec_roundtrip() -> None:
