@@ -12,7 +12,7 @@
 
 Suite 13 executes in two waves:
 - **Wave 1 (`WP-1`–`WP-6`, `Implemented`):** Extracted `episteme-contracts`, split `ArtifactExecutionEngine` into 5 services + `PostForwardStage`, introduced `PipelineBuilder` port bundles, aligned `requires-python >= 3.13`, and restructured `README.md` / `zensical.toml`.
-- **Wave 2 (`WP-7`–`WP-12`, `Open` — Follow-Up Hardening & Architecture Docs Overhaul):** Resolves the structural debts exposed during post-Wave-1 review (`ISSUE-122`–`ISSUE-126`) **before** locking in [`ISSUE-121`](../14-monorepo-cicd-and-governance/ISSUE-121-monorepo-cicd-hardening-and-plugin-isolation.md)'s strict CI gates and starting Suite 12 implementation (`ISSUE-111`–`ISSUE-115`).
+- **Wave 2 (`WP-7`–`WP-12`, `Implemented` — Follow-Up Hardening & Architecture Docs Overhaul):** Resolves the structural debts exposed during post-Wave-1 review (`ISSUE-122`–`ISSUE-126`) **before** locking in [`ISSUE-121`](../14-monorepo-cicd-and-governance/ISSUE-121-monorepo-cicd-hardening-and-plugin-isolation.md)'s strict CI gates and starting Suite 12 implementation (`ISSUE-111`–`ISSUE-115`).
 
 ### Wave 2 Execution Order & Sequencing Rationale
 
@@ -168,7 +168,7 @@ flowchart TD
   2. Promote workspace DAG, hexagonal port wiring, and runtime `sequenceDiagram` into `overview.md`; remove false `PhaseFlow <--> Neo4j` and `Neo4j Processing Graph` claims.
   3. Update `pipeline_architecture.md`, `artifact_run_model.md`, `invalidation_and_resume.md`, and `runtime_analysis.md` to canonical `Stage 1`–`Stage 8`, 5-service runtime, `run_from_stage`, `episteme-contracts` schemas, and non-redundant single-owner sections (replacing emoji God Diagrams).
   4. Rewrite `constrained_decoding.md` around `llm/structured.py`; fold `cross_cutting_concerns.md` into `event-system.md` / `design_patterns_and_standards.md` and delete `cross_cutting_concerns.md`; strip historical PR bug post-mortems from `design_patterns_and_standards.md`.
-- **Verification Gate:** `rtk uv run zensical build --strict` exits 0 with zero warnings or broken links.
+- **Verification Gate:** `rtk uv run zensical build --strict` exits 0 with zero warnings or broken links. *(Completed in Wave 2.)*
 
 ---
 
@@ -179,7 +179,7 @@ flowchart TD
   rtk uv run ruff check .
   rtk uv run zensical build --strict
   ```
-- **Exit Criteria:** All workspace unit/integration/AST-fitness tests pass, Ruff is clean, strict Zensical docs build passes, and the repository is ready for [`ISSUE-121`](../14-monorepo-cicd-and-governance/ISSUE-121-monorepo-cicd-hardening-and-plugin-isolation.md) CI hardening and Suite 12 (`ISSUE-111`–`ISSUE-115`).
+- **Exit Criteria:** All workspace unit/integration/AST-fitness tests pass, Ruff is clean, strict Zensical docs build passes, and the repository is ready for [`ISSUE-121`](../14-monorepo-cicd-and-governance/ISSUE-121-monorepo-cicd-hardening-and-plugin-isolation.md) CI hardening and Suite 12 (`ISSUE-111`–`ISSUE-115`). *(Completed in Wave 2.)*
 
 ---
 

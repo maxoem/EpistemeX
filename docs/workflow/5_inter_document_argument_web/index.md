@@ -20,6 +20,7 @@ and [ADR 0005: Two-Pass Fusion Strategy](../../adr/0005-two-pass-fusion-strategy
 - Argument component clustering via dense vector cosine similarity
 - Representative argument election for Key Point Analysis
 - Hierarchical Leiden community detection over the global Theory Graph
+- **Conformal Cluster Verification**: Cross-document clusters are gated by `InterDocumentClusterVerifier` using Mondrian split conformal prediction sets (`task_id="p5_fusion"`). See [Conformal Prediction & Calibrated Decision Routing](../../architecture/conformal_prediction.md).
 
 ## Components
 

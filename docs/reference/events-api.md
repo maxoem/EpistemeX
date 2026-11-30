@@ -16,9 +16,9 @@
 
 ## Event Models
 
-All pipeline event payload models in `pipeline/events/models.py`:
+All pipeline event payload models in `episteme_contracts/events.py`:
 
-::: episteme_pipeline.events.models
+::: episteme_contracts.events
     options:
       show_root_heading: false
       show_root_toc_entry: false

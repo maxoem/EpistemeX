@@ -1,141 +1,126 @@
 # Pipeline Runtime Analysis
 
-This document provides an asymptotic runtime analysis of the Episteme pipeline. It details the computational complexity
-of each phase with respect to the size of the input document corpus and analyzes real-world runtime behavior.
+This document provides an asymptotic runtime analysis of the Episteme pipeline across all **eight canonical forward stages** (`Stage 1`–`Stage 8`), optional DAG enrichment, and bounded **post-forward closed-loop refinement**.
 
 ---
 
 ## Complexity Variables
 
-* **$N$**: Total number of pages or raw input size.
-* **$C$**: Total number of text chunks (directly proportional to $N$, i.e., $C \propto N$).
-* **$E$**: Total number of extracted L2 entities. Generally, $E \propto C$.
-* **$A$**: Total number of extracted theory atoms (argument components). Generally, $A \propto C$.
-* **$R$**: Total number of extracted theory relations (argumentative edges between atoms).
-* **$|\mathcal{C}|$**: Total number of empirical clusters identified for theoretical enrichment.
-* **$|\mathcal{T}|$**: Total number of registered theory elements ($M_p, M_{pp}$).
-* **$K$**: A constant bounding parameter (e.g., `max_candidates_per_entity_pair`, `arc_max_candidates_per_component`, `top_k_linking_candidates`).
-* **$\boldsymbol{\mu}_e$**: Geometric centroid embedding of entity $e$ across its textual mention envelopes.
-* **$T_{\text{ODE}}$**: Adaptive integration step count (`RK45`/`Radau`) for cyclic strongly connected components (SCCs) in continuous D-QBAF gradual semantics (whereas acyclic DAG components execute in a single closed-form topological pass).
+- **$N$**: Total number of pages or raw input size.
+- **$C$**: Total number of text chunks ($C \propto N$).
+- **$E$**: Total number of extracted L2 entities ($E \propto C$).
+- **$A$**: Total number of extracted theory atoms (argument components, $A \propto C$).
+- **$R$**: Total number of extracted theory relations (argumentative edges between atoms).
+- **$|\mathcal{C}|$**: Total number of empirical clusters identified for theoretical enrichment.
+- **$|\mathcal{T}|$**: Total number of registered theory elements ($M_p, M_{pp}$).
+- **$K$**: Static bounding constant (e.g., `top_k_linking_candidates`).
+- **$K_{\text{eff}}(n)$**: Dynamic sub-linear candidate cap $\min(K_{\max}, \max(K_{\min}, \lceil \gamma\sqrt{n}\rceil))$.
+- **$\boldsymbol{\mu}_e$**: Geometric centroid embedding of entity $e$ across its textual mention envelopes.
+- **$T_{\text{ODE}}$**: Adaptive integration step count (`RK45`/`Radau`) for cyclic strongly connected components (SCCs) in continuous D-QBAF gradual semantics (acyclic DAG components solve in a single closed-form topological pass).
+- **$R_{\max}$**: Maximum post-forward closed-loop refinement cycles (`HermeneuticRefinementConfig.max_refinement_cycles`, default `0`, bounded $0..5$).
+- **$|\Delta|$**: Number of localized deficit targets processed per refinement cycle (capped by `max_deficits_per_cycle`, default `20`), touching a local subgraph of $|A_{\Delta}|$ atoms and $|R_{\Delta}|$ relations.
 
 ---
 
-## Phase-by-Phase Asymptotic Complexity
+## Stage-by-Stage Asymptotic Complexity
 
 ### Complexity Summary Table
 
-| Phase | Dominant Operation | Asymptotic Complexity | Bottleneck Resource | Bounding Parameter |
-|:---|:---|:---|:---|:---|
-| **Phase 1: Foundation** | Chunking & Embedding | $O(N)$ | Embedding API | `chunk_size` |
-| **Phase 2: Entity Discovery** | NER & Entity Linking | $O(C) + O(E \log E)$ | LLM Structured Output | `top_k_linking_candidates` ($K=10$) |
-| **Phase 3: Global Relations** | CSLS + Adaptive $K_{\text{eff}}(E)$ + Cross-Encoder | $O(E^2) + O(E \cdot K_{\text{eff}}(E))$ | Cross-Encoder GPU / LLM | $K_{\text{eff}}(E) = \min(K_{\max}, \max(K_{\min}, \lceil \gamma\sqrt{E}\rceil))$ |
-| **Phase 3b: Consolidation** | CSLS Similarity + Adaptive $K_{\text{eff}}(E)$ | $O(E^2) + O(E \cdot K_{\text{eff}}(E))$ | In-memory Vector Math / Jev Verifier | `use_csls=True`, `z_score_threshold`, $K_{\text{eff}}(E)$ |
-| **Phase 4: Argument Mining** | ADU / ACC (Local) + ARC (Global) | $O(C) + O(A \cdot K_{\text{eff}}(A))$ | System 1 Jev Triage + LLM Fallback | $K_{\text{eff}}(A)$ (`arc_max_candidates_per_component`) |
-| **Phase 4: Maturation** | Centroid Text Synthesis | $O(E)$ | LLM Structured Output | `maturation_top_k` ($5$) |
-| **Phase 5: Fusion** | Community Leiden Detection | $O(V \log V)$ | Neo4j GDS / In-Memory Graph | Resolution parameters |
-| **Phase 6: TheoryNet** | Continuous D-QBAF Equilibrium | $O(\vert A\vert + \vert R\vert)$ (DAG) / $O(T_{\text{ODE}} \cdot (\vert A_{\text{cyc}}\vert + \vert R_{\text{cyc}}\vert))$ (Cyclic) | Closed-Form DAG / Adaptive ODE Solver | `rtol`, `atol`, `max_time` |
-| **Post-Processing** | Theoretical Enrichment & Coupled Re-Convergence | $O(\vert\mathcal{C}\vert \cdot \vert\mathcal{T}\vert) + O(\vert A\vert + \vert R\vert)$ | LLM Structured Output + D-QBAF Re-Convergence | Number of Theories $\mathcal{T}$ |
+| Canonical Stage (`stage_key`) | Dominant Operation | Asymptotic Complexity | Bottleneck Resource | Bounding Parameter |
+| :--- | :--- | :--- | :--- | :--- |
+| **Stage 1: Span-Grounded Ingestion** (`ingestion`) | Chunking & Embedding | $O(N)$ | Embedding API | `chunk_size` |
+| **Stage 2: Entity & Local Relation Discovery** (`entity_discovery`) | NER & Entity Linking | $O(C) + O(E \log E)$ | LLM Structured Output | `top_k_linking_candidates` ($K=10$) |
+| **Stage 3: Global Relation Extraction** (`global_relations`) | CSLS + Adaptive $K_{\text{eff}}(E)$ + Cross-Encoder | $O(E^2) + O(E \cdot K_{\text{eff}}(E))$ | Cross-Encoder GPU / LLM | $K_{\text{eff}}(E)$ |
+| **Stage 4: Latent Entity Consolidation** (`entity_consolidation`) | CSLS Similarity + Adaptive $K_{\text{eff}}(E)$ | $O(E^2) + O(E \cdot K_{\text{eff}}(E))$ | Vector Math / System 1 Verifier | `use_csls=True`, `z_score_threshold`, $K_{\text{eff}}(E)$ |
+| **Stage 5: Entity & Sense Maturation** (`entity_maturation`) | Centroid Text Synthesis | $O(E)$ | LLM Structured Output | `maturation_top_k` ($5$) |
+| **Stage 6: Argument Hypergraph Mining** (`argument_mining`) | ADU / ACC (Local) + ARC (Global) | $O(C) + O(A^2) + O(A \cdot K_{\text{eff}}(A))$ | System 1 Triage + LLM Fallback | $K_{\text{eff}}(A)$ (`arc_max_candidates_per_component`) |
+| **Stage 7: Cross-Document Argument Fusion** (`cross_doc_fusion`) | Clique Clustering + Leiden Detection | $O(V \log V)$ | `igraph` / In-Memory Graph | Resolution parameters |
+| **Stage 8: TheoryNet Equilibrium & Projection** (`theorynet_equilibrium`) | Continuous D-QBAF Equilibrium | $O(\vert A\vert + \vert R\vert)$ (DAG) / $O(T_{\text{ODE}} \cdot (\vert A_{\text{cyc}}\vert + \vert R_{\text{cyc}}\vert))$ (Cyclic) | Closed-Form DAG / Adaptive ODE Solver | `rtol`, `atol`, `max_time` |
+| **Optional DAG: Theoretical Enrichment** (`theoretical_enrichment`) | Enrichment & Coupled Re-Convergence | $O(\vert\mathcal{C}\vert \cdot \vert\mathcal{T}\vert) + O(\vert A\vert + \vert R\vert)$ | LLM Structured Output + D-QBAF | Number of Theories $\mathcal{T}$ |
+| **Post-Forward: Closed-Loop Refinement** (`refinement`) | Deficit Detection + Localized Recovery + Slice Re-Convergence | $O(R_{\max} \cdot (\vert A\vert + \vert R\vert)) + O(R_{\max} \cdot \vert\Delta\vert)$ | Localized LLM / Vector Search + Component Slice | `max_refinement_cycles`, `max_deficits_per_cycle` |
 
 ---
 
-### Detailed Phase Breakdown
+### Detailed Stage Breakdown
 
-#### Phase 1: Foundation (Chunking & Embedding)
+#### Stage 1: Span-Grounded Ingestion (`ingestion`)
 
-* **Text Chunking**: $O(N)$
-* **Chunk Embedding**: $O(C)$ dense embedding calls.
-* **Overall Complexity**: **$O(N)$**
+- **Text Chunking**: $O(N)$ linear scan preserving section boundaries.
+- **Chunk Embedding**: $O(C)$ batched embedding calls.
+- **Overall Complexity**: **$O(N)$**.
 
-#### Phase 2: Entity & Local Relation Discovery
+#### Stage 2: Entity & Local Relation Discovery (`entity_discovery`)
 
-* **NER Extraction**: One LLM structured prediction call per chunk. $O(C)$ LLM calls.
-* **Entity Linking**: For each entity, a dense similarity search against the existing graph, returning top-$K$
-  candidates, followed by cross-encoder reranking. Retrieval is $O(\log E)$ or $O(E)$ (depending on the vector index),
-  and reranking is $O(K)$. Over $E$ entities, this takes $O(E \log E)$ or $O(E^2)$.
-* **Overall Complexity**: **$O(C)$** LLM calls + **$O(E \log E)$** linking overhead.
+- **NER Extraction**: Structured LLM prediction per chunk ($O(C)$ LLM calls).
+- **Entity Linking**: Dense similarity search returning top-$K$ candidates ($O(\log E)$ or $O(E)$ depending on index) followed by $O(K)$ reranking per entity.
+- **Overall Complexity**: **$O(C)$** LLM calls + **$O(E \log E)$** linking overhead.
 
-#### Phase 3: Global Relation Extraction
+#### Stage 3: Global Relation Extraction (`global_relations`)
 
-This phase identifies relationships between entities globally across chunk boundaries using Cross-Domain Similarity Local Scaling (CSLS), adaptive candidate degree bounding $K_{\text{eff}}(E)$, cross-encoder / System 1 reranking, and LLM decoding.
+- **CSLS Candidate Generation**: Computes an $E \times E$ Cross-Domain Similarity Local Scaling matrix $\text{CSLS}(\mathbf{u}, \mathbf{v}) = 2\cos(\mathbf{u}, \mathbf{v}) - r_T(\mathbf{u}) - r_T(\mathbf{v})$ in $O(E^2)$ vectorized matrix operations, penalizing hub nodes and correcting embedding anisotropy.
+- **Adaptive Candidate Filtering**: Bounds per-entity candidate degree to $K_{\text{eff}}(E) = \min(K_{\max}, \max(K_{\min}, \lceil \gamma\sqrt{E}\rceil))$ and optional standardized z-score pruning (`z_score_threshold`), generating $O(E \cdot K_{\text{eff}}(E))$ candidate pairs.
+- **Reranking & Decoding**: Cross-encoder / System 1 `JevRelationReranker` scores $O(E \cdot K_{\text{eff}}(E))$ pairs; pairs above `reranker_threshold` invoke structured LLM decoding.
+- **Overall Complexity**: **$O(E^2)$** vectorized CSLS + **$O(E \cdot K_{\text{eff}}(E))$** reranker/LLM evaluations.
 
-* **CSLS Candidate Generation**: Computes embeddings for all $E$ entities and calculates an $E \times E$ CSLS similarity matrix $\text{CSLS}(\mathbf{u}, \mathbf{v}) = 2\cos(\mathbf{u}, \mathbf{v}) - r_T(\mathbf{u}) - r_T(\mathbf{v})$, penalizing hub nodes and correcting for embedding anisotropy ($O(E^2)$ vectorized matrix operations).
-* **Adaptive Candidate Filtering ($K_{\text{eff}}(E)$ & Z-Score)**: Bounds the per-entity candidate degree to $K_{\text{eff}}(E) = \min(K_{\max}, \max(K_{\min}, \lceil \gamma\sqrt{E}\rceil))$ and optionally applies standardized z-score filtering (`z_score_threshold`), generating $O(E \cdot K_{\text{eff}}(E))$ candidate pairs.
-* **Reranking**: A cross-encoder or calibrated System 1 `JevRelationReranker` evaluates each candidate pair in $O(E \cdot K_{\text{eff}}(E))$ inferences.
-* **LLM Extraction**: Pairs scoring above `reranker_threshold` are sent to the LLM. Bounded by $O(E \cdot K_{\text{eff}}(E))$ and typically $O(E)$ in practice.
-* **Overall Complexity**: **$O(E^2)$** vectorized CSLS + **$O(E \cdot K_{\text{eff}}(E))$** cross-encoder/LLM calls.
+#### Stage 4: Latent Entity Consolidation (`entity_consolidation`)
 
-#### Phase 3b: Latent Consolidation
+- **CSLS & Z-Score Similarity Matrix**: $O(E^2)$ vectorized similarity computation (`use_csls=True`, optional `z_score_normalize`).
+- **Adaptive $K_{\text{eff}}(E)$ Pruning**: Evaluates 1-hop relation Jaccard overlap and borderline System 1 verification on at most $K_{\text{eff}}(E)$ same-label partners per entity ($O(E \cdot K_{\text{eff}}(E))$), followed by clique-constrained connected components.
+- **Overall Complexity**: **$O(E^2)$** vectorized similarity + **$O(E \cdot K_{\text{eff}}(E))$** structural/verifier checks.
 
-* **CSLS & Z-Score Similarity Matrix**: Computes $O(E^2)$ CSLS similarities (`use_csls=True`) and optional standardized z-scores (`z_score_normalize`) across all entities.
-* **Adaptive $K_{\text{eff}}(E)$ Candidate Pruning**: Evaluates 1-hop relation Jaccard overlap and borderline System 1 verification on at most $K_{\text{eff}}(E)$ top-ranked same-label partners per entity ($O(E \cdot K_{\text{eff}}(E))$), followed by clique-constrained connected components (`min_internal_similarity`, `max_diameter`).
-* **Overall Complexity**: **$O(E^2)$** vectorized similarity + **$O(E \cdot K_{\text{eff}}(E))$** structural/verifier checks.
+#### Stage 5: Entity & Sense Maturation (`entity_maturation`)
 
-#### Phase 4: Argument Mining
+- Computes geometric centroid $\boldsymbol{\mu}_e$ across mention envelopes and synthesizes canonical descriptions for mature entities (plus `EntityConception` stratification when dispersion exceeds threshold).
+- **Overall Complexity**: **$O(E)$** LLM calls.
 
-* **ADU Segmentation & ACC Classification**: Local to each chunk. $O(C)$ LLM / System 1 cascade calls.
-* **ARC (Global Argument Relations)**:
-    * Computes CSLS similarities (`arc_use_csls=True`) for all $A$ theory atoms in $O(A^2)$ vectorized operations.
-    * Bounds candidate partners per atom using $K_{\text{eff}}(A) = \min(K_{\max}, \max(K_{\min}, \lceil \gamma\sqrt{A}\rceil))$ (`arc_use_adaptive_k=True`) and optional `arc_z_score_threshold`, yielding $O(A \cdot K_{\text{eff}}(A))$ candidate pairs.
-    * Routes candidate pairs through `CascadingARCClassifier` (System 1 `JevARCClassifier` conformal triage $\to$ System 2 `TAGARCClassifier` LLM fallback only for ambiguous or audited pairs).
-* **Overall Complexity**: **$O(C)$** local calls + **$O(A \cdot K_{\text{eff}}(A))$** global ARC evaluations + $O(A^2)$ vectorized similarity checks.
+#### Stage 6: Argument Hypergraph Mining (`argument_mining`)
 
-#### Phase 4: Entity Maturation
+- **ADU Segmentation & ACC Classification**: Local to each chunk ($O(C)$ LLM / System 1 cascade calls).
+- **ARC (Global Argument Relations)**: Computes $O(A^2)$ vectorized CSLS similarities (`arc_use_csls=True`), bounds per-atom partners via $K_{\text{eff}}(A)$ (`arc_use_adaptive_k=True`), and routes $O(A \cdot K_{\text{eff}}(A))$ candidate pairs through `CascadingARCClassifier` (System 1 conformal triage $\to$ System 2 LLM fallback only on ambiguous or audited pairs).
+- **Overall Complexity**: **$O(C)$** local calls + **$O(A^2)$** vectorized similarity + **$O(A \cdot K_{\text{eff}}(A))$** global ARC evaluations.
 
-* Synthesizes canonical descriptions for mature entities via geometric centroid calculation $\boldsymbol{\mu}_e$ across textual envelopes.
-* **Overall Complexity**: **$O(E)$** LLM calls.
+#### Stage 7: Cross-Document Argument Fusion (`cross_doc_fusion`)
 
-#### Phase 5: Fusion (Clustering & Canonicalization)
+- Applies clique-constrained clustering over argument embeddings and Hierarchical Leiden community detection over the global entity/argument graph (`igraph`).
+- **Overall Complexity**: **$O(V \log V)$** (near-linear in graph size $V$).
 
-* **Clustering**: Modularity-based community detection algorithms (e.g., Hierarchical Leiden) over the graph structure. Complexity is
-  roughly $O(V \log V)$ or $O(V + \mathcal{E})$ where $V$ is nodes and $\mathcal{E}$ is edges.
-* **Overall Complexity**: **$O(E \log E)$** or near-linear in graph size.
+#### Stage 8: TheoryNet Equilibrium & Projection (`theorynet_equilibrium`)
 
-#### Phase 6: TheoryNet Construction & Continuous D-QBAF Gradual Semantics
+- **Acyclic Graphs (DAGs)**: Solves equilibrium justification degrees $\tau^*(a)$ in a single exact closed-form topological pass via Kahn's algorithm in **$O(|A| + |R|)$** time.
+- **Cyclic Graphs**: Integrates the continuous dynamical system $\frac{ds_i(t)}{dt} = -s_i(t) + \sigma(\text{logit}(\tilde{\tau}_0(a_i)) + E_i(s(t)))$ over cyclic SCCs using adaptive `RK45` / `Radau` ODE integration (`||ds/dt||_\infty < 10^{-5}`) in **$O(T_{\text{ODE}} \cdot (|A_{\text{cyc}}| + |R_{\text{cyc}}|))$** time.
 
-* Maps Phase 4/5 canonical theory atoms and relations into the formal $\mathcal{G}_{\text{TheoryNet}}$ model ([ADR-0011 Addendum 2](../adr/0011-declarative-graph-metrics-and-qbaf-semantics.md), [ADR-0022](../adr/0022-unified-stratified-epistemic-metamodel.md)).
-* **Acyclic Graphs (DAGs)**: Solves equilibrium justification degrees $\tau^*(a)$ in a single exact closed-form topological pass via Kahn's algorithm in **$O(|A| + |R|)$** time with zero iteration overhead.
-* **Cyclic Graphs**: Integrates the continuous dynamical system $\frac{ds_i(t)}{dt} = -s_i(t) + \sigma(\text{logit}(\tilde{\tau}_0(a_i)) + E_i(s(t)))$ over cyclic subgraphs using adaptive Runge-Kutta (`RK45`) or implicit `Radau` ODE integration with terminal root-finding (`||ds/dt||_\infty < 10^{-5}`), scaling as **$O(T_{\text{ODE}} \cdot (|A_{\text{cyc}}| + |R_{\text{cyc}}|))$**.
-* **Overall Complexity**: **$O(|A| + |R|)$** for DAGs; **$O(T_{\text{ODE}} \cdot (|A_{\text{cyc}}| + |R_{\text{cyc}}|))$** for cyclic components.
+#### Optional DAG Stage: Theoretical Enrichment (`theoretical_enrichment`)
 
-#### Post-Processing: Theoretical Enrichment & Coupled D-QBAF Re-Convergence
+- Projects empirical clusters $\mathcal{C}$ across registered theory elements $\mathcal{T}$ ($O(|\mathcal{C}| \cdot |\mathcal{T}|)$), evaluates $TS_{\text{local}}$ and $TS_{\text{edge}}$, and executes a coupled D-QBAF re-convergence pass in $O(|A| + |R|)$.
+- **Overall Complexity**: **$O(|\mathcal{C}| \cdot |\mathcal{T}|) + O(|A| + |R|)$**.
 
-* Projects empirical clusters $\mathcal{C}$ into theoretical parametric spaces ($M_p$) across registered theory elements $\mathcal{T}$.
-* Evaluates local tenability ($TS_{\text{local}}$) and intertheoretical edge tenability ($TS_{\text{edge}}$) via bounded blur constraints: $O(|\mathcal{C}| \cdot |\mathcal{T}|)$ structured LLM/optimization calls.
-* Executes an incremental D-QBAF re-convergence pass over tenability-modulated node priors $\tilde{\tau}_0(a) = \tau_0(a) \cdot TS_{\text{local}}(a)$ and edge weights $W_{ji} \cdot TS_{\text{edge}}(e)$ in $O(|A| + |R|)$ time.
-* **Overall Complexity**: **$O(|\mathcal{C}| \cdot |\mathcal{T}|) + O(|A| + |R|)$**.
+#### Post-Forward Stage: Closed-Loop Refinement (`refinement`)
+
+When `max_refinement_cycles > 0`, `ClosedLoopRefinementStage` avoids full-corpus $O(N)$ or $O(E^2)$ re-execution by bounding every cycle $r \in \{1, \dots, R_{\max}\}$:
+
+- **Deficit Detection (`TheoryNetDeficitDetector`)**: Evaluates $Z_1$ grounding BFS, centrality, Louvain communities, and tenability thresholds over the L3/L4 graph in **$O(|A| + |R|)$** per cycle (with at most `max_deficits_per_cycle` dispatched).
+- **Localized Recovery Handlers (`|\Delta| \le \text{max\_deficits\_per\_cycle}$)**: Each `ENTHYMEME_GAP`, `POLYSEMY_COLLISION`, or `UNGROUNDED_AXIOM` deficit restricts chunk reads, `ArtifactSubgraphReader.vector_search`, entity linking, and ARC pair checks strictly to the deficit's neighborhood, executing in **$O(|\Delta|)$** bounded work per cycle.
+- **Component-Sliced Re-Convergence**: `slice_phase4_component_view` extracts only the affected connected components $(A_{\Delta}, R_{\Delta})$ for `TheoryNetProjector` re-convergence, costing $O(|A_{\Delta}| + |R_{\Delta}|)$ (or $O(T_{\text{ODE}} \cdot (|A_{\Delta,\text{cyc}}| + |R_{\Delta,\text{cyc}}|))$ on cyclic slices).
+- **Overall Complexity**: **$O(R_{\max} \cdot |\Delta|)$** recovery + **$O(R_{\max} \cdot (|A| + |R|))$** detection and component re-convergence.
 
 ---
 
-## Intended vs. Observed Behavior
+## Sub-Linear Candidate Scaling & Anisotropy Mitigation
 
-### The Intended Runtime Complexity
+Historically, fixed degree caps (e.g., $K=200$ in Stage 3) degenerated into all-to-all $O(E^2)$ LLM calls whenever $E < K$, while high-dimensional transformer embeddings exhibited anisotropic cones and hubness. Episteme resolves both across **Stage 3 (`global_relations`), Stage 4 (`entity_consolidation`), and Stage 6 (`argument_mining` ARC)**:
 
-The pipeline was architected to avoid the catastrophic **$O(N^2)$** LLM scaling typically associated with global
-all-to-all relation extraction over large corpora. By utilizing vector similarity to generate a bounded set of
-candidates (top $K$), the heavy operations (Cross-Encoder inference and LLM decoding) are capped at **$O(N \cdot K)$**.
-For large document sets ($N \gg K$), this ensures the pipeline scales linearly with the input size rather than
-quadratically.
-
-### Mitigating Small-Input Overhead & Embedding Anisotropy (`ISSUE-051`)
-
-Historically, fixed degree caps (e.g., $K=200$ in Phase 3, $K=10$ in Phase 4 ARC) and raw cosine cutoffs (`0.5` or `0.85`) suffered from two pathologies:
-1. When $E < K$ or $A < K$ on small texts, static top-$K$ caps failed to prune the search space, degenerating into all-to-all $O(E^2)$ / $O(A^2)$ pair evaluations.
-2. High-dimensional transformer embeddings (`all-MiniLM-L6-v2`, `bge-m3`, `text-embedding-3-large`) exhibit narrow anisotropic cones and hubness, causing raw cosine similarities to cluster above fixed scalar thresholds.
-
-Episteme resolves both pathologies across **Phase 3, Phase 3b, and Phase 4 ARC** (`TAGARCClassifier` and `JevARCClassifier`):
-1. **Cross-Domain Similarity Local Scaling (CSLS)**: Subtracts each node's mean $T$-nearest-neighbor cosine similarity $r_T(\mathbf{u})$, removing model-specific baseline anisotropy and penalizing hub vectors.
-2. **Dynamic Sub-Linear Candidate Degree $K_{\text{eff}}(n)$**: Scales the per-node candidate cap sub-linearly with population size $n \in \{E, A\}$:
+1. **CSLS (`use_csls=True`)**: Subtracts each node's mean $T$-nearest-neighbor cosine similarity $r_T(\mathbf{u})$, removing baseline anisotropy and penalizing hub vectors.
+2. **Dynamic Sub-Linear Cap $K_{\text{eff}}(n)$**: Scales per-node candidate degree sub-linearly for $n \in \{E, A\}$:
    $$K_{\text{eff}}(n) = \min\big(K_{\max},\; \max(K_{\min},\; \lceil \gamma \sqrt{n} \rceil)\big)$$
-   ensuring small excerpts evaluate $O(n^{1.5})$ candidates rather than all $O(n^2)$ pairs while large corpora remain capped at $O(n \cdot K_{\max})$.
-3. **Standardized Z-Score Pruning (`z_score_normalize`)**: Optional `z_score_threshold` filters candidate pairs against the empirical off-diagonal mean and standard deviation ($\mu + \tau_z \sigma$) of the similarity matrix.
+   yielding $O(n^{1.5})$ candidates on small corpora while capping large corpora at $O(n \cdot K_{\max})$.
+3. **Standardized Z-Score Pruning (`z_score_normalize`)**: Filters pairs against the empirical off-diagonal mean and standard deviation ($\mu + \tau_z \sigma$).
 
 ---
 
-## 4. Related Documentation
+## Related Documentation
 
-- **System Architecture**: [Pipeline Architecture](pipeline_architecture.md)
-- **Artifact and Run Model**: [Artifact and Run Model](artifact_run_model.md)
-- **Invalidation & Resume**: [Invalidation and Resume](invalidation_and_resume.md)
+- **Runtime Orchestration**: [Pipeline Architecture](pipeline_architecture.md)
+- **State & Overlays**: [Artifact and Run Model](artifact_run_model.md)
+- **Caching & Resume**: [Invalidation and Resume](invalidation_and_resume.md)
 - **Dense Alignment**: [Dense Alignment & Grounding](../concepts/dense_alignment.md)
 - **Configuration Tuning**: [Configuration Reference](../reference/config.md)
-

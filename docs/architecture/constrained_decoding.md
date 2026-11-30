@@ -1,78 +1,92 @@
 # Constrained Decoding Architecture
 
-This document details the engineering and architectural implementation of **Constrained Decoding** within the Episteme pipeline.
+This document details the engineering architecture of **Structured & Constrained LLM Decoding** in `episteme-pipeline`, implemented in `packages/episteme-pipeline/src/episteme_pipeline/llm/structured.py`, `llm/cache.py`, `prompts/models.py`, and `config.py`.
 
-*For the empirical literature review, experimental benchmarks, and theoretical motivations, see [Constrained Decoding Research](../research/constrained_decoding.md). For formal domain schemas, see [Schema Reference](../reference/schema.md).*
+*For the empirical literature review and theoretical motivations behind decoupling reasoning from formatting, see [Constrained Decoding Research](../research/constrained_decoding.md). For domain schemas, see [Schema Reference](../reference/schema.md).*
 
 ---
 
-## Architectural Challenge & Strategy
+## Architectural Design: Owned Adapter & Strategy Decoupling
 
-As established in our research review, enforcing strict JSON output schemas during reasoning-intensive LLM tasks
-significantly degrades extraction performance due to the suppression of natural language Chain-of-Thought (CoT). Constrained grammars restrict the sampling space and disrupt the internal attention representations necessary for nuanced philosophical argument extraction.
+Enforcing strict JSON output grammars directly during complex extraction tasks can suppress free-form Chain-of-Thought (CoT) reasoning (Tam et al., 2024). At the same time, pipeline extractors and classifiers must remain insulated from third-party LLM wrapper APIs and transient formatting failures.
 
-To resolve this, our implementation relies on **decoupling the reasoning process from schema compliance**,
-heavily inspired by the "NL-to-Format" approach (Tam et al., 2024) and unified trigger-token frameworks (Nguyen et al., 2026).
+Episteme solves both requirements via an **owned structured-LLM boundary** in `episteme_pipeline/llm/structured.py`:
 
 ```mermaid
 flowchart LR
-    subgraph Step1 ["1. Task Model (Reasoning)"]
-        IN["Document Chunk Context"] --> TM["Unconstrained LLM Reasoning<br/>(Natural Language / CoT)"]
-    end
+    Bundle["StructuredPromptBundle<br/>(direct / reasoning / format templates)"] --> Cache["DiskCachedStructuredLLM<br/>(CACHE_VERSION = 3, SHA-256 JSON Cache)"]
+    Cache --> Adapter["LlamaIndexStructuredLLMAdapter<br/>(StructuredLLM Protocol)"]
+    Adapter --> Dispatch{"StructuredDecodingStrategy"}
 
-    subgraph Step2 ["2. Schema Converter (Formatting)"]
-        TM --> SC["Constrained Decoder / Grammar<br/>(Pydantic Schema Enforcement)"]
-        SC --> OUT["Validated Domain Objects<br/>(L2Entity, L2Triple, L3Component)"]
-    end
+    Dispatch -->|"DIRECT (direct_constrained)"| Direct["DirectDecodingStrategyHandler<br/>(base_llm.astructured_predict)"]
+    Dispatch -->|"NL_TO_FORMAT (nl_to_format)"| Pass1["execute_nl_to_format Pass 1:<br/>llm.predict_text(reasoning_template)"]
+    Pass1 -->|"reasoning_text"| Pass2["execute_nl_to_format Pass 2:<br/>llm.predict_structured(format_template, DIRECT)"]
+    Dispatch -->|"TRIGGER_TOKEN (trigger_token)"| Trig["TriggerTokenDecodingStrategyHandler<br/>(delegates to DirectDecodingStrategyHandler)"]
+
+    Direct & Pass2 & Trig -->|"Parse / Validation Exception"| Recov["_recover_from_exception()<br/>& sanitize_structured_output()"]
+    Recov -->|"Raw JSON Extracted"| Valid["output_cls.model_validate()"]
+    Direct & Pass2 & Trig -->|"Success"| Valid
+    Recov -->|"Unrecoverable & fallback != raise"| RawFB["_fallback_complete() -> sanitize_structured_output()"]
+    RawFB --> Valid
 ```
 
 ---
 
-## The Decoupled Pipeline
+## Owned Protocols & Adapter Normalization
 
-The extraction process is split into two logical phases (which may occur in one single-pass trigger-token call or two chained calls depending on handler configuration):
+Domain extractors depend strictly on two runtime-checkable protocols in `episteme_pipeline/llm/structured.py`:
 
-### Phase A: The Task Model (Identification & Reasoning)
-* **Execution**: The model is prompted to identify concepts, philosophical definitions, and describe relationships in free-form natural language.
-* **Constraint Level**: Unconstrained (or loose Markdown bullet points).
-* **Purpose**: Allows the model to maximize its in-context reasoning capabilities without encountering grammar-based probability gaps or token prefix distortions.
+- **`StructuredPredictable`**: Exposes `async def predict_structured(output_cls, prompt_bundle, strategy="direct_constrained", fallback_behavior="retry_then_omit", llm_kwargs=None, **prompt_args) -> ModelT`.
+- **`StructuredLLM(StructuredPredictable)`**: Adds `async def predict_text(prompt, llm_kwargs=None, **prompt_args) -> str` for unconstrained free-form reasoning passes.
 
-### Phase B: The Schema Converter (Formatting & Classification)
-* **Execution**: The natural language output from the Task Model is mapped into the strict Pydantic schemas required by our Neo4j graph store.
-* **Constraint Level**: Strict Constrained Decoding (Grammar-guided or provider-level Structured Outputs).
-* **Purpose**: Acts as a classification and structural mapping step. Because classification and formatting tasks remain mathematically stable under format restrictions, this step securely enforces our schema without degrading the underlying logic.
+At composition time, `ensure_structured_llm(llm, use_cache=True)` and `normalize_structured_llm(llm, use_cache=True)` normalize raw LlamaIndex LLM facades into `LlamaIndexStructuredLLMAdapter` (and optionally wrap them in `DiskCachedStructuredLLM`), while leaving existing `StructuredPredictable` ports or already-cached instances untouched (idempotent decorator wrapping).
 
 ---
 
-## Implementation Flags & Handlers
+## Prompt Bundles (`StructuredPromptBundle`)
 
-To remain agile and support empirical experimentation, the pipeline utilizes handler flags in `PipelineConfig` to configure the decoding strategy dynamically:
+Templates and prompt-store metadata are passed as `StructuredPromptBundle` instances (`episteme_pipeline/prompts/models.py`):
 
-* **Mode Toggles**: Flags to switch between a single-pass forced JSON mode (for high-throughput baseline runs) and the decoupled "Natural-to-Format" approach (for high-precision philosophical texts).
-* **Trigger-Token Support**: Implementations that allow "Thinking Before Constraining" (Nguyen et al., 2026), where structured decoding grammars are activated only after the model emits a specific trigger token (e.g., `<schema_start>`) indicating reasoning is complete.
-* **Entity Maturation Strategies**: Flags for `per-entity-maturation` versus `batch-maturation` dictate whether entities are reasoned about and formatted individually or en masse via geometric centroid synthesis (see [Dense Alignment & Maturation](../concepts/dense_alignment.md)).
-
----
-
-## Input Context Formatting
-
-When constructing the prompt envelope (providing episodic memory, existing sub-graphs, or schema exemplars), we format this contextual data as **JSON**. Research indicates (Narvekar et al., 2025) that models, particularly smaller ones, parse and utilize context much more effectively when structured as JSON rather than flat unstructured text.
+- `direct_template: str` — single-pass or format-step prompt template (coerced to `PromptTemplate` by `_as_prompt_template()`).
+- `reasoning_template: str | None` — free-form reasoning template for `NL_TO_FORMAT` Pass 1.
+- `format_template: str | None` — structured extraction template for `NL_TO_FORMAT` Pass 2 (receives `reasoning_text`).
+- `gleaning_template: str | None` — secondary extraction template for missed items.
+- `decision_template: str | None` & `decision_criteria` — rubrics converted into `DecisionQuestion` for System 1 cascades.
+- Provenance metadata (`name`, `version`, `label`, `provider`) emitted automatically on `LLMGenerationCompleted` telemetry events.
 
 ---
 
-## Resilience & Fault Tolerance
+## Decoding Strategies (`BaseOutputDecodingStrategyHandler`)
 
-* **Constraint Enforcement**: We utilize established tools for constrained decoding (e.g., `guidance`, `outlines`, or provider-specific APIs like OpenAI / Anthropic Structured Outputs via LiteLLM) to guarantee adherence to our Pydantic domain models during the formatting phase.
-* **Failure Strategy**: The pipeline includes a deterministic failure mitigation strategy for schema non-compliance during the conversion phase:
-  1. **Log**: Emit a structured telemetry event (`SchemaValidationFailed`) with raw payload and parser traceback to Langfuse.
-  2. **Retry**: Attempt a targeted repair prompt supplying the raw output and the validation error message.
-  3. **Omit & Continue**: If retry fails, gracefully omit the corrupted entity/triple rather than terminating the entire pipeline run, preserving upstream extractions.
+`LlamaIndexStructuredLLMAdapter.predict_structured()` dispatches on `StructuredDecodingStrategy` (`episteme_pipeline/config.py`) via `DECODING_STRATEGY_HANDLERS`:
+
+| Enum Member | Wire Key | Handler Class | Execution Behavior |
+| :--- | :--- | :--- | :--- |
+| `StructuredDecodingStrategy.DIRECT` | `"direct_constrained"` | `DirectDecodingStrategyHandler` | Invokes `base_llm.astructured_predict(output_cls, prompt, llm_kwargs=..., **prompt_args)` in a single provider-native pass. |
+| `StructuredDecodingStrategy.NL_TO_FORMAT` | `"nl_to_format"` | `NlToFormatDecodingStrategyHandler` | Calls `execute_nl_to_format(llm, ...)`: runs unconstrained Pass 1 via `llm.predict_text(reasoning_template)` and feeds `reasoning_text` into Pass 2 via `llm.predict_structured(..., strategy=DIRECT)`. Falls back to `DIRECT` if two-pass templates are absent or Pass 1 raises. |
+| `StructuredDecodingStrategy.TRIGGER_TOKEN` | `"trigger_token"` | `TriggerTokenDecodingStrategyHandler` | Logs activation on local inference targets and delegates to `DirectDecodingStrategyHandler`. |
+
+### Caching Interaction in `NL_TO_FORMAT`
+
+`execute_nl_to_format()` drives **both** Pass 1 (`predict_text`) and Pass 2 (`predict_structured(..., strategy=DIRECT)`) through the outer `StructuredLLM` stack rather than bypassing decorators on the raw adapter. Consequently, `DiskCachedStructuredLLM` (`episteme_pipeline/llm/cache.py`, `CACHE_VERSION = 3`) caches Pass 1 and Pass 2 independently, and Pass 2's SHA-256 cache key includes `prompt_args["reasoning_text"]`, `schema_json_hash`, `prompt_bundle_hash`, `strategy`, `llm_kwargs`, and `self._method_fp`.
+
+---
+
+## Deterministic Recovery, Fallback & Telemetry
+
+`DirectDecodingStrategyHandler` and `LlamaIndexStructuredLLMAdapter` enforce a deterministic three-stage resilience contract without `getattr` reflection:
+
+1. **Telemetry Emission**: Successful calls emit `LLMDurationMeasured` and `LLMGenerationCompleted` (`episteme_contracts.events`) via the task-local `get_event_emitter()` (`operation="structured_predict"` or `"text_completion"`).
+2. **Exception Payload Sanitization (`_recover_from_exception`)**: When `astructured_predict` raises a parsing/validation exception, `_exception_text_candidates(exc)` inspects exception arguments and explicit attributes (`raw_response`, `text`, `response`, `completion`, `raw`) and passes them to `sanitize_structured_output(text)`. Using `json.JSONDecoder().raw_decode()`, `sanitize_structured_output()` locates the first `{` or `[`, strips role prefixes (such as `assistant:`) and trailing prose, records `SanitizedStructuredOutput.actions`, and validates with `output_cls.model_validate()`.
+3. **Completion Fallback (`FallbackBehavior`)**:
+   - Under `FallbackBehavior.RAISE` (`"raise"`), unhandled exceptions propagate immediately.
+   - Under `FallbackBehavior.RETRY_THEN_OMIT` (`"retry_then_omit"`) or `FallbackBehavior.LOG_AND_RETRY` (`"log_and_retry"`), `_fallback_complete()` invokes `base_llm.acomplete()` (emitting `operation="fallback_complete"`) and runs `sanitize_structured_output()` + `output_cls.model_validate()`. If recovery still fails, `StructuredPredictionError` is raised so calling extractors can omit the malformed item cleanly.
 
 ---
 
 ## Related Documentation
 
-- **Research**: [Constrained Decoding Research](../research/constrained_decoding.md)
-- **Pipeline Architecture**: [Pipeline Architecture](pipeline_architecture.md)
-- **Phase 2 Implementation**: [Entity Discovery Workflow](../workflow/2_entity_discovery/index.md)
+- **Research Background**: [Constrained Decoding Research](../research/constrained_decoding.md)
+- **Pipeline Orchestration**: [Pipeline Architecture](pipeline_architecture.md)
+- **Stage 2 Extraction**: [Entity & Local Relation Discovery](../workflow/2_entity_discovery/index.md)
 - **Schema Reference**: [Schema Reference](../reference/schema.md)

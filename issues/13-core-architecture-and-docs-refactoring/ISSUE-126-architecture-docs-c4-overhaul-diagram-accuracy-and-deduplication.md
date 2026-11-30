@@ -6,7 +6,7 @@
 | **Domain / Category** | `13-Core Architecture & Docs Refactoring` (Wave 2 — Technical Architecture Documentation & C4 Restructuring) |
 | **Target Paths** | [`docs/architecture/`](../../docs/architecture/overview.md), [`zensical.toml`](../../zensical.toml) |
 | **Priority** | **High** (Synchronizes Architecture Docs with Suite 13 Wave 1 & Wave 2 Codebase and Prepares for Suite 12) |
-| **Status** | `Open` |
+| **Status** | `Implemented` |
 | **Roadmap Horizon** | Horizon 1 & 2 |
 | **Prerequisites** | [ISSUE-120](ISSUE-120-documentation-and-readme-systems-first-restructuring.md) (`Implemented`), [ISSUE-122](ISSUE-122-slim-pipeline-extras-run-contracts-and-studio-decoupling.md), [ISSUE-123](ISSUE-123-self-contained-post-forward-lineage-and-extension-consolidation.md), [ISSUE-124](ISSUE-124-canonical-stage-keys-renumbering-and-protocol-consolidation.md), [ISSUE-125](ISSUE-125-phase-constructor-hygiene-and-workspace-zero-getattr-enforcement.md) |
 | **Governing ADR & Plan** | [ADR-0026 Proposal](ADR-0026-PROPOSAL-contract-first-workspace-modular-runtime-and-systems-first-framing.md) \| [ADR-0008 (Diátaxis)](../../docs/adr/0008-diataxis-documentation-framework.md) \| [Execution Plan (`WP-11`)](EXECUTION-PLAN.md) |
@@ -62,8 +62,8 @@ Restructure `docs/architecture/` into **8 non-overlapping, C4-ordered specificat
 
 ## 3. Acceptance Criteria
 
-- [ ] Every file in `docs/architecture/` accurately reflects Suite 13 Wave 1 + Wave 2 (`episteme-contracts` schemas, `src/` paths, 5-service `ArtifactExecutionEngine`, self-contained `PostForwardStage`, `PipelineBuilder.with_dag_stages` / `with_post_forward_stages`, canonical `Stage 1`–`Stage 8` keys, and `run_from_stage`).
-- [ ] `conformal_prediction.md` is linked in `zensical.toml` with zero broken relative links; `cross_cutting_concerns.md` is folded and deleted (`[NO LEGACY]`).
-- [ ] `overview.md`, `pipeline_architecture.md`, `artifact_run_model.md`, and `invalidation_and_resume.md` contain accurate Mermaid diagrams free of false `PhaseFlow <--> Neo4j` / `WM -.-> P3` edges, emoji clutter, or private `_*.py` filenames.
-- [ ] `constrained_decoding.md` accurately documents `episteme_pipeline/llm/structured.py`; `design_patterns_and_standards.md` states present-tense invariants without historical bug post-mortems; 3× duplicated overlay/ledger sections are consolidated to single canonical owners.
-- [ ] `rtk uv run zensical build --strict` completes with exit code `0` and zero warnings or broken links.
+- [x] Every file in `docs/architecture/` accurately reflects Suite 13 Wave 1 + Wave 2 (`episteme-contracts` schemas, `src/` paths, 5-service `ArtifactExecutionEngine`, self-contained `PostForwardStage`, `PipelineBuilder.with_dag_stages` / `with_post_forward_stages`, canonical `Stage 1`–`Stage 8` keys, and `run_from_stage`).
+- [x] `conformal_prediction.md` is linked in `zensical.toml` with zero broken relative links; `cross_cutting_concerns.md` is folded and deleted (`[NO LEGACY]`).
+- [x] `overview.md`, `pipeline_architecture.md`, `artifact_run_model.md`, and `invalidation_and_resume.md` contain accurate Mermaid diagrams free of false `PhaseFlow <--> Neo4j` / `WM -.-> P3` edges, emoji clutter, or private `_*.py` filenames.
+- [x] `constrained_decoding.md` accurately documents `episteme_pipeline/llm/structured.py`; `design_patterns_and_standards.md` states present-tense invariants without historical bug post-mortems; 3× duplicated overlay/ledger sections are consolidated to single canonical owners.
+- [x] `rtk uv run zensical build --strict` completes with exit code `0` and zero warnings or broken links.

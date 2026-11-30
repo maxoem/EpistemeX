@@ -73,7 +73,6 @@ nav = [
         ] },
         { "Observability & Telemetry" = [
             { "Telemetry Architecture" = "observability/events.md" },
-            { "Event System Specification" = "architecture/event-system.md" },
             { "Langfuse LLM Tracing" = "observability/langfuse.md" },
             { "Validation & Testing Observability" = "observability/testing.md" }
         ] }
@@ -86,9 +85,10 @@ nav = [
             { "Pipeline Architecture" = "architecture/pipeline_architecture.md" },
             { "Artifact Run Model" = "architecture/artifact_run_model.md" },
             { "Invalidation & Resume Graph" = "architecture/invalidation_and_resume.md" },
+            { "Conformal Prediction & Routing" = "architecture/conformal_prediction.md" },
             { "Constrained Decoding Engine" = "architecture/constrained_decoding.md" },
             { "Runtime & Complexity Analysis" = "architecture/runtime_analysis.md" },
-            { "Cross-Cutting Concerns" = "architecture/cross_cutting_concerns.md" },
+            { "Event System Architecture" = "architecture/event-system.md" },
             { "Design Patterns & Standards" = "architecture/design_patterns_and_standards.md" }
         ] },
         { "Package Reference" = [
