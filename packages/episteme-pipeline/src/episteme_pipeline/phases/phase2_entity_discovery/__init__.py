@@ -223,9 +223,7 @@ class Phase2Runner(PhaseRunner[Phase1ArtifactsView]):
             tuple[str, str], EpisodicWorkingMemoryManager
         ] = {}
         self._checkpoint_store: PhaseCheckpointStore = (
-            checkpoint_store
-            if checkpoint_store is not None
-            else NoOpCheckpointStore()
+            checkpoint_store if checkpoint_store is not None else NoOpCheckpointStore()
         )
 
     @property
@@ -381,9 +379,7 @@ class Phase2Runner(PhaseRunner[Phase1ArtifactsView]):
 
             all_triples.extend(triples)
 
-            await checkpoint_store.mark_chunks_processed(
-                [chunk_id], effective_phase
-            )
+            await checkpoint_store.mark_chunks_processed([chunk_id], effective_phase)
 
         progress_task = f"Phase 2: {len(chunks)} chunks"
         with self.progress_scope(

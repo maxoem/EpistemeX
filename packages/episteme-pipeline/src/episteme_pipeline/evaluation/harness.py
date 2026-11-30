@@ -433,7 +433,10 @@ class EvaluationHarness(EvaluationHarnessProtocol):
                         if artifacts is not None:
                             tg = artifact_collection_to_theory_graph(artifacts)
                             index_theory_graph(tg, run_id=run_id)
-                        elif isinstance(predicted_target, TheoryNet) and predicted_target.atoms:
+                        elif (
+                            isinstance(predicted_target, TheoryNet)
+                            and predicted_target.atoms
+                        ):
                             index_theory_graph(predicted_target, run_id=run_id)
 
                     retrieval_metrics = await retrieval_eval.evaluate_batch(

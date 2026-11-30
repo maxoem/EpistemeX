@@ -181,8 +181,7 @@ def test_optional_extras_and_leaf_package_isolation() -> None:
     )
     assert "episteme-pipeline" not in studio_data["project"]["dependencies"]
     assert (
-        "episteme-pipeline"
-        in studio_data["project"]["optional-dependencies"]["worker"]
+        "episteme-pipeline" in studio_data["project"]["optional-dependencies"]["worker"]
     )
 
     metrics_data = tomllib.loads(

@@ -215,9 +215,7 @@ class Phase4Runner(PhaseRunner[Phase3ArtifactsView]):
         self.global_extractor = global_extractor
         self.decision_engine = decision_engine
         resolved_checkpoint_store: PhaseCheckpointStore = (
-            checkpoint_store
-            if checkpoint_store is not None
-            else NoOpCheckpointStore()
+            checkpoint_store if checkpoint_store is not None else NoOpCheckpointStore()
         )
 
         self.modal_resolver = ensure_modal_strength_resolver(
@@ -529,9 +527,7 @@ class Phase4Runner(PhaseRunner[Phase3ArtifactsView]):
 
         # Step 2: ACC Classification
         chunk_entities = (
-            await reader.get_chunk_entities(chunk_id)
-            if reader is not None
-            else []
+            await reader.get_chunk_entities(chunk_id) if reader is not None else []
         )
         components, local_relations = await self.acc_classifier.classify(
             chunk_id=chunk_id,

@@ -870,9 +870,7 @@ class PipelineFactory(Fingerprintable):
             Phase1Runner(
                 config.phase1,
                 llm=(
-                    components.llm
-                    if cls._stage1_requires_llm(config.phase1)
-                    else None
+                    components.llm if cls._stage1_requires_llm(config.phase1) else None
                 ),
                 embedding_model=components.embedding_model,
             ),

@@ -1370,7 +1370,9 @@ class EvaluationAdapter:
         results_by_lvl: dict[str, list[EvaluationLevelResult]] = {}
         key_metrics: dict[str, float] = {}
 
-        def _read_attr(obj: Any, reader: Callable[[Any], Any], default: Any = None) -> Any:
+        def _read_attr(
+            obj: Any, reader: Callable[[Any], Any], default: Any = None
+        ) -> Any:
             try:
                 return reader(obj)
             except AttributeError:

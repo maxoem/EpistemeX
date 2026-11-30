@@ -147,9 +147,7 @@ class SyncEncoderEmbeddingModel:
         self.encoder = encoder
         self.model_name: str = (
             model_name
-            or _first_optional_attr(
-                encoder, (lambda o: o.model_name, lambda o: o.name)
-            )
+            or _first_optional_attr(encoder, (lambda o: o.model_name, lambda o: o.name))
             or type(encoder).__name__
         )
         self.device = _first_optional_attr(encoder, (lambda o: o.device,))

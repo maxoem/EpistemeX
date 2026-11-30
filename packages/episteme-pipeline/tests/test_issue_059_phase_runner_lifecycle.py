@@ -191,9 +191,7 @@ async def test_phase2_guard_systematic_failure_on_first_batch() -> None:
     ]
 
     mock_store = AsyncMock()
-    mock_store.filter_unprocessed_items = AsyncMock(
-        return_value=[c.id for c in chunks]
-    )
+    mock_store.filter_unprocessed_items = AsyncMock(return_value=[c.id for c in chunks])
 
     mock_extractor = AsyncMock()
     mock_extractor.extract = AsyncMock(side_effect=RuntimeError("Endpoint 503"))
@@ -241,9 +239,7 @@ async def test_phase4_guard_systematic_failure_on_first_batch() -> None:
     ]
 
     mock_store = AsyncMock()
-    mock_store.filter_unprocessed_items = AsyncMock(
-        return_value=[c.id for c in chunks]
-    )
+    mock_store.filter_unprocessed_items = AsyncMock(return_value=[c.id for c in chunks])
 
     mock_segmenter = AsyncMock()
     mock_segmenter.segment = AsyncMock(side_effect=RuntimeError("Model Quota Exceeded"))

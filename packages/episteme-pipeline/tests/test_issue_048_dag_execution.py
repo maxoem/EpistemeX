@@ -152,7 +152,10 @@ def test_manifest_phase_config_fingerprints_semantic_keying(
         manifest.phase_config_fingerprints["custom_eval"] == "sha256-custom-config-v1"
     )
     assert "ingestion" in manifest.phase_config_fingerprints
-    assert set(manifest.phase_config_fingerprints.keys()) == {"ingestion", "custom_eval"}
+    assert set(manifest.phase_config_fingerprints.keys()) == {
+        "ingestion",
+        "custom_eval",
+    }
 
 
 @pytest.mark.asyncio

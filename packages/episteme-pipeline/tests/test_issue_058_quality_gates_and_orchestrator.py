@@ -871,7 +871,9 @@ async def test_execution_engine_halts_on_quality_gate_violation_before_downstrea
     manifest = pipeline.manifest_store.read_manifest("run-halt-test")
     assert manifest is not None
     assert manifest.status == RunStatus.FAILED
-    p2_rec = next(r for r in manifest.phase_records if r.phase_key == "entity_discovery")
+    p2_rec = next(
+        r for r in manifest.phase_records if r.phase_key == "entity_discovery"
+    )
     assert p2_rec.status == RunStatus.FAILED
     assert "quality_gate.ontology_entropy_gate" in p2_rec.notes
 

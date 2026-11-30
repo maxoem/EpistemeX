@@ -172,9 +172,7 @@ def test_build_manifest_captures_source_fingerprint(simple_config):
             checkpoint_store=checkpoint_store,
             global_extractor=global_extractor,
         ),
-        Phase5ArgumentWebRunner(
-            simple_config.phase5, embedding_model=emb
-        ),
+        Phase5ArgumentWebRunner(simple_config.phase5, embedding_model=emb),
     ]
 
     pipeline = Pipeline(
@@ -269,9 +267,7 @@ def test_build_manifest_captures_config_snapshot(simple_config):
             checkpoint_store=checkpoint_store,
             global_extractor=global_extractor,
         ),
-        Phase5ArgumentWebRunner(
-            simple_config.phase5, embedding_model=emb
-        ),
+        Phase5ArgumentWebRunner(simple_config.phase5, embedding_model=emb),
     ]
 
     pipeline = Pipeline(
@@ -369,9 +365,7 @@ def test_build_manifest_captures_input_sources(simple_config):
             checkpoint_store=checkpoint_store,
             global_extractor=global_extractor,
         ),
-        Phase5ArgumentWebRunner(
-            simple_config.phase5, embedding_model=emb
-        ),
+        Phase5ArgumentWebRunner(simple_config.phase5, embedding_model=emb),
     ]
 
     pipeline = Pipeline(
@@ -469,9 +463,7 @@ def test_method_fingerprints_not_empty(simple_config):
             checkpoint_store=checkpoint_store,
             global_extractor=global_extractor,
         ),
-        Phase5ArgumentWebRunner(
-            simple_config.phase5, embedding_model=emb
-        ),
+        Phase5ArgumentWebRunner(simple_config.phase5, embedding_model=emb),
     ]
 
     pipeline = Pipeline(

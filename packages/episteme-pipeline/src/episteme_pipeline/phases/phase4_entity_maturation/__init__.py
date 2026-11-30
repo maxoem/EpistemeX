@@ -475,9 +475,7 @@ class Phase4EntityMaturationRunner(PhaseRunner[Phase3ArtifactsView]):
         self.config = config
         self.llm = ensure_structured_llm(llm)
         self._checkpoint_store: PhaseCheckpointStore = (
-            checkpoint_store
-            if checkpoint_store is not None
-            else NoOpCheckpointStore()
+            checkpoint_store if checkpoint_store is not None else NoOpCheckpointStore()
         )
         self.embedding_model: EmbeddingModel = (
             embedding_model or _default_embedding_model()

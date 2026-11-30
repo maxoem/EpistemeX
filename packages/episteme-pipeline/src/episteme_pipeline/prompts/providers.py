@@ -17,9 +17,7 @@ from typing import TYPE_CHECKING, Any
 from episteme_pipeline.prompts.models import StructuredPromptBundle
 
 
-def _read_attr(
-    obj: Any, reader: Callable[[Any], Any], default: Any = None
-) -> Any:
+def _read_attr(obj: Any, reader: Callable[[Any], Any], default: Any = None) -> Any:
     """Read an explicit attribute from an optional external SDK object."""
     if obj is None:
         return default
@@ -27,6 +25,7 @@ def _read_attr(
         return reader(obj)
     except AttributeError:
         return default
+
 
 if TYPE_CHECKING:
     from episteme_pipeline.config import PipelineConfig
@@ -662,7 +661,9 @@ class LangfusePromptProvider:
         ]
 
         create_prompt_fn = (
-            _read_attr(client, lambda c: c.create_prompt) if client is not None else None
+            _read_attr(client, lambda c: c.create_prompt)
+            if client is not None
+            else None
         )
         if not callable(create_prompt_fn):
             warnings.warn(
@@ -737,11 +738,7 @@ class LangfusePromptProvider:
             # TextPromptClient
             try:
                 langchain_fn = _read_attr(prompt_obj, lambda p: p.get_langchain_prompt)
-                text = (
-                    langchain_fn()
-                    if callable(langchain_fn)
-                    else str(prompt_obj)
-                )
+                text = langchain_fn() if callable(langchain_fn) else str(prompt_obj)
             except Exception:  # noqa: BLE001 baseline
                 text = str(prompt_obj)
 

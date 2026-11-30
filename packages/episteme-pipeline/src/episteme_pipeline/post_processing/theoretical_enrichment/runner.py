@@ -160,9 +160,7 @@ class TheoreticalEnrichmentRunner(PhaseRunner[Phase4ArtifactsView]):
         self.config = config or TheoreticalEnrichmentConfig()
         self.schema = schema or SchemaConfig()
         self._checkpoint_store: PhaseCheckpointStore = (
-            checkpoint_store
-            if checkpoint_store is not None
-            else NoOpCheckpointStore()
+            checkpoint_store if checkpoint_store is not None else NoOpCheckpointStore()
         )
         self.registry = registry or TheoryRegistry()
         self.llm: StructuredLLM | None = (

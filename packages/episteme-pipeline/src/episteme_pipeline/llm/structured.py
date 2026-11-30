@@ -90,9 +90,7 @@ class BaseOutputDecodingStrategyHandler(ABC):
         ...
 
 
-def _optional_attr(
-    obj: Any, reader: Callable[[Any], Any], default: Any = None
-) -> Any:
+def _optional_attr(obj: Any, reader: Callable[[Any], Any], default: Any = None) -> Any:
     """Read an explicit attribute without ``getattr``."""
     try:
         return reader(obj)
@@ -367,9 +365,7 @@ async def execute_nl_to_format[ModelT: BaseModel](
             prompt_bundle
         )
     else:
-        reasoning_prompt = _optional_attr(
-            prompt_bundle, lambda p: p.reasoning_template
-        )
+        reasoning_prompt = _optional_attr(prompt_bundle, lambda p: p.reasoning_template)
         format_prompt = _optional_attr(prompt_bundle, lambda p: p.format_template)
         direct_target = _optional_attr(
             prompt_bundle, lambda p: p.direct_template, prompt_bundle

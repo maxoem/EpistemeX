@@ -111,9 +111,7 @@ class PipelineBuilder:
         self._refinement = ports
         return self
 
-    def with_dag_stages(
-        self, stages: Sequence[PhaseRunner[Any]]
-    ) -> PipelineBuilder:
+    def with_dag_stages(self, stages: Sequence[PhaseRunner[Any]]) -> PipelineBuilder:
         """Append acyclic ``PhaseRunner`` stages to the forward ``WorkflowDAG``.
 
         Stages registered here are topologically ordered by ``reads_kinds`` and

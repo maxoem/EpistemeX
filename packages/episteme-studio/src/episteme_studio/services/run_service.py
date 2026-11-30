@@ -256,11 +256,7 @@ class RunService:
             demo_mode = bool(request.demo_mode)
         except AttributeError:
             demo_mode = False
-        if (
-            not demo_mode
-            and self.settings
-            and not self.settings.execution_enabled
-        ):
+        if not demo_mode and self.settings and not self.settings.execution_enabled:
             raise StudioProblemException(
                 type="execution-disabled",
                 title="Pipeline Execution Disabled",

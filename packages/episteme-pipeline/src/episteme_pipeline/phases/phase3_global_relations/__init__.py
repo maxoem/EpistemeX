@@ -84,9 +84,7 @@ class Phase3Runner(PhaseRunner[Phase2ArtifactsView]):
         self.llm = llm
         self.embedding_model = embedding_model
         self._checkpoint_store: PhaseCheckpointStore = (
-            checkpoint_store
-            if checkpoint_store is not None
-            else NoOpCheckpointStore()
+            checkpoint_store if checkpoint_store is not None else NoOpCheckpointStore()
         )
         # Allow injection (shared with Stage 6 ARC) or default to TAG extractor
         self.global_extractor: GlobalRelationExtractor = (

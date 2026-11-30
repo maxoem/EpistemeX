@@ -371,9 +371,7 @@ def build_l3_eval_pipeline(
             checkpoint_store=checkpoint_store,
             global_extractor=global_extractor,
         ),
-        Phase3bLatentConsolidationRunner(
-            cfg.phase3b, embedding_model=embed_model
-        ),
+        Phase3bLatentConsolidationRunner(cfg.phase3b, embedding_model=embed_model),
         Phase4EntityMaturationRunner(
             cfg.phase4_maturation,
             llm=llm,
@@ -472,9 +470,7 @@ def build_l4_theorynet_eval_pipeline(
             checkpoint_store=checkpoint_store,
             global_extractor=global_extractor,
         ),
-        Phase3bLatentConsolidationRunner(
-            cfg.phase3b, embedding_model=embed_model
-        ),
+        Phase3bLatentConsolidationRunner(cfg.phase3b, embedding_model=embed_model),
         Phase4EntityMaturationRunner(
             cfg.phase4_maturation,
             llm=llm,

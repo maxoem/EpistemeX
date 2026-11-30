@@ -19,9 +19,7 @@ from episteme_studio.runtime.registry import RunHandle, RunRegistry
 from episteme_studio.security import resolve_safe_child, validate_safe_identifier
 from episteme_studio.settings import get_env_var
 
-_DEFAULT_PHASES = [
-    (label, ordinal) for ordinal, _, label in CANONICAL_FORWARD_STAGES
-]
+_DEFAULT_PHASES = [(label, ordinal) for ordinal, _, label in CANONICAL_FORWARD_STAGES]
 
 
 class RunAlreadyActiveError(Exception):

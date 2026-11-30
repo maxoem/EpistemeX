@@ -198,7 +198,9 @@ async def get_neo4j_status(request: Request) -> Neo4jStatusResponse:
     """
     from episteme_studio.api.deps import read_app_state
 
-    connected = bool(read_app_state(request.app.state, lambda s: s.neo4j_available, False))
+    connected = bool(
+        read_app_state(request.app.state, lambda s: s.neo4j_available, False)
+    )
     settings = read_app_state(request.app.state, lambda s: s.settings)
     return Neo4jStatusResponse(
         connected=connected,

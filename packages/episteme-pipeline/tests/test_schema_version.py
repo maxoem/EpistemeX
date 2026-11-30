@@ -47,9 +47,7 @@ def test_build_manifest_includes_schema_version(config):
 
     global_extractor = TAGRelationExtractor(llm, emb, config.phase3)
     phases = [
-        Phase1Runner(
-            config.phase1, llm=llm, embedding_model=emb
-        ),
+        Phase1Runner(config.phase1, llm=llm, embedding_model=emb),
         Phase2Runner(
             config.phase2,
             config.graph_schema,
@@ -83,9 +81,7 @@ def test_build_manifest_includes_schema_version(config):
             checkpoint_store=checkpoint_store,
             global_extractor=global_extractor,
         ),
-        Phase5ArgumentWebRunner(
-            config.phase5, embedding_model=emb
-        ),
+        Phase5ArgumentWebRunner(config.phase5, embedding_model=emb),
     ]
 
     pipeline = Pipeline(
@@ -138,9 +134,7 @@ def test_build_manifest_schema_version_tracks_config_change(config):
 
     global_extractor = TAGRelationExtractor(llm, emb, config.phase3)
     phases = [
-        Phase1Runner(
-            config.phase1, llm=llm, embedding_model=emb
-        ),
+        Phase1Runner(config.phase1, llm=llm, embedding_model=emb),
         Phase2Runner(
             config.phase2,
             config.graph_schema,
@@ -174,9 +168,7 @@ def test_build_manifest_schema_version_tracks_config_change(config):
             checkpoint_store=checkpoint_store,
             global_extractor=global_extractor,
         ),
-        Phase5ArgumentWebRunner(
-            config.phase5, embedding_model=emb
-        ),
+        Phase5ArgumentWebRunner(config.phase5, embedding_model=emb),
     ]
 
     pipeline = Pipeline(
