@@ -25,7 +25,7 @@ dependencies = [
     "llama-index-llms-openai-like>=0.7.2",
     "nest-asyncio>=1.6.0",
     "networkx[default]>=3.6.1",
-    "nltk==3.10.3",
+    "nltk==3.10.4",
     "numpy>=2.5.3",
     "ollama>=0.6.1",
     "pandas-stubs==3.0.5.260730",
