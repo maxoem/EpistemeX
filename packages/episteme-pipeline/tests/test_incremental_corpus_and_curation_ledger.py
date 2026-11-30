@@ -29,7 +29,7 @@ from episteme_contracts.domain import (
     TheoryAtom,
     TheoryRelation,
 )
-from episteme_contracts.protocols.extractors import EmbeddingModel
+from episteme_contracts.protocols.models import EmbeddingModel
 from episteme_contracts.protocols.phase import PipelineInput
 from episteme_contracts.runs import RunManifest, RunStatus
 from episteme_contracts.schema import DEFAULT_SCHEMA, SchemaConfig
@@ -68,7 +68,7 @@ from episteme_pipeline.phases.phase3b_consolidation.consolidation import (
 )
 from episteme_pipeline.phases.phase4_argument_mining import Phase4Runner
 from episteme_pipeline.phases.phase6_theorynet.runner import Phase6Runner
-from episteme_pipeline.protocols.extractors import (
+from episteme_pipeline.protocols.extraction_strategies import (
     EntityLinker,
     GlobalRelationExtractor,
     NERExtractor,

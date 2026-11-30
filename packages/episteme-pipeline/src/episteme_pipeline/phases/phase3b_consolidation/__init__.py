@@ -33,8 +33,8 @@ class Phase3bLatentConsolidationRunner(PhaseRunner[Phase3ArtifactsView]):
     caused by parallel processing collisions. Runs without LLM calls.
     """
 
-    name = "Phase 3b: Latent Graph Consolidation"
-    phase_key = "phase3b"
+    name = "Stage 4: Latent Entity Consolidation"
+    phase_key = "entity_consolidation"
     input_view = Phase3ArtifactsView
     reads_kinds = frozenset({ArtifactKind.LINKED_ENTITY, ArtifactKind.GLOBAL_RELATION})
     writes_kinds = frozenset({ArtifactKind.CANONICALIZATION})

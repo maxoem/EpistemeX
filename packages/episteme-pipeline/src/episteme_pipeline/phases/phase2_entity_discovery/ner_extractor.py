@@ -41,7 +41,7 @@ from episteme_pipeline.prompts import (
     NER_GLEANING_PROMPT,
     NER_REASONING_PROMPT,
 )
-from episteme_pipeline.protocols.extractors import NERExtractor
+from episteme_pipeline.protocols.extraction_strategies import NERExtractor
 from episteme_pipeline.protocols.prompts import PromptContextual
 from episteme_pipeline.utils.identifiers import stable_entity_id as _stable_entity_id
 

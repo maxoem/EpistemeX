@@ -28,7 +28,7 @@ class PhaseRunner[InputT](ABC):
     and returns an artifact collection. Phases may still project to the graph incrementally for crash resilience, but artifact collections are the runtime handoff.
 
     The Pipeline class composes PhaseRunner instances into a DAG and exposes
-    .run(), .run_phase(n), and .run_from_phase(n).
+    .run(), .run_from_stage(stage_key), and .resume_from_run(run_id, input, from_stage=...).
 
     Dispatch contract (O-09)
     ------------------------

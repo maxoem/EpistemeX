@@ -547,7 +547,7 @@ def test_hermeneutic_refinement_config_and_pipeline_wiring() -> None:
     # Verify adding PipelineConfig.refinement does not alter existing phase fingerprints.
     from episteme_pipeline.runs.fingerprints import fingerprint_phase_config
 
-    assert cfg.get_phase_config("phase6") is cfg.phase6
+    assert cfg.get_phase_config("theorynet_equilibrium") is cfg.phase6
     assert fingerprint_phase_config(cfg.phase6) == fingerprint_phase_config(
         PipelineConfig(
             refinement=HermeneuticRefinementConfig(max_refinement_cycles=2)

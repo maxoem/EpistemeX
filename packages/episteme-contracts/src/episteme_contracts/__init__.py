@@ -123,6 +123,7 @@ from episteme_contracts.protocols import (
     ensure_quality_gates,
 )
 from episteme_contracts.runs import (
+    CANONICAL_FORWARD_STAGES,
     ArtifactReportEntry,
     ExecutionResult,
     InvalidationDecision,
@@ -150,6 +151,7 @@ from episteme_contracts.signatures import (
 )
 
 __all__ = [
+    "CANONICAL_FORWARD_STAGES",
     "COMPONENT_PARTITIONS",
     "CURATION_LEDGER_RESOLVER_TYPE",
     "DEFAULT_SCHEMA",

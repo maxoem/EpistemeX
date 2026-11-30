@@ -28,7 +28,7 @@ from episteme_pipeline.artifacts.invalidate import (
     ArtifactDependencyGraph,
     build_prior_fingerprints,
 )
-from episteme_pipeline.config import PipelineConfig
+from episteme_pipeline.config import CONFIG_ATTR_TO_STAGE_KEY, PipelineConfig
 from episteme_pipeline.prompts.models import StructuredPromptBundle
 from episteme_pipeline.protocols.phase_runner import PhaseRunner
 from episteme_pipeline.protocols.post_forward import (
@@ -177,14 +177,15 @@ class ManifestTracker:
         active_nodes = self.workflow.nodes if nodes is None else nodes
         fps: dict[str, dict[str, str]] = {}
         registered_stage_keys = {stage.stage_key for stage in self.post_forward_stages}
-        for phase_key, cfg in vars(self.config).items():
+        for attr_name, cfg in vars(self.config).items():
             if not isinstance(cfg, BaseModel):
                 continue
-            if phase_key in registered_stage_keys:
-                if not self._is_stage_enabled(phase_key):
+            stage_key = CONFIG_ATTR_TO_STAGE_KEY.get(attr_name, attr_name)
+            if stage_key in registered_stage_keys:
+                if not self._is_stage_enabled(stage_key):
                     continue
             elif (
-                phase_key == "refinement"
+                stage_key == "refinement"
                 and self.config.refinement.max_refinement_cycles <= 0
             ):
                 continue
@@ -196,7 +197,7 @@ class ManifestTracker:
                     )
                     prompts[pname] = stable_fingerprint(comp_obj.fingerprint())
             if prompts:
-                fps[phase_key] = prompts
+                fps[stage_key] = prompts
 
         for entry in active_nodes:
             runner = entry.runner

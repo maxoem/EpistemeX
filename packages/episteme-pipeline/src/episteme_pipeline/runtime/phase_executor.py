@@ -348,10 +348,10 @@ class PhaseExecutor:
                     await chk_store.clear_phase_checkpoints(
                         f"{entry.phase_key}:{lineage_fp}"
                     )
-                    if entry.phase_key == "phase4":
-                        await chk_store.clear_phase_checkpoints("phase4_arc")
+                    if entry.phase_key == "argument_mining":
+                        await chk_store.clear_phase_checkpoints("argument_mining_arc")
                         await chk_store.clear_phase_checkpoints(
-                            f"phase4_arc:{lineage_fp}"
+                            f"argument_mining_arc:{lineage_fp}"
                         )
 
             record = records_by_ordinal.get(ordinal)

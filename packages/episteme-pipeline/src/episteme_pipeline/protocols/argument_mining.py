@@ -9,7 +9,7 @@ from episteme_contracts.fingerprint import Fingerprintable
 from episteme_contracts.protocols.query import GraphReader
 from episteme_contracts.schema import SchemaConfig
 
-from episteme_pipeline.protocols.extractors import GlobalRelationExtractor
+from episteme_pipeline.protocols.extraction_strategies import GlobalRelationExtractor
 
 
 class ADUSegmenter(Fingerprintable, ABC):

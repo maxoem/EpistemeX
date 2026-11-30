@@ -27,7 +27,7 @@ from episteme_pipeline.phases.phase2_entity_discovery.models import (
     ExtractedTriple,
     NERExtractionOutput,
 )
-from episteme_pipeline.protocols.extractors import EntityLinker, NERExtractor
+from episteme_pipeline.protocols.extraction_strategies import EntityLinker, NERExtractor
 
 # ---------------------------------------------------------------------------
 # Stub implementations
@@ -236,7 +236,7 @@ async def test_run_marks_chunks_as_processed(
     await runner.run(phase1_view, make_context())
 
     for chunk in two_chunks:
-        unprocessed = await graph_store.get_unprocessed_chunks("phase2")
+        unprocessed = await graph_store.get_unprocessed_chunks("entity_discovery")
         assert chunk not in unprocessed
 
 
@@ -247,7 +247,7 @@ async def test_run_resumes_from_graph_unprocessed_chunks(
     # Pre-populate graph with chunks; mark first as already processed
     for chunk in two_chunks:
         await graph_store.upsert_chunk(chunk)
-    await graph_store.mark_chunk_processed(two_chunks[0].id, "phase2")
+    await graph_store.mark_chunk_processed(two_chunks[0].id, "entity_discovery")
 
     extracted = [
         ExtractedEntity(
@@ -270,7 +270,7 @@ async def test_run_fallback_does_not_treat_all_graph_chunks_as_processed(
     for chunk in two_chunks:
         await graph_store.upsert_chunk(chunk)
 
-    await graph_store.mark_chunk_processed(two_chunks[0].id, "phase2")
+    await graph_store.mark_chunk_processed(two_chunks[0].id, "entity_discovery")
 
     original_get_unprocessed = graph_store.get_unprocessed_chunks
     original_get_chunks = graph_store.get_chunks
@@ -279,7 +279,7 @@ async def test_run_fallback_does_not_treat_all_graph_chunks_as_processed(
         return []
 
     async def return_processed(filters=None, limit=None):
-        if filters == {"phase2_processed": True}:
+        if filters == {"entity_discovery_processed": True}:
             return [two_chunks[0]]
         return await original_get_chunks(filters=filters, limit=limit)
 
@@ -377,7 +377,7 @@ async def test_empty_extraction_marks_chunks_processed(
     for chunk in two_chunks:
         await graph_store.upsert_chunk(chunk)
     await runner.run(phase1_view, make_context())
-    unprocessed = await graph_store.get_unprocessed_chunks("phase2")
+    unprocessed = await graph_store.get_unprocessed_chunks("entity_discovery")
     assert unprocessed == []
 
 
@@ -398,5 +398,5 @@ async def test_failed_extraction_leaves_chunks_unprocessed(
     for chunk in two_chunks:
         await graph_store.upsert_chunk(chunk)
     await runner.run(phase1_view, make_context())
-    unprocessed = await graph_store.get_unprocessed_chunks("phase2")
+    unprocessed = await graph_store.get_unprocessed_chunks("entity_discovery")
     assert [c.id for c in unprocessed] == ["chunk_0002"]

@@ -310,7 +310,9 @@ async def test_phase2_marks_zero_entity_chunks_processed() -> None:
 
     assert len(artifacts) == 0
     # Crucial assertion: mark_chunks_processed was called with ["chunk-empty"]
-    mock_store.mark_chunks_processed.assert_called_once_with(["chunk-empty"], "phase2")
+    mock_store.mark_chunks_processed.assert_called_once_with(
+        ["chunk-empty"], "entity_discovery"
+    )
 
 
 def test_phase4_components_discoverable_for_fingerprinting() -> None:

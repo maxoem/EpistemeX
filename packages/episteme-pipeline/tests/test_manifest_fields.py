@@ -68,11 +68,11 @@ def test_method_fingerprints_captures_llm(
 
     fps = pipeline.engine.method_fingerprints()
 
-    assert "Phase 4: Argument Mining.llm" in fps
-    assert "Phase 4: Argument Mining.embedding_model" in fps
+    assert "Stage 6: Argument Hypergraph Mining.llm" in fps
+    assert "Stage 6: Argument Hypergraph Mining.embedding_model" in fps
     assert (
-        fps["Phase 4: Argument Mining.llm"]
-        != fps["Phase 4: Argument Mining.embedding_model"]
+        fps["Stage 6: Argument Hypergraph Mining.llm"]
+        != fps["Stage 6: Argument Hypergraph Mining.embedding_model"]
     )
 
 

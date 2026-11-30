@@ -21,7 +21,7 @@ from episteme_contracts.protocols.decision import (
     ensure_decision_engine,
     ensure_modal_strength_resolver,
 )
-from episteme_contracts.protocols.extractors import (
+from episteme_contracts.protocols.models import (
     CrossEncoder,
     EmbeddingModel,
     RelationReranker,
@@ -41,7 +41,7 @@ from episteme_pipeline.llm.cache import DiskCachedStructuredLLM, default_cache_d
 from episteme_pipeline.llm.structured import (
     ensure_structured_llm,
 )
-from episteme_pipeline.protocols.extractors import (
+from episteme_pipeline.protocols.extraction_strategies import (
     GlobalRelationExtractor,
     ensure_embedding_model,
 )

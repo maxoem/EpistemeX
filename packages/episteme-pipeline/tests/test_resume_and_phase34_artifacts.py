@@ -111,7 +111,7 @@ class StubPhase3(PhaseRunner[object]):
 
 
 @pytest.mark.asyncio
-async def test_run_from_phase_persists_resume_manifest(tmp_path: Path, graph_store):
+async def test_run_from_stage_persists_resume_manifest(tmp_path: Path, graph_store):
     config = PipelineConfig()
     config.execution.persist_run_manifests = True
     config.execution.persist_phase3_artifacts = True
@@ -174,8 +174,8 @@ async def test_run_from_phase_persists_resume_manifest(tmp_path: Path, graph_sto
     )
     pipeline.artifact_store = artifact_store
 
-    result = await pipeline.run_from_phase(
-        2, PipelineInput(source_paths=["docs/doc.md"])
+    result = await pipeline.run_from_stage(
+        "phase2", PipelineInput(source_paths=["docs/doc.md"])
     )
 
     assert isinstance(result, ExecutionResult)

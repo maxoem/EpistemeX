@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from episteme_contracts.runs import CANONICAL_FORWARD_STAGES
 from episteme_pipeline.config import PipelineConfig
 from episteme_pipeline.runs.fingerprints import fingerprint_phase_config
 from pydantic import ValidationError
@@ -11,14 +12,11 @@ from pydantic import ValidationError
 from episteme_studio.domain.errors import InvalidConfigPatchError
 
 PHASE_INDEX_TO_NAME: dict[int, str] = {
-    1: "Phase 1: Data Foundation",
-    2: "Phase 2: Entity & Local Relation Discovery",
-    3: "Phase 3: Global Relation Extraction",
-    4: "Phase 3b: Latent Graph Consolidation",
-    5: "Phase 4: Entity Maturation",
-    6: "Phase 4: Argument Mining",
-    7: "Phase 5: Inter-Document Argument Web",
-    8: "Phase 6: Epistemic Consolidation",
+    ordinal: label for ordinal, _, label in CANONICAL_FORWARD_STAGES
+}
+
+PHASE_INDEX_TO_STAGE_KEY: dict[int, str] = {
+    ordinal: stage_key for ordinal, stage_key, _ in CANONICAL_FORWARD_STAGES
 }
 
 PHASE_INDEX_TO_ATTR: dict[int, str] = {
@@ -89,8 +87,8 @@ class ConfigAdapter:
             Mapping from phase ordinal (1-8) to SHA-256 fingerprint string.
         """
         fingerprints: dict[int, str] = {}
-        for ordinal, attr in PHASE_INDEX_TO_ATTR.items():
-            sub_config = getattr(config, attr, None)
+        for ordinal, stage_key in PHASE_INDEX_TO_STAGE_KEY.items():
+            sub_config = config.get_phase_config(stage_key)
             if sub_config is not None:
                 fingerprints[ordinal] = fingerprint_phase_config(sub_config)
             else:

@@ -11,7 +11,7 @@ if TYPE_CHECKING:
         DecisionEngine,
         ModalStrengthResolver,
     )
-    from episteme_contracts.protocols.extractors import (
+    from episteme_contracts.protocols.models import (
         EmbeddingModel,
         RelationReranker,
     )

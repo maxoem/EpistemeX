@@ -546,13 +546,13 @@ class TestPackagingAndInMemoryExecutionIssue028:
         assert tg.get_node("str:M_CPM_Newton2") is not None
 
     def test_build_l4_theorynet_eval_pipeline_structure(self):
-        """Verify build_l4_theorynet_eval_pipeline configures Phases 1 through 6."""
+        """Verify build_l4_theorynet_eval_pipeline configures Stages 1 through 8."""
         pipeline = build_l4_theorynet_eval_pipeline(in_memory=True)
         phase_names = [p.name for p in pipeline.phases]
-        assert "Phase 1: Data Foundation" in phase_names[0]
-        assert "Phase 2: Entity & Local Relation Discovery" in phase_names[1]
-        assert "Phase 3: Global Relation Extraction" in phase_names[2]
-        assert "Phase 6: TheoryNet Projection" in phase_names[-1]
+        assert "Stage 1: Span-Grounded Ingestion" in phase_names[0]
+        assert "Stage 2: Entity & Local Relation Discovery" in phase_names[1]
+        assert "Stage 3: Global Relation Extraction" in phase_names[2]
+        assert "Stage 8: TheoryNet Equilibrium & Projection" in phase_names[-1]
 
 
 # ===========================================================================

@@ -321,7 +321,7 @@ class _MockRawEmbeddingEncoder:
 async def test_observable_embedding_model_emits_events() -> None:
     """ObservableEmbeddingModel emits EmbeddingGenerationCompleted upon computing embeddings."""
     from episteme_contracts.events import EmbeddingGenerationCompleted
-    from episteme_pipeline.protocols.extractors import ensure_embedding_model
+    from episteme_pipeline.protocols.extraction_strategies import ensure_embedding_model
 
     emitter = SimpleEventEmitter()
     events: list[Any] = []

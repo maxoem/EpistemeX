@@ -188,15 +188,11 @@ def _run_demo_pipeline(
     emitter.register_observer(observer)
     context_emitter = ContextualEventEmitter(emitter, defaults={"run_id": run_id})
 
+    from episteme_contracts.runs import CANONICAL_FORWARD_STAGES
+
     phases = [
-        ("Phase 1: Data Foundation", 1),
-        ("Phase 2: Entity & Local Relation Discovery", 2),
-        ("Phase 3: Global Relation Extraction", 3),
-        ("Phase 3b: Latent Graph Consolidation", 4),
-        ("Phase 4: Entity Maturation", 5),
-        ("Phase 4: Argument Mining", 6),
-        ("Phase 5: Inter-Document Argument Web", 7),
-        ("Phase 6: TheoryNet Projection", 8),
+        (label, ordinal, stage_key)
+        for ordinal, stage_key, label in CANONICAL_FORWARD_STAGES
     ]
 
     print(f"=== Starting pipeline run {run_id} (Simulation Mode) ===")
@@ -220,7 +216,7 @@ def _run_demo_pipeline(
         lf.write(
             f"[{start_time.isoformat()}] [INFO] pipeline: Starting pipeline run {run_id} (Simulation)\n"
         )
-        for phase_name, ordinal in phases:
+        for phase_name, ordinal, stage_key in phases:
             phase_start = datetime.now(UTC)
             lf.write(
                 f"[{phase_start.isoformat()}] [INFO] pipeline.{phase_name}: Starting runner\n"
@@ -397,6 +393,7 @@ def _run_demo_pipeline(
                 RunPhaseRecord(
                     phase_name=phase_name,
                     phase_ordinal=ordinal,
+                    phase_key=stage_key,
                     status=RunStatus.COMPLETED,
                     started_at=phase_start,
                     completed_at=phase_end,

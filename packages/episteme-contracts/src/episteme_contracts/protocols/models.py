@@ -1,4 +1,4 @@
-"""Pure extractor and reranker protocol contracts."""
+"""Pure model and scorer protocol contracts (EmbeddingModel, CrossEncoder, RelationReranker)."""
 
 from __future__ import annotations
 

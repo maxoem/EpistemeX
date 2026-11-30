@@ -205,7 +205,7 @@ async def test_phase2_concurrent_chapter_streams():
 
     # Verify snapshots were saved in store for all chunks
     s1_1 = await store.get_chunk_state_snapshot(
-        f"phase2:{context.lineage_fingerprint}", "c1_1"
+        f"entity_discovery:{context.lineage_fingerprint}", "c1_1"
     )
     assert s1_1 is not None
 
@@ -533,7 +533,7 @@ async def test_phase2_runner_mid_chapter_crash_resume_restores_stm_eviction_and_
     )
 
     # Persisted snapshot must include EpisodicEvictionHandler state
-    phase_tag = f"phase2:{context.lineage_fingerprint}"
+    phase_tag = f"entity_discovery:{context.lineage_fingerprint}"
     saved_snap = await chk_store.get_chunk_state_snapshot(phase_tag, "c1")
     assert saved_snap is not None
     assert saved_snap["active_entities"] == ["Kant", "Transcendental Aesthetic"]
@@ -631,17 +631,23 @@ def test_pipeline_for_task_wires_checkpoint_store_to_maturation_enrichment_and_a
     ).build(task="knowledge_graph")
 
     by_key = {node.phase_key: node.runner for node in pipeline.workflow.nodes}
-    assert isinstance(by_key["phase2"].checkpoint_store, FileSystemCheckpointStore)
-    assert isinstance(by_key["phase3"].checkpoint_store, FileSystemCheckpointStore)
     assert isinstance(
-        by_key["phase4_maturation"].checkpoint_store, FileSystemCheckpointStore
+        by_key["entity_discovery"].checkpoint_store, FileSystemCheckpointStore
     )
-    assert isinstance(by_key["phase4"].checkpoint_store, FileSystemCheckpointStore)
+    assert isinstance(
+        by_key["global_relations"].checkpoint_store, FileSystemCheckpointStore
+    )
+    assert isinstance(
+        by_key["entity_maturation"].checkpoint_store, FileSystemCheckpointStore
+    )
+    assert isinstance(
+        by_key["argument_mining"].checkpoint_store, FileSystemCheckpointStore
+    )
     assert isinstance(
         by_key["theoretical_enrichment"].checkpoint_store, FileSystemCheckpointStore
     )
 
-    arc_cls = by_key["phase4"].arc_classifier
+    arc_cls = by_key["argument_mining"].arc_classifier
     if isinstance(arc_cls, CascadingARCClassifier):
         assert isinstance(
             arc_cls.llm_classifier.checkpoint_store, FileSystemCheckpointStore
@@ -707,9 +713,9 @@ async def test_arc_classifier_checkpointed_lineage_quarantine_and_systematic_gua
     assert rels_first[0].source_id == "a1" and rels_first[0].target_id == "a2"
     assert calls == [("a1", "a2"), ("a1", "a3")]
 
-    # Both pairs (completed + quarantined failed) are checkpointed under phase4_arc:lin_A
+    # Both pairs (completed + quarantined failed) are checkpointed under argument_mining_arc:lin_A
     unprocessed = await chk_store.filter_unprocessed_items(
-        ["arc::a1::a2", "arc::a1::a3"], "phase4_arc:lin_A"
+        ["arc::a1::a2", "arc::a1::a3"], "argument_mining_arc:lin_A"
     )
     assert unprocessed == []
 

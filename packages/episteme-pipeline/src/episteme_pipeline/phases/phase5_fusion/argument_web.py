@@ -28,8 +28,8 @@ class Phase5ArgumentWebRunner(PhaseRunner[Phase4ArtifactsView]):
     decision engine gating and conformal prediction sets.
     """
 
-    name = "Phase 5: Inter-Document Argument Web"
-    phase_key = "phase5"
+    name = "Stage 7: Cross-Document Argument Fusion"
+    phase_key = "cross_doc_fusion"
     input_view = Phase4ArtifactsView
     reads_kinds = frozenset({ArtifactKind.THEORY_ATOM, ArtifactKind.THEORY_RELATION})
     writes_kinds = frozenset({ArtifactKind.FUSION_DECISION})

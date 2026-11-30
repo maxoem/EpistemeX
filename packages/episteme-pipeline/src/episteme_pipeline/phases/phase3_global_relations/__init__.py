@@ -43,7 +43,7 @@ from episteme_pipeline.config import Phase3Config
 from episteme_pipeline.phases.phase3_global_relations.tag_extractor import (
     TAGRelationExtractor,
 )
-from episteme_pipeline.protocols.extractors import GlobalRelationExtractor
+from episteme_pipeline.protocols.extraction_strategies import GlobalRelationExtractor
 from episteme_pipeline.protocols.graph_store import (
     EntityGraph,
     GraphWriter,
@@ -58,7 +58,7 @@ from episteme_pipeline.runtime.batch_executor import (
 
 logger = logging.getLogger(__name__)
 
-_PHASE_TAG = "phase3"
+_PHASE_TAG = "global_relations"
 
 
 class SystematicPairFailure(SystematicBatchFailureError):
@@ -66,8 +66,8 @@ class SystematicPairFailure(SystematicBatchFailureError):
 
 
 class Phase3Runner(PhaseRunner[Phase2ArtifactsView]):
-    name = "Phase 3: Global Relation Extraction"
-    phase_key = "phase3"
+    name = "Stage 3: Global Relation Extraction"
+    phase_key = "global_relations"
     input_view = Phase2ArtifactsView
     reads_kinds = frozenset({ArtifactKind.LINKED_ENTITY, ArtifactKind.LOCAL_RELATION})
     writes_kinds = frozenset({ArtifactKind.GLOBAL_RELATION})

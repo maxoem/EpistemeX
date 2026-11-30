@@ -19,7 +19,7 @@ from episteme_pipeline.phases.phase2_entity_discovery import (
     JevEntityLinker,
     Phase2Runner,
 )
-from episteme_pipeline.protocols.extractors import EntityLinker
+from episteme_pipeline.protocols.extraction_strategies import EntityLinker
 
 
 class MockEmbeddingModel:

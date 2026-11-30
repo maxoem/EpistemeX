@@ -54,7 +54,7 @@ from episteme_contracts.events import (
 )
 from episteme_contracts.fingerprint import Fingerprintable
 from episteme_contracts.protocols.decision import DecisionEngine
-from episteme_contracts.protocols.extractors import EmbeddingModel, RelationReranker
+from episteme_contracts.protocols.models import EmbeddingModel, RelationReranker
 from episteme_contracts.protocols.query import GraphReader
 from episteme_contracts.schema import SchemaConfig
 from pydantic import BaseModel
@@ -68,7 +68,7 @@ from episteme_pipeline.phases.phase3_global_relations.rerankers import (
     summarize_reranker_text_pair,
 )
 from episteme_pipeline.prompts.default_prompts import PAIR_GATING_DECISION_PROMPT
-from episteme_pipeline.protocols.extractors import GlobalRelationExtractor
+from episteme_pipeline.protocols.extraction_strategies import GlobalRelationExtractor
 from episteme_pipeline.protocols.tracing import NoOpTraceSink, TraceSink
 from episteme_pipeline.utils import format_envelope
 from episteme_pipeline.utils.similarity import (

@@ -35,7 +35,7 @@ from episteme_contracts.events import (
     EntityMaturationSynthesized,
 )
 from episteme_contracts.fingerprint import Fingerprintable
-from episteme_contracts.protocols.extractors import EmbeddingModel
+from episteme_contracts.protocols.models import EmbeddingModel
 from episteme_contracts.protocols.query import GraphReader
 from pydantic import BaseModel
 
@@ -48,7 +48,7 @@ from episteme_pipeline.artifacts.models import ArtifactKind
 from episteme_pipeline.config import Phase4EntityMaturationConfig
 from episteme_pipeline.llm import ensure_structured_llm
 from episteme_pipeline.protocols.entity_maturation import ConceptionClustererProtocol
-from episteme_pipeline.protocols.extractors import as_tensor
+from episteme_pipeline.protocols.extraction_strategies import as_tensor
 from episteme_pipeline.protocols.graph_store import (
     GraphWriter,
     NoOpCheckpointStore,
@@ -425,7 +425,9 @@ class ConceptionClusterer(Fingerprintable):
 
 def _default_embedding_model() -> EmbeddingModel:
     """Last-resort local encoder, imported lazily to keep ``transformers`` optional."""
-    from episteme_pipeline.protocols.extractors import HuggingFaceEmbeddingModel
+    from episteme_pipeline.protocols.extraction_strategies import (
+        HuggingFaceEmbeddingModel,
+    )
 
     logger.warning(
         "Phase 4 maturation received no embedding model and none is configured; "
@@ -454,8 +456,8 @@ class Phase4EntityMaturationRunner(PhaseRunner[Phase3ArtifactsView]):
         Bi-encoder used to embed mention envelopes for dispersion and clustering.
     """
 
-    name = "Phase 4: Entity Maturation (Batch Epistemic Synthesis)"
-    phase_key = "phase4_maturation"
+    name = "Stage 5: Entity & Sense Maturation"
+    phase_key = "entity_maturation"
     input_view = Phase3ArtifactsView
     reads_kinds = frozenset(
         {

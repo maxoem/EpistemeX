@@ -8,9 +8,9 @@ from __future__ import annotations
 
 import torch
 from episteme_contracts.domain import L2Entity
-from episteme_contracts.protocols.extractors import EmbeddingModel
+from episteme_contracts.protocols.models import EmbeddingModel
 
-from episteme_pipeline.protocols.extractors import as_tensor
+from episteme_pipeline.protocols.extraction_strategies import as_tensor
 
 
 class CandidateEmbeddingCache:

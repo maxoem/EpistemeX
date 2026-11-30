@@ -41,7 +41,7 @@ from episteme_contracts.domain import (
 from episteme_contracts.events import EntityProcessed
 from episteme_contracts.fingerprint import Fingerprintable
 from episteme_contracts.protocols.decision import DecisionEngine, ModalStrengthResolver
-from episteme_contracts.protocols.extractors import EmbeddingModel
+from episteme_contracts.protocols.models import EmbeddingModel
 from episteme_contracts.schema import DEFAULT_SCHEMA, SchemaConfig
 from pydantic import BaseModel, Field, field_validator
 
@@ -67,7 +67,7 @@ from episteme_pipeline.post_processing.theoretical_enrichment.projectors import 
     TheoryProjector,
 )
 from episteme_pipeline.prompts.models import StructuredPromptBundle
-from episteme_pipeline.protocols.extractors import (
+from episteme_pipeline.protocols.extraction_strategies import (
     EntityLinker,
     NERExtractor,
     ensure_embedding_model,

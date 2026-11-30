@@ -40,7 +40,7 @@ from episteme_contracts.domain import (
     TheoryAtom,
     TheoryRelation,
 )
-from episteme_contracts.protocols.extractors import EmbeddingModel, RelationReranker
+from episteme_contracts.protocols.models import EmbeddingModel, RelationReranker
 from episteme_contracts.protocols.phase import PipelineInput
 from episteme_contracts.runs import RunManifest
 from episteme_contracts.schema import DEFAULT_SCHEMA, SchemaConfig
@@ -102,7 +102,7 @@ from episteme_pipeline.protocols.argument_mining import (
     ADUSegmenter,
     ARCClassifier,
 )
-from episteme_pipeline.protocols.extractors import (
+from episteme_pipeline.protocols.extraction_strategies import (
     EntityLinker,
     GlobalRelationExtractor,
     NERExtractor,
@@ -1159,10 +1159,10 @@ async def test_full_pipeline_executes_offline_and_isolates_alternating_runs(
     assert not ({"e_kant_canonical", "e_kant_dup"}.issubset(seen_ids))
 
     # 3. RunPhaseRecord.input_artifact_ids records the exact artifact IDs consumed by each phase's input_view
-    records_by_name = {r.phase_name: r for r in res_a.manifest.phase_records}
-    p1_record = records_by_name["Phase 1: Data Foundation"]
-    p2_record = records_by_name["Phase 2: Entity & Local Relation Discovery"]
-    p4_record = records_by_name["Phase 4: Argument Mining"]
+    records_by_key = {r.phase_key: r for r in res_a.manifest.phase_records}
+    p1_record = records_by_key["ingestion"]
+    p2_record = records_by_key["entity_discovery"]
+    p4_record = records_by_key["argument_mining"]
     assert p1_record.input_artifact_ids == []
     assert set(p2_record.input_artifact_ids) == set(p1_record.output_artifact_ids)
     # Phase 4 Argument Mining consumes Phase 1 chunks + Phase 2/4-maturation entities + Phase 3 relations + Phase 3b canonicalizations

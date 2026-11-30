@@ -253,7 +253,7 @@ async def test_pipeline_resume_from_run_observability_context() -> None:
 
     p_input = PipelineInput(source_paths=[], documents=[])
     await pipeline.resume_from_run(
-        run_id="run-original-123", input=p_input, from_phase=2
+        run_id="run-original-123", input=p_input, from_stage=None
     )
 
     # During resume_from_run, get_event_emitter() must have been active and scoped to the target run ID

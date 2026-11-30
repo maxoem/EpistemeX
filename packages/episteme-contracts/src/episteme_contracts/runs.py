@@ -8,6 +8,30 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
+CANONICAL_FORWARD_STAGES: tuple[tuple[int, str, str], ...] = (
+    (1, "ingestion", "Stage 1: Span-Grounded Ingestion"),
+    (2, "entity_discovery", "Stage 2: Entity & Local Relation Discovery"),
+    (3, "global_relations", "Stage 3: Global Relation Extraction"),
+    (4, "entity_consolidation", "Stage 4: Latent Entity Consolidation"),
+    (5, "entity_maturation", "Stage 5: Entity & Sense Maturation"),
+    (6, "argument_mining", "Stage 6: Argument Hypergraph Mining"),
+    (7, "cross_doc_fusion", "Stage 7: Cross-Document Argument Fusion"),
+    (8, "theorynet_equilibrium", "Stage 8: TheoryNet Equilibrium & Projection"),
+)
+
+__all__ = [
+    "CANONICAL_FORWARD_STAGES",
+    "ArtifactReportEntry",
+    "ExecutionResult",
+    "InvalidationDecision",
+    "ResumePoint",
+    "RunManifest",
+    "RunPhaseRecord",
+    "RunReport",
+    "RunStatus",
+    "utc_now",
+]
+
 
 def utc_now() -> datetime:
     """Return the current UTC timestamp.

@@ -29,7 +29,7 @@ from episteme_pipeline.phases.phase3_global_relations.models import GlobalRelati
 from episteme_pipeline.phases.phase3_global_relations.tag_extractor import (
     TAGRelationExtractor,
 )
-from episteme_pipeline.protocols.extractors import GlobalRelationExtractor
+from episteme_pipeline.protocols.extraction_strategies import GlobalRelationExtractor
 
 
 class StubGlobalExtractor(GlobalRelationExtractor):
@@ -258,7 +258,7 @@ async def test_phase3_resumes_and_skips_premarked_pairs(
     e_kant, e_space = phase2_view.entities
     pair = CandidatePair(entity_a=e_kant, entity_b=e_space)
     await graph_store.commit_phase_batch(
-        "phase3",
+        "global_relations",
         triples=[],
         items=[PhaseItemRecord(key=pair.key, status="completed")],
     )
@@ -297,7 +297,9 @@ async def test_phase3_atomic_commit_per_batch(graph_store, phase2_view, schema):
 
     # Check that checkpoint item was recorded
     pair = CandidatePair(entity_a=e_kant, entity_b=e_space)
-    unprocessed = await graph_store.filter_unprocessed_items([pair.key], "phase3")
+    unprocessed = await graph_store.filter_unprocessed_items(
+        [pair.key], "global_relations"
+    )
     assert len(unprocessed) == 0
 
 
@@ -326,10 +328,12 @@ async def test_phase3_poison_pill_quarantine(graph_store, phase2_view, schema):
     pair = CandidatePair(
         entity_a=phase2_view.entities[0], entity_b=phase2_view.entities[1]
     )
-    unprocessed = await graph_store.filter_unprocessed_items([pair.key], "phase3")
+    unprocessed = await graph_store.filter_unprocessed_items(
+        [pair.key], "global_relations"
+    )
     assert len(unprocessed) == 0
 
-    record = graph_store._processed_items["phase3"][pair.key]
+    record = graph_store._processed_items["global_relations"][pair.key]
     assert record.status == "failed"
     assert "Poison pill" in record.error
 

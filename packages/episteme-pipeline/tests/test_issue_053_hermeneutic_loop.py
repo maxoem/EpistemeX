@@ -100,7 +100,7 @@ from episteme_pipeline.post_processing.theoretical_enrichment.runner import (
     TheoreticalEnrichmentRunner,
 )
 from episteme_pipeline.projection.theorynet_projector import TheoryNetProjector
-from episteme_pipeline.protocols.extractors import NERExtractor
+from episteme_pipeline.protocols.extraction_strategies import NERExtractor
 from episteme_pipeline.protocols.graph_store import ProjectionGraph
 from episteme_pipeline.protocols.phase_runner import PhaseRunner
 from episteme_pipeline.protocols.prompts import PromptContextual

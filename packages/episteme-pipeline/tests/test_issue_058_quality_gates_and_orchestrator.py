@@ -508,9 +508,14 @@ def test_conformal_calibration_gate_healthy_vs_ood_spikes() -> None:
         max_ood_rate=0.50,
         on_violation="raise",
     )
-    assert {"phase2", "phase3b", "phase4", "phase5"}.issubset(gate.target_phases)
+    assert {
+        "entity_discovery",
+        "entity_consolidation",
+        "argument_mining",
+        "cross_doc_fusion",
+    }.issubset(gate.target_phases)
     res_ok = gate.evaluate(
-        "phase3",
+        "global_relations",
         ArtifactCollection(healthy_envs),
         ArtifactCollection(healthy_envs),
     )
@@ -522,7 +527,7 @@ def test_conformal_calibration_gate_healthy_vs_ood_spikes() -> None:
         _make_rel_with_ps(i, [] if i < 5 else ["SUPPORTS"]) for i in range(10)
     ]
     res_empty = gate.evaluate(
-        "phase3",
+        "global_relations",
         ArtifactCollection(empty_spike_envs),
         ArtifactCollection(empty_spike_envs),
     )
@@ -545,7 +550,7 @@ def test_conformal_calibration_gate_healthy_vs_ood_spikes() -> None:
         on_violation="warn",
     )
     res_warn = warn_gate.evaluate(
-        "phase4",
+        "argument_mining",
         ArtifactCollection(ambiguous_envs),
         ArtifactCollection(ambiguous_envs),
     )
@@ -697,12 +702,12 @@ def test_pipeline_delegates_to_factory_workflow_and_execution_engine(
     assert isinstance(pipeline.engine, ArtifactExecutionEngine)
     assert isinstance(pipeline, Fingerprintable)
     assert len(pipeline.quality_gates) == 3
-    # ConformalCalibrationGate covers phase2, phase3, phase3b, phase4, phase5 by default
-    assert len(pipeline.workflow.gates_for_phase("phase2")) == 2
-    assert len(pipeline.workflow.gates_for_phase("phase3b")) == 2
-    assert len(pipeline.workflow.gates_for_phase("phase5")) == 2
-    assert len(pipeline.workflow.gates_for_phase("phase3")) == 1
-    assert len(pipeline.workflow.gates_for_phase("phase4")) == 1
+    # ConformalCalibrationGate covers entity_discovery, global_relations, entity_consolidation, argument_mining, cross_doc_fusion by default
+    assert len(pipeline.workflow.gates_for_phase("entity_discovery")) == 2
+    assert len(pipeline.workflow.gates_for_phase("entity_consolidation")) == 2
+    assert len(pipeline.workflow.gates_for_phase("cross_doc_fusion")) == 2
+    assert len(pipeline.workflow.gates_for_phase("global_relations")) == 1
+    assert len(pipeline.workflow.gates_for_phase("argument_mining")) == 1
 
 
 def test_execution_engine_emits_warning_and_event_uniformly_for_custom_and_builtin_gates(
@@ -712,7 +717,7 @@ def test_execution_engine_emits_warning_and_event_uniformly_for_custom_and_built
 
     class _CustomWarnGate:
         name = "custom_pure_warn_gate"
-        target_phases = frozenset({"phase2"})
+        target_phases = frozenset({"entity_discovery"})
 
         def evaluate(
             self,
@@ -740,8 +745,8 @@ def test_execution_engine_emits_warning_and_event_uniformly_for_custom_and_built
     config.execution.artifacts_dir = str(tmp_path / "artifacts")
 
     p2 = _StubPhaseRunner(
-        name="Phase 2",
-        phase_key="phase2",
+        name="Stage 2",
+        phase_key="entity_discovery",
         writes_kinds=frozenset({ArtifactKind.LINKED_ENTITY}),
     )
     builtin_warn = OntologyEntropyGate(
@@ -764,7 +769,7 @@ def test_execution_engine_emits_warning_and_event_uniformly_for_custom_and_built
 
     chunks = [_make_chunk_env("c1")]
     collapsed = [_make_linked_entity_env(f"e{i}", "Concept") for i in range(6)]
-    node = workflow.get_node("phase2")
+    node = workflow.get_node("entity_discovery")
     assert node is not None
     ctx = ArtifactExecutionContext(
         run_id="run-warn-test",
@@ -816,21 +821,21 @@ async def test_execution_engine_halts_on_quality_gate_violation_before_downstrea
     collapsed_entities = [_make_linked_entity_env(f"e{i}", "Concept") for i in range(6)]
 
     p1 = _StubPhaseRunner(
-        name="Phase 1: Document Ingestion & Foundation",
-        phase_key="phase1",
+        name="Stage 1: Span-Grounded Ingestion",
+        phase_key="ingestion",
         writes_kinds=frozenset({ArtifactKind.CHUNK}),
         artifacts_to_emit=[chunk_env],
     )
     p2 = _StubPhaseRunner(
-        name="Phase 2: Entity & Local Relation Discovery",
-        phase_key="phase2",
+        name="Stage 2: Entity & Local Relation Discovery",
+        phase_key="entity_discovery",
         reads_kinds=frozenset({ArtifactKind.CHUNK}),
         writes_kinds=frozenset({ArtifactKind.LINKED_ENTITY}),
         artifacts_to_emit=collapsed_entities,
     )
     p3 = _StubPhaseRunner(
-        name="Phase 3: Global Relation Extraction",
-        phase_key="phase3",
+        name="Stage 3: Global Relation Extraction",
+        phase_key="global_relations",
         reads_kinds=frozenset({ArtifactKind.LINKED_ENTITY}),
         writes_kinds=frozenset({ArtifactKind.GLOBAL_RELATION}),
     )
@@ -866,14 +871,14 @@ async def test_execution_engine_halts_on_quality_gate_violation_before_downstrea
     manifest = pipeline.manifest_store.read_manifest("run-halt-test")
     assert manifest is not None
     assert manifest.status == RunStatus.FAILED
-    p2_rec = next(r for r in manifest.phase_records if r.phase_key == "phase2")
+    p2_rec = next(r for r in manifest.phase_records if r.phase_key == "entity_discovery")
     assert p2_rec.status == RunStatus.FAILED
     assert "quality_gate.ontology_entropy_gate" in p2_rec.notes
 
-    # Corrupted Phase 2 artifacts must NOT have been persisted to the artifact store
+    # Corrupted Stage 2 artifacts must NOT have been persisted to the artifact store
     persisted = await pipeline.artifact_store.list_run_artifacts("run-halt-test")
     persisted_phases = {a.phase_name for a in persisted}
-    assert "Phase 2: Entity & Local Relation Discovery" not in persisted_phases
+    assert "Stage 2: Entity & Local Relation Discovery" not in persisted_phases
 
     # Symmetric lifecycle events must be emitted
     started_comps = [e for e in observer.events if isinstance(e, ComponentStarted)]

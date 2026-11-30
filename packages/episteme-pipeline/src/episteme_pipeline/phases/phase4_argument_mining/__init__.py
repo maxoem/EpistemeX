@@ -80,7 +80,7 @@ from episteme_pipeline.protocols.argument_mining import (
     ADUSegmenter,
     ARCClassifier,
 )
-from episteme_pipeline.protocols.extractors import GlobalRelationExtractor
+from episteme_pipeline.protocols.extraction_strategies import GlobalRelationExtractor
 from episteme_pipeline.protocols.graph_store import (
     GraphWriter,
     NoOpCheckpointStore,
@@ -147,12 +147,12 @@ def _filter_valid_local_relations(
 logger = logging.getLogger(__name__)
 
 
-_PHASE_TAG = "phase4"
+_PHASE_TAG = "argument_mining"
 
 
 class Phase4Runner(PhaseRunner[Phase3ArtifactsView]):
-    name = "Phase 4: Argument Mining"
-    phase_key = "phase4"
+    name = "Stage 6: Argument Hypergraph Mining"
+    phase_key = "argument_mining"
     input_view = Phase3ArtifactsView
     reads_kinds = frozenset(
         {

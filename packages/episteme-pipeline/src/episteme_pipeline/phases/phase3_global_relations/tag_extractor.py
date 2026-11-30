@@ -44,7 +44,7 @@ from episteme_contracts.schema import SchemaConfig
 from episteme_pipeline.config import Phase3Config
 from episteme_pipeline.llm import ensure_structured_llm
 from episteme_pipeline.phases.phase3_global_relations.models import GlobalRelationOutput
-from episteme_pipeline.protocols.extractors import GlobalRelationExtractor
+from episteme_pipeline.protocols.extraction_strategies import GlobalRelationExtractor
 from episteme_pipeline.utils import format_envelope
 
 logger = logging.getLogger(__name__)

@@ -125,7 +125,8 @@ class OntologyEntropyGate:
     on_violation : Literal["warn", "raise"], default "warn"
         Action taken when a quality invariant fails.
     target_phases : frozenset of str, optional
-        Phase keys after which this gate is evaluated (defaults to ``{"phase2"}``).
+        Stage keys after which this gate is evaluated (defaults to
+        ``{"entity_discovery"}``).
     """
 
     def __init__(
@@ -138,7 +139,7 @@ class OntologyEntropyGate:
         require_nonzero_density: bool = True,
         schema_entity_type_count: int | None = None,
         on_violation: Literal["warn", "raise"] = "warn",
-        target_phases: frozenset[str] = frozenset({"phase2"}),
+        target_phases: frozenset[str] = frozenset({"entity_discovery"}),
     ) -> None:
         self.min_entropy = min_entropy
         self.max_dominant_type_ratio = max_dominant_type_ratio
@@ -346,8 +347,8 @@ class PercolationQualityGate:
     on_violation : Literal["warn", "raise"], default "warn"
         Action taken when the percolation bound is violated.
     target_phases : frozenset of str, optional
-        Phase keys after which this gate is evaluated (defaults to
-        ``{"phase3b", "phase5"}``).
+        Stage keys after which this gate is evaluated (defaults to
+        ``{"entity_consolidation", "cross_doc_fusion"}``).
     """
 
     def __init__(
@@ -356,7 +357,9 @@ class PercolationQualityGate:
         max_cluster_fraction: float = 0.50,
         min_population: int = 4,
         on_violation: Literal["warn", "raise"] = "warn",
-        target_phases: frozenset[str] = frozenset({"phase3b", "phase5"}),
+        target_phases: frozenset[str] = frozenset(
+            {"entity_consolidation", "cross_doc_fusion"}
+        ),
     ) -> None:
         self.max_cluster_fraction = max_cluster_fraction
         self.min_population = min_population
@@ -563,7 +566,7 @@ class PercolationQualityGate:
         has_fusion = bool(
             phase_collection.of_kind(ArtifactKind.FUSION_DECISION, latest_only=True)
         )
-        if phase_key == "phase5" or has_fusion:
+        if phase_key == "cross_doc_fusion" or has_fusion:
             population_size, max_cluster_size, merged_count = (
                 self._compute_l3_percolation(phase_collection, cumulative_collection)
             )
@@ -636,8 +639,8 @@ class ConformalCalibrationGate:
         Optional decision engine reference (e.g. :class:`ObservableDecisionEngine`)
         from which phase-level recorded prediction sets are harvested.
     target_phases : frozenset of str, optional
-        Phase keys after which this gate is evaluated (defaults to
-        ``{"phase2", "phase3", "phase3b", "phase4", "phase5"}``).
+        Stage keys after which this gate is evaluated (defaults to
+        ``{"entity_discovery", "global_relations", "entity_consolidation", "argument_mining", "cross_doc_fusion"}``).
     """
 
     def __init__(
@@ -650,7 +653,13 @@ class ConformalCalibrationGate:
         on_violation: Literal["warn", "raise"] = "warn",
         decision_engine: DecisionEngine | None = None,
         target_phases: frozenset[str] = frozenset(
-            {"phase2", "phase3", "phase3b", "phase4", "phase5"}
+            {
+                "entity_discovery",
+                "global_relations",
+                "entity_consolidation",
+                "argument_mining",
+                "cross_doc_fusion",
+            }
         ),
     ) -> None:
         self.max_empty_rate = max_empty_rate

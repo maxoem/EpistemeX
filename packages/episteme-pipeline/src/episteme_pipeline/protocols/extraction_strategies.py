@@ -1,8 +1,10 @@
-"""Interfaces the pipeline expects from user-supplied models and extractors.
+"""Runtime extraction, entity linking, and embedding adapter contracts.
 
-The composition root (``Pipeline.for_task``) receives concrete model objects from
-the caller and passes them down to the phase runners. This module defines what
-"compatible" means for each of those slots.
+The composition root (:class:`~episteme_pipeline.runtime.builder.PipelineBuilder`
+and :class:`~episteme_pipeline.runtime.pipeline_factory.PipelineFactory`) receives
+concrete model objects via typed port bundles and wires them into stage runners.
+This module defines the runtime-internal extraction/linking strategy ABCs and
+embedding adapters.
 
 Two kinds of contract are used deliberately:
 
@@ -51,7 +53,7 @@ from episteme_contracts.domain import (
     SubGraph,
 )
 from episteme_contracts.fingerprint import Fingerprintable
-from episteme_contracts.protocols.extractors import EmbeddingModel
+from episteme_contracts.protocols.models import EmbeddingModel
 from episteme_contracts.protocols.query import GraphReader
 from episteme_contracts.schema import SchemaConfig
 

@@ -23,14 +23,14 @@ from episteme_contracts.events import (
     EntityLinkingReranked,
     UnlinkableMentionError,
 )
-from episteme_contracts.protocols.extractors import CrossEncoder, EmbeddingModel
+from episteme_contracts.protocols.models import CrossEncoder, EmbeddingModel
 from episteme_contracts.protocols.query import GraphReader
 
 from episteme_pipeline.events.bus import EventEmitter
 from episteme_pipeline.phases.phase2_entity_discovery.candidate_cache import (
     CandidateEmbeddingCache,
 )
-from episteme_pipeline.protocols.extractors import (
+from episteme_pipeline.protocols.extraction_strategies import (
     EntityLinker,
     argmax,
     as_tensor,
@@ -159,7 +159,9 @@ class DenseEntityLinker(EntityLinker):
         tau: float = 0.85,
         top_k: int = 10,
     ):
-        from episteme_pipeline.protocols.extractors import HuggingFaceEmbeddingModel
+        from episteme_pipeline.protocols.extraction_strategies import (
+            HuggingFaceEmbeddingModel,
+        )
 
         if embedding_model is None:
             self.embedding_model: EmbeddingModel = HuggingFaceEmbeddingModel()

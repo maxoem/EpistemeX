@@ -15,6 +15,7 @@ from episteme_contracts.domain import (
 from episteme_contracts.protocols.phase import PhaseRunner as ContractPhaseRunner
 from episteme_contracts.protocols.phase import PipelineInput
 from episteme_contracts.protocols.query import TheorySubgraphQuery
+from episteme_contracts.runs import CANONICAL_FORWARD_STAGES
 from episteme_pipeline.artifacts.execution import (
     ArtifactCollection,
     ArtifactExecutionContext,
@@ -474,3 +475,133 @@ async def test_projection_coordinator_filters_excluded_ids_and_respects_toggle(
     projector.project_collection.assert_awaited_once()
     projected_coll = projector.project_collection.await_args.args[0]
     assert [a.artifact_id for a in projected_coll.history] == ["art-b"]
+
+
+def test_canonical_eight_forward_stages_keys_and_labels(tmp_path: Path) -> None:
+    """Verify ``Pipeline.builder`` registers canonical ``Stage 1``-``Stage 8`` ordinals, keys, and labels."""
+    from unittest.mock import MagicMock
+
+    cfg = PipelineConfig(
+        execution=ExecutionConfig(
+            runs_dir=str(tmp_path / "runs"),
+            artifacts_dir=str(tmp_path / "artifacts"),
+        )
+    )
+    emb = MagicMock()
+    emb.aget_text_embedding = AsyncMock(return_value=[0.0])
+    emb.aget_text_embedding_batch = AsyncMock(return_value=[[0.0]])
+    reranker = MagicMock()
+    reranker.score_relation = AsyncMock(return_value=0.5)
+
+    pipeline = Pipeline.builder(
+        config=cfg,
+        models=ModelPorts(
+            llm=MagicMock(),
+            embedding_model=emb,
+            relation_reranker=reranker,
+        ),
+    ).build()
+
+    actual = [
+        (node.index, node.phase_key, node.name) for node in pipeline.workflow.nodes
+    ]
+    assert actual[:8] == list(CANONICAL_FORWARD_STAGES)
+    assert pipeline.workflow.stage_keys()[:8] == tuple(
+        stage_key for _, stage_key, _ in CANONICAL_FORWARD_STAGES
+    )
+
+
+class _StubStageRunner(PhaseRunner[Any]):
+    """Minimal configurable stage runner for resumption tests."""
+
+    def __init__(
+        self,
+        *,
+        name: str,
+        phase_key: str,
+        reads_kinds: frozenset[ArtifactKind] = frozenset(),
+        writes_kinds: frozenset[ArtifactKind] = frozenset(),
+    ) -> None:
+        self.name = name
+        self.phase_key = phase_key
+        self.input_view = None
+        self.reads_kinds = reads_kinds
+        self.writes_kinds = writes_kinds
+        self.run_count = 0
+
+    def fingerprint(self) -> dict[str, str]:
+        return {"stage": self.phase_key}
+
+    async def run(
+        self, input: Any, context: ArtifactExecutionContext
+    ) -> ArtifactCollection:
+        self.run_count += 1
+        return ArtifactCollection([])
+
+
+@pytest.mark.asyncio
+async def test_run_from_stage_and_resume_from_run_stage_key_validation(
+    tmp_path: Path,
+) -> None:
+    """Verify ``run_from_stage`` and ``resume_from_run`` resume by canonical key and reject unknown keys."""
+    cfg = PipelineConfig(
+        execution=ExecutionConfig(
+            runs_dir=str(tmp_path / "runs"),
+            artifacts_dir=str(tmp_path / "artifacts"),
+            allow_phase_reuse=True,
+            allow_artifact_hydration=True,
+            project_artifacts_to_graph=False,
+        )
+    )
+    stage1 = _StubStageRunner(
+        name="Stage 1: Span-Grounded Ingestion",
+        phase_key="ingestion",
+        writes_kinds=frozenset({ArtifactKind.CHUNK}),
+    )
+    stage2 = _StubStageRunner(
+        name="Stage 2: Entity & Local Relation Discovery",
+        phase_key="entity_discovery",
+        reads_kinds=frozenset({ArtifactKind.CHUNK}),
+        writes_kinds=frozenset({ArtifactKind.LINKED_ENTITY}),
+    )
+    stage3 = _StubStageRunner(
+        name="Stage 3: Global Relation Extraction",
+        phase_key="global_relations",
+        reads_kinds=frozenset({ArtifactKind.LINKED_ENTITY}),
+        writes_kinds=frozenset({ArtifactKind.GLOBAL_RELATION}),
+    )
+    pipeline = Pipeline(phases=[stage1, stage2, stage3], config=cfg)
+
+    doc_path = tmp_path / "sample.md"
+    doc_path.write_text("# Title\nText.", encoding="utf-8")
+    p_input = PipelineInput(source_paths=[str(doc_path)])
+
+    res1 = await pipeline.run(p_input, run_id="run-1")
+    assert res1.manifest.status.value == "completed"
+    assert (stage1.run_count, stage2.run_count, stage3.run_count) == (1, 1, 1)
+
+    res2 = await pipeline.run_from_stage("entity_discovery", p_input, run_id="run-2")
+    assert res2.manifest.status.value == "completed"
+    assert res2.report.reused_phase_ordinals == [1]
+    assert res2.report.invalidated_phase_ordinals == [2, 3]
+    assert (stage1.run_count, stage2.run_count, stage3.run_count) == (1, 2, 2)
+
+    res3 = await pipeline.resume_from_run(
+        "run-2", p_input, from_stage="global_relations"
+    )
+    assert res3.manifest.status.value == "completed"
+    assert res3.report.reused_phase_ordinals == [1, 2]
+    assert res3.report.invalidated_phase_ordinals == [3]
+    assert (stage1.run_count, stage2.run_count, stage3.run_count) == (1, 2, 3)
+
+    with pytest.raises(
+        ValueError,
+        match=r"Unknown stage_key 'nonexistent_stage'.*ingestion.*entity_discovery.*global_relations",
+    ):
+        await pipeline.run_from_stage("nonexistent_stage", p_input)
+
+    with pytest.raises(
+        ValueError,
+        match=r"Unknown stage_key 'phase4'.*ingestion.*entity_discovery.*global_relations",
+    ):
+        await pipeline.resume_from_run("run-2", p_input, from_stage="phase4")

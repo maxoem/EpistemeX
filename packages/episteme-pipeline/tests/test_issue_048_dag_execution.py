@@ -121,7 +121,7 @@ def test_manifest_phase_config_fingerprints_semantic_keying(
     cfg.execution.artifacts_dir = str(tmp_path / "artifacts")
 
     p1 = StubValidPhase(
-        "Phase 1", "phase1", writes_kinds=frozenset({ArtifactKind.DOCUMENT})
+        "Stage 1", "ingestion", writes_kinds=frozenset({ArtifactKind.DOCUMENT})
     )
     p_custom = StubValidPhase(
         "Custom Post-Processor",
@@ -140,7 +140,7 @@ def test_manifest_phase_config_fingerprints_semantic_keying(
 
     fps = pipeline.engine.phase_config_fingerprints()
     assert fps["custom_eval"] == "sha256-custom-config-v1"
-    assert "phase1" in fps
+    assert "ingestion" in fps
 
     manifest = pipeline.engine.build_manifest(
         run_id="run-test",
@@ -151,8 +151,8 @@ def test_manifest_phase_config_fingerprints_semantic_keying(
     assert (
         manifest.phase_config_fingerprints["custom_eval"] == "sha256-custom-config-v1"
     )
-    assert "phase1" in manifest.phase_config_fingerprints
-    assert set(manifest.phase_config_fingerprints.keys()) == {"phase1", "custom_eval"}
+    assert "ingestion" in manifest.phase_config_fingerprints
+    assert set(manifest.phase_config_fingerprints.keys()) == {"ingestion", "custom_eval"}
 
 
 @pytest.mark.asyncio

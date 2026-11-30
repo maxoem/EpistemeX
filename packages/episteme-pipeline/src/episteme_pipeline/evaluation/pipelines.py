@@ -45,7 +45,7 @@ from episteme_pipeline.phases.phase4_entity_maturation import (
 )
 from episteme_pipeline.phases.phase6_theorynet import Phase6Runner
 from episteme_pipeline.pipeline import Pipeline
-from episteme_pipeline.protocols.extractors import ensure_embedding_model
+from episteme_pipeline.protocols.extraction_strategies import ensure_embedding_model
 
 
 class _MockOfflineEmbeddingModel:

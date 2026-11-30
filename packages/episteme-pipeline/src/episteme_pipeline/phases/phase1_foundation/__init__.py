@@ -26,7 +26,7 @@ from pathlib import Path
 from typing import Any
 
 from episteme_contracts.domain import L1Chunk, L1Document
-from episteme_contracts.protocols.extractors import EmbeddingModel
+from episteme_contracts.protocols.models import EmbeddingModel
 from episteme_contracts.protocols.phase import PipelineInput
 from episteme_contracts.schema import StructuralRelationType
 
@@ -68,8 +68,8 @@ logger = logging.getLogger(__name__)
 
 
 class Phase1Runner(PhaseRunner[PipelineInput]):
-    name = "Phase 1: Data Foundation"
-    phase_key = "phase1"
+    name = "Stage 1: Span-Grounded Ingestion"
+    phase_key = "ingestion"
     input_view = None
     reads_kinds = frozenset()
     writes_kinds = frozenset({ArtifactKind.DOCUMENT, ArtifactKind.CHUNK})

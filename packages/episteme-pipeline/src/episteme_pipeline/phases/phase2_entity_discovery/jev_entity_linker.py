@@ -22,7 +22,7 @@ from episteme_contracts.protocols.decision import (
     DecisionEngine,
     ensure_decision_engine,
 )
-from episteme_contracts.protocols.extractors import EmbeddingModel
+from episteme_contracts.protocols.models import EmbeddingModel
 from episteme_contracts.protocols.query import GraphReader
 
 from episteme_pipeline.decision.cascade import (
@@ -34,7 +34,7 @@ from episteme_pipeline.events.context import get_event_emitter
 from episteme_pipeline.phases.phase2_entity_discovery.candidate_cache import (
     CandidateEmbeddingCache,
 )
-from episteme_pipeline.protocols.extractors import (
+from episteme_pipeline.protocols.extraction_strategies import (
     EntityLinker,
     as_tensor,
     ensure_embedding_model,

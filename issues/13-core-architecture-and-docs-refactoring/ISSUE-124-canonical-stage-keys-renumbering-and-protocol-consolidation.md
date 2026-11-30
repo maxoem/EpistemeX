@@ -6,7 +6,7 @@
 | **Domain / Category** | `13-Core Architecture & Docs Refactoring` (Wave 2 — Workflow Naming, Resumption API & Protocol Hygiene) |
 | **Target Package(s)** | `packages/episteme-contracts` (`protocols/`), `packages/episteme-pipeline` (`pipeline.py`, `runtime/`, `phases/`, `protocols/`, `config.py`), [`zensical.toml`](../../zensical.toml), `docs/` |
 | **Priority** | **High** (Eliminates Off-by-One `run_from_phase(4)` Trap & Protocol Module Collisions) |
-| **Status** | `Open` |
+| **Status** | `Implemented` |
 | **Roadmap Horizon** | Horizon 1 & 2 |
 | **Prerequisites** | [ISSUE-122](ISSUE-122-slim-pipeline-extras-run-contracts-and-studio-decoupling.md), [ISSUE-123](ISSUE-123-self-contained-post-forward-lineage-and-extension-consolidation.md) |
 | **Governing ADR & Plan** | [ADR-0026 Proposal](ADR-0026-PROPOSAL-contract-first-workspace-modular-runtime-and-systems-first-framing.md) \| [Execution Plan (`WP-9`)](EXECUTION-PLAN.md) |
@@ -62,7 +62,7 @@ Eliminate module-name collisions between `episteme-contracts` and `episteme-pipe
 
 ## 3. Acceptance Criteria
 
-- [ ] All 8 forward stages expose sequential `Stage 1`–`Stage 8` labels and canonical machine `stage_key`s (`ingestion` .. `theorynet_equilibrium`) across `WorkflowDAG`, `PhaseRunner`, `RunPhaseRecord`, and `zensical.toml`.
-- [ ] `Pipeline.run_from_phase` is replaced by `Pipeline.run_from_stage(stage_key: str, ...)` and `Pipeline.resume_from_run(..., from_stage: str | None = None)` (`[NO LEGACY]`), validated against `WorkflowDAG` keys.
-- [ ] Zero colliding `protocols/*.py` module names exist between `episteme_contracts` and `episteme_pipeline` (`episteme_contracts.protocols.models` vs. `episteme_pipeline.protocols.extraction_strategies`), and stale `Pipeline.for_task` docstring references in `protocols/` are removed.
-- [ ] All workspace tests, Ruff checks, and architecture boundary tests pass via `rtk uv run pytest` and `rtk uv run ruff check .`.
+- [x] All 8 forward stages expose sequential `Stage 1`–`Stage 8` labels and canonical machine `stage_key`s (`ingestion` .. `theorynet_equilibrium`) across `WorkflowDAG`, `PhaseRunner`, `RunPhaseRecord`, and `zensical.toml`.
+- [x] `Pipeline.run_from_phase` is replaced by `Pipeline.run_from_stage(stage_key: str, ...)` and `Pipeline.resume_from_run(..., from_stage: str | None = None)` (`[NO LEGACY]`), validated against `WorkflowDAG` keys.
+- [x] Zero colliding `protocols/*.py` module names exist between `episteme_contracts` and `episteme_pipeline` (`episteme_contracts.protocols.models` vs. `episteme_pipeline.protocols.extraction_strategies`), and stale `Pipeline.for_task` docstring references in `protocols/` are removed.
+- [x] All workspace tests, Ruff checks, and architecture boundary tests pass via `rtk uv run pytest` and `rtk uv run ruff check .`.

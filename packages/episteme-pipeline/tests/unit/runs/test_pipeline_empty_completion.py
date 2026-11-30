@@ -102,7 +102,7 @@ async def test_pipeline_completes_with_no_entities() -> None:
 
 @pytest.mark.asyncio
 async def test_pipeline_accepts_explicit_run_id() -> None:
-    """Verify that pipeline.run and run_from_phase accept and preserve an explicit run_id.
+    """Verify that pipeline.run and run_from_stage accept and preserve an explicit run_id.
 
     Parameters
     ----------
@@ -147,8 +147,8 @@ async def test_pipeline_accepts_explicit_run_id() -> None:
         assert (runs_dir / f"{custom_run_id}.json").exists()
 
         custom_phase_run_id = "phase-resume-trace-67890"
-        phase_result = await pipeline.run_from_phase(
-            1, input_data, run_id=custom_phase_run_id
+        phase_result = await pipeline.run_from_stage(
+            "phase1", input_data, run_id=custom_phase_run_id
         )
         assert phase_result.manifest.run_id == custom_phase_run_id
         assert (runs_dir / f"{custom_phase_run_id}.json").exists()

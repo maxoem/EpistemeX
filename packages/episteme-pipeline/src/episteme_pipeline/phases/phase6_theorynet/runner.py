@@ -69,8 +69,8 @@ class Phase6Runner(PhaseRunner[Phase4ArtifactsView]):
         projection to emit :class:`EpistemicDeficitArtifact` signals.
     """
 
-    name = "Phase 6: TheoryNet Projection"
-    phase_key = "phase6"
+    name = "Stage 8: TheoryNet Equilibrium & Projection"
+    phase_key = "theorynet_equilibrium"
     input_view = Phase4ArtifactsView
     reads_kinds = frozenset(
         {

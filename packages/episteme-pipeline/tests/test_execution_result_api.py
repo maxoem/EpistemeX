@@ -181,7 +181,7 @@ async def test_resume_from_run_returns_execution_result(tmp_path: Path, graph_st
     execution = await pipeline.resume_from_run(
         "run-old",
         PipelineInput(source_paths=["docs/example.md"]),
-        from_phase=1,
+        from_stage="phase1",
     )
 
     assert isinstance(execution, ExecutionResult)

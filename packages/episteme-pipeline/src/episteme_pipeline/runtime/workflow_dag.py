@@ -201,7 +201,7 @@ class WorkflowDAG(Fingerprintable):
         return len(self._nodes)
 
     def phase_boundaries(self) -> list[tuple[int, str]]:
-        """Return ``(ordinal, phase_name)`` boundaries for all workflow nodes.
+        """Return ``(ordinal, stage_name)`` boundaries for all workflow nodes.
 
         Returns
         -------
@@ -209,6 +209,16 @@ class WorkflowDAG(Fingerprintable):
             1-based ordinal and human-readable runner name pairs.
         """
         return [(node.index, node.runner.name) for node in self._nodes]
+
+    def stage_keys(self) -> tuple[str, ...]:
+        """Return canonical ``stage_key`` identifiers in node order.
+
+        Returns
+        -------
+        tuple of str
+            Ordered tuple of canonical machine stage keys for all workflow nodes.
+        """
+        return tuple(node.phase_key for node in self._nodes)
 
     def get_node(
         self,

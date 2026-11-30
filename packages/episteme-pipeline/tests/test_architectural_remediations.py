@@ -81,13 +81,14 @@ def test_pipeline_for_task_instantiation():
 
     assert len(pipeline.phases) == 9
     phase_names = [p.name for p in pipeline.phases]
-    assert "Phase 1:" in phase_names[0]
-    assert "Phase 2:" in phase_names[1]
-    assert "Phase 3:" in phase_names[2]
-    assert "Phase 3b:" in phase_names[3]
-    assert "Phase 4: Entity Maturation" in phase_names[4]
-    assert "Phase 4: Argument Mining" in phase_names[5]
-    assert "Phase 5" in phase_names[6]
+    assert "Stage 1:" in phase_names[0]
+    assert "Stage 2:" in phase_names[1]
+    assert "Stage 3:" in phase_names[2]
+    assert "Stage 4:" in phase_names[3]
+    assert "Stage 5:" in phase_names[4]
+    assert "Stage 6:" in phase_names[5]
+    assert "Stage 7:" in phase_names[6]
+    assert "Stage 8:" in phase_names[7]
 
 
 def test_phase_config_fingerprints_mapping():
@@ -125,16 +126,16 @@ def test_phase_config_fingerprints_mapping():
 
     cfg_fps = pipeline.engine.phase_config_fingerprints()
     assert len(cfg_fps) == 9
-    # Modifying phase3b config should change fingerprint for phase3b
-    cfg_fps_orig_3b = cfg_fps["phase3b"]
+    # Modifying phase3b config should change fingerprint for entity_consolidation
+    cfg_fps_orig_3b = cfg_fps["entity_consolidation"]
     pipeline.config.phase3b.dense_similarity_threshold = 0.99
     cfg_fps_new = pipeline.engine.phase_config_fingerprints()
-    assert cfg_fps_new["phase3b"] != cfg_fps_orig_3b
-    # Modifying phase4_maturation config should change fingerprint for phase4_maturation
-    cfg_fps_orig_4m = cfg_fps["phase4_maturation"]
+    assert cfg_fps_new["entity_consolidation"] != cfg_fps_orig_3b
+    # Modifying phase4_maturation config should change fingerprint for entity_maturation
+    cfg_fps_orig_4m = cfg_fps["entity_maturation"]
     pipeline.config.phase4_maturation.maturation_top_k = 99
     cfg_fps_new_4m = pipeline.engine.phase_config_fingerprints()
-    assert cfg_fps_new_4m["phase4_maturation"] != cfg_fps_orig_4m
+    assert cfg_fps_new_4m["entity_maturation"] != cfg_fps_orig_4m
 
 
 def test_prompt_fingerprints_includes_entity_synthesis():
@@ -171,7 +172,7 @@ def test_prompt_fingerprints_includes_entity_synthesis():
     )
 
     prompts = pipeline.engine.prompt_fingerprints()
-    assert "entity_synthesis" in prompts.get("phase4_maturation", {})
+    assert "entity_synthesis" in prompts.get("entity_maturation", {})
 
 
 def test_build_phase_input_routing():

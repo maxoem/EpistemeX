@@ -20,7 +20,7 @@ from episteme_contracts.protocols.decision import (
     DecisionScore,
     ModalStrengthResolver,
 )
-from episteme_contracts.protocols.extractors import EmbeddingModel
+from episteme_contracts.protocols.models import EmbeddingModel
 from episteme_contracts.protocols.query import GraphReader
 from episteme_contracts.schema import SchemaConfig
 
@@ -48,7 +48,7 @@ from episteme_pipeline.protocols.argument_mining import (
     ACCClassifier,
     ARCClassifier,
 )
-from episteme_pipeline.protocols.extractors import GlobalRelationExtractor
+from episteme_pipeline.protocols.extraction_strategies import GlobalRelationExtractor
 from episteme_pipeline.protocols.graph_store import PhaseCheckpointStore
 from episteme_pipeline.runs.fingerprints import fingerprint_method
 from episteme_pipeline.utils.similarity import dynamic_k_effective

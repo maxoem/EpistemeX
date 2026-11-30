@@ -40,7 +40,7 @@ from episteme_contracts.protocols.decision import (
     DecisionNoulResult,
     DecisionScore,
 )
-from episteme_contracts.protocols.extractors import EmbeddingModel, RelationReranker
+from episteme_contracts.protocols.models import EmbeddingModel, RelationReranker
 from episteme_contracts.protocols.phase import PipelineInput
 from episteme_contracts.runs import RunManifest
 from episteme_contracts.schema import DEFAULT_SCHEMA, SchemaConfig
@@ -258,7 +258,9 @@ def test_refinement_prompts_registered_and_fingerprinted_only_when_active(
     ).prompt_fingerprints()
     assert "refinement" not in fps_off
     expected_forward_keys = set(fps_off.keys())
-    assert {"phase2", "phase3", "phase4"}.issubset(expected_forward_keys)
+    assert {"entity_discovery", "global_relations", "argument_mining"}.issubset(
+        expected_forward_keys
+    )
 
     cfg_on = cfg_off.model_copy(
         update={
@@ -301,7 +303,7 @@ def test_refinement_prompts_registered_and_fingerprinted_only_when_active(
         fps_mutated["refinement"]["premise_recovery"]
         != fps_on["refinement"]["premise_recovery"]
     )
-    assert fps_mutated["phase2"] == fps_on["phase2"]
+    assert fps_mutated["entity_discovery"] == fps_on["entity_discovery"]
 
 
 # ---------------------------------------------------------------------------

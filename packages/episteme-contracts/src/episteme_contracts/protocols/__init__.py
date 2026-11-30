@@ -13,7 +13,7 @@ from episteme_contracts.protocols.decision import (
     ensure_decision_question,
     ensure_modal_strength_resolver,
 )
-from episteme_contracts.protocols.extractors import (
+from episteme_contracts.protocols.models import (
     CrossEncoder,
     EmbeddingModel,
     RelationReranker,

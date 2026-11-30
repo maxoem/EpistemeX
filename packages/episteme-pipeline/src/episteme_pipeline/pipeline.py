@@ -298,19 +298,20 @@ class Pipeline:
             input=input, run_id=run_id, parent_run_id=parent_run_id
         )
 
-    async def run_from_phase(
+    async def run_from_stage(
         self,
-        phase_number: int,
+        stage_key: str,
         input: PipelineInput | None = None,
         run_id: str | None = None,
         parent_run_id: str | None = None,
     ) -> ExecutionResult:
-        """Execute or resume the pipeline starting from a specific phase boundary.
+        """Execute or resume the pipeline starting from a canonical stage key.
 
         Parameters
         ----------
-        phase_number : int
-            The 1-based index of the phase runner to start or resume from.
+        stage_key : str
+            Canonical stage machine key registered on the workflow DAG
+            (e.g., ``'ingestion'``, ``'entity_discovery'``, ``'argument_mining'``).
         input : PipelineInput or None, optional
             The pipeline input. If None, input paths are recovered from the latest
             manifest.
@@ -323,9 +324,14 @@ class Pipeline:
         -------
         ExecutionResult
             Execution result containing the run manifest and report.
+
+        Raises
+        ------
+        ValueError
+            If ``stage_key`` does not match any stage in ``self.workflow``.
         """
-        return await self.engine.run_from_phase(
-            phase_number=phase_number,
+        return await self.engine.run_from_stage(
+            stage_key=stage_key,
             input=input,
             run_id=run_id,
             parent_run_id=parent_run_id,
@@ -335,11 +341,26 @@ class Pipeline:
         self,
         run_id: str,
         input: PipelineInput,
-        from_phase: int | None = None,
+        from_stage: str | None = None,
     ) -> ExecutionResult:
-        """Resume pipeline execution from a prior run within observability context."""
+        """Resume pipeline execution from a prior run within observability context.
+
+        Parameters
+        ----------
+        run_id : str
+            Prior run identifier to resume from.
+        input : PipelineInput
+            Pipeline input contract.
+        from_stage : str or None, optional
+            Canonical stage key to start execution from; defaults to the first stage.
+
+        Returns
+        -------
+        ExecutionResult
+            Execution result containing the run manifest and report.
+        """
         return await self.engine.resume_from_run(
-            run_id=run_id, input=input, from_phase=from_phase
+            run_id=run_id, input=input, from_stage=from_stage
         )
 
     async def diff_artifacts(

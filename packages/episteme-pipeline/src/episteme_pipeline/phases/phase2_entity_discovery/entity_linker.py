@@ -23,7 +23,7 @@ import logging
 from episteme_contracts.domain import L2Entity
 from episteme_contracts.protocols.query import GraphReader
 
-from episteme_pipeline.protocols.extractors import EntityLinker
+from episteme_pipeline.protocols.extraction_strategies import EntityLinker
 
 logger = logging.getLogger(__name__)
 

@@ -4,7 +4,7 @@ import pytest
 import torch
 from episteme_contracts.domain import L2Entity, L2Triple, SubGraph
 from episteme_contracts.events import UnlinkableMentionError
-from episteme_contracts.protocols.extractors import CrossEncoder, EmbeddingModel
+from episteme_contracts.protocols.models import CrossEncoder, EmbeddingModel
 from episteme_pipeline.phases.phase2_entity_discovery.mention_context_injector import (
     DefaultMentionContextInjector,
 )
@@ -304,7 +304,7 @@ async def test_embedding_model_protocol_adherence():
 @pytest.mark.asyncio
 async def test_ensure_embedding_model_normalises_sync_encoders():
     """A sync, tensor-returning encoder is adapted; async models pass through."""
-    from episteme_pipeline.protocols.extractors import (
+    from episteme_pipeline.protocols.extraction_strategies import (
         SyncEncoderEmbeddingModel,
         ensure_embedding_model,
     )
@@ -343,7 +343,7 @@ async def test_ensure_embedding_model_normalises_sync_encoders():
 
 def test_ensure_embedding_model_rejects_incompatible_objects():
     """Configuration-time TypeError beats an AttributeError inside a gather()."""
-    from episteme_pipeline.protocols.extractors import ensure_embedding_model
+    from episteme_pipeline.protocols.extraction_strategies import ensure_embedding_model
 
     class NotAnEmbedder:
         pass

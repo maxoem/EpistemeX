@@ -15,6 +15,7 @@ from episteme_pipeline.prompts.providers import (
 from episteme_studio.adapters.config_adapter import (
     DEFAULT_PHASE_ARTIFACT_ESTIMATES,
     PHASE_INDEX_TO_NAME,
+    PHASE_INDEX_TO_STAGE_KEY,
     ConfigAdapter,
 )
 from episteme_studio.domain.config import (
@@ -264,8 +265,10 @@ class ConfigService:
             prior_phase_fps = parent_manifest.get("phase_config_fingerprints", {})
             for ordinal in range(1, 9):
                 key = f"phase_{ordinal}"
+                stage_key = PHASE_INDEX_TO_STAGE_KEY.get(ordinal, key)
                 prior_fp = (
-                    prior_phase_fps.get(key)
+                    prior_phase_fps.get(stage_key)
+                    or prior_phase_fps.get(key)
                     or prior_phase_fps.get(str(ordinal))
                     or fps_before.get(ordinal)
                 )

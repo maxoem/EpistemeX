@@ -34,7 +34,7 @@ from episteme_pipeline.phases.phase4_argument_mining.pairing import (
 from episteme_pipeline.prompts.default_prompts import ARC_DIRECT_PROMPT
 from episteme_pipeline.prompts.input_formatters import format_component_type_with_scope
 from episteme_pipeline.protocols.argument_mining import ARCClassifier
-from episteme_pipeline.protocols.extractors import GlobalRelationExtractor
+from episteme_pipeline.protocols.extraction_strategies import GlobalRelationExtractor
 from episteme_pipeline.protocols.graph_store import (
     NoOpCheckpointStore,
     PhaseCheckpointStore,
@@ -250,7 +250,9 @@ class TAGARCClassifier(ARCClassifier):
             else self.checkpoint_store
         )
         effective_phase_tag = (
-            f"phase4_arc:{lineage_fingerprint}" if lineage_fingerprint else "phase4_arc"
+            f"argument_mining_arc:{lineage_fingerprint}"
+            if lineage_fingerprint
+            else "argument_mining_arc"
         )
 
         async def _eval_pair(

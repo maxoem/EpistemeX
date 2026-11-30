@@ -790,27 +790,27 @@ class ExecutionConfig(BaseModel):
     artifacts_dir: str = ".pipeline_artifacts"
 
     def should_persist_artifacts(self, phase_key: str) -> bool:
-        """Check whether artifacts should be persisted for a given phase key.
+        """Check whether artifacts should be persisted for a given canonical stage key.
 
         Parameters
         ----------
         phase_key : str
-            The phase identifier (e.g. 'phase1', 'phase2', etc.).
+            Canonical stage identifier (e.g. ``'ingestion'``, ``'entity_discovery'``).
 
         Returns
         -------
         bool
-            True if persistence is enabled for this phase, False otherwise.
+            True if persistence is enabled for this stage, False otherwise.
         """
         mapping: dict[str, bool] = {
-            "phase1": self.persist_phase1_artifacts,
-            "phase2": self.persist_phase2_artifacts,
-            "phase3": self.persist_phase3_artifacts,
-            "phase3b": self.persist_phase3b_artifacts,
-            "phase4_maturation": self.persist_phase4_maturation_artifacts,
-            "phase4": self.persist_phase4_artifacts,
-            "phase5": self.persist_phase5_artifacts,
-            "phase6": self.persist_phase6_artifacts,
+            "ingestion": self.persist_phase1_artifacts,
+            "entity_discovery": self.persist_phase2_artifacts,
+            "global_relations": self.persist_phase3_artifacts,
+            "entity_consolidation": self.persist_phase3b_artifacts,
+            "entity_maturation": self.persist_phase4_maturation_artifacts,
+            "argument_mining": self.persist_phase4_artifacts,
+            "cross_doc_fusion": self.persist_phase5_artifacts,
+            "theorynet_equilibrium": self.persist_phase6_artifacts,
             "theoretical_enrichment": self.persist_theoretical_enrichment_artifacts,
             "refinement": self.persist_refinement_artifacts,
         }
@@ -931,6 +931,20 @@ class DecisionEngineConfig(BaseModel):
         return self.conformal_alpha
 
 
+CONFIG_ATTR_TO_STAGE_KEY: dict[str, str] = {
+    "phase1": "ingestion",
+    "phase2": "entity_discovery",
+    "phase3": "global_relations",
+    "phase3b": "entity_consolidation",
+    "phase4_maturation": "entity_maturation",
+    "phase4": "argument_mining",
+    "phase5": "cross_doc_fusion",
+    "phase6": "theorynet_equilibrium",
+    "theoretical_enrichment": "theoretical_enrichment",
+    "refinement": "refinement",
+}
+
+
 class PipelineConfig(BaseModel):
     """
     Top-level pipeline configuration. Each phase receives only its sub-config.
@@ -986,27 +1000,27 @@ class PipelineConfig(BaseModel):
         return self.models.reranker_model
 
     def get_phase_config(self, phase_key: str) -> BaseModel | None:
-        """Retrieve the configuration model for a phase key without reflection.
+        """Retrieve the configuration model for a canonical stage key without reflection.
 
         Parameters
         ----------
         phase_key : str
-            The phase identifier.
+            Canonical stage identifier (e.g. ``'ingestion'``, ``'argument_mining'``).
 
         Returns
         -------
         BaseModel or None
-            The corresponding phase config model, or None if unknown.
+            The corresponding stage config model, or None if unknown.
         """
         mapping: dict[str, BaseModel] = {
-            "phase1": self.phase1,
-            "phase2": self.phase2,
-            "phase3": self.phase3,
-            "phase3b": self.phase3b,
-            "phase4_maturation": self.phase4_maturation,
-            "phase4": self.phase4,
-            "phase5": self.phase5,
-            "phase6": self.phase6,
+            "ingestion": self.phase1,
+            "entity_discovery": self.phase2,
+            "global_relations": self.phase3,
+            "entity_consolidation": self.phase3b,
+            "entity_maturation": self.phase4_maturation,
+            "argument_mining": self.phase4,
+            "cross_doc_fusion": self.phase5,
+            "theorynet_equilibrium": self.phase6,
             "theoretical_enrichment": self.theoretical_enrichment,
             "refinement": self.refinement,
         }

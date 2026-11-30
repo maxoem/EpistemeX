@@ -81,7 +81,7 @@ from episteme_pipeline.post_processing.theoretical_enrichment.projectors import 
     GenericTheoryProjector,
 )
 from episteme_pipeline.protocols.argument_mining import ARCClassifier
-from episteme_pipeline.protocols.extractors import (
+from episteme_pipeline.protocols.extraction_strategies import (
     NERExtractor,
 )
 from episteme_pipeline.protocols.prompts import PromptContextual

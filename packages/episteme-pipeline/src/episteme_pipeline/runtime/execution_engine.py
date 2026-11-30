@@ -600,19 +600,63 @@ class ArtifactExecutionEngine:
                 invalidation_decision=decision,
             )
 
-    async def run_from_phase(
+    def _resolve_stage_ordinal(self, stage_key: str) -> int:
+        """Resolve a canonical ``stage_key`` to its 1-based workflow node ordinal.
+
+        Parameters
+        ----------
+        stage_key : str
+            Canonical stage key registered on ``self.workflow``.
+
+        Returns
+        -------
+        int
+            1-based ordinal index of the matching workflow node.
+
+        Raises
+        ------
+        ValueError
+            If ``stage_key`` is not present in ``self.workflow``.
+        """
+        node_by_key = {entry.phase_key: entry for entry in self.workflow.nodes}
+        if stage_key not in node_by_key:
+            valid_keys = list(node_by_key)
+            raise ValueError(
+                f"Unknown stage_key {stage_key!r}. Valid canonical stage keys: {valid_keys}"
+            )
+        return node_by_key[stage_key].index
+
+    async def run_from_stage(
         self,
-        phase_number: int,
+        stage_key: str,
         input: PipelineInput | None = None,
         run_id: str | None = None,
         parent_run_id: str | None = None,
     ) -> ExecutionResult:
-        """Execute or resume the workflow starting from a specific phase boundary."""
-        valid_ordinals = {entry.index for entry in self.workflow.nodes}
-        if phase_number not in valid_ordinals:
-            raise ValueError(
-                f"Invalid phase boundary {phase_number}. Valid boundaries: {self.workflow.phase_boundaries()}"
-            )
+        """Execute or resume the workflow starting from a canonical stage key.
+
+        Parameters
+        ----------
+        stage_key : str
+            Canonical machine key of the workflow stage to start from.
+        input : PipelineInput or None, optional
+            Pipeline input; recovered from the prior manifest when ``None``.
+        run_id : str or None, optional
+            Explicit run identifier for this execution.
+        parent_run_id : str or None, optional
+            Optional parent run identifier to reuse/hydrate from.
+
+        Returns
+        -------
+        ExecutionResult
+            Final manifest and run report.
+
+        Raises
+        ------
+        ValueError
+            If ``stage_key`` is unknown or no prior manifest/input is available.
+        """
+        target_ordinal = self._resolve_stage_ordinal(stage_key)
         latest = (
             (
                 self.manifest_store.read_manifest(parent_run_id)
@@ -640,23 +684,23 @@ class ArtifactExecutionEngine:
             if parent_run_id:
                 manifest.parent_run_id = parent_run_id
             decision = await self.choose_reuse_source(manifest)
-            effective_start = phase_number
+            effective_start = target_ordinal
             if (
-                phase_number in decision.reused_phase_ordinals
+                target_ordinal in decision.reused_phase_ordinals
                 and decision.invalidated_phase_ordinals
             ):
                 effective_start = min(
-                    phase_number, decision.invalidated_phase_ordinals[0]
+                    target_ordinal, decision.invalidated_phase_ordinals[0]
                 )
 
             forced_reused = [
                 ordinal
                 for ordinal in decision.reused_phase_ordinals
-                if ordinal < phase_number
+                if ordinal < target_ordinal
             ]
             forced_invalidated = sorted(
                 set(decision.invalidated_phase_ordinals)
-                | set(range(phase_number, len(self.workflow.nodes) + 1))
+                | set(range(target_ordinal, len(self.workflow.nodes) + 1))
             )
             decision = InvalidationDecision(
                 resume_point=decision.resume_point,
@@ -665,7 +709,7 @@ class ArtifactExecutionEngine:
                 reason=(
                     decision.reason
                     if forced_invalidated == decision.invalidated_phase_ordinals
-                    else f"run-from-phase:{phase_number}"
+                    else f"run-from-stage:{stage_key}"
                 ),
             )
             allow_hydration = self.config.execution.allow_artifact_hydration
@@ -694,31 +738,52 @@ class ArtifactExecutionEngine:
         self,
         run_id: str,
         input: PipelineInput,
-        from_phase: int | None = None,
+        from_stage: str | None = None,
     ) -> ExecutionResult:
-        """Resume workflow execution from a prior run within observability context."""
+        """Resume workflow execution from a prior run within observability context.
+
+        Parameters
+        ----------
+        run_id : str
+            Prior run identifier to resume from.
+        input : PipelineInput
+            Pipeline input contract.
+        from_stage : str or None, optional
+            Canonical stage key to start execution from; defaults to the first stage.
+
+        Returns
+        -------
+        ExecutionResult
+            Final manifest and run report.
+
+        Raises
+        ------
+        ValueError
+            If ``from_stage`` is provided and not present in ``self.workflow``.
+        """
+        start_ordinal = (
+            1 if from_stage is None else self._resolve_stage_ordinal(from_stage)
+        )
         target_run_id = f"run-resume-{run_id}"
         with self.run_observability_scope(target_run_id):
             manifest = self.build_manifest(run_id=target_run_id, pipeline_input=input)
-            if from_phase is None:
-                from_phase = 1
             decision = InvalidationDecision(
                 resume_point=ResumePoint(run_id=run_id),
-                reused_phase_ordinals=[i for i in range(1, from_phase)],
+                reused_phase_ordinals=[i for i in range(1, start_ordinal)],
                 invalidated_phase_ordinals=[
-                    i for i in range(from_phase, len(self.workflow.nodes) + 1)
+                    i for i in range(start_ordinal, len(self.workflow.nodes) + 1)
                 ],
                 reason="explicit-resume-boundary",
             )
             if decision.reused_phase_ordinals:
                 manifest.parent_run_id = run_id
             previous_collection = await self.hydrate_previous_collection(
-                from_phase, source_run_id=run_id
+                start_ordinal, source_run_id=run_id
             )
             return await self.execute(
                 run_id=target_run_id,
                 manifest=manifest,
-                start_index=from_phase,
+                start_index=start_ordinal,
                 pipeline_input=input,
                 initial_previous_collection=previous_collection,
                 invalidation_decision=decision,

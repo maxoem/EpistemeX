@@ -33,7 +33,7 @@ from episteme_pipeline.decision.cascade import (
     should_audit_deterministically,
 )
 from episteme_pipeline.events.context import get_event_emitter
-from episteme_pipeline.protocols.extractors import EntityLinker
+from episteme_pipeline.protocols.extraction_strategies import EntityLinker
 from episteme_pipeline.utils.identifiers import dedup_preserve_order, stable_entity_id
 
 logger = logging.getLogger(__name__)

@@ -38,7 +38,7 @@ from episteme_contracts.domain import (
 )
 from episteme_contracts.events import UnlinkableMentionError
 from episteme_contracts.protocols.decision import DecisionEngine
-from episteme_contracts.protocols.extractors import CrossEncoder, EmbeddingModel
+from episteme_contracts.protocols.models import CrossEncoder, EmbeddingModel
 from episteme_contracts.protocols.query import GraphReader
 from episteme_contracts.schema import (
     SchemaConfig,
@@ -77,7 +77,7 @@ from episteme_pipeline.phases.phase2_entity_discovery.sota_entity_linker import 
 from episteme_pipeline.phases.phase2_entity_discovery.working_memory import (
     EpisodicWorkingMemoryManager,
 )
-from episteme_pipeline.protocols.extractors import EntityLinker, NERExtractor
+from episteme_pipeline.protocols.extraction_strategies import EntityLinker, NERExtractor
 from episteme_pipeline.protocols.graph_store import (
     GraphWriter,
     NoOpCheckpointStore,
@@ -93,7 +93,7 @@ from episteme_pipeline.runtime.batch_executor import (
 
 logger = logging.getLogger(__name__)
 
-_PHASE_TAG = "phase2"
+_PHASE_TAG = "entity_discovery"
 
 type _ChunkDiscoveryStepOutput = tuple[
     list[tuple[L2Entity, str | None]],
@@ -125,8 +125,8 @@ class SystematicChunkFailure(RuntimeError):
 
 
 class Phase2Runner(PhaseRunner[Phase1ArtifactsView]):
-    name = "Phase 2: Entity & Local Relation Discovery"
-    phase_key = "phase2"
+    name = "Stage 2: Entity & Local Relation Discovery"
+    phase_key = "entity_discovery"
     input_view = Phase1ArtifactsView
     reads_kinds = frozenset({ArtifactKind.DOCUMENT, ArtifactKind.CHUNK})
     writes_kinds = frozenset(

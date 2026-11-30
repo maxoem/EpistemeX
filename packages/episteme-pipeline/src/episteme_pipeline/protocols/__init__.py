@@ -7,7 +7,7 @@ from episteme_pipeline.protocols.argument_mining import (
 )
 from episteme_pipeline.protocols.data_source import DataSourceAdapter
 from episteme_pipeline.protocols.entity_maturation import ConceptionClustererProtocol
-from episteme_pipeline.protocols.extractors import (
+from episteme_pipeline.protocols.extraction_strategies import (
     EntityLinker,
     GlobalRelationExtractor,
     HuggingFaceEmbeddingModel,

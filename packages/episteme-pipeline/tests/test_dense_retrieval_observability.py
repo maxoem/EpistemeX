@@ -11,7 +11,7 @@ from episteme_contracts.domain import (
     SearchResult,
     SubGraph,
 )
-from episteme_contracts.protocols.extractors import RelationReranker
+from episteme_contracts.protocols.models import RelationReranker
 from episteme_contracts.schema import SchemaConfig
 from episteme_pipeline.config import Phase3Config
 from episteme_pipeline.phases.phase3_global_relations.dense_retrieval_extractor import (

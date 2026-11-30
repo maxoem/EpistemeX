@@ -45,7 +45,7 @@ from episteme_contracts.domain import (
 from episteme_contracts.events import EntityProcessed
 from episteme_contracts.fingerprint import Fingerprintable
 from episteme_contracts.protocols.decision import DecisionEngine
-from episteme_contracts.protocols.extractors import EmbeddingModel
+from episteme_contracts.protocols.models import EmbeddingModel
 from episteme_contracts.schema import DEFAULT_SCHEMA, SchemaConfig
 from pydantic import BaseModel, Field
 
@@ -72,7 +72,7 @@ from episteme_pipeline.phases.phase3_global_relations.dense_retrieval_extractor 
 from episteme_pipeline.phases.phase4_entity_maturation import ConceptionClusterer
 from episteme_pipeline.prompts.models import StructuredPromptBundle
 from episteme_pipeline.protocols.entity_maturation import ConceptionClustererProtocol
-from episteme_pipeline.protocols.extractors import (
+from episteme_pipeline.protocols.extraction_strategies import (
     CandidatePair,
     GlobalRelationExtractor,
     ensure_embedding_model,

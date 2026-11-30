@@ -843,7 +843,7 @@ def test_dynamic_workflow_dag_order_independent_sorting_and_class_based_phase_se
     assert dag.get_node(Phase4Runner).runner is p4
     assert dag.get_node("Phase4Runner").runner is p4
     assert dag.get_node(p4).runner is p4
-    assert dag.get_node("phase4").runner is p4
+    assert dag.get_node("argument_mining").runner is p4
 
     # ConformalCalibrator resolves allocated alpha by PhaseRunner class or class name with zero _STAGE_ALIASES
     assert not hasattr(ConformalCalibrator, "_STAGE_ALIASES")
@@ -858,7 +858,7 @@ def test_dynamic_workflow_dag_order_independent_sorting_and_class_based_phase_se
     assert calibrator.get_allocated_alpha(
         Phase3bLatentConsolidationRunner
     ) == pytest.approx(0.01)
-    assert calibrator.get_allocated_alpha("phase3b") == pytest.approx(0.01)
+    assert calibrator.get_allocated_alpha("entity_consolidation") == pytest.approx(0.01)
     assert calibrator.get_allocated_alpha("p3b_merge") == pytest.approx(0.01)
     assert calibrator.get_allocated_alpha(Phase4Runner) == pytest.approx(0.03)
     assert calibrator.get_allocated_alpha("Phase4Runner") == pytest.approx(0.03)

@@ -199,3 +199,25 @@ def test_optional_extras_and_leaf_package_isolation() -> None:
         "episteme-contracts"
         in metrics_data["project"]["optional-dependencies"]["contracts"]
     )
+
+
+def test_disjoint_protocol_module_names_between_contracts_and_pipeline() -> None:
+    """Enforce zero colliding protocol module filenames between contracts and pipeline."""
+    contracts_protocols = (
+        PACKAGES_DIR / "episteme-contracts" / "src" / "episteme_contracts" / "protocols"
+    )
+    pipeline_protocols = (
+        PACKAGES_DIR / "episteme-pipeline" / "src" / "episteme_pipeline" / "protocols"
+    )
+    contracts_mods = {
+        p.name for p in contracts_protocols.glob("*.py") if p.name != "__init__.py"
+    }
+    pipeline_mods = {
+        p.name for p in pipeline_protocols.glob("*.py") if p.name != "__init__.py"
+    }
+    overlap = sorted(contracts_mods & pipeline_mods)
+    assert overlap == [], f"Colliding protocol module names: {overlap}"
+    assert "models.py" in contracts_mods
+    assert "extractors.py" not in contracts_mods
+    assert "extraction_strategies.py" in pipeline_mods
+    assert "extractors.py" not in pipeline_mods
