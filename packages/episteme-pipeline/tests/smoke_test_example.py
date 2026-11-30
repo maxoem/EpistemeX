@@ -12,7 +12,7 @@ def test_imports():
     print("Testing example script imports...")
 
     # Core imports from example
-    from episteme_pipeline.runs.models import RunManifest, RunReport, RunStatus
+    from episteme_contracts.runs import RunManifest, RunReport, RunStatus
     from episteme_pipeline.runs.observability import LangfusePublisher
     from episteme_pipeline.runs.reporting import (
         format_json,

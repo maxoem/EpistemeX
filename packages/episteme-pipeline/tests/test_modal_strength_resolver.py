@@ -11,13 +11,16 @@ Verifies:
 from __future__ import annotations
 
 import pytest
-from episteme_pipeline.config import ModalResolverConfig
-from episteme_pipeline.contracts.domain import (
+from episteme_contracts.domain import (
     EpistemicStatus,
     ScopeType,
     TheoryAtom,
     TheoryNet,
 )
+from episteme_contracts.events import ModalStrengthResolved
+from episteme_contracts.protocols.decision import ensure_modal_strength_resolver
+from episteme_contracts.schema import SchemaConfig
+from episteme_pipeline.config import ModalResolverConfig
 from episteme_pipeline.decision.mock import MockJevDecisionEngine
 from episteme_pipeline.decision.modal_resolver import (
     DecisionEngineModalResolver,
@@ -26,12 +29,7 @@ from episteme_pipeline.decision.modal_resolver import (
 )
 from episteme_pipeline.events.bus import SimpleEventEmitter
 from episteme_pipeline.events.context import use_event_emitter
-from episteme_pipeline.events.models import ModalStrengthResolved
 from episteme_pipeline.projection.theorynet_projector import TheoryNetProjector
-from episteme_pipeline.protocols.modality import (
-    ensure_modal_strength_resolver,
-)
-from episteme_pipeline.schema.default_schema import SchemaConfig
 
 
 class TestStructuralistModalResolver:
@@ -182,7 +180,7 @@ class TestHybridModalResolver:
 
         class MockOverconfidentEngine:
             async def evaluate_choice(self, state, question, options, alpha=None):
-                from episteme_pipeline.protocols.decision import DecisionScore
+                from episteme_contracts.protocols.decision import DecisionScore
 
                 # Returns 0.99 certainty
                 return DecisionScore(
@@ -219,7 +217,7 @@ class TestHybridModalResolver:
 
         class MockUnderconfidentEngine:
             async def evaluate_choice(self, state, question, options, alpha=None):
-                from episteme_pipeline.protocols.decision import DecisionScore
+                from episteme_contracts.protocols.decision import DecisionScore
 
                 # Returns 0.20 certainty
                 return DecisionScore(
@@ -258,7 +256,7 @@ class TestHybridModalResolver:
 
         class MockFixedEngine:
             async def evaluate_choice(self, state, question, options, alpha=None):
-                from episteme_pipeline.protocols.decision import DecisionScore
+                from episteme_contracts.protocols.decision import DecisionScore
 
                 return DecisionScore(
                     selected_option="Level_4",

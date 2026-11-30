@@ -13,6 +13,11 @@ import asyncio
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from episteme_contracts.protocols.decision import (
+    DecisionEngine,
+    DecisionNoulResult,
+    DecisionScore,
+)
 from episteme_pipeline.decision.jev_client import (
     AutoDecisionEngine,
     DecisionEngineError,
@@ -23,11 +28,6 @@ from episteme_pipeline.decision.jev_client import (
 from episteme_pipeline.decision.mock import (
     MockJevDecisionEngine,
     compute_conformal_prediction_set,
-)
-from episteme_pipeline.protocols.decision import (
-    DecisionEngine,
-    DecisionNoulResult,
-    DecisionScore,
 )
 
 

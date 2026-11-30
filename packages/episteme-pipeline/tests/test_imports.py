@@ -9,7 +9,7 @@ except ImportError as e:
     print(f"✗ Failed to import SimpleEventEmitter: {e}")
 
 try:
-    from episteme_pipeline.events.models import DenseCandidatesGenerated  # noqa: F401 baseline
+    from episteme_contracts.events import DenseCandidatesGenerated  # noqa: F401 baseline
 
     print("✓ DenseCandidatesGenerated imported successfully")
 except ImportError as e:

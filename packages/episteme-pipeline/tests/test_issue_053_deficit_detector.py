@@ -24,6 +24,24 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from episteme_contracts.domain import (
+    EntityConception,
+    EpistemicDeficit,
+    EpistemicDeficitKind,
+    L1Chunk,
+    L2Entity,
+    Measurement,
+    TenabilityResult,
+    TheoryAtom,
+    TheoryRelation,
+)
+from episteme_contracts.fingerprint import (
+    Fingerprintable,
+    find_components,
+)
+from episteme_contracts.protocols.phase import PipelineInput
+from episteme_contracts.runs import RunManifest
+from episteme_contracts.schema import DEFAULT_SCHEMA
 from episteme_pipeline.artifacts.builders import (
     build_epistemic_deficit_artifact,
     build_theory_atom_artifact,
@@ -48,18 +66,6 @@ from episteme_pipeline.config import (
     Phase6Config,
     TheoreticalEnrichmentConfig,
 )
-from episteme_pipeline.contracts.domain import (
-    EntityConception,
-    EpistemicDeficit,
-    EpistemicDeficitKind,
-    L1Chunk,
-    L2Entity,
-    Measurement,
-    TenabilityResult,
-    TheoryAtom,
-    TheoryRelation,
-)
-from episteme_pipeline.contracts.phase_contracts import PipelineInput
 from episteme_pipeline.events import (
     EpistemicDeficitDetected,
     MetricsObserver,
@@ -74,15 +80,11 @@ from episteme_pipeline.post_processing.theoretical_enrichment import (
     TheoryLaw,
     TheoryRegistry,
 )
-from episteme_pipeline.protocols import (
+from episteme_pipeline.protocols.refinement import (
     EpistemicDeficitDetector,
-    Fingerprintable,
     ensure_deficit_detector,
-    find_components,
 )
 from episteme_pipeline.refinement.detector import TheoryNetDeficitDetector
-from episteme_pipeline.runs.models import RunManifest
-from episteme_pipeline.schema.default_schema import DEFAULT_SCHEMA
 
 
 class _RecordingObserver:
@@ -1029,7 +1031,7 @@ async def test_theoretical_enrichment_runner_emits_deficit_artifacts_after_recon
 
 def test_step2_zero_reflection_and_docstrings() -> None:
     """Verify zero getattr/hasattr and complete docstrings in all Step 2 files."""
-    pkg_root = Path(__file__).resolve().parent.parent / "episteme_pipeline"
+    pkg_root = Path(__file__).resolve().parent.parent / "src" / "episteme_pipeline"
     files_to_audit = [
         pkg_root / "artifacts" / "execution.py",
         pkg_root / "refinement" / "__init__.py",

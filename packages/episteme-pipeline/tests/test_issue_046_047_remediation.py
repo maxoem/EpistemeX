@@ -31,6 +31,19 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from episteme_contracts.domain import (
+    CandidatePair,
+    L1Chunk,
+    L1Document,
+    L2Entity,
+    L2Triple,
+    TheoryAtom,
+    TheoryRelation,
+)
+from episteme_contracts.protocols.models import EmbeddingModel, RelationReranker
+from episteme_contracts.protocols.phase import PipelineInput
+from episteme_contracts.runs import RunManifest
+from episteme_contracts.schema import DEFAULT_SCHEMA, SchemaConfig
 from episteme_pipeline.artifacts.builders import (
     build_argument_component_artifact,
     build_argument_relation_artifact,
@@ -67,16 +80,6 @@ from episteme_pipeline.config import (
     PipelineConfig,
     TheoreticalEnrichmentConfig,
 )
-from episteme_pipeline.contracts.domain import (
-    CandidatePair,
-    L1Chunk,
-    L1Document,
-    L2Entity,
-    L2Triple,
-    TheoryAtom,
-    TheoryRelation,
-)
-from episteme_pipeline.contracts.phase_contracts import PipelineInput
 from episteme_pipeline.phases.phase3_global_relations import Phase3Runner
 from episteme_pipeline.phases.phase4_argument_mining import Phase4Runner
 from episteme_pipeline.phases.phase4_entity_maturation import (
@@ -99,16 +102,12 @@ from episteme_pipeline.protocols.argument_mining import (
     ADUSegmenter,
     ARCClassifier,
 )
-from episteme_pipeline.protocols.extractors import (
-    EmbeddingModel,
+from episteme_pipeline.protocols.extraction_strategies import (
     EntityLinker,
     GlobalRelationExtractor,
     NERExtractor,
-    RelationReranker,
 )
 from episteme_pipeline.protocols.graph_store import ProjectionGraph
-from episteme_pipeline.runs.models import RunManifest
-from episteme_pipeline.schema.default_schema import DEFAULT_SCHEMA, SchemaConfig
 
 # ---------------------------------------------------------------------------
 # Deterministic Fakes & Recording Spies
@@ -743,7 +742,6 @@ async def test_phase4_maturation_reads_envelopes_from_view_offline_and_updates_d
     runner = Phase4EntityMaturationRunner(
         config=Phase4EntityMaturationConfig(maturation_top_k=5),
         llm=cached_llm,
-        graph_store=None,  # Zero Neo4j / GraphStore connection
         embedding_model=DeterministicEmbeddingModel(),
     )
     ctx = ArtifactExecutionContext(
@@ -847,9 +845,7 @@ async def test_phase5_cluster_merges_propagate_to_phase6_and_theoretical_enrichm
     )
 
     # Phase 6 runs without graph_store and emits TheoryAtomArtifact / TheoryRelationArtifact over canonical L3
-    p6_runner = Phase6Runner(
-        config=Phase6Config(), schema=DEFAULT_SCHEMA, graph_store=None
-    )
+    p6_runner = Phase6Runner(config=Phase6Config(), schema=DEFAULT_SCHEMA)
     p6_out = await p6_runner.run(p5_view, ctx)
     p6_atoms = [a.payload for a in p6_out.of_kind(ArtifactKind.THEORY_ATOM)]
     p6_rels = [a.payload for a in p6_out.of_kind(ArtifactKind.THEORY_RELATION)]
@@ -878,7 +874,6 @@ async def test_phase5_cluster_merges_propagate_to_phase6_and_theoretical_enrichm
     enrichment_runner = TheoreticalEnrichmentRunner(
         config=TheoreticalEnrichmentConfig(enabled=True, induce_theories=False),
         schema=DEFAULT_SCHEMA,
-        graph_store=None,
         registry=registry,
     )
     enrichment_out = await enrichment_runner.run(p5_view, ctx)
@@ -1023,7 +1018,7 @@ async def test_phase3_crash_resume_recovers_committed_triples_from_checkpoint_st
         schema=DEFAULT_SCHEMA,
         llm=None,
         embedding_model=DeterministicEmbeddingModel(),
-        graph_store=ckpt_store,
+        checkpoint_store=ckpt_store,
         global_extractor=extractor,
     )
     ctx = ArtifactExecutionContext(
@@ -1094,18 +1089,37 @@ async def test_full_pipeline_executes_offline_and_isolates_alternating_runs(
         llm_stub = DeterministicMaturationLLM(tag=tag)
         acc_clf = OfflineACCClassifier()
 
-        pipe = Pipeline.for_task(
-            llm=llm_stub,
-            relation_reranker=DeterministicReranker(),
-            embedding_model=DeterministicEmbeddingModel(),
-            config=cfg,
-            graph_reader=None,
-            projection_graph=projection_graph,
-            checkpoint_store=None,
-            ner_extractor=ner_ext,
-            entity_linker=NoOpEntityLinker(),
-            acc_classifier=acc_clf,
-            arc_classifier=OfflineARCClassifier(),
+        from episteme_pipeline.runtime import (
+            ArgumentMiningPorts,
+            ExtractionPorts,
+            ModelPorts,
+            PipelineBuilder,
+            StoragePorts,
+        )
+
+        pipe = (
+            PipelineBuilder(
+                config=cfg,
+                models=ModelPorts(
+                    llm=llm_stub,
+                    relation_reranker=DeterministicReranker(),
+                    embedding_model=DeterministicEmbeddingModel(),
+                ),
+            )
+            .with_storage(StoragePorts(projection_graph=projection_graph))
+            .with_extraction(
+                ExtractionPorts(
+                    ner_extractor=ner_ext,
+                    entity_linker=NoOpEntityLinker(),
+                )
+            )
+            .with_argument_mining(
+                ArgumentMiningPorts(
+                    acc_classifier=acc_clf,
+                    arc_classifier=OfflineARCClassifier(),
+                )
+            )
+            .build()
         )
         # Inject OfflineADUSegmenter into Phase 4
         for phase in pipe.phases:
@@ -1123,7 +1137,7 @@ async def test_full_pipeline_executes_offline_and_isolates_alternating_runs(
 
     # Verify zero phase runner holds a reference to spy_projection
     for phase in pipe_a.phases:
-        assert phase.graph_store is not spy_projection
+        assert "graph_store" not in vars(phase)
 
     res_a = await pipe_a.run(
         PipelineInput(source_paths=[str(doc_path)]), run_id="run-A"
@@ -1141,10 +1155,10 @@ async def test_full_pipeline_executes_offline_and_isolates_alternating_runs(
     assert not ({"e_kant_canonical", "e_kant_dup"}.issubset(seen_ids))
 
     # 3. RunPhaseRecord.input_artifact_ids records the exact artifact IDs consumed by each phase's input_view
-    records_by_name = {r.phase_name: r for r in res_a.manifest.phase_records}
-    p1_record = records_by_name["Phase 1: Data Foundation"]
-    p2_record = records_by_name["Phase 2: Entity & Local Relation Discovery"]
-    p4_record = records_by_name["Phase 4: Argument Mining"]
+    records_by_key = {r.phase_key: r for r in res_a.manifest.phase_records}
+    p1_record = records_by_key["ingestion"]
+    p2_record = records_by_key["entity_discovery"]
+    p4_record = records_by_key["argument_mining"]
     assert p1_record.input_artifact_ids == []
     assert set(p2_record.input_artifact_ids) == set(p1_record.output_artifact_ids)
     # Phase 4 Argument Mining consumes Phase 1 chunks + Phase 2/4-maturation entities + Phase 3 relations + Phase 3b canonicalizations

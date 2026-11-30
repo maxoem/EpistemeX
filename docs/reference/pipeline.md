@@ -9,44 +9,61 @@ The main pipeline orchestrator and core execution interfaces.
       show_root_heading: false
       show_root_toc_entry: false
 
+## Fluent Composition Root (`PipelineBuilder`)
+
+::: episteme_pipeline.runtime.builder.PipelineBuilder
+    options:
+      show_root_heading: false
+      show_root_toc_entry: false
+
+::: episteme_pipeline.runtime.ports.ModelPorts
+    options:
+      show_root_heading: false
+      show_root_toc_entry: false
+
+::: episteme_pipeline.runtime.ports.StoragePorts
+    options:
+      show_root_heading: false
+      show_root_toc_entry: false
+
+## Generic Post-Forward Stage Port
+
+::: episteme_pipeline.protocols.post_forward.PostForwardStage
+    options:
+      show_root_heading: false
+      show_root_toc_entry: false
+
 ## Pipeline Construction
 
-Pipelines are constructed by providing all required components explicitly, allowing for maximum flexibility in
-configuration.
+Pipelines are constructed via the fluent `Pipeline.builder(...)` composition root using frozen port bundles, keeping model, storage, decision, and post-forward collaborators explicit.
 
 ### Example Usage
 
 ```python
 from episteme_pipeline import Pipeline
-from episteme_pipeline.graph import (
-    Neo4jGraphReader,
-    Neo4jGraphWriter,
-    Neo4jProcessingGraph,
-)
+from episteme_pipeline.config import PipelineConfig
+from episteme_pipeline.graph import Neo4jGraphReader, Neo4jGraphWriter
+from episteme_pipeline.runtime.ports import ModelPorts, StoragePorts
 
-# Configure graph stores
+cfg = PipelineConfig()
+
+# Configure optional Neo4j projection ports (offline execution works with StoragePorts() alone)
 graph_reader = Neo4jGraphReader(url, username, password, database)
 projection_graph = Neo4jGraphWriter(url, username, password, database)
-checkpoint_store = Neo4jProcessingGraph(url, username, password, database)
 
-# Configure LLM components
-llm = LiteLLM(model="openai/gpt-4o-mini", api_key=api_key)
-embed_model = LiteLLMEmbedding(model_name="openai/text-embedding-3-small", api_key=api_key)
+# Configure LLM and embedding models (e.g., LiteLLM / LiteLLMEmbedding)
+models = ModelPorts(llm=llm, embedding_model=embed_model)
 
-# Build phases
-phases = [
-    Phase1Runner(cfg.phase1, llm=llm, embed_model=embed_model, graph_store=projection_graph),
-    Phase2Runner(cfg.phase2, cfg.graph_schema, llm=llm, embed_model=embed_model, graph_store=checkpoint_store),
-    # ... additional phases
-]
-
-# Create pipeline
-pipeline = Pipeline(
-    phases=phases,
-    config=cfg,
-    graph_reader=graph_reader,
-    projection_graph=projection_graph,
-    checkpoint_store=checkpoint_store,
+# Build the 8-stage DAG + post-forward pipeline
+pipeline = (
+    Pipeline.builder(config=cfg, models=models)
+    .with_storage(
+        StoragePorts(
+            graph_reader=graph_reader,
+            projection_graph=projection_graph,
+        )
+    )
+    .build()
 )
 ```
 
@@ -59,9 +76,9 @@ pipeline = Pipeline(
       show_root_heading: false
       show_root_toc_entry: false
 
-### run_from_phase
+### run_from_stage
 
-::: episteme_pipeline.pipeline.Pipeline.run_from_phase
+::: episteme_pipeline.pipeline.Pipeline.run_from_stage
     options:
       show_root_heading: false
       show_root_toc_entry: false

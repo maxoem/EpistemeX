@@ -3,12 +3,12 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from episteme_pipeline.events.bus import SimpleEventEmitter
-from episteme_pipeline.events.models import (
+from episteme_contracts.events import (
     DenseCandidatesGenerated,
     RerankerScoreAssigned,
     TripleCommitted,
 )
+from episteme_pipeline.events.bus import SimpleEventEmitter
 from episteme_pipeline.events.observers import (
     CompositeObserver,
     JsonlRunObserver,

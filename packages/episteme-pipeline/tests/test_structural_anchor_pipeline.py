@@ -16,30 +16,29 @@ from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from episteme_contracts.domain import (
+    GlobalStructuralAnchor,
+    L1Chunk,
+    L1Document,
+)
+from episteme_contracts.protocols.phase import PipelineInput
+from episteme_contracts.runs import RunManifest
+from episteme_contracts.schema import SchemaConfig
 from episteme_pipeline.artifacts.execution import (
     ArtifactExecutionContext,
     Phase1ArtifactsView,
 )
 from episteme_pipeline.artifacts.models import DocumentArtifact
 from episteme_pipeline.config import Phase1Config, Phase2Config, PipelineConfig
-from episteme_pipeline.contracts.domain import (
-    GlobalStructuralAnchor,
-    L1Chunk,
-    L1Document,
-)
-from episteme_pipeline.contracts.phase_contracts import PipelineInput
 from episteme_pipeline.llm.cache import DiskCachedStructuredLLM
 from episteme_pipeline.phases.phase1_foundation import Phase1Runner
 from episteme_pipeline.phases.phase2_entity_discovery import Phase2Runner
 from episteme_pipeline.phases.phase2_entity_discovery.working_memory import (
     EpisodicWorkingMemoryManager,
 )
-from episteme_pipeline.pipeline import Pipeline
 from episteme_pipeline.runs.fingerprints import (
     fingerprint_structural_anchor,
 )
-from episteme_pipeline.runs.models import RunManifest
-from episteme_pipeline.schema.default_schema import SchemaConfig
 
 # ---------------------------------------------------------------------------
 # 1. Domain Contract & Formatting Tests
@@ -129,15 +128,26 @@ def test_manifest_invalidated_when_structural_anchor_changes(tmp_path: Path) -> 
     sample_doc = tmp_path / "sample.md"
     sample_doc.write_text("# Chapter 1\nContent", encoding="utf-8")
 
+    from episteme_pipeline.runtime import ModelPorts, PipelineBuilder, StoragePorts
+
     mock_llm = MagicMock(spec=DiskCachedStructuredLLM)
-    pipeline = Pipeline.for_task(
-        llm=mock_llm,
-        relation_reranker=MagicMock(),
-        embedding_model=MagicMock(),
-        config=PipelineConfig(),
-        graph_reader=MagicMock(),
-        projection_graph=MagicMock(),
-        checkpoint_store=MagicMock(),
+    pipeline = (
+        PipelineBuilder(
+            config=PipelineConfig(),
+            models=ModelPorts(
+                llm=mock_llm,
+                relation_reranker=MagicMock(),
+                embedding_model=MagicMock(),
+            ),
+        )
+        .with_storage(
+            StoragePorts(
+                graph_reader=MagicMock(),
+                projection_graph=MagicMock(),
+                checkpoint_store=MagicMock(),
+            )
+        )
+        .build()
     )
 
     input_no_anchor = PipelineInput(source_paths=[str(sample_doc)])
@@ -176,7 +186,6 @@ async def test_phase1_extracts_document_toc_anchor(tmp_path: Path) -> None:
     runner = Phase1Runner(
         config=Phase1Config(),
         llm=MagicMock(),
-        graph_store=mock_graph_store,
     )
 
     pipe_input = PipelineInput(source_paths=[str(sample_doc)])
@@ -203,6 +212,11 @@ async def test_phase1_extracts_document_toc_anchor(tmp_path: Path) -> None:
         "Transcendental Aesthetic" in s
         for s in doc_payload.structural_anchor.toc_structure
     )
+
+    from episteme_pipeline.projection.artifact_projector import ArtifactGraphProjector
+
+    projector = ArtifactGraphProjector(graph_store=mock_graph_store)
+    await projector.project(doc_artifacts[0])
 
     # Verify upsert_node on Document in Neo4j includes toc_structure
     calls = [
@@ -245,7 +259,7 @@ async def test_phase2_receives_structural_anchor_from_context() -> None:
     view = Phase1ArtifactsView(documents=[document], chunks=[chunk])
 
     mock_graph_store = AsyncMock()
-    mock_graph_store.get_unprocessed_chunks.return_value = [chunk]
+    mock_graph_store.filter_unprocessed_items.return_value = [chunk.id]
     mock_ner = AsyncMock()
     mock_ner.extract.return_value = ([], [], None, False, None)
 
@@ -253,7 +267,7 @@ async def test_phase2_receives_structural_anchor_from_context() -> None:
         config=Phase2Config(batch_size=10),
         schema=SchemaConfig(),
         llm=MagicMock(),
-        graph_store=mock_graph_store,
+        checkpoint_store=mock_graph_store,
         ner_extractor=mock_ner,
     )
 
@@ -293,7 +307,7 @@ async def test_phase2_when_structural_anchor_is_none() -> None:
     view = Phase1ArtifactsView(documents=[document], chunks=[chunk])
 
     mock_graph_store = AsyncMock()
-    mock_graph_store.get_unprocessed_chunks.return_value = [chunk]
+    mock_graph_store.filter_unprocessed_items.return_value = [chunk.id]
     mock_ner = AsyncMock()
     mock_ner.extract.return_value = ([], [], None, False, None)
 
@@ -301,7 +315,7 @@ async def test_phase2_when_structural_anchor_is_none() -> None:
         config=Phase2Config(batch_size=10),
         schema=SchemaConfig(),
         llm=MagicMock(),
-        graph_store=mock_graph_store,
+        checkpoint_store=mock_graph_store,
         ner_extractor=mock_ner,
     )
 
@@ -330,15 +344,31 @@ def test_pipeline_for_task_accepts_working_memory_manager() -> None:
     mock_llm = MagicMock(spec=DiskCachedStructuredLLM)
     custom_manager = EpisodicWorkingMemoryManager()
 
-    pipeline = Pipeline.for_task(
-        llm=mock_llm,
-        relation_reranker=MagicMock(),
-        embedding_model=MagicMock(),
-        config=PipelineConfig(),
-        graph_reader=MagicMock(),
-        projection_graph=MagicMock(),
-        checkpoint_store=MagicMock(),
-        working_memory_manager=custom_manager,
+    from episteme_pipeline.runtime import (
+        ExtractionPorts,
+        ModelPorts,
+        PipelineBuilder,
+        StoragePorts,
+    )
+
+    pipeline = (
+        PipelineBuilder(
+            config=PipelineConfig(),
+            models=ModelPorts(
+                llm=mock_llm,
+                relation_reranker=MagicMock(),
+                embedding_model=MagicMock(),
+            ),
+        )
+        .with_extraction(ExtractionPorts(working_memory_manager=custom_manager))
+        .with_storage(
+            StoragePorts(
+                graph_reader=MagicMock(),
+                projection_graph=MagicMock(),
+                checkpoint_store=MagicMock(),
+            )
+        )
+        .build()
     )
 
     phase2_runner: Phase2Runner = pipeline.phases[1]

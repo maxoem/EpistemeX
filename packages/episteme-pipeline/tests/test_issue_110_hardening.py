@@ -29,6 +29,18 @@ from unittest.mock import AsyncMock, MagicMock
 
 import numpy as np
 import pytest
+from episteme_contracts.domain import (
+    L1Document,
+    L2Entity,
+    PhaseItemRecord,
+    TheoryAtom,
+    TheoryRelation,
+)
+from episteme_contracts.fingerprint import Fingerprintable
+from episteme_contracts.protocols.decision import GleaningStoppingOracle
+from episteme_contracts.protocols.phase import PipelineInput
+from episteme_contracts.runs import RunStatus
+from episteme_contracts.schema import SchemaConfig
 from episteme_pipeline.artifacts.builders import (
     build_document_artifact,
     build_theory_atom_artifact,
@@ -41,14 +53,6 @@ from episteme_pipeline.artifacts.execution import (
 )
 from episteme_pipeline.artifacts.models import ArtifactKind
 from episteme_pipeline.config import Phase3Config, PipelineConfig, QualityGatesConfig
-from episteme_pipeline.contracts.domain import (
-    L1Document,
-    L2Entity,
-    PhaseItemRecord,
-    TheoryAtom,
-    TheoryRelation,
-)
-from episteme_pipeline.contracts.phase_contracts import PipelineInput
 from episteme_pipeline.evaluation.scorers.gm_gbs import GraphBERTScoreEvaluator
 from episteme_pipeline.events import (
     ComponentCompleted,
@@ -73,12 +77,8 @@ from episteme_pipeline.post_processing.theoretical_enrichment.enrichment_models 
     TheoryRegistry,
 )
 from episteme_pipeline.projection.artifact_projector import ArtifactGraphProjector
-from episteme_pipeline.protocols.decision import GleaningStoppingOracle
-from episteme_pipeline.protocols.fingerprint import Fingerprintable
 from episteme_pipeline.protocols.phase_runner import PhaseRunner
-from episteme_pipeline.runs.models import RunStatus
 from episteme_pipeline.runtime import ArtifactExecutionEngine, WorkflowDAG
-from episteme_pipeline.schema.default_schema import SchemaConfig
 
 # ---------------------------------------------------------------------------
 # 1. Neo4j Lineage-Scoped Phase Key Checkpointing & Bulk UNWIND Projection
@@ -240,8 +240,8 @@ async def test_execution_engine_clears_lineage_scoped_checkpoints_on_forced_reru
     chk_store = FileSystemCheckpointStore(tmp_path / "checkpoints")
 
     class _CheckpointedPhase(PhaseRunner[Any]):
-        name = "Phase 4: Argument Mining"
-        phase_key = "phase4"
+        name = "Stage 6: Argument Hypergraph Mining"
+        phase_key = "argument_mining"
         reads_kinds: frozenset[ArtifactKind] = frozenset()
         writes_kinds = frozenset({ArtifactKind.THEORY_ATOM})
 
@@ -258,9 +258,9 @@ async def test_execution_engine_clears_lineage_scoped_checkpoints_on_forced_reru
         ) -> ArtifactCollection:
             fp = context.lineage_fingerprint
             self.seen_lineage_fps.append(fp)
-            await self._store.mark_chunks_processed(["c1"], f"phase4:{fp}")
+            await self._store.mark_chunks_processed(["c1"], f"argument_mining:{fp}")
             await self._store.commit_phase_items(
-                f"phase4_arc:{fp}",
+                f"argument_mining_arc:{fp}",
                 [PhaseItemRecord(key="a1::a2", status="completed")],
             )
             return ArtifactCollection([])
@@ -280,9 +280,12 @@ async def test_execution_engine_clears_lineage_scoped_checkpoints_on_forced_reru
     res1 = await engine.run(p_input, run_id="run-1")
     assert res1.manifest.status == RunStatus.COMPLETED
     fp = runner.seen_lineage_fps[0]
-    assert await chk_store.get_unprocessed_chunks(["c1"], f"phase4:{fp}") == []
+    assert await chk_store.get_unprocessed_chunks(["c1"], f"argument_mining:{fp}") == []
     assert (
-        await chk_store.filter_unprocessed_items(["a1::a2"], f"phase4_arc:{fp}") == []
+        await chk_store.filter_unprocessed_items(
+            ["a1::a2"], f"argument_mining_arc:{fp}"
+        )
+        == []
     )
 
     # Wrap clear_phase_checkpoints to record cleared tags during forced re-run
@@ -295,10 +298,10 @@ async def test_execution_engine_clears_lineage_scoped_checkpoints_on_forced_reru
 
     chk_store.clear_phase_checkpoints = spy_clear  # type: ignore[method-assign]
 
-    res2 = await engine.run_from_phase(1, p_input, run_id="run-2")
+    res2 = await engine.run_from_stage("argument_mining", p_input, run_id="run-2")
     assert res2.manifest.status == RunStatus.COMPLETED
-    assert f"phase4:{fp}" in cleared_tags
-    assert f"phase4_arc:{fp}" in cleared_tags
+    assert f"argument_mining:{fp}" in cleared_tags
+    assert f"argument_mining_arc:{fp}" in cleared_tags
 
 
 @pytest.mark.asyncio

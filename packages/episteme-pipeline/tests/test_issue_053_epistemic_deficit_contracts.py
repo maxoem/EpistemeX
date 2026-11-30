@@ -29,6 +29,22 @@ from typing import Any, get_args
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from episteme_contracts.domain import (
+    EpistemicDeficit,
+    EpistemicDeficitKind,
+    L1Chunk,
+    L2Entity,
+    L2Triple,
+    RefinementDelta,
+    TheoryAtom,
+    TheoryRelation,
+)
+from episteme_contracts.fingerprint import (
+    Fingerprintable,
+    find_components,
+)
+from episteme_contracts.runs import RunManifest, RunPhaseRecord, RunStatus
+from episteme_contracts.schema import DEFAULT_SCHEMA
 from episteme_pipeline.artifacts import (
     ArtifactEnvelope,
     ArtifactKind,
@@ -63,16 +79,6 @@ from episteme_pipeline.config import (
     HermeneuticRefinementConfig,
     PipelineConfig,
 )
-from episteme_pipeline.contracts import (
-    EpistemicDeficit,
-    EpistemicDeficitKind,
-    L1Chunk,
-    L2Entity,
-    L2Triple,
-    RefinementDelta,
-    TheoryAtom,
-    TheoryRelation,
-)
 from episteme_pipeline.events import (
     EpistemicDeficitDetected,
     JsonlRunObserver,
@@ -84,9 +90,8 @@ from episteme_pipeline.events import (
     RefinementCycleStarted,
 )
 from episteme_pipeline.projection.artifact_projector import ArtifactGraphProjector
-from episteme_pipeline.protocols import (
+from episteme_pipeline.protocols.refinement import (
     EpistemicDeficitDetector,
-    Fingerprintable,
     HermeneuticRefinementCoordinator,
     LocalizedAxiomGrounder,
     TargetedConceptSplitter,
@@ -94,11 +99,8 @@ from episteme_pipeline.protocols import (
     TheoryGuidedPremiseRecoverer,
     ensure_deficit_detector,
     ensure_refinement_coordinator,
-    find_components,
 )
-from episteme_pipeline.runs.models import RunManifest, RunPhaseRecord, RunStatus
 from episteme_pipeline.runs.persistence import JsonRunManifestStore
-from episteme_pipeline.schema.default_schema import DEFAULT_SCHEMA
 from pydantic import ValidationError
 
 # ---------------------------------------------------------------------------
@@ -222,7 +224,9 @@ def test_epistemic_deficit_codec_and_payload_roundtrip() -> None:
         ),
         payload=payload,
     )
-    rehydrated_env = ArtifactEnvelope.model_validate_json(envelope.model_dump_json())
+    rehydrated_env = ArtifactEnvelope[ArtifactPayload].model_validate_json(
+        envelope.model_dump_json()
+    )
     assert isinstance(rehydrated_env.payload, EpistemicDeficitArtifact)
     assert rehydrated_env.payload.to_domain() == deficit
     assert rehydrated_env.provenance.refinement_pass == 1
@@ -543,7 +547,7 @@ def test_hermeneutic_refinement_config_and_pipeline_wiring() -> None:
     # Verify adding PipelineConfig.refinement does not alter existing phase fingerprints.
     from episteme_pipeline.runs.fingerprints import fingerprint_phase_config
 
-    assert cfg.get_phase_config("phase6") is cfg.phase6
+    assert cfg.get_phase_config("theorynet_equilibrium") is cfg.phase6
     assert fingerprint_phase_config(cfg.phase6) == fingerprint_phase_config(
         PipelineConfig(
             refinement=HermeneuticRefinementConfig(max_refinement_cycles=2)
@@ -791,19 +795,26 @@ def test_refinement_protocols_and_fingerprintable_discovery() -> None:
 
 def test_zero_reflection_and_docstrings_in_step1_files() -> None:
     """Verify zero getattr/hasattr in Step 1 files and docstrings on new symbols."""
-    root_dir = Path(__file__).resolve().parent.parent / "episteme_pipeline"
+    root_dir = Path(__file__).resolve().parent.parent / "src" / "episteme_pipeline"
+    contracts_dir = (
+        Path(__file__).resolve().parents[2]
+        / "episteme-contracts"
+        / "src"
+        / "episteme_contracts"
+    )
 
     full_audit_files = [
-        root_dir / "contracts" / "domain.py",
+        contracts_dir / "domain.py",
+        contracts_dir / "runs.py",
+        contracts_dir / "artifacts.py",
+        contracts_dir / "events.py",
         root_dir / "contracts" / "__init__.py",
         root_dir / "artifacts" / "models.py",
         root_dir / "artifacts" / "__init__.py",
         root_dir / "artifacts" / "codecs.py",
         root_dir / "artifacts" / "builders.py",
         root_dir / "artifacts" / "execution.py",
-        root_dir / "runs" / "models.py",
         root_dir / "config.py",
-        root_dir / "events" / "models.py",
         root_dir / "events" / "__init__.py",
         root_dir / "events" / "observers.py",
         root_dir / "protocols" / "refinement.py",
@@ -817,7 +828,7 @@ def test_zero_reflection_and_docstrings_in_step1_files() -> None:
             if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):  # noqa: SIM102 baseline
                 if node.func.id in {"getattr", "hasattr"}:
                     violations.append(
-                        f"{py_file.relative_to(root_dir)}:{node.lineno} calls {node.func.id}"
+                        f"{py_file.name}:{node.lineno} calls {node.func.id}"
                     )
 
     # Also verify newly added LangfuseObserver event handling blocks contain zero reflection.

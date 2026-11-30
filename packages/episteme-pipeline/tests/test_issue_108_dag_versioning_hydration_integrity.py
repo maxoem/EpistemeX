@@ -27,6 +27,29 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from episteme_contracts.curation import EpistemicCurationLedger, RelationOverride
+from episteme_contracts.domain import (
+    CandidatePair,
+    EntityConception,
+    EpistemicDeficitKind,
+    L1Chunk,
+    L1Document,
+    L2Entity,
+    L2Triple,
+    Measurement,
+    TenabilityResult,
+    TheoryAtom,
+    TheoryRelation,
+)
+from episteme_contracts.protocols.models import EmbeddingModel, RelationReranker
+from episteme_contracts.protocols.phase import PipelineInput
+from episteme_contracts.runs import RunStatus
+from episteme_contracts.schema import (
+    DEFAULT_SCHEMA,
+    STRUCTURAL_EDGE_TYPES,
+    SchemaConfig,
+    StructuralRelationType,
+)
 from episteme_pipeline.artifacts.builders import (
     build_chunk_artifact,
     build_document_artifact,
@@ -50,11 +73,11 @@ from episteme_pipeline.artifacts.execution import (
 )
 from episteme_pipeline.artifacts.invalidate import ArtifactDependencyGraph
 from episteme_pipeline.artifacts.models import (
-    ArtifactEnvelope,
     ArtifactKind,
     DocumentArtifact,
     EntityMentionArtifact,
     LinkedEntityArtifact,
+    PipelineArtifactEnvelope,
     TheoryAtomArtifact,
 )
 from episteme_pipeline.config import (
@@ -70,24 +93,6 @@ from episteme_pipeline.config import (
     Phase6Config,
     PipelineConfig,
     TheoreticalEnrichmentConfig,
-)
-from episteme_pipeline.contracts.domain import (
-    CandidatePair,
-    EntityConception,
-    EpistemicDeficitKind,
-    L1Chunk,
-    L1Document,
-    L2Entity,
-    L2Triple,
-    Measurement,
-    TenabilityResult,
-    TheoryAtom,
-    TheoryRelation,
-)
-from episteme_pipeline.contracts.phase_contracts import (
-    EpistemicCurationLedger,
-    PipelineInput,
-    RelationOverride,
 )
 from episteme_pipeline.events import MetricsObserver, PhaseReused, SimpleEventEmitter
 from episteme_pipeline.graph.in_memory_store import InMemoryGraphStore
@@ -118,12 +123,10 @@ from episteme_pipeline.protocols.argument_mining import (
     ADUSegmenter,
     ARCClassifier,
 )
-from episteme_pipeline.protocols.extractors import (
-    EmbeddingModel,
+from episteme_pipeline.protocols.extraction_strategies import (
     EntityLinker,
     GlobalRelationExtractor,
     NERExtractor,
-    RelationReranker,
 )
 from episteme_pipeline.protocols.phase_runner import PhaseRunner
 from episteme_pipeline.refinement import (
@@ -137,15 +140,8 @@ from episteme_pipeline.refinement.axiom_grounder import (
     RecoveredMeasurement,
     RecoveredObservationAtom,
 )
-from episteme_pipeline.runs.models import RunStatus
 from episteme_pipeline.runtime.pipeline_factory import PipelineFactory
 from episteme_pipeline.runtime.workflow_dag import WorkflowDAG
-from episteme_pipeline.schema.default_schema import (
-    DEFAULT_SCHEMA,
-    STRUCTURAL_EDGE_TYPES,
-    SchemaConfig,
-    StructuralRelationType,
-)
 
 
 class _OrthogonalEmbeddingModel(EmbeddingModel):
@@ -607,16 +603,37 @@ def _build_full_test_pipeline(
         schema=DEFAULT_SCHEMA,
         registry=_seed_kant_registry(),
     )
-    pipe = Pipeline.for_task(
-        llm=llm_stub,
-        relation_reranker=_StubReranker(),
-        embedding_model=embedder,
-        config=cfg,
-        projection_graph=projection_graph,
-        ner_extractor=_TwoChunkNERExtractor(tag=tag),
-        entity_linker=_NoOpEntityLinker(),
-        acc_classifier=_DuplicateClaimACCClassifier(),
-        arc_classifier=_NoOpARCClassifier(),
+    from episteme_pipeline.runtime import (
+        ArgumentMiningPorts,
+        ExtractionPorts,
+        ModelPorts,
+        PipelineBuilder,
+        StoragePorts,
+    )
+
+    pipe = (
+        PipelineBuilder(
+            config=cfg,
+            models=ModelPorts(
+                llm=llm_stub,
+                relation_reranker=_StubReranker(),
+                embedding_model=embedder,
+            ),
+        )
+        .with_storage(StoragePorts(projection_graph=projection_graph))
+        .with_extraction(
+            ExtractionPorts(
+                ner_extractor=_TwoChunkNERExtractor(tag=tag),
+                entity_linker=_NoOpEntityLinker(),
+            )
+        )
+        .with_argument_mining(
+            ArgumentMiningPorts(
+                acc_classifier=_DuplicateClaimACCClassifier(),
+                arc_classifier=_NoOpARCClassifier(),
+            )
+        )
+        .build()
     )
     for idx, phase in enumerate(pipe.phases):
         if isinstance(phase, Phase4Runner):
@@ -690,14 +707,16 @@ def test_theoretical_enrichment_dag_wiring_and_view_contracts() -> None:
     te = TheoreticalEnrichmentRunner(cfg.theoretical_enrichment, schema=DEFAULT_SCHEMA)
 
     dag_no_maturation = WorkflowDAG(phases=[p1, p2, p3, p3b, p4])
-    assert "phase3b" in dag_no_maturation.dependencies()["phase4"]
+    assert "entity_consolidation" in dag_no_maturation.dependencies()["argument_mining"]
 
     full_dag = WorkflowDAG(phases=[p1, p2, p3, p3b, p4, p5, p6, te])
     te_deps = full_dag.dependencies()["theoretical_enrichment"]
     te_trans = full_dag.transitive_dependencies()["theoretical_enrichment"]
-    assert "phase5" in te_deps
-    assert "phase6" in te_deps
-    assert {"phase4", "phase5", "phase6"}.issubset(te_trans)
+    assert "cross_doc_fusion" in te_deps
+    assert "theorynet_equilibrium" in te_deps
+    assert {"argument_mining", "cross_doc_fusion", "theorynet_equilibrium"}.issubset(
+        te_trans
+    )
 
 
 @pytest.mark.asyncio
@@ -797,9 +816,9 @@ async def test_forward_pass_disk_versioning_provenance_dag_and_partial_reuse(
         p.name for p in (tmp_path / "artifacts" / "run-version-1").glob("*.json")
     }
     assert "artifact::e_kant_canonical.json" in run1_files
-    assert "artifact::e_kant_canonical::phase4_maturation.json" in run1_files
+    assert "artifact::e_kant_canonical::entity_maturation.json" in run1_files
     assert "artifact::atom_claim_1.json" in run1_files
-    assert "artifact::atom_claim_1::phase6.json" in run1_files
+    assert "artifact::atom_claim_1::theorynet_equilibrium.json" in run1_files
     assert "artifact::atom_claim_1::theoretical_enrichment.json" in run1_files
 
     raw_p2_env = json.loads(
@@ -812,7 +831,7 @@ async def test_forward_pass_disk_versioning_provenance_dag_and_partial_reuse(
             tmp_path
             / "artifacts"
             / "run-version-1"
-            / "artifact::e_kant_canonical::phase4_maturation.json"
+            / "artifact::e_kant_canonical::entity_maturation.json"
         ).read_text()
     )
     assert raw_p2_env["payload"]["is_mature"] is False
@@ -828,14 +847,14 @@ async def test_forward_pass_disk_versioning_provenance_dag_and_partial_reuse(
     assert len(dep_reversed.topsort()) > 0
     assert (
         dep_reversed.nodes["linked_entity::e_kant_canonical"].artifact_id
-        == "artifact::e_kant_canonical::phase4_maturation"
+        == "artifact::e_kant_canonical::entity_maturation"
     )
     assert (
         dep_reversed.nodes["argument_component::atom_claim_1"].artifact_id
         == "artifact::atom_claim_1::theoretical_enrichment"
     )
 
-    # Partial reuse #1: change phase4_maturation config -> reuse phases 1..3b without losing Phase 2 entities
+    # Partial reuse #1: change phase4_maturation config -> reuse stages 1..4 without losing Stage 2 entities
     pipe2 = _build_full_test_pipeline(tmp_path, tag="run1", maturation_top_k=5)
     res2 = await pipe2.run(
         PipelineInput(source_paths=[str(doc_path)]),
@@ -844,9 +863,14 @@ async def test_forward_pass_disk_versioning_provenance_dag_and_partial_reuse(
     )
     assert res2.manifest.status == RunStatus.COMPLETED
     recs2 = {r.phase_key: r for r in res2.manifest.phase_records}
-    for key in ("phase1", "phase2", "phase3", "phase3b"):
+    for key in (
+        "ingestion",
+        "entity_discovery",
+        "global_relations",
+        "entity_consolidation",
+    ):
         assert recs2[key].reused is True
-    assert recs2["phase4_maturation"].reused is False
+    assert recs2["entity_maturation"].reused is False
 
     mat_runner2 = next(
         p for p in pipe2.phases if isinstance(p, _RecordingMaturationRunner)
@@ -854,7 +878,7 @@ async def test_forward_pass_disk_versioning_provenance_dag_and_partial_reuse(
     assert mat_runner2.seen_entity_ids
     assert {"e_kant_canonical", "e_space"}.issubset(set(mat_runner2.seen_entity_ids[0]))
 
-    # Partial reuse #2: change only theoretical_enrichment config -> reuse phases 1..6 cleanly
+    # Partial reuse #2: change only theoretical_enrichment config -> reuse stages 1..8 cleanly
     enrichment3 = _RecordingEnrichmentRunner(
         config=TheoreticalEnrichmentConfig(
             enabled=True, induce_theories=False, tenability_threshold=0.65
@@ -877,14 +901,14 @@ async def test_forward_pass_disk_versioning_provenance_dag_and_partial_reuse(
     assert res3.manifest.status == RunStatus.COMPLETED
     recs3 = {r.phase_key: r for r in res3.manifest.phase_records}
     for key in (
-        "phase1",
-        "phase2",
-        "phase3",
-        "phase3b",
-        "phase4_maturation",
-        "phase4",
-        "phase5",
-        "phase6",
+        "ingestion",
+        "entity_discovery",
+        "global_relations",
+        "entity_consolidation",
+        "entity_maturation",
+        "argument_mining",
+        "cross_doc_fusion",
+        "theorynet_equilibrium",
     ):
         assert recs3[key].reused is True
     assert recs3["theoretical_enrichment"].reused is False
@@ -905,7 +929,7 @@ def test_fingerprint_curation_ledger_deterministic_across_pythonhashseed() -> No
     """Verify ``fingerprint_curation_ledger`` ignores ``PYTHONHASHSEED`` and pair order."""
     code = (
         "import sys; "
-        "from episteme_pipeline.contracts.phase_contracts import EpistemicCurationLedger; "
+        "from episteme_contracts.curation import EpistemicCurationLedger; "
         "from episteme_pipeline.runs.fingerprints import fingerprint_curation_ledger; "
         "flip = sys.argv[1] == 'flip'; "
         "must = {('b', 'a'), ('d', 'c')} if flip else {('a', 'b'), ('c', 'd')}; "
@@ -1564,7 +1588,7 @@ async def test_phase2_must_link_rewrites_triples_and_mention_envelopes_without_d
     ctx = ArtifactExecutionContext(
         run_id="r-ml",
         manifest=__import__(
-            "episteme_pipeline.runs.models", fromlist=["RunManifest"]
+            "episteme_contracts.runs", fromlist=["RunManifest"]
         ).RunManifest(run_id="r-ml"),
         pipeline_input=PipelineInput(source_paths=[], curation_ledger=ledger),
         previous=col_in,
@@ -1851,7 +1875,7 @@ async def test_standalone_refinement_wires_premise_recoverer_and_handles_missing
         is True
     )
 
-    # Auto-discovery from Pipeline phases without getattr/hasattr
+    # Explicit LLM collaborator wiring without reflective phase-scraping
     p_llm = Phase3Runner(
         cfg.phase3,
         DEFAULT_SCHEMA,
@@ -1859,7 +1883,7 @@ async def test_standalone_refinement_wires_premise_recoverer_and_handles_missing
         embedding_model=_OrthogonalEmbeddingModel(),
         global_extractor=_OfflineGlobalExtractor(),
     )
-    standalone_pipe = Pipeline(phases=[p_llm], config=cfg)
+    standalone_pipe = Pipeline(phases=[p_llm], config=cfg, llm=llm_stub)
     assert isinstance(
         standalone_pipe.refinement_coordinator, ClosedLoopRefinementCoordinator
     )
@@ -1923,7 +1947,7 @@ async def test_standalone_refinement_wires_premise_recoverer_and_handles_missing
     ctx = ArtifactExecutionContext(
         run_id="r-no-llm",
         manifest=__import__(
-            "episteme_pipeline.runs.models", fromlist=["RunManifest"]
+            "episteme_contracts.runs", fromlist=["RunManifest"]
         ).RunManifest(run_id="r-no-llm"),
         pipeline_input=PipelineInput(source_paths=[]),
     )
@@ -2097,7 +2121,7 @@ async def test_orchestrated_refinement_reuse_on_identical_run_and_invalidation_o
     assert res1.manifest.status == RunStatus.COMPLETED
     assert coord1.refine_calls == 1
     assert res1.manifest.refinement_pass == 1
-    assert res1.manifest.refinement_lineage_fingerprint is not None
+    assert res1.manifest.post_forward_lineage_fingerprints.get("refinement") is not None
 
     # Run 2: identical inputs & config -> refinement skipped and reused
     events2: list[Any] = []
@@ -2217,6 +2241,8 @@ def test_document_codec_preserves_metadata_types_and_local_relation_codec_preser
         phase_name="Phase 2",
         method="stub",
     )
-    rehydrated_env = ArtifactEnvelope.model_validate_json(rel_env.model_dump_json())
+    rehydrated_env = PipelineArtifactEnvelope.model_validate_json(
+        rel_env.model_dump_json()
+    )
     assert rehydrated_env.payload.source_chunk_id is None
     assert rehydrated_env.payload.to_domain().source_chunk_id is None

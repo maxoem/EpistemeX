@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import logging
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
+from enum import Enum
 from typing import TYPE_CHECKING, Any
 
 from episteme_studio.adapters.artifact_reader import ArtifactReader, ArtifactStoreError
@@ -251,11 +252,11 @@ class RunService:
                 instance="/api/runs",
             )
 
-        if (
-            not getattr(request, "demo_mode", False)
-            and self.settings
-            and not self.settings.execution_enabled
-        ):
+        try:
+            demo_mode = bool(request.demo_mode)
+        except AttributeError:
+            demo_mode = False
+        if not demo_mode and self.settings and not self.settings.execution_enabled:
             raise StudioProblemException(
                 type="execution-disabled",
                 title="Pipeline Execution Disabled",
@@ -281,8 +282,12 @@ class RunService:
             )
             config_dict = resolved_cfg.model_dump(mode="python")
 
+            try:
+                requested_run_id = request.run_id
+            except AttributeError:
+                requested_run_id = None
             handle = self.executor.start_run(
-                run_id=getattr(request, "run_id", None),
+                run_id=requested_run_id,
                 config_dict=config_dict,
                 source_paths=request.source_paths,
                 bib_paths=request.bib_paths,
@@ -569,11 +574,17 @@ class RunService:
         seen = set()
         parsed = []
         for obs in raw_records:
-            obs_id = getattr(obs, "id", None)
+            try:
+                obs_id = obs.id
+            except AttributeError:
+                obs_id = None
             if not obs_id or obs_id in seen:
                 continue
             seen.add(obs_id)
-            d = obs.dict() if hasattr(obs, "dict") else obs.model_dump()
+            try:
+                d = obs.model_dump()
+            except AttributeError:
+                d = obs.dict()
             usage = d.get("usageDetails") or d.get("usage") or {}
             cost_details = d.get("costDetails") or {}
             inp_tok = int(usage.get("input") or d.get("inputUsage") or 0)
@@ -593,7 +604,7 @@ class RunService:
                     lat = 0.0
 
             level_val = d.get("level")
-            if hasattr(level_val, "value"):
+            if isinstance(level_val, Enum):
                 level_str = level_val.value
             else:
                 level_str = str(level_val) if level_val else None
@@ -604,10 +615,10 @@ class RunService:
                     "name": d.get("name") or "unnamed_call",
                     "type": d.get("type") or "GENERATION",
                     "startTime": start_t.isoformat()
-                    if hasattr(start_t, "isoformat")
+                    if isinstance(start_t, (datetime, date))
                     else str(start_t or ""),
                     "endTime": end_t.isoformat()
-                    if hasattr(end_t, "isoformat")
+                    if isinstance(end_t, (datetime, date))
                     else (str(end_t) if end_t else None),
                     "latencySeconds": float(lat or 0.0),
                     "model": d.get("model") or "",

@@ -16,6 +16,12 @@ from pathlib import Path
 
 import pytest
 import yaml
+from episteme_contracts.domain import (
+    L2Entity,
+    L2Triple,
+    TheoryAtom,
+    TheoryRelation,
+)
 from episteme_pipeline.artifacts.execution import ArtifactCollection
 from episteme_pipeline.artifacts.models import (
     ArtifactEnvelope,
@@ -23,12 +29,6 @@ from episteme_pipeline.artifacts.models import (
     ChunkArtifact,
     LinkedEntityArtifact,
     TheoryAtomArtifact,
-)
-from episteme_pipeline.contracts.domain import (
-    L2Entity,
-    L2Triple,
-    TheoryAtom,
-    TheoryRelation,
 )
 from episteme_pipeline.evaluation.harness import EvaluationHarness
 from episteme_pipeline.evaluation.models import EvaluationLevel, EvaluationOutcome
@@ -195,7 +195,7 @@ class TestExtractionStrategy:
     @pytest.mark.asyncio
     async def test_extraction_polarity_concordance_and_conflict(self):
         """Verify polarity accuracy and conflict rate detection when opposing relations are predicted."""
-        from episteme_pipeline.schema.default_schema import DEFAULT_SCHEMA
+        from episteme_contracts.schema import DEFAULT_SCHEMA
 
         strategy = ExtractionStrategy(schema=DEFAULT_SCHEMA)
 
@@ -307,7 +307,7 @@ class TestArgumentationStrategy:
     @pytest.mark.asyncio
     async def test_argumentation_polarity_concordance(self):
         """Verify ArgumentationStrategy computes polarity accuracy between argument relations."""
-        from episteme_pipeline.schema.default_schema import DEFAULT_SCHEMA
+        from episteme_contracts.schema import DEFAULT_SCHEMA
 
         strategy = ArgumentationStrategy(schema=DEFAULT_SCHEMA)
 

@@ -167,8 +167,14 @@ async def test_prompt_version_changes_fingerprint(tmp_path, graph_store):
     )
     fps2 = pipeline2.engine.prompt_fingerprints()
 
-    assert fps1["phase2"]["ner_extraction"] != fps2["phase2"]["ner_extraction"]
-    assert fps1["phase3"]["global_relation"] == fps2["phase3"]["global_relation"]
+    assert (
+        fps1["entity_discovery"]["ner_extraction"]
+        != fps2["entity_discovery"]["ner_extraction"]
+    )
+    assert (
+        fps1["global_relations"]["global_relation"]
+        == fps2["global_relations"]["global_relation"]
+    )
 
 
 def test_langfuse_prompt_provider_unreachable_passes_with_warning():

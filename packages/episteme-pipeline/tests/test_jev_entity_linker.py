@@ -4,22 +4,22 @@ from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-from episteme_pipeline.contracts.domain import L2Entity
-from episteme_pipeline.decision.mock import MockJevDecisionEngine
-from episteme_pipeline.events.bus import SimpleEventEmitter
-from episteme_pipeline.events.context import set_event_emitter
-from episteme_pipeline.events.models import (
+from episteme_contracts.domain import L2Entity
+from episteme_contracts.events import (
     EntityLinkingCandidatesRetrieved,
     EntityLinkingReranked,
     UnlinkableMentionError,
 )
+from episteme_contracts.protocols.query import GraphReader
+from episteme_pipeline.decision.mock import MockJevDecisionEngine
+from episteme_pipeline.events.bus import SimpleEventEmitter
+from episteme_pipeline.events.context import set_event_emitter
 from episteme_pipeline.phases.phase2_entity_discovery import (
     CascadingEntityLinker,
     JevEntityLinker,
     Phase2Runner,
 )
-from episteme_pipeline.protocols.extractors import EntityLinker
-from episteme_pipeline.protocols.graph_store import GraphReader
+from episteme_pipeline.protocols.extraction_strategies import EntityLinker
 
 
 class MockEmbeddingModel:
@@ -399,7 +399,6 @@ def test_phase2_runner_explicit_entity_linker_injection():
         config=config,
         schema=MagicMock(),
         llm=MagicMock(),
-        graph_store=AsyncMock(),
         entity_linker=custom_linker,
     )
 

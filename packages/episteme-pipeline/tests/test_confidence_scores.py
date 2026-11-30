@@ -1,10 +1,10 @@
 from __future__ import annotations
 
 import pytest
+from episteme_contracts.domain import L2Entity, L2Triple, TheoryAtom
 from episteme_pipeline.artifacts.builders import build_argument_component_artifact
 from episteme_pipeline.artifacts.models import TheoryAtomArtifact
 from episteme_pipeline.config import Phase2Config, Phase3Config, Phase4Config
-from episteme_pipeline.contracts.domain import L2Entity, L2Triple, TheoryAtom
 from episteme_pipeline.phases.phase2_entity_discovery import Phase2Runner
 from episteme_pipeline.phases.phase4_argument_mining import Phase4Runner
 
@@ -88,8 +88,8 @@ def test_phase_configs_confidence_threshold_defaults():
 async def test_phase2_runner_confidence_filtering():
     from unittest.mock import AsyncMock, MagicMock
 
-    from episteme_pipeline.contracts.domain import L1Chunk
-    from episteme_pipeline.schema.default_schema import DEFAULT_SCHEMA
+    from episteme_contracts.domain import L1Chunk
+    from episteme_contracts.schema import DEFAULT_SCHEMA
 
     graph_store = AsyncMock()
     graph_store.find_entities_by_name.return_value = []
@@ -122,7 +122,7 @@ async def test_phase2_runner_confidence_filtering():
         schema=DEFAULT_SCHEMA,
         llm=MagicMock(),
         embedding_model=MagicMock(),
-        graph_store=graph_store,
+        checkpoint_store=graph_store,
         ner_extractor=mock_extractor,
     )
 
@@ -149,7 +149,7 @@ async def test_phase2_runner_confidence_filtering():
 async def test_phase4_runner_acc_confidence_filtering():
     from unittest.mock import AsyncMock
 
-    from episteme_pipeline.schema.default_schema import DEFAULT_SCHEMA
+    from episteme_contracts.schema import DEFAULT_SCHEMA
 
     graph_store = AsyncMock()
 
@@ -181,7 +181,7 @@ async def test_phase4_runner_acc_confidence_filtering():
         schema=DEFAULT_SCHEMA,
         llm=AsyncMock(),
         embedding_model=AsyncMock(),
-        graph_store=graph_store,
+        checkpoint_store=graph_store,
         adu_segmenter=mock_segmenter,
         acc_classifier=mock_classifier,
     )

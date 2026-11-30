@@ -16,6 +16,14 @@ from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from episteme_contracts.domain import (
+    CandidatePair,
+    L1Chunk,
+    L2Entity,
+    SubGraph,
+)
+from episteme_contracts.events import CandidateRejectedByThreshold
+from episteme_contracts.schema import DEFAULT_SCHEMA
 from episteme_pipeline.artifacts.execution import (
     ArtifactExecutionContext,
     Phase1ArtifactsView,
@@ -24,13 +32,6 @@ from episteme_pipeline.config import (
     Phase2Config,
     Phase3Config,
 )
-from episteme_pipeline.contracts.domain import (
-    CandidatePair,
-    L1Chunk,
-    L2Entity,
-    SubGraph,
-)
-from episteme_pipeline.events.models import CandidateRejectedByThreshold
 from episteme_pipeline.phases.phase1_foundation.chunker import (
     _count_tokens,
     chunk_document,
@@ -49,7 +50,6 @@ from episteme_pipeline.phases.phase3_global_relations.dense_retrieval_extractor 
     DenseRetrievalGlobalRelationExtractor,
 )
 from episteme_pipeline.phases.phase3_global_relations.models import GlobalRelationOutput
-from episteme_pipeline.schema.default_schema import DEFAULT_SCHEMA
 
 # ---------------------------------------------------------------------------
 # Defect 1: LaTeX ToC Parser on Converted Markdown
@@ -146,13 +146,9 @@ async def test_working_memory_deterministic_sequence_and_entity_dedup() -> None:
 
     memory_mgr = MockMemoryManager()
     graph_store = AsyncMock()
-    graph_store.get_existing_chunk_ids.return_value = set()
-    graph_store.get_unprocessed_chunks.return_value = []
-    graph_store.get_chunks.return_value = []
-    graph_store.upsert_entities = AsyncMock()
-    graph_store.upsert_relations = AsyncMock()
-    graph_store.upsert_triples = AsyncMock()
-    graph_store.mark_chunks_processed = AsyncMock()
+    graph_store.filter_unprocessed_items.side_effect = lambda ids, _phase: list(ids)
+    graph_store.get_checkpoint_payloads.return_value = {}
+    graph_store.mark_chunk_processed = AsyncMock()
 
     # Create mock extractor that finishes out of order if gathered
     class MockExtractor:
@@ -175,7 +171,7 @@ async def test_working_memory_deterministic_sequence_and_entity_dedup() -> None:
         schema=DEFAULT_SCHEMA,
         llm=MagicMock(),
         embedding_model=None,
-        graph_store=graph_store,
+        checkpoint_store=graph_store,
         ner_extractor=MockExtractor(),
         working_memory_manager=memory_mgr,
     )

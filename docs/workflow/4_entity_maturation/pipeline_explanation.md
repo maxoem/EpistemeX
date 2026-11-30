@@ -62,7 +62,7 @@ $$\text{sim} (\mathbf{e}_i, \mathbf{c}) = \frac{\mathbf{e}_i \cdot \mathbf{c}}{\
 
 ## Pluggability
 
-- **Embedding Model**: Injected via `Pipeline.for_task(embedding_model=...)` or configured in `ModelConfig`.
+- **Embedding Model**: Injected via `PipelineBuilder(..., models=ModelPorts(..., embedding_model=...))` or configured in `ModelConfig`.
 - **Top-K Window**: Configured via `Phase4EntityMaturationConfig.maturation_top_k` (default 5).
 - **Prompt Bundle**: Overridable via `Phase4EntityMaturationConfig.entity_synthesis_prompts`.
 - **Batch Size**: Configured via `Phase4EntityMaturationConfig.batch_size` (default 10).

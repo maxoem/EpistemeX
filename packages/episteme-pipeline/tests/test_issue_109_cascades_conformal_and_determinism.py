@@ -32,6 +32,11 @@ from unittest.mock import AsyncMock, MagicMock
 
 import numpy as np
 import pytest
+from episteme_contracts.domain import L2Entity, TheoryAtom
+from episteme_contracts.events import DecisionGatingTriggered
+from episteme_contracts.fingerprint import Fingerprintable
+from episteme_contracts.protocols.decision import DecisionNoulResult, DecisionScore
+from episteme_contracts.schema import DEFAULT_SCHEMA
 from episteme_pipeline.config import (
     DecisionEngineConfig,
     Phase3Config,
@@ -39,13 +44,11 @@ from episteme_pipeline.config import (
     PipelineConfig,
     StructuredDecodingStrategy,
 )
-from episteme_pipeline.contracts.domain import L2Entity, TheoryAtom
 from episteme_pipeline.decision.conformal import ConformalCalibrator
 from episteme_pipeline.decision.gleaning import JevGleaningGate
 from episteme_pipeline.decision.mock import MockJevDecisionEngine
 from episteme_pipeline.decision.observable import ObservableDecisionEngine
 from episteme_pipeline.events import SimpleEventEmitter, use_event_emitter
-from episteme_pipeline.events.models import DecisionGatingTriggered
 from episteme_pipeline.llm.cache import DiskCachedStructuredLLM
 from episteme_pipeline.phases.phase3_global_relations.dense_retrieval_extractor import (
     CandidatePair,
@@ -67,11 +70,8 @@ from episteme_pipeline.phases.phase5_fusion.argument_clustering import (
 )
 from episteme_pipeline.prompts.models import StructuredPromptBundle
 from episteme_pipeline.protocols.argument_mining import ACCClassifier
-from episteme_pipeline.protocols.decision import DecisionNoulResult, DecisionScore
-from episteme_pipeline.protocols.fingerprint import Fingerprintable
 from episteme_pipeline.runs.fingerprints import fingerprint_method
 from episteme_pipeline.runtime.pipeline_factory import PipelineFactory
-from episteme_pipeline.schema.default_schema import DEFAULT_SCHEMA
 from pydantic import BaseModel
 
 # ===========================================================================
@@ -796,7 +796,7 @@ def test_dynamic_workflow_dag_order_independent_sorting_and_class_based_phase_se
     )
     from episteme_pipeline.runtime.workflow_dag import WorkflowDAG
 
-    p1 = Phase1Runner(config=MagicMock(), graph_store=None, embedding_model=MagicMock())
+    p1 = Phase1Runner(config=MagicMock(), embedding_model=MagicMock())
     p2 = Phase2Runner(
         config=MagicMock(),
         schema=DEFAULT_SCHEMA,
@@ -808,7 +808,6 @@ def test_dynamic_workflow_dag_order_independent_sorting_and_class_based_phase_se
         schema=DEFAULT_SCHEMA,
         llm=MagicMock(),
         embedding_model=MagicMock(),
-        graph_store=None,
         global_extractor=MagicMock(),
     )
     p3b = Phase3bLatentConsolidationRunner(
@@ -843,7 +842,7 @@ def test_dynamic_workflow_dag_order_independent_sorting_and_class_based_phase_se
     assert dag.get_node(Phase4Runner).runner is p4
     assert dag.get_node("Phase4Runner").runner is p4
     assert dag.get_node(p4).runner is p4
-    assert dag.get_node("phase4").runner is p4
+    assert dag.get_node("argument_mining").runner is p4
 
     # ConformalCalibrator resolves allocated alpha by PhaseRunner class or class name with zero _STAGE_ALIASES
     assert not hasattr(ConformalCalibrator, "_STAGE_ALIASES")
@@ -858,7 +857,7 @@ def test_dynamic_workflow_dag_order_independent_sorting_and_class_based_phase_se
     assert calibrator.get_allocated_alpha(
         Phase3bLatentConsolidationRunner
     ) == pytest.approx(0.01)
-    assert calibrator.get_allocated_alpha("phase3b") == pytest.approx(0.01)
+    assert calibrator.get_allocated_alpha("entity_consolidation") == pytest.approx(0.01)
     assert calibrator.get_allocated_alpha("p3b_merge") == pytest.approx(0.01)
     assert calibrator.get_allocated_alpha(Phase4Runner) == pytest.approx(0.03)
     assert calibrator.get_allocated_alpha("Phase4Runner") == pytest.approx(0.03)

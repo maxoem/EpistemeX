@@ -5,7 +5,7 @@ import tempfile
 from pathlib import Path
 
 import networkx as nx
-from episteme_pipeline.runs.models import RunManifest, RunStatus
+from episteme_contracts.runs import RunManifest, RunStatus
 
 
 def create_empty_knowledge_graph():

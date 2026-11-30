@@ -1,7 +1,7 @@
 """Tests for prompt fingerprinting in RunManifest and _build_manifest."""
 
-from episteme_pipeline.runs.fingerprints import stable_fingerprint
-from episteme_pipeline.runs.models import RunManifest
+from episteme_contracts.fingerprint import stable_fingerprint
+from episteme_contracts.runs import RunManifest
 
 
 def test_prompt_fingerprints_captures_custom_ner_prompt():
@@ -21,7 +21,6 @@ def test_prompt_fingerprints_captures_custom_ner_prompt():
 
 def test_prompt_fingerprint_is_stable():
     """Verify the same prompt text always produces the same fingerprint."""
-    from episteme_pipeline.runs.fingerprints import stable_fingerprint
 
     prompt = "This is a test prompt"
     fp1 = stable_fingerprint(prompt)

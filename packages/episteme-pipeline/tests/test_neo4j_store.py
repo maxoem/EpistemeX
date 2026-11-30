@@ -75,7 +75,7 @@ async def test_upsert_argument_components_default_omits_empty_maps() -> None:
     Ensures that empty defaults (e.g. parameters={}, measurements=[]) do not
     pass through into Cypher as Map{}, preventing CypherTypeError.
     """
-    from episteme_pipeline.contracts.domain import TheoryAtom
+    from episteme_contracts.domain import TheoryAtom
 
     writer = _RecordingWriter()
     atom = TheoryAtom(
@@ -120,7 +120,7 @@ async def test_upsert_argument_components_serializes_complex_fields() -> None:
     """
     import json
 
-    from episteme_pipeline.contracts.domain import (
+    from episteme_contracts.domain import (
         Measurement,
         TenabilityResult,
         TheoryAtom,
@@ -299,7 +299,7 @@ def test_heterogeneous_lists_are_serialized_to_json() -> None:
 @pytest.mark.asyncio
 async def test_upsert_argument_components_omits_empty_entity_ids() -> None:
     """Empty entity_ids list should be omitted so it does not overwrite existing links."""
-    from episteme_pipeline.contracts.domain import TheoryAtom
+    from episteme_contracts.domain import TheoryAtom
 
     writer = _RecordingWriter()
     atom = TheoryAtom(
@@ -317,7 +317,7 @@ async def test_upsert_argument_components_omits_empty_entity_ids() -> None:
 @pytest.mark.asyncio
 async def test_get_theory_atoms_resilient_deserialization() -> None:
     """Verify that get_theory_atoms gracefully handles non-string and malformed inputs."""
-    from episteme_pipeline.contracts.domain import Measurement
+    from episteme_contracts.domain import Measurement
     from episteme_pipeline.graph.neo4j_store import _Neo4jReadMixin
 
     class _MockResult:
@@ -442,7 +442,7 @@ async def test_mark_chunks_processed_sanitizes_phase_identifier() -> None:
 @pytest.mark.asyncio
 async def test_item_checkpoints_sanitize_phase_identifier() -> None:
     """Ensure filter_unprocessed_items, commit_phase_batch, clear_phase_checkpoints reject unsafe phase names."""
-    from episteme_pipeline.contracts.domain import PhaseItemRecord
+    from episteme_contracts.domain import PhaseItemRecord
     from episteme_pipeline.graph.neo4j_store import _Neo4jCheckpointMixin
 
     class _MockCheckpointStore(_Neo4jCheckpointMixin):

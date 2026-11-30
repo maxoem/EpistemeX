@@ -59,4 +59,4 @@ Implement a **Deterministic Run-to-Run Diff Engine** and a **Low-Cognitive-Load 
 
 - [ADR 0011: Declarative Graph Metrics and QBAF Semantics](0011-declarative-graph-metrics-and-qbaf-semantics.md)
 - [ADR 0010: Dual-Driver Graph Preview](0010-graph-preview-driver-selection-neo4j.md)
-- [DECISIONS.md: D-18 Stable Identity Key Diffing](../../packages/episteme-studio/docs/DECISIONS.md)
+- `packages/episteme-studio/docs/DECISIONS.md` (D-18 Stable Identity Key Diffing)

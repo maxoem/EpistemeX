@@ -8,28 +8,28 @@ schema validation, graph commits, and emitted global-relation artifacts.
 from __future__ import annotations
 
 import pytest
+from episteme_contracts.domain import (
+    CandidatePair,
+    L2Entity,
+    L2Triple,
+    PhaseItemRecord,
+    SubGraph,
+)
+from episteme_contracts.protocols.phase import PipelineInput
+from episteme_contracts.protocols.query import GraphReader
+from episteme_contracts.runs import RunManifest
+from episteme_contracts.schema import SchemaConfig
 from episteme_pipeline.artifacts.execution import (
     ArtifactExecutionContext,
     Phase2ArtifactsView,
 )
 from episteme_pipeline.config import Phase3Config
-from episteme_pipeline.contracts.phase_contracts import (
-    CandidatePair,
-    L2Entity,
-    L2Triple,
-    PhaseItemRecord,
-    PipelineInput,
-    SubGraph,
-)
 from episteme_pipeline.phases.phase3_global_relations import Phase3Runner
 from episteme_pipeline.phases.phase3_global_relations.models import GlobalRelationOutput
 from episteme_pipeline.phases.phase3_global_relations.tag_extractor import (
     TAGRelationExtractor,
 )
-from episteme_pipeline.protocols.extractors import GlobalRelationExtractor
-from episteme_pipeline.protocols.graph_store import GraphReader
-from episteme_pipeline.runs.models import RunManifest
-from episteme_pipeline.schema.default_schema import SchemaConfig
+from episteme_pipeline.protocols.extraction_strategies import GlobalRelationExtractor
 
 
 class StubGlobalExtractor(GlobalRelationExtractor):
@@ -86,7 +86,7 @@ def make_runner(graph_store, schema, extractor=None):
         schema=schema,
         llm=None,
         embedding_model=None,
-        graph_store=graph_store,
+        checkpoint_store=graph_store,
         global_extractor=extractor or StubGlobalExtractor([]),
     )
 
@@ -114,6 +114,9 @@ async def test_run_returns_artifact_collection(graph_store, phase2_view, schema)
 
 @pytest.mark.asyncio
 async def test_run_commits_extracted_triples_to_graph(graph_store, phase2_view, schema):
+    from episteme_pipeline.graph.in_memory_store import InMemoryGraphStore
+    from episteme_pipeline.projection.artifact_projector import ArtifactGraphProjector
+
     triple = L2Triple(
         subject_id="e_kant",
         predicate="IMPLIZIERT",
@@ -123,10 +126,12 @@ async def test_run_commits_extracted_triples_to_graph(graph_store, phase2_view, 
         source_chunk_id="chunk_a",
     )
     runner = make_runner(graph_store, schema, extractor=StubGlobalExtractor([triple]))
-    for entity in phase2_view.entities:
-        await graph_store.upsert_entity(entity)
-    await runner.run(phase2_view, make_context())
-    committed = await graph_store.get_all_entity_triples()
+    result = await runner.run(phase2_view, make_context())
+    projection_store = InMemoryGraphStore()
+    await ArtifactGraphProjector(
+        graph_store=projection_store, schema=schema
+    ).project_collection(result)
+    committed = await projection_store.get_all_entity_triples()
     assert len(committed) == 1
     assert committed[0].subject_id == "e_kant"
     assert committed[0].predicate == "IMPLIZIERT"
@@ -140,9 +145,11 @@ async def test_run_prefers_graph_entities_over_in_memory(
     extra = L2Entity(
         id="e_hegel", label="PERSON", name="Hegel", source_chunk_ids=["chunk_b"]
     )
-    await graph_store.upsert_entity(extra)
-    for entity in phase2_view.entities:
-        await graph_store.upsert_entity(entity)
+    view_with_extra = Phase2ArtifactsView(
+        entities=[*phase2_view.entities, extra],
+        local_triples=list(phase2_view.local_triples),
+        entity_count_by_type=dict(phase2_view.entity_count_by_type),
+    )
 
     captured_entities: list[list[L2Entity]] = []
 
@@ -159,7 +166,7 @@ async def test_run_prefers_graph_entities_over_in_memory(
             return SubGraph(center_id=entity.id, nodes=[], triples=[], depth=depth)
 
     runner = make_runner(graph_store, schema, extractor=CapturingExtractor())
-    await runner.run(phase2_view, make_context())
+    await runner.run(view_with_extra, make_context())
 
     assert len(captured_entities[0]) == 3
 
@@ -207,7 +214,7 @@ class TestTAGCandidatePairsWithSchema:
             schema=schema,
             llm=None,
             embedding_model=None,
-            graph_store=graph_store,
+            checkpoint_store=graph_store,
             global_extractor=extractor,
         )
         result = await runner.run(
@@ -258,7 +265,7 @@ async def test_phase3_resumes_and_skips_premarked_pairs(
     e_kant, e_space = phase2_view.entities
     pair = CandidatePair(entity_a=e_kant, entity_b=e_space)
     await graph_store.commit_phase_batch(
-        "phase3",
+        "global_relations",
         triples=[],
         items=[PhaseItemRecord(key=pair.key, status="completed")],
     )
@@ -297,7 +304,9 @@ async def test_phase3_atomic_commit_per_batch(graph_store, phase2_view, schema):
 
     # Check that checkpoint item was recorded
     pair = CandidatePair(entity_a=e_kant, entity_b=e_space)
-    unprocessed = await graph_store.filter_unprocessed_items([pair.key], "phase3")
+    unprocessed = await graph_store.filter_unprocessed_items(
+        [pair.key], "global_relations"
+    )
     assert len(unprocessed) == 0
 
 
@@ -326,10 +335,12 @@ async def test_phase3_poison_pill_quarantine(graph_store, phase2_view, schema):
     pair = CandidatePair(
         entity_a=phase2_view.entities[0], entity_b=phase2_view.entities[1]
     )
-    unprocessed = await graph_store.filter_unprocessed_items([pair.key], "phase3")
+    unprocessed = await graph_store.filter_unprocessed_items(
+        [pair.key], "global_relations"
+    )
     assert len(unprocessed) == 0
 
-    record = graph_store._processed_items["phase3"][pair.key]
+    record = graph_store._processed_items["global_relations"][pair.key]
     assert record.status == "failed"
     assert "Poison pill" in record.error
 

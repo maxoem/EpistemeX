@@ -4,12 +4,12 @@ from __future__ import annotations
 
 import logging
 
-from episteme_pipeline.events.bus import SimpleEventEmitter
-from episteme_pipeline.events.models import (
+from episteme_contracts.events import (
     ProgressAdvanced,
     ProgressCompleted,
     ProgressStarted,
 )
+from episteme_pipeline.events.bus import SimpleEventEmitter
 from episteme_pipeline.events.progress_observer import RichProgressObserver
 from rich.console import Console
 from rich.logging import RichHandler

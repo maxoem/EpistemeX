@@ -1,13 +1,12 @@
 import pytest
-
-pytest.importorskip("graspologic")
-
-from episteme_pipeline.contracts.domain import L2Entity, L2Triple
+from episteme_contracts.domain import L2Entity, L2Triple
 from episteme_pipeline.phases.phase5_fusion.leiden_clustering import (
     LeidenTheoryClustering,
 )
 
 from tests.conftest import InMemoryGraphStore
+
+pytest.importorskip("graspologic")
 
 
 @pytest.mark.asyncio

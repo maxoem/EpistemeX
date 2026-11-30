@@ -10,14 +10,16 @@ from __future__ import annotations
 import json
 import logging
 import re
+from collections.abc import Callable
 from datetime import UTC, datetime
+from enum import Enum
 from pathlib import Path
 from typing import Any
 
 import epistemetrics as em
 import networkx as nx
 import yaml
-from episteme_pipeline.contracts.domain import (
+from episteme_contracts.domain import (
     L2Entity,
     L2Triple,
     TextAnchor,
@@ -25,6 +27,7 @@ from episteme_pipeline.contracts.domain import (
     TheoryNet,
     TheoryRelation,
 )
+from episteme_contracts.schema import DEFAULT_SCHEMA
 from episteme_pipeline.evaluation.baselines import (
     BaselineNaiveKG,
     BaselineTextRAG,
@@ -47,7 +50,6 @@ from episteme_pipeline.evaluation.scorers.domain_bridge import (
 )
 from episteme_pipeline.evaluation.scorers.retrieval import ExtrinsicRetrievalEvaluator
 from episteme_pipeline.graph.in_memory_store import InMemoryGraphStore
-from episteme_pipeline.schema.default_schema import DEFAULT_SCHEMA
 
 from episteme_studio.adapters.artifact_reader import ArtifactReader
 from episteme_studio.domain.evaluation import (
@@ -129,9 +131,11 @@ def _resolve_pipeline_root() -> Path:
 
 
 _PIPELINE_ROOT = _resolve_pipeline_root()
-_DEFAULT_EVAL_DATA_DIR = _PIPELINE_ROOT / "episteme_pipeline" / "evaluation" / "data"
+_DEFAULT_EVAL_DATA_DIR = (
+    _PIPELINE_ROOT / "src" / "episteme_pipeline" / "evaluation" / "data"
+)
 _DEFAULT_EVAL_MANIFESTS_DIR = (
-    _PIPELINE_ROOT / "episteme_pipeline" / "evaluation" / "manifests"
+    _PIPELINE_ROOT / "src" / "episteme_pipeline" / "evaluation" / "manifests"
 )
 
 
@@ -1366,6 +1370,14 @@ class EvaluationAdapter:
         results_by_lvl: dict[str, list[EvaluationLevelResult]] = {}
         key_metrics: dict[str, float] = {}
 
+        def _read_attr(
+            obj: Any, reader: Callable[[Any], Any], default: Any = None
+        ) -> Any:
+            try:
+                return reader(obj)
+            except AttributeError:
+                return default
+
         for lvl, stage_results in report.results_by_level.items():
             lvl_results: list[EvaluationLevelResult] = []
             for r in stage_results:
@@ -1373,9 +1385,9 @@ class EvaluationAdapter:
                     EvaluationMetricValue(
                         name=m.name,
                         value=m.value,
-                        unit=getattr(m, "unit", ""),
-                        threshold=getattr(m, "threshold", None),
-                        passes_threshold=getattr(m, "passes_threshold", None),
+                        unit=_read_attr(m, lambda x: x.unit, ""),
+                        threshold=_read_attr(m, lambda x: x.threshold),
+                        passes_threshold=_read_attr(m, lambda x: x.passes_threshold),
                     )
                     for m in r.metrics
                 ]
@@ -1390,12 +1402,14 @@ class EvaluationAdapter:
                         dataset_ref=r.dataset_ref,
                         outcome=EvaluationOutcome(
                             r.outcome.value
-                            if hasattr(r.outcome, "value")
+                            if isinstance(r.outcome, Enum)
                             else str(r.outcome)
                         ),
                         metrics=m_vals,
-                        notes=getattr(r, "notes", {}),
-                        evaluated_at=getattr(r, "evaluated_at", datetime.now(UTC)),
+                        notes=_read_attr(r, lambda x: x.notes, {}),
+                        evaluated_at=_read_attr(
+                            r, lambda x: x.evaluated_at, datetime.now(UTC)
+                        ),
                     )
                 )
             results_by_lvl[str(lvl)] = lvl_results
@@ -1442,7 +1456,7 @@ class EvaluationAdapter:
             dataset_ref=report.dataset_ref,
             dataset_type=str(
                 report.dataset_type.value
-                if hasattr(report.dataset_type, "value")
+                if isinstance(report.dataset_type, Enum)
                 else report.dataset_type or "gold"
             ),
             outcome=overall_outcome,

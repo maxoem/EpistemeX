@@ -1,6 +1,20 @@
 from pathlib import Path
 
 import pytest
+from episteme_contracts.domain import (
+    L1Chunk,
+    L1Document,
+    L2Triple,
+    TheoryAtom,
+    TheoryRelation,
+)
+from episteme_contracts.protocols.phase import PipelineInput
+from episteme_contracts.runs import (
+    ExecutionResult,
+    RunManifest,
+    RunPhaseRecord,
+    RunStatus,
+)
 from episteme_pipeline.artifacts.builders import (
     build_chunk_artifact,
     build_document_artifact,
@@ -11,26 +25,9 @@ from episteme_pipeline.artifacts.execution import (
 )
 from episteme_pipeline.artifacts.store import JsonArtifactStore
 from episteme_pipeline.config import PipelineConfig
-from episteme_pipeline.contracts.domain import (
-    L1Chunk,
-    L1Document,
-    TheoryAtom,
-    TheoryRelation,
-)
-from episteme_pipeline.contracts.phase_contracts import (
-    L2Triple,
-    Phase3Output,
-    Phase4Output,
-    PipelineInput,
-)
+from episteme_pipeline.contracts.phase_contracts import Phase3Output, Phase4Output
 from episteme_pipeline.pipeline import Pipeline
 from episteme_pipeline.protocols.phase_runner import PhaseRunner
-from episteme_pipeline.runs.models import (
-    ExecutionResult,
-    RunManifest,
-    RunPhaseRecord,
-    RunStatus,
-)
 
 from tests.helpers.artifact_mappers import (
     map_phase3_output_to_artifacts,
@@ -114,7 +111,7 @@ class StubPhase3(PhaseRunner[object]):
 
 
 @pytest.mark.asyncio
-async def test_run_from_phase_persists_resume_manifest(tmp_path: Path, graph_store):
+async def test_run_from_stage_persists_resume_manifest(tmp_path: Path, graph_store):
     config = PipelineConfig()
     config.execution.persist_run_manifests = True
     config.execution.persist_phase3_artifacts = True
@@ -177,8 +174,8 @@ async def test_run_from_phase_persists_resume_manifest(tmp_path: Path, graph_sto
     )
     pipeline.artifact_store = artifact_store
 
-    result = await pipeline.run_from_phase(
-        2, PipelineInput(source_paths=["docs/doc.md"])
+    result = await pipeline.run_from_stage(
+        "phase2", PipelineInput(source_paths=["docs/doc.md"])
     )
 
     assert isinstance(result, ExecutionResult)

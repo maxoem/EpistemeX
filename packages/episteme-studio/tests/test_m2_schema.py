@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import pytest
-from episteme_pipeline.schema.default_schema import SchemaConfig
+from episteme_contracts.schema import SchemaConfig
 from episteme_studio.adapters.schema_mapper import SchemaMapper
 from episteme_studio.app import create_app
 from episteme_studio.settings import StudioSettings

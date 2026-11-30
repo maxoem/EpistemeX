@@ -6,7 +6,7 @@ from typing import Any
 
 import networkx as nx
 import pytest
-from episteme_pipeline.contracts.domain import (
+from episteme_contracts.domain import (
     L2Triple,
     TheoryAtom,
     TheoryNet,

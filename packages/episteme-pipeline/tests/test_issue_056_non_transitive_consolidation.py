@@ -14,8 +14,8 @@ from unittest.mock import AsyncMock, MagicMock
 
 import numpy as np
 import pytest
+from episteme_contracts.domain import L2Entity, TheoryAtom
 from episteme_pipeline.config import DecisionEngineConfig
-from episteme_pipeline.contracts.domain import L2Entity, TheoryAtom
 from episteme_pipeline.decision.conformal import ConformalCalibrator
 from episteme_pipeline.phases.phase3b_consolidation.consolidation import (
     LatentGraphConsolidation,
@@ -313,8 +313,8 @@ def test_pipeline_config_sync_allocated_risk_budgets():
 
 def test_decision_question_from_bundle_without_reflection():
     """Verify DecisionQuestion.from_bundle maps typed fields without reflection hacks."""
+    from episteme_contracts.protocols.decision import DecisionQuestion
     from episteme_pipeline.prompts.models import StructuredPromptBundle
-    from episteme_pipeline.protocols.decision import DecisionQuestion
 
     bundle = StructuredPromptBundle(
         direct_template="Direct prompt for {topic}",
@@ -339,9 +339,8 @@ def test_pipeline_for_task_wires_calibrator_with_global_alpha_and_syncs():
     """Verify Pipeline.for_task wires ConformalCalibrator with global_alpha and syncs phase alphas."""
     from unittest.mock import MagicMock
 
+    from episteme_contracts.protocols.decision import DecisionEngine
     from episteme_pipeline.config import PipelineConfig
-    from episteme_pipeline.pipeline import Pipeline
-    from episteme_pipeline.protocols.decision import DecisionEngine
 
     config = PipelineConfig(
         decision_engine=DecisionEngineConfig(
@@ -369,13 +368,19 @@ def test_pipeline_for_task_wires_calibrator_with_global_alpha_and_syncs():
     mock_engine.name = "mock_jev"
     mock_engine.evaluate_choice = AsyncMock()
 
-    pipeline = Pipeline.for_task(
-        task="knowledge_graph",
-        config=config,
-        llm=mock_llm,
-        embedding_model=mock_embed,
-        cross_encoder=mock_cross,
-        decision_engine=mock_engine,
+    from episteme_pipeline.runtime import DecisionPorts, ModelPorts, PipelineBuilder
+
+    pipeline = (
+        PipelineBuilder(
+            config=config,
+            models=ModelPorts(
+                llm=mock_llm,
+                embedding_model=mock_embed,
+                cross_encoder=mock_cross,
+            ),
+        )
+        .with_decision(DecisionPorts(decision_engine=mock_engine))
+        .build(task="knowledge_graph")
     )
 
     # Check that calibrator on observable decision engine received global_alpha

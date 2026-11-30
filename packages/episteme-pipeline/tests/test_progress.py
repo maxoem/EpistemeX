@@ -7,12 +7,12 @@ uv run python examples/test_progress.py
 
 import time
 
-from episteme_pipeline.events.bus import SimpleEventEmitter
-from episteme_pipeline.events.models import (
+from episteme_contracts.events import (
     ProgressAdvanced,
     ProgressCompleted,
     ProgressStarted,
 )
+from episteme_pipeline.events.bus import SimpleEventEmitter
 from episteme_pipeline.events.progress_observer import RichProgressObserver
 
 

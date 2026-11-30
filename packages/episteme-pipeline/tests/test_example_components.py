@@ -16,7 +16,7 @@ def test_reporting_utilities():
     print("Testing reporting utilities...")
 
     # Import our utilities
-    from episteme_pipeline.runs.models import RunManifest, RunReport, RunStatus
+    from episteme_contracts.runs import RunManifest, RunReport, RunStatus
     from episteme_pipeline.runs.reporting import (
         format_json,
         format_markdown,
@@ -97,7 +97,7 @@ def test_persistence_with_empty_results():
             assert not runs_path.exists()
 
             # 2. Create manifest for empty run (like 0 entities/relations found)
-            from episteme_pipeline.runs.models import RunManifest, RunStatus
+            from episteme_contracts.runs import RunManifest, RunStatus
             from episteme_pipeline.runs.persistence import JsonRunManifestStore
 
             manifest = RunManifest(

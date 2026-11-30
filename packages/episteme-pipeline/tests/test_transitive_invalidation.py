@@ -1,6 +1,7 @@
 from pathlib import Path
 
 import pytest
+from episteme_contracts.runs import RunManifest, RunPhaseRecord, RunStatus
 from episteme_pipeline.artifacts.execution import (
     ArtifactCollection,
     ArtifactExecutionContext,
@@ -8,7 +9,6 @@ from episteme_pipeline.artifacts.execution import (
 from episteme_pipeline.config import PipelineConfig
 from episteme_pipeline.pipeline import Pipeline
 from episteme_pipeline.protocols.phase_runner import PhaseRunner
-from episteme_pipeline.runs.models import RunManifest, RunPhaseRecord, RunStatus
 
 
 class StubPhase1(PhaseRunner[object]):

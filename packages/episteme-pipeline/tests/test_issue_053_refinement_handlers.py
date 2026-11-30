@@ -27,6 +27,28 @@ from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from episteme_contracts.curation import EpistemicCurationLedger
+from episteme_contracts.domain import (
+    EntityConception,
+    EpistemicDeficit,
+    EpistemicDeficitKind,
+    L1Chunk,
+    L1Document,
+    L2Entity,
+    L2Triple,
+    RefinementDelta,
+    TheoryAtom,
+    TheoryRelation,
+)
+from episteme_contracts.events import (
+    ComponentCompleted,
+    ComponentStarted,
+    EntityProcessed,
+)
+from episteme_contracts.fingerprint import Fingerprintable, find_components
+from episteme_contracts.protocols.phase import PipelineInput
+from episteme_contracts.runs import RunManifest
+from episteme_contracts.schema import DEFAULT_SCHEMA, SchemaConfig
 from episteme_pipeline.artifacts.builders import (
     build_argument_component_artifact,
     build_argument_relation_artifact,
@@ -43,30 +65,9 @@ from episteme_pipeline.artifacts.execution import (
 )
 from episteme_pipeline.artifacts.subgraph_reader import ArtifactSubgraphReader
 from episteme_pipeline.config import Phase4Config
-from episteme_pipeline.contracts.domain import (
-    EntityConception,
-    EpistemicDeficit,
-    EpistemicDeficitKind,
-    L1Chunk,
-    L1Document,
-    L2Entity,
-    L2Triple,
-    RefinementDelta,
-    TheoryAtom,
-    TheoryRelation,
-)
-from episteme_pipeline.contracts.phase_contracts import (
-    EpistemicCurationLedger,
-    PipelineInput,
-)
 from episteme_pipeline.decision.mock import MockJevDecisionEngine
 from episteme_pipeline.events import use_event_emitter
 from episteme_pipeline.events.bus import EventEmitter
-from episteme_pipeline.events.models import (
-    ComponentCompleted,
-    ComponentStarted,
-    EntityProcessed,
-)
 from episteme_pipeline.phases.phase4_argument_mining.arc_classifier import (
     TAGARCClassifier,
 )
@@ -80,10 +81,9 @@ from episteme_pipeline.post_processing.theoretical_enrichment.projectors import 
     GenericTheoryProjector,
 )
 from episteme_pipeline.protocols.argument_mining import ARCClassifier
-from episteme_pipeline.protocols.extractors import (
+from episteme_pipeline.protocols.extraction_strategies import (
     NERExtractor,
 )
-from episteme_pipeline.protocols.fingerprint import Fingerprintable, find_components
 from episteme_pipeline.protocols.prompts import PromptContextual
 from episteme_pipeline.protocols.refinement import (
     LocalizedAxiomGrounder,
@@ -103,8 +103,6 @@ from episteme_pipeline.refinement.premise_recovery import (
     PremiseRecoveryOutput,
     RecoveredImplicitPremise,
 )
-from episteme_pipeline.runs.models import RunManifest
-from episteme_pipeline.schema.default_schema import DEFAULT_SCHEMA, SchemaConfig
 
 
 class _RecordingEmitter:
@@ -1288,7 +1286,7 @@ async def test_axiom_grounder_deterministic_fallback_without_llm() -> None:
 
 def test_zero_reflection_and_docstrings_in_step3a_files() -> None:
     """Verify zero getattr/hasattr and complete NumPy docstrings across Step 3a files."""
-    pkg_root = Path(__file__).resolve().parent.parent / "episteme_pipeline"
+    pkg_root = Path(__file__).resolve().parent.parent / "src" / "episteme_pipeline"
     test_file = Path(__file__).resolve()
 
     audited_files = [

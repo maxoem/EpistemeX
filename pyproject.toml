@@ -4,15 +4,17 @@ version = "0.1.0"
 description = "Monorepo workspace for Episteme theory graph construction"
 requires-python = ">=3.13"
 dependencies = [
-    "episteme-pipeline",
-    "epistemetrics",
-    "episteme-studio",
+    "episteme-contracts",
+    "episteme-pipeline[full]",
+    "epistemetrics[contracts]",
+    "episteme-studio[worker]",
 ]
 
 [tool.setuptools]
 packages = []
 
 [tool.uv.sources]
+episteme-contracts = { workspace = true }
 episteme-pipeline = { workspace = true }
 epistemetrics = { workspace = true }
 episteme-studio = { workspace = true }
@@ -26,7 +28,7 @@ dev = [
     "pytest>=9.0.3",
     "pytest-asyncio==1.4.0",
     "pytest-socket>=0.8.1",
-    "ruff>=0.17.0",
+    "ruff==0.17.0",
     "zensical==0.0.71",
 ]
 
@@ -34,12 +36,15 @@ dev = [
 asyncio_mode = "auto"
 addopts = "--disable-socket --allow-unix-socket --allow-hosts=127.0.0.1,localhost"
 testpaths = [
+    "packages/episteme-contracts/tests",
     "packages/episteme-pipeline/tests",
     "packages/epistemetrics/tests",
     "packages/episteme-studio/tests",
+    "tests/architecture",
 ]
 pythonpath = [
-    "packages/episteme-pipeline",
+    "packages/episteme-contracts/src",
+    "packages/episteme-pipeline/src",
     "packages/epistemetrics/src",
     "packages/episteme-studio/src",
 ]

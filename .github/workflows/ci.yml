@@ -33,6 +33,7 @@ jobs:
             backend:
               - 'packages/**'
               - '!packages/episteme-studio/frontend/**'
+              - 'tests/**'
               - 'pyproject.toml'
               - 'uv.lock'
               - '.github/workflows/ci.yml'

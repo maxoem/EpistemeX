@@ -14,13 +14,15 @@ from unittest.mock import AsyncMock, MagicMock
 
 import numpy as np
 import pytest
-from episteme_pipeline.config import (
-    Phase2Config,
-)
-from episteme_pipeline.contracts.domain import (
+from episteme_contracts.curation import EpistemicCurationLedger
+from episteme_contracts.domain import (
     L1Chunk,
     L2Entity,
     TheoryAtom,
+)
+from episteme_contracts.schema import SchemaConfig
+from episteme_pipeline.config import (
+    Phase2Config,
 )
 from episteme_pipeline.graph.in_memory_store import InMemoryGraphStore
 from episteme_pipeline.phases.phase2_entity_discovery import Phase2Runner
@@ -37,7 +39,6 @@ from episteme_pipeline.runtime.batch_executor import (
     CheckpointedBatchExecutor,
     SystematicBatchFailureError,
 )
-from episteme_pipeline.schema.default_schema import SchemaConfig
 from episteme_pipeline.utils.similarity import (
     csls_similarity_matrix,
     dynamic_k_effective,
@@ -173,7 +174,7 @@ async def test_phase2_concurrent_chapter_streams():
         config=config,
         schema=schema,
         llm=llm,
-        graph_store=store,
+        checkpoint_store=store,
     )
 
     # Track execution sequence
@@ -204,7 +205,7 @@ async def test_phase2_concurrent_chapter_streams():
 
     # Verify snapshots were saved in store for all chunks
     s1_1 = await store.get_chunk_state_snapshot(
-        f"phase2:{context.lineage_fingerprint}", "c1_1"
+        f"entity_discovery:{context.lineage_fingerprint}", "c1_1"
     )
     assert s1_1 is not None
 
@@ -285,7 +286,7 @@ async def test_checkpointed_batch_executor_upfront_filter_and_uow_order():
     call_log: list[str] = []
 
     # Pre-mark item_1 and item_3 as already processed
-    from episteme_pipeline.contracts.domain import PhaseItemRecord
+    from episteme_contracts.domain import PhaseItemRecord
 
     await store.commit_phase_items(
         phase,
@@ -436,10 +437,10 @@ async def test_phase2_runner_mid_chapter_crash_resume_restores_stm_eviction_and_
     tmp_path,
 ):
     """Verify Phase2Runner mid-chapter crash resume restores STM, eviction state, stream isolation, and pre-crash artifacts."""
+    from episteme_contracts.domain import L2Triple
     from episteme_pipeline.artifacts.checkpoint_store import FileSystemCheckpointStore
     from episteme_pipeline.artifacts.models import ArtifactKind
     from episteme_pipeline.artifacts.subgraph_reader import ArtifactSubgraphReader
-    from episteme_pipeline.contracts.domain import L2Triple
 
     chk_store = FileSystemCheckpointStore(tmp_path / "checkpoints")
     config = Phase2Config(max_concurrent_chapters=1)
@@ -488,7 +489,7 @@ async def test_phase2_runner_mid_chapter_crash_resume_restores_stm_eviction_and_
         config=config,
         schema=schema,
         llm=llm,
-        graph_store=chk_store,
+        checkpoint_store=chk_store,
     )
 
     async def process_run1(chunk: L1Chunk, **kwargs):
@@ -532,7 +533,7 @@ async def test_phase2_runner_mid_chapter_crash_resume_restores_stm_eviction_and_
     )
 
     # Persisted snapshot must include EpisodicEvictionHandler state
-    phase_tag = f"phase2:{context.lineage_fingerprint}"
+    phase_tag = f"entity_discovery:{context.lineage_fingerprint}"
     saved_snap = await chk_store.get_chunk_state_snapshot(phase_tag, "c1")
     assert saved_snap is not None
     assert saved_snap["active_entities"] == ["Kant", "Transcendental Aesthetic"]
@@ -544,7 +545,7 @@ async def test_phase2_runner_mid_chapter_crash_resume_restores_stm_eviction_and_
         config=config,
         schema=schema,
         llm=llm,
-        graph_store=chk_store,
+        checkpoint_store=chk_store,
     )
     processed_in_run2: list[str] = []
     observed_pre_chunk_state: dict[str, dict] = {}
@@ -606,7 +607,6 @@ def test_pipeline_for_task_wires_checkpoint_store_to_maturation_enrichment_and_a
     from episteme_pipeline.phases.phase4_argument_mining.classifiers import (
         CascadingARCClassifier,
     )
-    from episteme_pipeline.pipeline import Pipeline
 
     config = PipelineConfig()
     config.execution.runs_dir = str(tmp_path / "runs")
@@ -619,26 +619,35 @@ def test_pipeline_for_task_wires_checkpoint_store_to_maturation_enrichment_and_a
     reranker = MagicMock()
     reranker.arerank = MagicMock()
 
-    pipeline = Pipeline.for_task(
-        task="knowledge_graph",
-        llm=llm,
-        embedding_model=emb,
-        relation_reranker=reranker,
+    from episteme_pipeline.runtime import ModelPorts, PipelineBuilder
+
+    pipeline = PipelineBuilder(
         config=config,
-    )
+        models=ModelPorts(
+            llm=llm,
+            embedding_model=emb,
+            relation_reranker=reranker,
+        ),
+    ).build(task="knowledge_graph")
 
     by_key = {node.phase_key: node.runner for node in pipeline.workflow.nodes}
-    assert isinstance(by_key["phase2"].checkpoint_store, FileSystemCheckpointStore)
-    assert isinstance(by_key["phase3"].checkpoint_store, FileSystemCheckpointStore)
     assert isinstance(
-        by_key["phase4_maturation"].checkpoint_store, FileSystemCheckpointStore
+        by_key["entity_discovery"].checkpoint_store, FileSystemCheckpointStore
     )
-    assert isinstance(by_key["phase4"].checkpoint_store, FileSystemCheckpointStore)
+    assert isinstance(
+        by_key["global_relations"].checkpoint_store, FileSystemCheckpointStore
+    )
+    assert isinstance(
+        by_key["entity_maturation"].checkpoint_store, FileSystemCheckpointStore
+    )
+    assert isinstance(
+        by_key["argument_mining"].checkpoint_store, FileSystemCheckpointStore
+    )
     assert isinstance(
         by_key["theoretical_enrichment"].checkpoint_store, FileSystemCheckpointStore
     )
 
-    arc_cls = by_key["phase4"].arc_classifier
+    arc_cls = by_key["argument_mining"].arc_classifier
     if isinstance(arc_cls, CascadingARCClassifier):
         assert isinstance(
             arc_cls.llm_classifier.checkpoint_store, FileSystemCheckpointStore
@@ -652,8 +661,8 @@ async def test_arc_classifier_checkpointed_lineage_quarantine_and_systematic_gua
     tmp_path,
 ):
     """Verify TAGARCClassifier uses lineage-scoped checkpoints, quarantines poison pills, recovers relations, and guards systematic failure."""
+    from episteme_contracts.domain import TheoryRelation
     from episteme_pipeline.artifacts.checkpoint_store import FileSystemCheckpointStore
-    from episteme_pipeline.contracts.domain import TheoryRelation
 
     chk_store = FileSystemCheckpointStore(tmp_path / "arc_checkpoints")
     atoms = [
@@ -704,9 +713,9 @@ async def test_arc_classifier_checkpointed_lineage_quarantine_and_systematic_gua
     assert rels_first[0].source_id == "a1" and rels_first[0].target_id == "a2"
     assert calls == [("a1", "a2"), ("a1", "a3")]
 
-    # Both pairs (completed + quarantined failed) are checkpointed under phase4_arc:lin_A
+    # Both pairs (completed + quarantined failed) are checkpointed under argument_mining_arc:lin_A
     unprocessed = await chk_store.filter_unprocessed_items(
-        ["arc::a1::a2", "arc::a1::a3"], "phase4_arc:lin_A"
+        ["arc::a1::a2", "arc::a1::a3"], "argument_mining_arc:lin_A"
     )
     assert unprocessed == []
 
@@ -741,7 +750,6 @@ async def test_arc_classifier_checkpointed_lineage_quarantine_and_systematic_gua
 @pytest.mark.asyncio
 async def test_phase3b_consolidation_adaptive_k_and_z_score_pruning():
     """Verify LatentGraphConsolidation enforces dynamic K_eff and z-score pruning while respecting curation constraints."""
-    from episteme_pipeline.contracts.phase_contracts import EpistemicCurationLedger
     from episteme_pipeline.phases.phase3b_consolidation.consolidation import (
         LatentGraphConsolidation,
     )

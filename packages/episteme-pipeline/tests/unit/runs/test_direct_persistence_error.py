@@ -6,7 +6,7 @@ import json
 import tempfile
 from pathlib import Path
 
-from episteme_pipeline.runs.models import RunManifest, RunStatus
+from episteme_contracts.runs import RunManifest, RunStatus
 from episteme_pipeline.runs.persistence import JsonRunManifestStore
 
 

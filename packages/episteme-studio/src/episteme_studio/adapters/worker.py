@@ -12,8 +12,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from episteme_pipeline.events.bus import ContextualEventEmitter, SimpleEventEmitter
-from episteme_pipeline.events.models import (
+from episteme_contracts.events import (
     ComponentCompleted,
     ComponentStarted,
     DecisionEvaluationCompleted,
@@ -25,7 +24,8 @@ from episteme_pipeline.events.models import (
     ProgressStarted,
     TripleCommitted,
 )
-from episteme_pipeline.runs.models import RunManifest, RunPhaseRecord, RunStatus
+from episteme_contracts.runs import RunManifest, RunPhaseRecord, RunStatus
+from episteme_pipeline.events.bus import ContextualEventEmitter, SimpleEventEmitter
 from episteme_pipeline.runs.persistence import JsonRunManifestStore
 
 from episteme_studio.runtime.observer import StudioEventObserver
@@ -147,9 +147,45 @@ class StreamTee:
             self._send_lines([self._buffer.strip()])
             self._buffer = ""
 
-    def __getattr__(self, name: str) -> Any:
-        """Delegate attribute access to the underlying original stream."""
-        return getattr(self._orig, name)
+    @property
+    def encoding(self) -> str:
+        """Return the underlying stream character encoding."""
+        try:
+            return str(self._orig.encoding)
+        except AttributeError:
+            return "utf-8"
+
+    @property
+    def errors(self) -> str | None:
+        """Return the underlying stream error handler name."""
+        try:
+            return self._orig.errors
+        except AttributeError:
+            return None
+
+    @property
+    def closed(self) -> bool:
+        """Return whether the underlying stream is closed."""
+        try:
+            return bool(self._orig.closed)
+        except AttributeError:
+            return False
+
+    def isatty(self) -> bool:
+        """Return whether the underlying stream is a TTY."""
+        try:
+            return bool(self._orig.isatty())
+        except AttributeError:
+            return False
+
+    def fileno(self) -> int:
+        """Return the underlying OS file descriptor."""
+        return int(self._orig.fileno())
+
+    def writelines(self, lines: Any) -> None:
+        """Write an iterable of text chunks through ``write``."""
+        for chunk in lines:
+            self.write(chunk)
 
 
 def _run_demo_pipeline(
@@ -188,15 +224,11 @@ def _run_demo_pipeline(
     emitter.register_observer(observer)
     context_emitter = ContextualEventEmitter(emitter, defaults={"run_id": run_id})
 
+    from episteme_contracts.runs import CANONICAL_FORWARD_STAGES
+
     phases = [
-        ("Phase 1: Data Foundation", 1),
-        ("Phase 2: Entity & Local Relation Discovery", 2),
-        ("Phase 3: Global Relation Extraction", 3),
-        ("Phase 3b: Latent Graph Consolidation", 4),
-        ("Phase 4: Entity Maturation", 5),
-        ("Phase 4: Argument Mining", 6),
-        ("Phase 5: Inter-Document Argument Web", 7),
-        ("Phase 6: TheoryNet Projection", 8),
+        (label, ordinal, stage_key)
+        for ordinal, stage_key, label in CANONICAL_FORWARD_STAGES
     ]
 
     print(f"=== Starting pipeline run {run_id} (Simulation Mode) ===")
@@ -220,7 +252,7 @@ def _run_demo_pipeline(
         lf.write(
             f"[{start_time.isoformat()}] [INFO] pipeline: Starting pipeline run {run_id} (Simulation)\n"
         )
-        for phase_name, ordinal in phases:
+        for phase_name, ordinal, stage_key in phases:
             phase_start = datetime.now(UTC)
             lf.write(
                 f"[{phase_start.isoformat()}] [INFO] pipeline.{phase_name}: Starting runner\n"
@@ -397,6 +429,7 @@ def _run_demo_pipeline(
                 RunPhaseRecord(
                     phase_name=phase_name,
                     phase_ordinal=ordinal,
+                    phase_key=stage_key,
                     status=RunStatus.COMPLETED,
                     started_at=phase_start,
                     completed_at=phase_end,

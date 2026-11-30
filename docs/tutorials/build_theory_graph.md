@@ -31,7 +31,7 @@ SOURCE_PATHS = [
 Set up configuration optimized for philosophical content:
 
 ```python
-from pipeline.config import (
+from episteme_pipeline.config import (
     PipelineConfig, ExecutionConfig, Phase1Config, 
     Phase2Config, Phase3Config, GraphSchemaConfig
 )

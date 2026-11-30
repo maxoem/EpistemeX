@@ -29,12 +29,16 @@ def extract_nx_graph(graph: Any) -> nx.Graph:
     """
     if isinstance(graph, (nx.Graph, nx.DiGraph, nx.MultiGraph, nx.MultiDiGraph)):
         return graph
-    if hasattr(graph, "nx_graph"):
+    try:
         return graph.nx_graph
-    if hasattr(graph, "graph") and isinstance(
-        graph.graph, (nx.Graph, nx.DiGraph, nx.MultiGraph, nx.MultiDiGraph)
-    ):
-        return graph.graph
+    except AttributeError:
+        pass
+    try:
+        inner_graph = graph.graph
+    except AttributeError:
+        inner_graph = None
+    if isinstance(inner_graph, (nx.Graph, nx.DiGraph, nx.MultiGraph, nx.MultiDiGraph)):
+        return inner_graph
     raise TypeError(
         f"Expected a NetworkX graph or TheoryGraph containing 'nx_graph', got {type(graph).__name__}"
     )
@@ -59,8 +63,16 @@ def resolve_gds_graph_name(
     """
     if isinstance(graph, str) and graph:
         return graph
-    if hasattr(graph, "projection_name") and graph.projection_name:
-        return graph.projection_name
-    if hasattr(graph, "name") and graph.name:
-        return graph.name
+    try:
+        projection_name = graph.projection_name
+    except AttributeError:
+        projection_name = None
+    if projection_name:
+        return projection_name
+    try:
+        name = graph.name
+    except AttributeError:
+        name = None
+    if name:
+        return name
     return default_name

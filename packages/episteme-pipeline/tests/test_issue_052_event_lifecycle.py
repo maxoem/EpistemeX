@@ -13,12 +13,19 @@ from typing import Any
 from unittest.mock import MagicMock
 
 import pytest
+from episteme_contracts.protocols.phase import PipelineInput
+from episteme_contracts.runs import (
+    InvalidationDecision,
+    ResumePoint,
+    RunManifest,
+    RunPhaseRecord,
+    RunStatus,
+)
 from episteme_pipeline.artifacts.execution import (
     ArtifactCollection,
     ArtifactExecutionContext,
 )
 from episteme_pipeline.config import PipelineConfig
-from episteme_pipeline.contracts.phase_contracts import PipelineInput
 from episteme_pipeline.events import (
     ComponentCompleted,
     ComponentStarted,
@@ -34,13 +41,6 @@ from episteme_pipeline.events import (
 )
 from episteme_pipeline.pipeline import Pipeline
 from episteme_pipeline.protocols.phase_runner import PhaseRunner
-from episteme_pipeline.runs.models import (
-    InvalidationDecision,
-    ResumePoint,
-    RunManifest,
-    RunPhaseRecord,
-    RunStatus,
-)
 
 
 class RecordingObserver:
@@ -364,8 +364,8 @@ def test_composite_observer_error_telemetry_propagates_to_emitter():
 
 def test_langfuse_observer_handles_run_lifecycle_events():
     """Verify LangfuseObserver creates spans for RunStarted, RunCompleted, and RunFailed."""
+    from episteme_contracts.events import RunCompleted
     from episteme_pipeline.events.langfuse_observer import LangfuseObserver
-    from episteme_pipeline.events.models import RunCompleted
 
     mock_client = MagicMock()
     mock_client.get_current_trace_id.return_value = None

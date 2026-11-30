@@ -5,8 +5,10 @@ from __future__ import annotations
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from episteme_contracts.domain import TheoryAtom, TheoryRelation
+from episteme_contracts.protocols.decision import DecisionNoulResult, DecisionScore
+from episteme_contracts.schema import DEFAULT_SCHEMA
 from episteme_pipeline.config import Phase4Config
-from episteme_pipeline.contracts.domain import TheoryAtom, TheoryRelation
 from episteme_pipeline.phases.phase4_argument_mining.classifiers import (
     CascadingACCClassifier,
     CascadingARCClassifier,
@@ -15,8 +17,6 @@ from episteme_pipeline.phases.phase4_argument_mining.classifiers import (
     _extract_adu_text,
 )
 from episteme_pipeline.protocols.argument_mining import ACCClassifier, ARCClassifier
-from episteme_pipeline.protocols.decision import DecisionNoulResult, DecisionScore
-from episteme_pipeline.schema.default_schema import DEFAULT_SCHEMA
 
 
 def test_extract_adu_text() -> None:
@@ -384,7 +384,6 @@ def test_phase4_runner_respects_user_overrides() -> None:
         schema=DEFAULT_SCHEMA,
         llm=MagicMock(),
         embedding_model=MagicMock(),
-        graph_store=MagicMock(),
         acc_classifier=custom_acc,
         arc_classifier=custom_arc,
         decision_engine=mock_engine,
@@ -397,7 +396,7 @@ def test_phase4_runner_respects_user_overrides() -> None:
 @pytest.mark.asyncio
 async def test_jev_arc_dynamic_schema() -> None:
     """Verify JevARCClassifier dynamically draws choice options and definitions from SchemaConfig."""
-    from episteme_pipeline.schema.default_schema import SchemaConfig
+    from episteme_contracts.schema import SchemaConfig
 
     custom_schema = SchemaConfig(
         argument_relation_types=["ENTAILS", "CONTRADICTS_ARG"],
@@ -448,7 +447,7 @@ async def test_jev_arc_dynamic_schema() -> None:
 @pytest.mark.asyncio
 async def test_jev_arc_multiplex_dynamic_schema() -> None:
     """Verify JevARCClassifier multiplex mode dynamically evaluates all schema relation types."""
-    from episteme_pipeline.schema.default_schema import SchemaConfig
+    from episteme_contracts.schema import SchemaConfig
 
     custom_schema = SchemaConfig(
         argument_relation_types=["REDUCES_TO", "COHERES_WITH"],

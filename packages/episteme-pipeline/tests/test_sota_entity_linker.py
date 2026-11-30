@@ -2,8 +2,9 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 import torch
-from episteme_pipeline.contracts.domain import L2Entity, L2Triple, SubGraph
-from episteme_pipeline.events.models import UnlinkableMentionError
+from episteme_contracts.domain import L2Entity, L2Triple, SubGraph
+from episteme_contracts.events import UnlinkableMentionError
+from episteme_contracts.protocols.models import CrossEncoder, EmbeddingModel
 from episteme_pipeline.phases.phase2_entity_discovery.mention_context_injector import (
     DefaultMentionContextInjector,
 )
@@ -131,7 +132,6 @@ def test_phase2_runner_defaults_to_name_linker_when_no_embedding_model():
         schema=MagicMock(),
         llm=DummyStructuredLLM(),
         embedding_model=None,
-        graph_store=AsyncMock(),
     )
     assert isinstance(runner.entity_linker, NameEntityLinker)
 
@@ -244,7 +244,7 @@ def test_dense_entity_linker_reranker_propagation():
         schema=MagicMock(),
         llm=dummy_llm,
         embedding_model=mock_embed,
-        graph_store=mock_store,
+        checkpoint_store=mock_store,
         cross_encoder=mock_cross_encoder,
     )
 
@@ -266,7 +266,7 @@ def test_phase4_entity_maturation_bi_encoder_propagation():
     runner = Phase4EntityMaturationRunner(
         config=config,
         llm=dummy_llm,
-        graph_store=mock_store,
+        checkpoint_store=mock_store,
         embedding_model=mock_bi_encoder,
     )
 
@@ -276,7 +276,6 @@ def test_phase4_entity_maturation_bi_encoder_propagation():
 @pytest.mark.asyncio
 async def test_embedding_model_protocol_adherence():
     """The single embedding contract is async and returns list[float]."""
-    from episteme_pipeline.protocols.extractors import CrossEncoder, EmbeddingModel
 
     class AsyncEmbeddingModel:
         async def aget_text_embedding(self, text: str) -> list[float]:
@@ -304,8 +303,7 @@ async def test_embedding_model_protocol_adherence():
 @pytest.mark.asyncio
 async def test_ensure_embedding_model_normalises_sync_encoders():
     """A sync, tensor-returning encoder is adapted; async models pass through."""
-    from episteme_pipeline.protocols.extractors import (
-        EmbeddingModel,
+    from episteme_pipeline.protocols.extraction_strategies import (
         SyncEncoderEmbeddingModel,
         ensure_embedding_model,
     )
@@ -344,7 +342,7 @@ async def test_ensure_embedding_model_normalises_sync_encoders():
 
 def test_ensure_embedding_model_rejects_incompatible_objects():
     """Configuration-time TypeError beats an AttributeError inside a gather()."""
-    from episteme_pipeline.protocols.extractors import ensure_embedding_model
+    from episteme_pipeline.protocols.extraction_strategies import ensure_embedding_model
 
     class NotAnEmbedder:
         pass

@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
-from episteme_pipeline.runs.models import RunManifest, RunStatus
+from episteme_contracts.runs import RunManifest, RunStatus
 
 
 def test_original_bug_is_fixed():

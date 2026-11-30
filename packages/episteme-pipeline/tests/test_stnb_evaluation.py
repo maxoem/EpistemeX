@@ -15,13 +15,13 @@ import epistemetrics as em
 import networkx as nx
 import pytest
 import yaml
+from episteme_contracts.domain import TheoryAtom, TheoryNet
 from episteme_pipeline.artifacts.execution import ArtifactCollection
 from episteme_pipeline.artifacts.models import (
     ArtifactEnvelope,
     ArtifactKind,
     TheoryAtomArtifact,
 )
-from episteme_pipeline.contracts.domain import TheoryAtom, TheoryNet
 from episteme_pipeline.evaluation.benchmarks.structuralist import (
     _as_list,
     load_structuralist_benchmark,
@@ -284,13 +284,13 @@ class TestSTNBGroundTruthIssue026:
     """Test suite for ISSUE-026 CPM pilot corpus and ground-truth verification."""
 
     CPM_PILOT_PATH = Path(
-        "packages/episteme-pipeline/episteme_pipeline/evaluation/data/stnb_cpm_pilot.jsonld"
+        "packages/episteme-pipeline/src/episteme_pipeline/evaluation/data/stnb_cpm_pilot.jsonld"
     )
     CPM_CORPUS_PATH = Path(
-        "packages/episteme-pipeline/episteme_pipeline/evaluation/data/newton_principia_1687.txt"
+        "packages/episteme-pipeline/src/episteme_pipeline/evaluation/data/newton_principia_1687.txt"
     )
     CPM_MANIFEST_PATH = Path(
-        "packages/episteme-pipeline/episteme_pipeline/evaluation/manifests/eval_stnb.yaml"
+        "packages/episteme-pipeline/src/episteme_pipeline/evaluation/manifests/eval_stnb.yaml"
     )
 
     def test_pilot_files_exist(self):
@@ -384,7 +384,7 @@ class TestPackagingAndInMemoryExecutionIssue028:
 
     def test_in_memory_theorynet_model_evaluation(self):
         """Verify EvaluationHarness evaluates in-memory TheoryNet against gold STNB graph."""
-        cpm_gold_path = "packages/episteme-pipeline/episteme_pipeline/evaluation/data/stnb_cpm_pilot.jsonld"
+        cpm_gold_path = "packages/episteme-pipeline/src/episteme_pipeline/evaluation/data/stnb_cpm_pilot.jsonld"
         _chunks, gold_graph = load_structuralist_benchmark(cpm_gold_path)
 
         # Construct an in-memory TheoryNet mimicking pipeline output for CPM
@@ -520,7 +520,7 @@ class TestPackagingAndInMemoryExecutionIssue028:
 
     def test_in_memory_artifact_collection_evaluation(self):
         """Verify EvaluationHarness evaluates in-memory ArtifactCollection."""
-        cpm_gold_path = "packages/episteme-pipeline/episteme_pipeline/evaluation/data/stnb_cpm_pilot.jsonld"
+        cpm_gold_path = "packages/episteme-pipeline/src/episteme_pipeline/evaluation/data/stnb_cpm_pilot.jsonld"
         _chunks, _gold_graph = load_structuralist_benchmark(cpm_gold_path)
 
         atom_payload = TheoryAtomArtifact(
@@ -546,13 +546,13 @@ class TestPackagingAndInMemoryExecutionIssue028:
         assert tg.get_node("str:M_CPM_Newton2") is not None
 
     def test_build_l4_theorynet_eval_pipeline_structure(self):
-        """Verify build_l4_theorynet_eval_pipeline configures Phases 1 through 6."""
+        """Verify build_l4_theorynet_eval_pipeline configures Stages 1 through 8."""
         pipeline = build_l4_theorynet_eval_pipeline(in_memory=True)
         phase_names = [p.name for p in pipeline.phases]
-        assert "Phase 1: Data Foundation" in phase_names[0]
-        assert "Phase 2: Entity & Local Relation Discovery" in phase_names[1]
-        assert "Phase 3: Global Relation Extraction" in phase_names[2]
-        assert "Phase 6: TheoryNet Projection" in phase_names[-1]
+        assert "Stage 1: Span-Grounded Ingestion" in phase_names[0]
+        assert "Stage 2: Entity & Local Relation Discovery" in phase_names[1]
+        assert "Stage 3: Global Relation Extraction" in phase_names[2]
+        assert "Stage 8: TheoryNet Equilibrium & Projection" in phase_names[-1]
 
 
 # ===========================================================================
@@ -565,7 +565,7 @@ class TestSTNBIssue031PosetSpecialization:
 
     def test_stnb_cpm_pilot_poset_properties(self):
         """Verify specialization tree in stnb_cpm_pilot conforms to strict poset properties."""
-        cpm_gold_path = "packages/episteme-pipeline/episteme_pipeline/evaluation/data/stnb_cpm_pilot.jsonld"
+        cpm_gold_path = "packages/episteme-pipeline/src/episteme_pipeline/evaluation/data/stnb_cpm_pilot.jsonld"
         _, tg = load_structuralist_theory_graph(cpm_gold_path)
 
         poset_res = em.evaluate_specialization_poset(
@@ -592,8 +592,8 @@ class TestSTNBIssue032CompetencyRetrieval:
 
     def test_stnb_cpm_queries_file_integrity(self):
         """Verify stnb_cpm_queries.yaml contains valid queries matching pilot node IDs."""
-        queries_path = "packages/episteme-pipeline/episteme_pipeline/evaluation/data/stnb_cpm_queries.yaml"
-        cpm_gold_path = "packages/episteme-pipeline/episteme_pipeline/evaluation/data/stnb_cpm_pilot.jsonld"
+        queries_path = "packages/episteme-pipeline/src/episteme_pipeline/evaluation/data/stnb_cpm_queries.yaml"
+        cpm_gold_path = "packages/episteme-pipeline/src/episteme_pipeline/evaluation/data/stnb_cpm_pilot.jsonld"
 
         assert Path(queries_path).is_file()
         with open(queries_path, "r", encoding="utf-8") as f:
@@ -623,8 +623,8 @@ class TestSTNBIssue032CompetencyRetrieval:
         self, tmp_path: Path
     ):
         """Verify evaluate_manifest runs both intrinsic scoring and extrinsic competency retrieval."""
-        manifest_path = "packages/episteme-pipeline/episteme_pipeline/evaluation/manifests/eval_stnb.yaml"
-        cpm_gold_path = "packages/episteme-pipeline/episteme_pipeline/evaluation/data/stnb_cpm_pilot.jsonld"
+        manifest_path = "packages/episteme-pipeline/src/episteme_pipeline/evaluation/manifests/eval_stnb.yaml"
+        cpm_gold_path = "packages/episteme-pipeline/src/episteme_pipeline/evaluation/data/stnb_cpm_pilot.jsonld"
         harness = EvaluationHarness(reports_dir=tmp_path / "reports")
         _, gold_graph = load_structuralist_benchmark(cpm_gold_path)
         harness.graph_store.index_theory_graph(gold_graph)

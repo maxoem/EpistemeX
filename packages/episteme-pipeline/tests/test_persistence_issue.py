@@ -12,7 +12,7 @@ from uuid import uuid4
 
 sys.path.insert(0, "..")
 
-from episteme_pipeline.runs.models import RunManifest, RunStatus
+from episteme_contracts.runs import RunManifest, RunStatus
 from episteme_pipeline.runs.persistence import JsonRunManifestStore
 
 

@@ -5,7 +5,7 @@ This directory contains example scripts for running the Grund GLP pipeline.
 ## Available Examples
 
 ### `pipeline_full_run.py` (Recommended for Construction)
-An example running the complete 7-runner pipeline pass across all 5 conceptual phases as defined in `docs/concepts/pipeline_architecture.md`. Uses `LiteLLM` for OpenAILike generation and embeddings, `SentenceTransformerCrossEncoderReranker` for HuggingFace cross-encoder relation reranking, and Neo4j graph stores via `Pipeline.for_task()`.
+An example running the complete 8-stage forward pipeline pass across all extraction and theory-net stages. Uses `LiteLLM` for OpenAILike generation and embeddings, `SentenceTransformerCrossEncoderReranker` for HuggingFace cross-encoder relation reranking, and Neo4j graph stores via `PipelineBuilder`.
 
 ### `pipeline_evaluation_run.py` (Recommended for Evaluation)
 A comprehensive, modular demonstration of the **Episteme Evaluation Feature**. Showcases all 5 evaluation pillars:

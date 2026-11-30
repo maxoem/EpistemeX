@@ -10,6 +10,17 @@ from __future__ import annotations
 from unittest.mock import AsyncMock
 
 import pytest
+from episteme_contracts.domain import (
+    L1Chunk,
+)
+from episteme_contracts.events import (
+    ProgressAdvanced,
+    ProgressCompleted,
+    ProgressStarted,
+)
+from episteme_contracts.protocols.phase import PipelineInput
+from episteme_contracts.runs import RunManifest
+from episteme_contracts.schema import DEFAULT_SCHEMA
 from episteme_pipeline.artifacts.execution import (
     ArtifactCollection,
     ArtifactExecutionContext,
@@ -20,15 +31,6 @@ from episteme_pipeline.config import (
     Phase1Config,
     Phase2Config,
     Phase4Config,
-)
-from episteme_pipeline.contracts.domain import (
-    L1Chunk,
-)
-from episteme_pipeline.contracts.phase_contracts import PipelineInput
-from episteme_pipeline.events.models import (
-    ProgressAdvanced,
-    ProgressCompleted,
-    ProgressStarted,
 )
 from episteme_pipeline.phases.phase1_foundation import Phase1Runner
 from episteme_pipeline.phases.phase2_entity_discovery import (
@@ -49,8 +51,6 @@ from episteme_pipeline.phases.phase4_argument_mining.adu_segmenter import (
     LLMADUSegmenter,
 )
 from episteme_pipeline.protocols.phase_runner import PhaseRunner
-from episteme_pipeline.runs.models import RunManifest
-from episteme_pipeline.schema.default_schema import DEFAULT_SCHEMA
 
 
 class DummyRunner(PhaseRunner[None]):
@@ -191,8 +191,7 @@ async def test_phase2_guard_systematic_failure_on_first_batch() -> None:
     ]
 
     mock_store = AsyncMock()
-    mock_store.get_unprocessed_chunks = AsyncMock(return_value=chunks)
-    mock_store.get_processed_chunk_ids = AsyncMock(return_value=[])
+    mock_store.filter_unprocessed_items = AsyncMock(return_value=[c.id for c in chunks])
 
     mock_extractor = AsyncMock()
     mock_extractor.extract = AsyncMock(side_effect=RuntimeError("Endpoint 503"))
@@ -201,7 +200,7 @@ async def test_phase2_guard_systematic_failure_on_first_batch() -> None:
         config=Phase2Config(batch_size=2),
         schema=DEFAULT_SCHEMA,
         llm=AsyncMock(),
-        graph_store=mock_store,
+        checkpoint_store=mock_store,
         ner_extractor=mock_extractor,
     )
 
@@ -240,9 +239,7 @@ async def test_phase4_guard_systematic_failure_on_first_batch() -> None:
     ]
 
     mock_store = AsyncMock()
-    mock_store.get_theory_atoms = AsyncMock(return_value=[])
-    mock_store.get_unprocessed_chunks = AsyncMock(return_value=chunks)
-    mock_store.get_processed_chunk_ids = AsyncMock(return_value=[])
+    mock_store.filter_unprocessed_items = AsyncMock(return_value=[c.id for c in chunks])
 
     mock_segmenter = AsyncMock()
     mock_segmenter.segment = AsyncMock(side_effect=RuntimeError("Model Quota Exceeded"))
@@ -252,7 +249,7 @@ async def test_phase4_guard_systematic_failure_on_first_batch() -> None:
         schema=DEFAULT_SCHEMA,
         llm=AsyncMock(),
         embedding_model=AsyncMock(),
-        graph_store=mock_store,
+        checkpoint_store=mock_store,
         adu_segmenter=mock_segmenter,
     )
 
@@ -284,8 +281,7 @@ async def test_phase2_marks_zero_entity_chunks_processed() -> None:
     )
 
     mock_store = AsyncMock()
-    mock_store.get_unprocessed_chunks = AsyncMock(return_value=[chunk])
-    mock_store.get_processed_chunk_ids = AsyncMock(return_value=[])
+    mock_store.filter_unprocessed_items = AsyncMock(return_value=[chunk.id])
 
     mock_extractor = AsyncMock()
     # Legitimate non-argumentative or empty chunk returns 0 entities and 0 triples without exception
@@ -295,7 +291,7 @@ async def test_phase2_marks_zero_entity_chunks_processed() -> None:
         config=Phase2Config(batch_size=10),
         schema=DEFAULT_SCHEMA,
         llm=AsyncMock(),
-        graph_store=mock_store,
+        checkpoint_store=mock_store,
         ner_extractor=mock_extractor,
     )
 
@@ -310,7 +306,9 @@ async def test_phase2_marks_zero_entity_chunks_processed() -> None:
 
     assert len(artifacts) == 0
     # Crucial assertion: mark_chunks_processed was called with ["chunk-empty"]
-    mock_store.mark_chunks_processed.assert_called_once_with(["chunk-empty"], "phase2")
+    mock_store.mark_chunks_processed.assert_called_once_with(
+        ["chunk-empty"], "entity_discovery"
+    )
 
 
 def test_phase4_components_discoverable_for_fingerprinting() -> None:
@@ -320,7 +318,7 @@ def test_phase4_components_discoverable_for_fingerprinting() -> None:
         schema=DEFAULT_SCHEMA,
         llm=AsyncMock(),
         embedding_model=AsyncMock(),
-        graph_store=AsyncMock(),
+        checkpoint_store=AsyncMock(),
     )
 
     components = runner.components()
@@ -331,11 +329,10 @@ def test_phase4_components_discoverable_for_fingerprinting() -> None:
 
 
 def test_phase1_runner_has_no_llm_attribute() -> None:
-    """Verify Phase1Runner does not bind self.llm so LLM config changes do not invalidate Phase 1."""
+    """Verify Phase1Runner receives llm=None by default so LLM config changes do not invalidate Stage 1."""
     runner = Phase1Runner(
         config=Phase1Config(),
-        llm=AsyncMock(),
-        graph_store=AsyncMock(),
+        llm=None,
     )
 
     # Architectural rule: no getattr/hasattr. Check __dict__ directly.

@@ -18,6 +18,8 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from episteme_contracts.protocols.phase import PipelineInput
+from episteme_contracts.runs import RunManifest, RunPhaseRecord, RunStatus
 from episteme_pipeline.artifacts.execution import (
     ArtifactCollection,
     ArtifactExecutionContext,
@@ -28,7 +30,6 @@ from episteme_pipeline.artifacts.models import (
 from episteme_pipeline.config import PipelineConfig
 from episteme_pipeline.pipeline import Pipeline
 from episteme_pipeline.protocols.phase_runner import PhaseRunner
-from episteme_pipeline.runs.models import RunManifest, RunPhaseRecord, RunStatus
 
 
 class StubMissingPhaseKey(PhaseRunner[object]):
@@ -120,7 +121,7 @@ def test_manifest_phase_config_fingerprints_semantic_keying(
     cfg.execution.artifacts_dir = str(tmp_path / "artifacts")
 
     p1 = StubValidPhase(
-        "Phase 1", "phase1", writes_kinds=frozenset({ArtifactKind.DOCUMENT})
+        "Stage 1", "ingestion", writes_kinds=frozenset({ArtifactKind.DOCUMENT})
     )
     p_custom = StubValidPhase(
         "Custom Post-Processor",
@@ -139,19 +140,22 @@ def test_manifest_phase_config_fingerprints_semantic_keying(
 
     fps = pipeline.engine.phase_config_fingerprints()
     assert fps["custom_eval"] == "sha256-custom-config-v1"
-    assert "phase1" in fps
+    assert "ingestion" in fps
 
     manifest = pipeline.engine.build_manifest(
         run_id="run-test",
         pipeline_input=pytest.importorskip(
-            "episteme_pipeline.contracts.phase_contracts"
+            "episteme_contracts.protocols.phase"
         ).PipelineInput(source_paths=[], bib_paths=[]),
     )
     assert (
         manifest.phase_config_fingerprints["custom_eval"] == "sha256-custom-config-v1"
     )
-    assert "phase1" in manifest.phase_config_fingerprints
-    assert set(manifest.phase_config_fingerprints.keys()) == {"phase1", "custom_eval"}
+    assert "ingestion" in manifest.phase_config_fingerprints
+    assert set(manifest.phase_config_fingerprints.keys()) == {
+        "ingestion",
+        "custom_eval",
+    }
 
 
 @pytest.mark.asyncio
@@ -514,9 +518,8 @@ async def test_modifying_branch_b_does_not_invalidate_branch_a(
 
 def test_artifact_hydrator_uses_semantic_phase_key_over_hardcoded_ordinal() -> None:
     """Verify ArtifactHydrator checks semantic phase_key ('phase4') instead of ordinal ('phase_4' = phase3b)."""
+    from episteme_contracts.domain import L1Chunk, TheoryAtom
     from episteme_pipeline.artifacts.builders import build_theory_atom_artifact
-    from episteme_pipeline.contracts.domain import L1Chunk, TheoryAtom
-    from episteme_pipeline.contracts.phase_contracts import PipelineInput
 
     chunk_unchanged = L1Chunk(
         id="chunk-1",

@@ -41,11 +41,11 @@ As formalized in [ADR 0015](../../adr/0015-theoretical-enrichment-and-tenability
 
 ## The Post-Processor Contract (`PhaseRunner`)
 
-All post-processors implement the generic `PhaseRunner[ViewT]` protocol defined in `pipeline.protocols.phase_runner`:
+All post-processors implement the generic `PhaseRunner[ViewT]` protocol defined in `episteme_pipeline.protocols.phase_runner`:
 
 ```python
 from typing import Protocol, TypeVar
-from pipeline.artifacts.execution import ArtifactCollection, ArtifactExecutionContext
+from episteme_pipeline.artifacts.execution import ArtifactCollection, ArtifactExecutionContext
 
 ViewT = TypeVar("ViewT")
 
@@ -81,7 +81,7 @@ When the pipeline executes via `Pipeline._execute()`, artifacts accumulate chron
 
 ### Standard Views for Post-Processing
 
-* **`Phase4ArtifactsView`** (`pipeline.artifacts.execution`): Filters `THEORY_ATOM` and `THEORY_RELATION` artifacts across the entire pipeline run, reconstructing `TheoryAtom` and `TheoryRelation` domain objects. Used by `TheoreticalEnrichmentRunner`.
+* **`Phase4ArtifactsView`** (`episteme_pipeline.artifacts.execution`): Filters `THEORY_ATOM` and `THEORY_RELATION` artifacts across the entire pipeline run, reconstructing `TheoryAtom` and `TheoryRelation` domain objects. Used by `TheoreticalEnrichmentRunner`.
 * **`TheoreticalEnrichmentArtifactsView`**: Filters `THEORETICAL_ENRICHMENT` artifacts to inspect computed tenability scores, admissible blurs, and parameter values.
 * **Custom Views**: Developers can define arbitrary views by implementing `from_collection(cls, collection: ArtifactCollection)`.
 
@@ -96,34 +96,39 @@ Post-processors can be attached to the pipeline through three primary mechanisms
 Built-in post-processors like Theoretical Enrichment can be enabled directly in `PipelineConfig`:
 
 ```python
-from pipeline.config import PipelineConfig
+from episteme_pipeline.config import PipelineConfig
 
 config = PipelineConfig()
 config.theoretical_enrichment.enabled = True
 config.theoretical_enrichment.max_theories = 3
 ```
 
-When building a pipeline via `Pipeline.for_task(...)`, `TheoreticalEnrichmentRunner` is automatically constructed and appended if `config.theoretical_enrichment.enabled` is `True`.
+When building a pipeline via `PipelineBuilder`, `TheoreticalEnrichmentRunner` is automatically constructed and appended if `config.theoretical_enrichment.enabled` is `True`.
 
-### 2. Programmatic Registration (`Pipeline.for_task`)
+### 2. Programmatic Registration (`PipelineBuilder`)
 
-Custom post-processors can be passed directly via the `post_processors` parameter:
+Custom post-processors or post-forward stages can be passed directly via `RefinementPorts`:
 
 ```python
-from pipeline.pipeline import Pipeline
+from episteme_pipeline import ModelPorts, PipelineBuilder, RefinementPorts, StoragePorts
 from my_module import EpistemicConsistencyAuditor
 
 auditor = EpistemicConsistencyAuditor()
 
-pipeline = Pipeline.for_task(
-    task="knowledge_graph",
-    llm=llm,
-    config=config,
-    graph_reader=graph_reader,
-    projection_graph=projection_graph,
-    checkpoint_store=checkpoint_store,
-    relation_reranker=reranker,
-    post_processors=[auditor],
+pipeline = (
+    PipelineBuilder(
+        config=config,
+        models=ModelPorts(llm=llm, relation_reranker=reranker),
+    )
+    .with_storage(
+        StoragePorts(
+            graph_reader=graph_reader,
+            projection_graph=projection_graph,
+            checkpoint_store=checkpoint_store,
+        )
+    )
+    .with_refinement(RefinementPorts(post_processors=[auditor]))
+    .build(task="knowledge_graph")
 )
 ```
 
@@ -164,7 +169,7 @@ Post-processors support dual persistence:
 
 ## Observability & Telemetry
 
-Post-processors hook into the centralized `EventEmitter` via `pipeline.events.context.get_event_emitter()`.
+Post-processors hook into the centralized `EventEmitter` via `episteme_pipeline.events.context.get_event_emitter()`.
 
 ```mermaid
 sequenceDiagram
@@ -195,20 +200,20 @@ Below is a complete template for creating a custom post-processor that inspects 
 ```python
 from dataclasses import dataclass
 from uuid import uuid4
-from pipeline.artifacts.execution import (
+from episteme_pipeline.artifacts.execution import (
     ArtifactCollection,
     ArtifactExecutionContext,
     Phase4ArtifactsView,
 )
-from pipeline.artifacts.models import (
+from episteme_pipeline.artifacts.models import (
     ArtifactEnvelope,
     ArtifactKind,
     ArtifactProvenance,
     BaseArtifactPayload,
 )
-from pipeline.events.context import get_event_emitter
-from pipeline.events.models import BaseEvent
-from pipeline.protocols.phase_runner import PhaseRunner
+from episteme_pipeline.events.context import get_event_emitter
+from episteme_pipeline.events.models import BaseEvent
+from episteme_pipeline.protocols.phase_runner import PhaseRunner
 
 
 # 1. Define telemetry events

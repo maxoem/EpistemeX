@@ -58,7 +58,7 @@ Each committed global triple carries `scope="global"` to distinguish it from Pha
 ## GlobalRelationExtractor — Shared Interface
 
 `GlobalRelationExtractor(ABC)` defines the pluggability seam for global relation discovery. It is **shared with Phase 4b
-ARC**: the same extractor instance created in `Pipeline.for_task()` is injected into both `Phase3Runner` and
+ARC**: the same extractor instance created by `PipelineBuilder` / `PipelineFactory` is injected into both `Phase3Runner` and
 `Phase4Runner`. This guarantees consistent evidence retrieval across the pipeline.
 
 The interface exposes:
@@ -77,7 +77,7 @@ The interface exposes:
 ## Pluggability
 
 - **Extractor**: Implement `GlobalRelationExtractor(ABC)` and pass via `Phase3Runner(global_extractor=MyExtractor())`.
-- **Reranker**: Pass any `RelationReranker` or `CrossEncoder` to `Pipeline.for_task(relation_reranker=...)`.
+- **Reranker**: Pass any `RelationReranker` or `CrossEncoder` via `PipelineBuilder(..., models=ModelPorts(..., relation_reranker=...))`.
 - **Schema**: Validated dynamically against `SchemaConfig`.
 
 ## ADR References

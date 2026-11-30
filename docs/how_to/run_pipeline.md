@@ -158,7 +158,7 @@ Monitor pipeline execution:
 
 ```python
 # Register event listeners for progress updates
-from pipeline.events import SimpleEventEmitter
+from episteme_pipeline.events import SimpleEventEmitter
 
 emitter = SimpleEventEmitter()
 

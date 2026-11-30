@@ -1,5 +1,6 @@
 """Tests for build_phase_staleness_map and structural DAG diff staleness."""
 
+from episteme_contracts.domain import L1Chunk, L1Document
 from episteme_pipeline.artifacts.execution import (
     ArtifactCollection,
     ArtifactExecutionContext,
@@ -10,11 +11,7 @@ from episteme_pipeline.artifacts.invalidate import (
     find_stale_nodes,
 )
 from episteme_pipeline.artifacts.models import ArtifactEnvelope, ArtifactKind
-from episteme_pipeline.contracts.phase_contracts import (
-    L1Chunk,
-    L1Document,
-    Phase1Output,
-)
+from episteme_pipeline.contracts.phase_contracts import Phase1Output
 
 from tests.helpers.artifact_mappers import map_phase1_output_to_artifacts
 

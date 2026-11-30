@@ -10,6 +10,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from episteme_contracts.runs import CANONICAL_FORWARD_STAGES
+
 from episteme_studio.domain.errors import ProblemDetail
 from episteme_studio.domain.runs import PhaseStatus, RunStatus
 from episteme_studio.runtime.broker import EventBroker
@@ -17,16 +19,7 @@ from episteme_studio.runtime.registry import RunHandle, RunRegistry
 from episteme_studio.security import resolve_safe_child, validate_safe_identifier
 from episteme_studio.settings import get_env_var
 
-_DEFAULT_PHASES = [
-    ("Phase 1: Data Foundation", 1),
-    ("Phase 2: Entity & Local Relation Discovery", 2),
-    ("Phase 3: Global Relation Extraction", 3),
-    ("Phase 3b: Latent Graph Consolidation", 4),
-    ("Phase 4: Entity Maturation (Batch Epistemic Synthesis)", 5),
-    ("Phase 4: Argument Mining", 6),
-    ("Phase 5: Inter-Document Argument Web", 7),
-    ("Phase 6: TheoryNet Projection", 8),
-]
+_DEFAULT_PHASES = [(label, ordinal) for ordinal, _, label in CANONICAL_FORWARD_STAGES]
 
 
 class RunAlreadyActiveError(Exception):
@@ -143,11 +136,10 @@ class PipelineExecutor:
 
             target_fn = run_pipeline_worker
 
-        anchor_dict = (
-            structural_anchor.model_dump(mode="python")
-            if hasattr(structural_anchor, "model_dump")
-            else structural_anchor
-        )
+        try:
+            anchor_dict = structural_anchor.model_dump(mode="python")  # type: ignore[union-attr]
+        except AttributeError:
+            anchor_dict = structural_anchor
 
         args = (
             target_run_id,
@@ -417,6 +409,14 @@ class PipelineExecutor:
                 "phase 5",
                 "phase 6",
                 "phase 7",
+                "stage 1",
+                "stage 2",
+                "stage 3",
+                "stage 4",
+                "stage 5",
+                "stage 6",
+                "stage 7",
+                "stage 8",
             ):
                 return False
             return t_clean in pn_clean or pn_clean in t_clean

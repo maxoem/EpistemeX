@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
-from episteme_pipeline.contracts.domain import L2Entity, SubGraph
+from episteme_contracts.domain import L2Entity, SubGraph
 from episteme_pipeline.phases.phase3_global_relations.rerankers import (
     SentenceTransformerCrossEncoderReranker,
 )
@@ -210,11 +210,11 @@ async def test_jev_relation_reranker_default_prompt() -> None:
     """Verify JevRelationReranker uses PAIR_GATING_DECISION_PROMPT by default."""
     from unittest.mock import AsyncMock, MagicMock
 
+    from episteme_contracts.protocols.decision import DecisionNoulResult
     from episteme_pipeline.phases.phase3_global_relations.rerankers import (
         JevRelationReranker,
     )
     from episteme_pipeline.prompts.default_prompts import PAIR_GATING_DECISION_PROMPT
-    from episteme_pipeline.protocols.decision import DecisionNoulResult
 
     mock_engine = MagicMock()
     mock_engine.evaluate_noul = AsyncMock(
@@ -244,11 +244,11 @@ async def test_jev_relation_reranker_custom_prompt() -> None:
     """Verify JevRelationReranker respects custom decision_template in prompt bundle."""
     from unittest.mock import AsyncMock, MagicMock
 
+    from episteme_contracts.protocols.decision import DecisionNoulResult
     from episteme_pipeline.phases.phase3_global_relations.rerankers import (
         JevRelationReranker,
     )
     from episteme_pipeline.prompts.models import StructuredPromptBundle
-    from episteme_pipeline.protocols.decision import DecisionNoulResult
 
     mock_engine = MagicMock()
     mock_engine.evaluate_noul = AsyncMock(

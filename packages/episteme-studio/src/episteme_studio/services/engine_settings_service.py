@@ -90,7 +90,7 @@ class EngineSettingsService:
         if self._cached_settings is None:
             self._cached_settings = await self.storage.load()
             if not self._cached_settings.schema_config:
-                from episteme_pipeline.schema.default_schema import DEFAULT_SCHEMA
+                from episteme_contracts.schema import DEFAULT_SCHEMA
 
                 self._cached_settings.schema_config = DEFAULT_SCHEMA.model_dump()
 
@@ -603,7 +603,7 @@ class EngineSettingsService:
             Factory settings.
         """
         clean = await self.storage.reset()
-        from episteme_pipeline.schema.default_schema import DEFAULT_SCHEMA
+        from episteme_contracts.schema import DEFAULT_SCHEMA
 
         clean.schema_config = DEFAULT_SCHEMA.model_dump()
         self._cached_settings = clean
@@ -623,7 +623,7 @@ class EngineSettingsService:
         schema = None
         if schema_dict:
             try:
-                from episteme_pipeline.schema.default_schema import SchemaConfig
+                from episteme_contracts.schema import SchemaConfig
 
                 schema = SchemaConfig.model_validate(schema_dict)
             except Exception:  # noqa: BLE001, S110 baseline

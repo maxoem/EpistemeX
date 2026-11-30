@@ -11,7 +11,7 @@
 - **Tooling:** `uv` (Use `uv sync` for dependencies).
 - **Constraint [NO LEGACY]:** Zero backward compatibility required. Prioritize agile, research-driven iteration.
 - **Required System Hooks:** All components MUST integrate caching, fingerprinting, logging, event publishing, and observability.
-- ***Code Quality**: Follow development best practices like SOLID, Hexagonal Architecture, ensure the use of dependency inversion and avoid `getattrb`.
+- ***Code Quality**: Follow development best practices like SOLID, Hexagonal Architecture, ensure the use of dependency inversion and avoid `getattr`.
 
 ## 3. DOCUMENTATION & STANDARDS
 
@@ -33,31 +33,32 @@
 
 | Path                          | Package             | Role / Layout                                                                                                         |
 |-------------------------------|---------------------|-----------------------------------------------------------------------------------------------------------------------|
+| `packages/episteme-contracts/`| `episteme-contracts`| **Pure contract foundation.** Pydantic v2 + stdlib only (`src/episteme_contracts/`): domain models, schemas, fingerprinting, narrow protocols. |
 | `packages/episteme-pipeline/` | `episteme-pipeline` | **Core engine.** Not src-layout: code in `episteme_pipeline/`, examples in `examples/`, tests in `tests/`            |
 | `packages/epistemetrics/`     | `epistemetrics`     | **Standalone theory-graph evaluation library** (Schurz/Lakatos/Thagard/Dung). src-layout: `src/epistemetrics/`        |
 | `packages/episteme-studio/`   | `episteme-studio`   | **Run-oriented workbench.** FastAPI backend `src/episteme_studio/` + React/TS frontend `frontend/src/`               |
-| `docs/`                       |                     | Documents all theoretical and architectural concepts in high detail. Including decisions and pipeline implmentations. |
+| `docs/`                       |                     | Documents all theoretical and architectural concepts in high detail. Including decisions and pipeline implementations. |
 
-## 1. CORE PIPELINE (`packages/episteme-pipeline/episteme_pipeline/`)
+## 7. CORE PIPELINE (`packages/episteme-pipeline/episteme_pipeline/`)
 
-Layered (see `docs/architecture/overview.md`): Orchestration → Core subsystems → Backends/Observers.
+Layered (see `docs/architecture/overview.md`): Composition Root & Facade → 5-Service Runtime & Core Subsystems → Backends/Observers.
+Pure domain contracts, `SchemaConfig`, `DEFAULT_SCHEMA`, `stable_fingerprint`, and narrow read-only/port protocols live in `packages/episteme-contracts/` (`episteme_contracts`).
 
 | Module                                    | Contents                                                                                                                                                  |
 |-------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `pipeline.py`                             | Orchestrator `Pipeline` (central). Registers runners in hard-coded order.                                                                                 |
+| `pipeline.py`                             | High-level orchestrator facade `Pipeline` + `Pipeline.builder(...)` entry point.                                                                          |
 | `config.py`                               | `PipelineConfig` + per-phase configs (Pydantic).                                                                                                          |
-| `contracts/`                              | Pydantic domain contracts: `L1Chunk/L1Document`, `L2Entity/L2Triple`, `TheoryAtom/TheoryRelation/TheoryNet`; `phase_contracts.py` = phase I/O boundaries. |
-| `schema/`                                 | `DEFAULT_SCHEMA`, `SchemaConfig` (entity/relationship taxonomy).                                                                                          |
-| `phases/`                                 | Runners, one dir per phase (see §3.1).                                                                                                                    |
-| `protocols/`                              | ABCs/interfaces: `PhaseRunner`, `GraphReader/Writer`, `ProcessingGraph/ProjectionGraph/FusionGraph`, extractors, `PhaseCheckpointStore`, tracing.         |
-| `graph/`                                  | `neo4j_store.py` (async Cypher store, dual graph strategy), `validation.py`.                                                                              |
+| `phases/`                                 | Runners, one dir per phase (Phases 1–6: 8 forward stages).                                                                                                |
+| `protocols/`                              | Runtime ports: `PhaseRunner`, `PostForwardStage`, `GraphWriter`, `ProcessingGraph/ProjectionGraph/FusionGraph`, extractors, `PhaseCheckpointStore`, refinement ports. |
+| `graph/`                                  | `neo4j_store.py` (async Cypher store, dual graph strategy), `in_memory_store.py`, `validation.py`.                                                        |
 | `events/`                                 | Domain event bus + observers (`langfuse_observer`, `progress_observer`).                                                                                  |
 | `llm/`                                    | `cache.py`, `metadata.py`, `structured.py` (structured LLM output).                                                                                       |
 | `prompts/`                                | `providers.py`, `default_prompts.py`, `input_formatters.py`, `models.py`.                                                                                 |
-| `artifacts/`                              | `builders`, `store`, `invalidate`, `execution`, `models` (run artifact system w/ dependency invalidation).                                                |
+| `artifacts/`                              | `builders`, `store`, `invalidate`, `execution` (`EpistemicStateView` / `TheorySubgraphQuery`), `models` (run artifact system w/ dependency invalidation). |
 | `runs/`                                   | run models, `fingerprints.py`, persistence, `observability`, `reporting`.                                                                                 |
-| `runtime/`                                | `runner.py` (orchestrates phase execution).                                                                                                               |
+| `runtime/`                                | `PipelineBuilder`, `ports.py`, `PipelineFactory`, `WorkflowDAG`, `ArtifactExecutionEngine` (5 services: `ManifestTracker`, `RunHydrationService`, `PhaseExecutor`, `ProjectionCoordinator`, `PostForwardRunner`). |
 | `projection/`                             | `artifact_projector.py`, `theorynet_projector.py` (→ projection graph).                                                                                   |
+| `refinement/`                             | Closed-loop top-down refinement coordinator & `ClosedLoopRefinementStage`.                                                                                |
 | `evaluation/`                             | intrinsic/extrinsic metrics, rubrics, datasets, comparison.                                                                                               |
 | `post_processing/theoretical_enrichment/` | TheoryNet enrichment.                                                                                                                                     |
 | `observability/`, `utils/`                | logging; helpers.                                                                                                                                         |

@@ -2,6 +2,14 @@
 
 from unittest.mock import MagicMock
 
+from episteme_contracts.domain import (
+    L1Chunk,
+    L1Document,
+    TheoryAtom,
+    TheoryRelation,
+)
+from episteme_contracts.protocols.phase import PipelineInput
+from episteme_contracts.schema import DEFAULT_SCHEMA, L2_RELATION_TYPES
 from episteme_pipeline.artifacts.builders import (
     build_chunk_artifact,
     build_document_artifact,
@@ -17,16 +25,7 @@ from episteme_pipeline.artifacts.invalidate import (
     _compare_dag_structures,
 )
 from episteme_pipeline.config import ExecutionConfig, PipelineConfig
-from episteme_pipeline.contracts.domain import (
-    L1Chunk,
-    L1Document,
-    TheoryAtom,
-    TheoryRelation,
-)
-from episteme_pipeline.contracts.phase_contracts import PipelineInput
-from episteme_pipeline.pipeline import Pipeline
 from episteme_pipeline.projection.theorynet_projector import TheoryNetProjector
-from episteme_pipeline.schema.default_schema import DEFAULT_SCHEMA, L2_RELATION_TYPES
 
 
 def test_default_schema_has_no_empty_strings():
@@ -59,25 +58,37 @@ def test_pipeline_for_task_instantiation():
     mock_ckpt = MagicMock()
     config = PipelineConfig()
 
-    pipeline = Pipeline.for_task(
-        llm=mock_llm,
-        relation_reranker=mock_reranker,
-        embedding_model=mock_embed,
-        config=config,
-        graph_reader=mock_reader,
-        projection_graph=mock_proj,
-        checkpoint_store=mock_ckpt,
+    from episteme_pipeline.runtime import ModelPorts, PipelineBuilder, StoragePorts
+
+    pipeline = (
+        PipelineBuilder(
+            config=config,
+            models=ModelPorts(
+                llm=mock_llm,
+                relation_reranker=mock_reranker,
+                embedding_model=mock_embed,
+            ),
+        )
+        .with_storage(
+            StoragePorts(
+                graph_reader=mock_reader,
+                projection_graph=mock_proj,
+                checkpoint_store=mock_ckpt,
+            )
+        )
+        .build()
     )
 
     assert len(pipeline.phases) == 9
     phase_names = [p.name for p in pipeline.phases]
-    assert "Phase 1:" in phase_names[0]
-    assert "Phase 2:" in phase_names[1]
-    assert "Phase 3:" in phase_names[2]
-    assert "Phase 3b:" in phase_names[3]
-    assert "Phase 4: Entity Maturation" in phase_names[4]
-    assert "Phase 4: Argument Mining" in phase_names[5]
-    assert "Phase 5" in phase_names[6]
+    assert "Stage 1:" in phase_names[0]
+    assert "Stage 2:" in phase_names[1]
+    assert "Stage 3:" in phase_names[2]
+    assert "Stage 4:" in phase_names[3]
+    assert "Stage 5:" in phase_names[4]
+    assert "Stage 6:" in phase_names[5]
+    assert "Stage 7:" in phase_names[6]
+    assert "Stage 8:" in phase_names[7]
 
 
 def test_phase_config_fingerprints_mapping():
@@ -92,28 +103,39 @@ def test_phase_config_fingerprints_mapping():
     mock_ckpt = MagicMock()
     config = PipelineConfig()
 
-    pipeline = Pipeline.for_task(
-        llm=mock_llm,
-        relation_reranker=mock_reranker,
-        embedding_model=mock_embed,
-        config=config,
-        graph_reader=mock_reader,
-        projection_graph=mock_proj,
-        checkpoint_store=mock_ckpt,
+    from episteme_pipeline.runtime import ModelPorts, PipelineBuilder, StoragePorts
+
+    pipeline = (
+        PipelineBuilder(
+            config=config,
+            models=ModelPorts(
+                llm=mock_llm,
+                relation_reranker=mock_reranker,
+                embedding_model=mock_embed,
+            ),
+        )
+        .with_storage(
+            StoragePorts(
+                graph_reader=mock_reader,
+                projection_graph=mock_proj,
+                checkpoint_store=mock_ckpt,
+            )
+        )
+        .build()
     )
 
     cfg_fps = pipeline.engine.phase_config_fingerprints()
     assert len(cfg_fps) == 9
-    # Modifying phase3b config should change fingerprint for phase3b
-    cfg_fps_orig_3b = cfg_fps["phase3b"]
+    # Modifying phase3b config should change fingerprint for entity_consolidation
+    cfg_fps_orig_3b = cfg_fps["entity_consolidation"]
     pipeline.config.phase3b.dense_similarity_threshold = 0.99
     cfg_fps_new = pipeline.engine.phase_config_fingerprints()
-    assert cfg_fps_new["phase3b"] != cfg_fps_orig_3b
-    # Modifying phase4_maturation config should change fingerprint for phase4_maturation
-    cfg_fps_orig_4m = cfg_fps["phase4_maturation"]
+    assert cfg_fps_new["entity_consolidation"] != cfg_fps_orig_3b
+    # Modifying phase4_maturation config should change fingerprint for entity_maturation
+    cfg_fps_orig_4m = cfg_fps["entity_maturation"]
     pipeline.config.phase4_maturation.maturation_top_k = 99
     cfg_fps_new_4m = pipeline.engine.phase_config_fingerprints()
-    assert cfg_fps_new_4m["phase4_maturation"] != cfg_fps_orig_4m
+    assert cfg_fps_new_4m["entity_maturation"] != cfg_fps_orig_4m
 
 
 def test_prompt_fingerprints_includes_entity_synthesis():
@@ -128,18 +150,29 @@ def test_prompt_fingerprints_includes_entity_synthesis():
     mock_ckpt = MagicMock()
     config = PipelineConfig()
 
-    pipeline = Pipeline.for_task(
-        llm=mock_llm,
-        relation_reranker=mock_reranker,
-        embedding_model=mock_embed,
-        config=config,
-        graph_reader=mock_reader,
-        projection_graph=mock_proj,
-        checkpoint_store=mock_ckpt,
+    from episteme_pipeline.runtime import ModelPorts, PipelineBuilder, StoragePorts
+
+    pipeline = (
+        PipelineBuilder(
+            config=config,
+            models=ModelPorts(
+                llm=mock_llm,
+                relation_reranker=mock_reranker,
+                embedding_model=mock_embed,
+            ),
+        )
+        .with_storage(
+            StoragePorts(
+                graph_reader=mock_reader,
+                projection_graph=mock_proj,
+                checkpoint_store=mock_ckpt,
+            )
+        )
+        .build()
     )
 
     prompts = pipeline.engine.prompt_fingerprints()
-    assert "entity_synthesis" in prompts.get("phase4_maturation", {})
+    assert "entity_synthesis" in prompts.get("entity_maturation", {})
 
 
 def test_build_phase_input_routing():
@@ -154,14 +187,25 @@ def test_build_phase_input_routing():
     mock_ckpt = MagicMock()
     config = PipelineConfig()
 
-    pipeline = Pipeline.for_task(
-        llm=mock_llm,
-        relation_reranker=mock_reranker,
-        embedding_model=mock_embed,
-        config=config,
-        graph_reader=mock_reader,
-        projection_graph=mock_proj,
-        checkpoint_store=mock_ckpt,
+    from episteme_pipeline.runtime import ModelPorts, PipelineBuilder, StoragePorts
+
+    pipeline = (
+        PipelineBuilder(
+            config=config,
+            models=ModelPorts(
+                llm=mock_llm,
+                relation_reranker=mock_reranker,
+                embedding_model=mock_embed,
+            ),
+        )
+        .with_storage(
+            StoragePorts(
+                graph_reader=mock_reader,
+                projection_graph=mock_proj,
+                checkpoint_store=mock_ckpt,
+            )
+        )
+        .build()
     )
 
     inp = PipelineInput(source_paths=["doc.txt"])

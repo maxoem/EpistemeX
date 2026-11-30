@@ -33,6 +33,7 @@ COPY --from=ghcr.io/astral-sh/uv:latest /uv /bin/uv
 
 # Copy workspace pyproject declarations
 COPY pyproject.toml uv.lock README.md ./
+COPY packages/episteme-contracts packages/episteme-contracts
 COPY packages/epistemetrics packages/epistemetrics
 COPY packages/episteme-pipeline packages/episteme-pipeline
 COPY packages/episteme-studio packages/episteme-studio

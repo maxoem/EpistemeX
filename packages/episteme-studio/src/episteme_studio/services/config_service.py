@@ -5,8 +5,6 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING, Any
 
-if TYPE_CHECKING:
-    from episteme_studio.adapters.artifact_reader import ArtifactReader
 from episteme_pipeline.config import PipelineConfig
 from episteme_pipeline.prompts.providers import (
     DefaultPromptProvider,
@@ -17,6 +15,7 @@ from episteme_pipeline.prompts.providers import (
 from episteme_studio.adapters.config_adapter import (
     DEFAULT_PHASE_ARTIFACT_ESTIMATES,
     PHASE_INDEX_TO_NAME,
+    PHASE_INDEX_TO_STAGE_KEY,
     ConfigAdapter,
 )
 from episteme_studio.domain.config import (
@@ -30,6 +29,9 @@ from episteme_studio.domain.config import (
     ResolvedPromptItem,
 )
 from episteme_studio.settings import check_env_var_set, get_env_var
+
+if TYPE_CHECKING:
+    from episteme_studio.adapters.artifact_reader import ArtifactReader
 
 # Environment variable mappings for pipeline configuration fields
 ENV_VAR_MAPPINGS: dict[str, str] = {
@@ -136,7 +138,7 @@ class ConfigService:
             else:
                 provenance[path] = FieldProvenance.DEFAULT
 
-        schema_version = str(getattr(base_cfg.graph_schema, "version", "v1"))
+        schema_version = str(base_cfg.graph_schema.version or "v1")
 
         return ConfigView(
             values=values,
@@ -235,10 +237,10 @@ class ConfigService:
 
             # 2. Check for input source/anchor changes (Phase 1+)
             if earliest_invalid is None and source_paths is not None:
+                from episteme_contracts.fingerprint import stable_fingerprint
                 from episteme_pipeline.runs.fingerprints import (
                     fingerprint_existing_sources,
                     fingerprint_structural_anchor,
-                    stable_fingerprint,
                 )
 
                 source_fp = fingerprint_existing_sources(
@@ -263,8 +265,10 @@ class ConfigService:
             prior_phase_fps = parent_manifest.get("phase_config_fingerprints", {})
             for ordinal in range(1, 9):
                 key = f"phase_{ordinal}"
+                stage_key = PHASE_INDEX_TO_STAGE_KEY.get(ordinal, key)
                 prior_fp = (
-                    prior_phase_fps.get(key)
+                    prior_phase_fps.get(stage_key)
+                    or prior_phase_fps.get(key)
                     or prior_phase_fps.get(str(ordinal))
                     or fps_before.get(ordinal)
                 )
@@ -677,8 +681,12 @@ class ConfigService:
                     secret_key=active_sk,
                     host=active_host,
                 )
-                if hasattr(client, "auth_check"):
-                    connected = bool(client.auth_check())
+                try:
+                    auth_check_fn = client.auth_check
+                except AttributeError:
+                    auth_check_fn = None
+                if callable(auth_check_fn):
+                    connected = bool(auth_check_fn())
                     message = (
                         f"Authenticated with {active_host}"
                         if connected

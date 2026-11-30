@@ -21,6 +21,7 @@ and [ADR 0003](../../adr/0003-coreference-absorbed-into-fusion.md):
   the same conceptual latent coordinate.
 - **Structural Relation Overlap**: Verifying topological similarity via Jaccard overlap of each entity's 1-hop relation
   neighborhood.
+- **Conformal Borderline Verification**: Pairs in the borderline similarity band are gated through `BorderlinePairVerifier` using Mondrian split conformal prediction sets (`task_id="p3b_merge"`). See [Conformal Prediction & Calibrated Decision Routing](../../architecture/conformal_prediction.md).
 
 ## Components & Workflow
 

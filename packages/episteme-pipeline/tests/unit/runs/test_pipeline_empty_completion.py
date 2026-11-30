@@ -7,15 +7,15 @@ from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from episteme_contracts.protocols.phase import PipelineInput
+from episteme_contracts.runs import RunStatus
 from episteme_pipeline import Pipeline
 from episteme_pipeline.artifacts.execution import (
     ArtifactCollection,
     ArtifactExecutionContext,
 )
 from episteme_pipeline.config import ExecutionConfig, PipelineConfig
-from episteme_pipeline.contracts.phase_contracts import PipelineInput
 from episteme_pipeline.protocols.phase_runner import PhaseRunner
-from episteme_pipeline.runs.models import RunStatus
 
 
 class MockPhaseRunner(PhaseRunner[PipelineInput]):
@@ -102,7 +102,7 @@ async def test_pipeline_completes_with_no_entities() -> None:
 
 @pytest.mark.asyncio
 async def test_pipeline_accepts_explicit_run_id() -> None:
-    """Verify that pipeline.run and run_from_phase accept and preserve an explicit run_id.
+    """Verify that pipeline.run and run_from_stage accept and preserve an explicit run_id.
 
     Parameters
     ----------
@@ -147,8 +147,8 @@ async def test_pipeline_accepts_explicit_run_id() -> None:
         assert (runs_dir / f"{custom_run_id}.json").exists()
 
         custom_phase_run_id = "phase-resume-trace-67890"
-        phase_result = await pipeline.run_from_phase(
-            1, input_data, run_id=custom_phase_run_id
+        phase_result = await pipeline.run_from_stage(
+            "phase1", input_data, run_id=custom_phase_run_id
         )
         assert phase_result.manifest.run_id == custom_phase_run_id
         assert (runs_dir / f"{custom_phase_run_id}.json").exists()

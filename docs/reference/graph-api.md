@@ -31,7 +31,7 @@ explicitly **filters out structural nodes** (`Chunk`, `Chapter`, `Document`).
 
 ### Batch Persistence and Bulk I/O
 
-The write interface [`GraphWriter`](#pipeline.protocols.graph_store.GraphWriter) exposes explicit plural persistence contracts (`upsert_chunks`, `upsert_entities`, `upsert_triples`, `upsert_relations`, `upsert_argument_components`, `upsert_communities`) alongside singular operations.
+The write interface [`GraphWriter`](#episteme_pipeline.protocols.graph_store.GraphWriter) exposes explicit plural persistence contracts (`upsert_chunks`, `upsert_entities`, `upsert_triples`, `upsert_relations`, `upsert_argument_components`, `upsert_communities`) alongside singular operations.
 
 Key write invariants:
 
@@ -43,9 +43,9 @@ For the architectural rationale and benchmarks, see [ADR 0017: Explicit Batch Co
 
 ## Contracts
 
-::: episteme_pipeline.contracts.domain.SubGraph
+::: episteme_contracts.domain.SubGraph
 
-::: episteme_pipeline.protocols.graph_store.GraphReader
+::: episteme_contracts.protocols.query.GraphReader
 
 ::: episteme_pipeline.protocols.graph_store.GraphWriter
 

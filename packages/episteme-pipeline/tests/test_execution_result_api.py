@@ -1,6 +1,14 @@
 from pathlib import Path
 
 import pytest
+from episteme_contracts.domain import L1Chunk, L1Document, L2Entity, L2Triple
+from episteme_contracts.protocols.phase import PipelineInput
+from episteme_contracts.runs import (
+    ExecutionResult,
+    RunManifest,
+    RunPhaseRecord,
+    RunStatus,
+)
 from episteme_pipeline.artifacts.execution import (
     ArtifactCollection,
     ArtifactExecutionContext,
@@ -8,16 +16,8 @@ from episteme_pipeline.artifacts.execution import (
     Phase2ArtifactsView,
 )
 from episteme_pipeline.config import PipelineConfig
-from episteme_pipeline.contracts.domain import L1Chunk, L1Document, L2Entity, L2Triple
-from episteme_pipeline.contracts.phase_contracts import PipelineInput
 from episteme_pipeline.pipeline import Pipeline
 from episteme_pipeline.protocols.phase_runner import PhaseRunner
-from episteme_pipeline.runs.models import (
-    ExecutionResult,
-    RunManifest,
-    RunPhaseRecord,
-    RunStatus,
-)
 
 
 class StubPhase1(PhaseRunner[PipelineInput]):
@@ -181,7 +181,7 @@ async def test_resume_from_run_returns_execution_result(tmp_path: Path, graph_st
     execution = await pipeline.resume_from_run(
         "run-old",
         PipelineInput(source_paths=["docs/example.md"]),
-        from_phase=1,
+        from_stage="phase1",
     )
 
     assert isinstance(execution, ExecutionResult)

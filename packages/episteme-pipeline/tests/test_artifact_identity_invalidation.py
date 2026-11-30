@@ -1,10 +1,10 @@
+from episteme_contracts.fingerprint import stable_fingerprint
 from episteme_pipeline.artifacts.models import (
     ArtifactEnvelope,
     ArtifactKind,
     ArtifactProvenance,
     ChunkArtifact,
 )
-from episteme_pipeline.runs.fingerprints import stable_fingerprint
 
 
 def test_artifact_identity_keys_group_same_family() -> None:

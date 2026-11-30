@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from episteme_pipeline.events.models import BaseEvent, ComponentStarted
+from episteme_contracts.events import BaseEvent, ComponentStarted
 from episteme_studio.adapters.event_mapper import to_studio_event
 from episteme_studio.app import create_app
 from episteme_studio.domain.runs import RunStatus
@@ -566,12 +566,12 @@ async def test_executor_matches_phase_isolates_maturation_and_argument_mining() 
     assert p_mat.status == RunStatus.PLANNED
     assert p_arg.status == RunStatus.PLANNED
 
-    # Emitting PhaseStarted for Phase 4 Maturation
+    # Emitting PhaseStarted for Stage 5 Entity & Sense Maturation
     executor._process_item(
         "run-phase-isolation-test",
         {
             "_raw_type": "ComponentStarted",
-            "phase_name": "Phase 4: Entity Maturation (Batch Epistemic Synthesis)",
+            "phase_name": "Stage 5: Entity & Sense Maturation",
         },
         handle,
     )
@@ -580,12 +580,12 @@ async def test_executor_matches_phase_isolates_maturation_and_argument_mining() 
     # Argument Mining must remain PLANNED
     assert p_arg.status == RunStatus.PLANNED
 
-    # Emitting PhaseCompleted for Phase 4 Maturation
+    # Emitting PhaseCompleted for Stage 5 Entity & Sense Maturation
     executor._process_item(
         "run-phase-isolation-test",
         {
             "_raw_type": "PhaseCompleted",
-            "phase_name": "Phase 4: Entity Maturation (Batch Epistemic Synthesis)",
+            "phase_name": "Stage 5: Entity & Sense Maturation",
             "artifact_count": 42,
         },
         handle,
@@ -596,12 +596,12 @@ async def test_executor_matches_phase_isolates_maturation_and_argument_mining() 
     # Argument Mining must STILL remain PLANNED
     assert p_arg.status == RunStatus.PLANNED
 
-    # Emitting PhaseStarted for Phase 4 Argument Mining
+    # Emitting PhaseStarted for Stage 6 Argument Hypergraph Mining
     executor._process_item(
         "run-phase-isolation-test",
         {
             "_raw_type": "PhaseStarted",
-            "phase_name": "Phase 4: Argument Mining",
+            "phase_name": "Stage 6: Argument Hypergraph Mining",
         },
         handle,
     )

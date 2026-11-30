@@ -1,6 +1,7 @@
 """Tests for prompt version changes tracked in method fingerprints."""
 
 import pytest
+from episteme_contracts.runs import RunManifest, RunPhaseRecord, RunStatus
 from episteme_pipeline.artifacts.execution import (
     ArtifactCollection,
     ArtifactExecutionContext,
@@ -9,7 +10,6 @@ from episteme_pipeline.artifacts.store import JsonArtifactStore
 from episteme_pipeline.config import PipelineConfig
 from episteme_pipeline.pipeline import Pipeline
 from episteme_pipeline.protocols.phase_runner import PhaseRunner
-from episteme_pipeline.runs.models import RunManifest, RunPhaseRecord, RunStatus
 
 
 @pytest.mark.asyncio
@@ -29,19 +29,19 @@ async def test_prompt_fingerprints_includes_all_prompts(tmp_path, graph_store):
 
     fps = pipeline.engine.prompt_fingerprints()
 
-    # Should have entries for all active phase keys
-    assert "phase2" in fps
-    assert "phase3" in fps
-    assert "phase4_maturation" in fps
-    assert "phase4" in fps
+    # Should have entries for all active stage keys
+    assert "entity_discovery" in fps
+    assert "global_relations" in fps
+    assert "entity_maturation" in fps
+    assert "argument_mining" in fps
 
-    assert "ner_extraction" in fps["phase2"]
-    assert "entity_linking" in fps["phase2"]
-    assert "global_relation" in fps["phase3"]
-    assert "entity_synthesis" in fps["phase4_maturation"]
-    assert "adu_segmentation" in fps["phase4"]
-    assert "acc_classification" in fps["phase4"]
-    assert "arc_classification" in fps["phase4"]
+    assert "ner_extraction" in fps["entity_discovery"]
+    assert "entity_linking" in fps["entity_discovery"]
+    assert "global_relation" in fps["global_relations"]
+    assert "entity_synthesis" in fps["entity_maturation"]
+    assert "adu_segmentation" in fps["argument_mining"]
+    assert "acc_classification" in fps["argument_mining"]
+    assert "arc_classification" in fps["argument_mining"]
 
 
 @pytest.mark.asyncio
@@ -98,10 +98,19 @@ async def test_prompt_fingerprints_differ_when_template_changes(tmp_path, graph_
     fps2 = pipeline2.engine.prompt_fingerprints()
 
     # ner_extraction should differ
-    assert fps1["phase2"]["ner_extraction"] != fps2["phase2"]["ner_extraction"]
+    assert (
+        fps1["entity_discovery"]["ner_extraction"]
+        != fps2["entity_discovery"]["ner_extraction"]
+    )
     # Other prompts should match
-    assert fps1["phase3"]["global_relation"] == fps2["phase3"]["global_relation"]
-    assert fps1["phase4"]["acc_classification"] == fps2["phase4"]["acc_classification"]
+    assert (
+        fps1["global_relations"]["global_relation"]
+        == fps2["global_relations"]["global_relation"]
+    )
+    assert (
+        fps1["argument_mining"]["acc_classification"]
+        == fps2["argument_mining"]["acc_classification"]
+    )
 
 
 @pytest.mark.asyncio
@@ -112,8 +121,8 @@ async def test_prompt_in_method_fingerprints(tmp_path, graph_store):
     config.execution.artifacts_dir = str(tmp_path / "artifacts")
 
     class StubPhase(PhaseRunner[object]):
-        name = "Phase 2: Entity & Local Relation Discovery"
-        phase_key = "phase2"
+        name = "Stage 2: Entity & Local Relation Discovery"
+        phase_key = "entity_discovery"
 
         async def run(self, input, context: ArtifactExecutionContext):
             return ArtifactCollection([])
@@ -129,15 +138,17 @@ async def test_prompt_in_method_fingerprints(tmp_path, graph_store):
     method_fps = pipeline.engine.method_fingerprints()
     prompt_fps = pipeline.engine.prompt_fingerprints()
 
-    # Should have prompt fingerprints under the phase key
+    # Should have prompt fingerprints under the stage key
     phase_prefix = f"{StubPhase.name}.prompt."
     prompt_keys = [k for k in method_fps if k.startswith(phase_prefix)]
-    assert len(prompt_keys) == 2  # ner_extraction and entity_linking for phase2
+    assert (
+        len(prompt_keys) == 2
+    )  # ner_extraction and entity_linking for entity_discovery
 
     for key in prompt_keys:
         actual_fp = method_fps[key]
         prompt_name = key.replace(phase_prefix, "")
-        expected_fp = prompt_fps["phase2"].get(prompt_name)
+        expected_fp = prompt_fps["entity_discovery"].get(prompt_name)
         assert actual_fp == expected_fp
 
 
@@ -149,8 +160,8 @@ async def test_method_fingerprint_invalidates_on_prompt_change(tmp_path, graph_s
     config.execution.artifacts_dir = str(tmp_path / "artifacts")
 
     class StubPhase(PhaseRunner[object]):
-        name = "Phase 2: Entity & Local Relation Discovery"
-        phase_key = "phase2"
+        name = "Stage 2: Entity & Local Relation Discovery"
+        phase_key = "entity_discovery"
 
         async def run(self, input, context: ArtifactExecutionContext):
             return ArtifactCollection([])
@@ -172,11 +183,11 @@ async def test_method_fingerprint_invalidates_on_prompt_change(tmp_path, graph_s
         input_fingerprint="same-input",
         method_fingerprints={
             f"{StubPhase.name}.llm": "llm-fp",
-            f"{StubPhase.name}.prompt.ner_extraction": default_fps["phase2"][
+            f"{StubPhase.name}.prompt.ner_extraction": default_fps["entity_discovery"][
                 "ner_extraction"
             ],
         },
-        phase_config_fingerprints={"phase2": default_fps},
+        phase_config_fingerprints={"entity_discovery": default_fps},
         phase_records=[
             RunPhaseRecord(
                 phase_name=StubPhase.name,
@@ -188,7 +199,9 @@ async def test_method_fingerprint_invalidates_on_prompt_change(tmp_path, graph_s
     pipeline.manifest_store.write_manifest(prior)
     pipeline.artifact_store = JsonArtifactStore(tmp_path / "artifacts")
 
-    pipeline.engine.phase_config_fingerprints = lambda: {"phase2": default_fps}
+    pipeline.engine.phase_config_fingerprints = lambda: {
+        "entity_discovery": default_fps
+    }
 
     # Now simulate changed prompt in current run
     changed_ner_fp = "changed_ner_extraction_fingerprint"
@@ -210,7 +223,7 @@ async def test_method_fingerprint_invalidates_on_prompt_change(tmp_path, graph_s
                 f"{StubPhase.name}.llm": "llm-fp",
                 f"{StubPhase.name}.prompt.ner_extraction": changed_ner_fp,
             },
-            phase_config_fingerprints={"phase2": default_fps},
+            phase_config_fingerprints={"entity_discovery": default_fps},
         )
     )
 

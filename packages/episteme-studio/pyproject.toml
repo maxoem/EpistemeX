@@ -7,8 +7,9 @@ name = "episteme-studio"
 version = "0.1.0"
 description = "A run-oriented workbench over the Episteme pipeline"
 readme = "docs/README.md"
-requires-python = ">=3.11"
+requires-python = ">=3.13"
 dependencies = [
+    "episteme-contracts",
     "fastapi>=0.115.0",
     "uvicorn[standard]>=0.30.0",
     "pydantic>=2.0",
@@ -17,6 +18,10 @@ dependencies = [
     "sse-starlette>=2.0.0",
     "python-multipart>=0.0.9",
     "epistemetrics",
+]
+
+[project.optional-dependencies]
+worker = [
     "episteme-pipeline",
 ]
 
@@ -24,6 +29,7 @@ dependencies = [
 episteme-studio = "episteme_studio.__main__:main"
 
 [tool.uv.sources]
+episteme-contracts = { workspace = true }
 epistemetrics = { workspace = true }
 episteme-pipeline = { workspace = true }
 

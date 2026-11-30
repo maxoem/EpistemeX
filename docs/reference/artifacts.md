@@ -38,7 +38,7 @@ Cumulative view hydrating L1–L4 artifacts alongside active top-down epistemic 
 
 ### ArtifactProvenance
 
-::: episteme_pipeline.artifacts.models.ArtifactProvenance
+::: episteme_contracts.artifacts.ArtifactProvenance
     options:
       show_root_heading: false
       show_root_toc_entry: false
@@ -172,7 +172,7 @@ Artifacts are stored using content-addressed identifiers to enable automatic ded
 
 ### Fingerprinting
 
-::: episteme_pipeline.runs.fingerprints.stable_fingerprint
+::: episteme_contracts.fingerprint.stable_fingerprint
     options:
       show_root_heading: false
       show_root_toc_entry: false
@@ -198,21 +198,21 @@ Tracking execution metadata and artifact lineage.
 
 ### RunManifest
 
-::: episteme_pipeline.runs.models.RunManifest
+::: episteme_contracts.runs.RunManifest
     options:
       show_root_heading: false
       show_root_toc_entry: false
 
 ### RunPhaseRecord
 
-::: episteme_pipeline.runs.models.RunPhaseRecord
+::: episteme_contracts.runs.RunPhaseRecord
     options:
       show_root_heading: false
       show_root_toc_entry: false
 
 ### ExecutionResult
 
-::: episteme_pipeline.runs.models.ExecutionResult
+::: episteme_contracts.runs.ExecutionResult
     options:
       show_root_heading: false
       show_root_toc_entry: false
@@ -223,14 +223,14 @@ Mechanisms for detecting and reusing equivalent artifacts.
 
 ### InvalidationDecision
 
-::: episteme_pipeline.runs.models.InvalidationDecision
+::: episteme_contracts.runs.InvalidationDecision
     options:
       show_root_heading: false
       show_root_toc_entry: false
 
 ### ResumePoint
 
-::: episteme_pipeline.runs.models.ResumePoint
+::: episteme_contracts.runs.ResumePoint
     options:
       show_root_heading: false
       show_root_toc_entry: false

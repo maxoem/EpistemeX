@@ -1,6 +1,6 @@
 import pytest
+from episteme_contracts.protocols.phase import PipelineInput
 from episteme_pipeline.config import ExecutionConfig, PipelineConfig
-from episteme_pipeline.contracts.phase_contracts import PipelineInput
 from episteme_pipeline.pipeline import Pipeline
 
 from tests.conftest import InMemoryGraphStore

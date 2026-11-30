@@ -1,120 +1,100 @@
 ---
 template: home.html
-title: Episteme — Theory Graph Language Pipeline
-description: SOTA theory graph construction and evaluation platform for scientific literature
+title: Episteme — Neuro-Symbolic Language & Argument-Graph Platform
+description: Modular, content-addressed NLP & hypergraph compilation engine transforming scientific and technical literature into span-grounded knowledge graphs, defeasible argument hypergraphs, and evaluable theory networks.
 hide:
   - navigation
   - toc
 ---
 
-# Episteme: Theory Graph Language Pipeline
+# Episteme: Neuro-Symbolic Language & Graph Engineering Platform
 
-Welcome to the documentation for _Episteme_, a cutting-edge pipeline for constructing theory graphs from scientific
-literature.
+**Episteme** is a modular, contract-first Python (`>=3.13`) platform that compiles unstructured scientific and technical text into **span-grounded knowledge graphs**, **defeasible argument hypergraphs**, and **quantitatively evaluable theory networks**.
 
 [![License](https://img.shields.io/badge/License-MIT-blue.svg)](https://opensource.org/licenses/MIT)
 [![Python 3.13](https://img.shields.io/badge/python-3.13-blue.svg)](https://www.python.org/downloads/release/python-3130/)
-[![Status](https://img.shields.io/badge/Status-Research-orange.svg)]()
+[![Code Style: Ruff](https://img.shields.io/badge/code%20style-ruff-000000.svg)](https://github.com/astral-sh/ruff)
 
 ---
 
-## What is Episteme?
+## Core Engineering Capabilities
 
-_Episteme_ is a research library designed to construct **theory graphs**—structured representations of theoretical
-frameworks—from academic texts in German and English. While designed for computational epistemologists, NLP researchers,
-and philosophers of science, the pipeline itself focuses on an agnostic and approach for knowledge graph construction
-and may serve different use cases as well.
+Unlike conventional RAG pipelines or flat `(subject, predicate, object)` knowledge graphs, Episteme builds a **three-layer stratified representation** over deterministic, content-addressed execution:
 
-Our pipeline abstracts unstructured scholarly documents into queryable semantic structures. Unlike traditional knowledge
-graphs that focus on factual relationships, theory graphs capture the conceptual and argumentative structures that
-underpin scientific theories. The pipeline transforms unstructured scholarly documents into a property graph, that can be stored in any graph database of your choosing. The episteme-pipeline produced a three-layer architecture:
+1. **Layer 1 — Span-Grounded Document Provenance:** Hierarchical section outlining (`GlobalStructuralAnchor`) and character-offset chunking.
+2. **Layer 2 — Context-Disambiguated Entity-Relation Graph:** Polysemy-aware entity resolution (`EntityConception`), latent consolidation, and cross-document dense retrieval + reranking.
+3. **Layer 3 — Defeasible Argument Hypergraph (`TheoryNet`):** Directed support/attack/undercut hyperedges, perspective/modal scoping (`asserted`, `attributed`, `suppositional`, `historical`), and continuous bipolar argumentation equilibrium (`D-QBAF`).
 
-1. **Layer 1 (Provenance Embedding)**: Original documents embedded and queryable in the graph.
-2. **Layer 2 (Knowledge Graph)**: Abstraction from original sources as a knowledge graph.
-3. **Layer 3 (Theory Framework)**: Higher-level theoretical constructs and argumentative structures.
+Under the hood, the runtime executes an **8-stage forward DAG** (`1, 2, 3, 3b, 4, 4b, 5, 6`) followed by pluggable **`PostForwardStage`** plugins (`Theoretical Enrichment`, `Closed-Loop Refinement`, and opt-in formal/world-model stages) backed by `ManifestTracker` SHA-256 lineage caching and batched Neo4j projection.
 
 ---
 
 ## Documentation Pillars
 
-The documentation is organized into six foundational pillars designed to serve researchers, system architects, and software engineers:
+The documentation is organized into **5 top-level sections** (Home plus 4 Diátaxis pillars):
 
 <div class="grid cards" markdown>
 
--   :material-rocket-launch:{ .lg .middle } __Getting Started & Tooling__
+-   :material-rocket-launch:{ .lg .middle } __Getting Started__
 
     ---
 
-    Zero-friction onboarding, environment configuration, step-by-step first run, and the interactive **Episteme Studio workbench**.
+    Prerequisites (`Python >= 3.13`, `uv`), quickstart, `PipelineBuilder` setup, Docker deployment, tutorials, and task how-to guides.
 
     - [Quickstart & Setup](getting_started/quick_start.md){ data-preview }
     - [Episteme Studio Workbench](getting_started/studio.md){ data-preview }
     - [How-To Guides](how_to/run_pipeline.md){ data-preview }
 
--   :material-microscope:{ .lg .middle } __Research & Epistemology__
+-   :material-cog-sync:{ .lg .middle } __Language & Pipeline Engineering__
 
     ---
 
-    Formal graph models ($\mathcal{G}_{\text{TheoryNet}}$) and structuralist philosophy of science (*Wissenschaftstheorie*).
-
-    - [Conceptual Foundations](concepts/index.md){ data-preview }
-    - [Formal Graph Model](concepts/formal_graph_model.md){ data-preview }
-    - [Theory-Nets & Topologies](concepts/theory_nets_and_topologies.md){ data-preview }
-    - [Project & Research Roadmap](roadmap.md){ data-preview }
-
--   :material-pillar:{ .lg .middle } __Architecture & Decisions__
-
-    ---
-
-    System-wide engineering trade-offs, dual-store graph projection, cache invalidation state machines, and **18 Architecture Decision Records (ADRs)**.
-
-    - [Architecture Overview](architecture/overview.md){ data-preview }
-    - [Design Patterns & Standards](architecture/design_patterns_and_standards.md){ data-preview }
-    - [Artifact & Run Model](architecture/artifact_run_model.md){ data-preview }
-    - [Invalidation & Resume](architecture/invalidation_and_resume.md){ data-preview }
-    - [Runtime & Complexity Analysis](architecture/runtime_analysis.md){ data-preview }
-    - [ADR Register](adr/index.md){ data-preview }
-
--   :material-cog-sync:{ .lg .middle } __Pipeline & Engineering__
-
-    ---
-
-    Production-grade, deterministic 5-phase extraction pipeline, theoretical enrichment post-processing, and distributed Langfuse tracing.
+    The 8-stage forward extraction DAG, pluggable `PostForwardStage` recovery/enrichment, conformal System-1/System-2 gating, and Langfuse observability.
 
     - [Pipeline Workflow Overview](workflow/index.md){ data-preview }
-    - [Phase 1–5 Execution](workflow/1_data_foundation/index.md){ data-preview }
-    - [Theoretical Enrichment](workflow/post_processing/index.md){ data-preview }
+    - [Stage 1–6 Execution](workflow/1_data_foundation/index.md){ data-preview }
+    - [Post-Forward Stages](workflow/post_processing/index.md){ data-preview }
     - [Telemetry & Observability](observability/events.md){ data-preview }
 
--   :material-chart-bell-curve-cumulative:{ .lg .middle } __Epistemetrics & Validation__
+-   :material-pillar:{ .lg .middle } __Architecture & API Reference__
 
     ---
 
-    Standalone quantitative evaluation library measuring empirical creativity, theoretical unification, tacking-paradox homogeneity, and Lakatosian dynamics.
+    Contract-first workspace layout, 5-service `ArtifactExecutionEngine`, **26+ Architecture Decision Records (ADRs)**, and per-package API specs.
 
+    - [System Architecture Overview](architecture/overview.md){ data-preview }
+    - [Artifact & Run Model](architecture/artifact_run_model.md){ data-preview }
+    - [ADR Register (0001–0026)](adr/index.md){ data-preview }
+    - [`episteme-contracts` Reference](reference/contracts.md){ data-preview }
+    - [`episteme-pipeline` Reference](reference/pipeline.md){ data-preview }
+
+-   :material-chart-bell-curve-cumulative:{ .lg .middle } __Epistemology, Metrics & Research__
+
+    ---
+
+    Formal structuralist graph theory (*Sneed/Balzer Theory-Nets*, *D-QBAF*, *Schurz/Lakatos/Thagard metrics*), evaluation benchmarks, and conceptual glossary.
+
+    - [Conceptual Foundations](concepts/index.md){ data-preview }
+    - [Knowledge Graphs vs. Theory Graphs](concepts/kg_vs_tg.md){ data-preview }
     - [Epistemetrics Suite Overview](concepts/theory/metrics/index.md){ data-preview }
-    - [Structural Topology Metrics](concepts/theory/metrics/structural_topology/index.md){ data-preview }
-    - [Epistemic Coherence & Harmony](concepts/theory/metrics/epistemic_coherence/system_coherence.md){ data-preview }
     - [Empirical Metrics & Validation](research/metrics.md){ data-preview }
-
--   :material-code-json:{ .lg .middle } __Reference & Contracts__
-
-    ---
-
-    Strict Pydantic phase I/O boundaries, Neo4j Cypher property graph schemas, Python APIs, and the unified bilingual conceptual glossary.
-
-    - [Phase Contracts](reference/phase_contracts.md){ data-preview }
-    - [Graph Schema Reference](reference/schema.md){ data-preview }
-    - [Pipeline API Reference](reference/pipeline.md){ data-preview }
-    - [Glossary](concepts/glossary.md){ data-preview }
 
 </div>
 
 ---
 
-## System Architecture & Processing Flow
+## Workspace Package Architecture
 
-![Episteme System Architecture Overview](../paper/graphics/architecture/out/system_architecture_overview.png)
+```mermaid
+flowchart TD
+    Contracts["packages/episteme-contracts<br/>(Pure Pydantic v2 + Fingerprintable + Protocols)"]
+    Metrics["packages/epistemetrics<br/>(Graph Topology + D-QBAF Solvers + Scientific Virtue Metrics)"]
+    Pipeline["packages/episteme-pipeline<br/>(5-Service DAG Runtime + 8 Forward Stages + PostForwardStage)"]
+    Studio["packages/episteme-studio<br/>(FastAPI Workbench + React/TS DAG & Graph Inspector)"]
 
-
-
+    Pipeline --> Contracts
+    Pipeline --> Metrics
+    Studio --> Contracts
+    Studio --> Pipeline
+    Studio --> Metrics
+```
