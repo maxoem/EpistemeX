@@ -595,7 +595,6 @@ def test_pipeline_for_task_with_post_processors():
     from episteme_pipeline.runtime import (
         ModelPorts,
         PipelineBuilder,
-        RefinementPorts,
         StoragePorts,
     )
 
@@ -616,7 +615,7 @@ def test_pipeline_for_task_with_post_processors():
                 checkpoint_store=MagicMock(),
             )
         )
-        .with_refinement(RefinementPorts(post_processors=[mock_post_proc]))
+        .with_dag_stages([mock_post_proc])
         .build(task="knowledge_graph")
     )
 

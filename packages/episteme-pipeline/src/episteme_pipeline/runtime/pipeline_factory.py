@@ -9,7 +9,7 @@ execution.
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
@@ -47,6 +47,7 @@ from episteme_pipeline.protocols.extractors import (
 )
 from episteme_pipeline.protocols.graph_store import PhaseCheckpointStore
 from episteme_pipeline.protocols.phase_runner import PhaseRunner
+from episteme_pipeline.protocols.post_forward import PostForwardStage
 from episteme_pipeline.protocols.refinement import (
     EpistemicDeficitDetector,
     HermeneuticRefinementCoordinator,
@@ -803,7 +804,7 @@ class PipelineFactory(Fingerprintable):
         components: ResolvedPipelineComponents,
         extraction: ExtractionPorts | None = None,
         argument_mining: ArgumentMiningPorts | None = None,
-        refinement: RefinementPorts | None = None,
+        dag_stages: Sequence[PhaseRunner[Any]] = (),
     ) -> list[PhaseRunner[Any]]:
         """Assemble the ordered list of phase runners for ``task``.
 
@@ -819,8 +820,8 @@ class PipelineFactory(Fingerprintable):
             Optional Phase 2 entity/working-memory overrides.
         argument_mining : ArgumentMiningPorts or None, optional
             Optional Phase 4 classifier overrides.
-        refinement : RefinementPorts or None, optional
-            Optional workflow extension runners (``post_processors``, ``extra_phases``).
+        dag_stages : Sequence of PhaseRunner, optional
+            Optional acyclic DAG stages appended to the forward workflow.
 
         Returns
         -------
@@ -834,14 +835,11 @@ class PipelineFactory(Fingerprintable):
 
         ext = extraction or ExtractionPorts()
         arg = argument_mining or ArgumentMiningPorts()
-        ref = refinement or RefinementPorts()
         entity_linker = ext.entity_linker
         working_memory_manager = ext.working_memory_manager
         acc_classifier = arg.acc_classifier
         arc_classifier = arg.arc_classifier
         ner_extractor = ext.ner_extractor
-        post_processors = list(ref.post_processors) if ref.post_processors else None
-        extra_phases = list(ref.extra_phases) if ref.extra_phases else None
 
         from episteme_pipeline.phases.phase1_foundation import Phase1Runner
         from episteme_pipeline.phases.phase2_entity_discovery import Phase2Runner
@@ -950,11 +948,8 @@ class PipelineFactory(Fingerprintable):
                     )
                 )
 
-        if post_processors:
-            phases.extend(post_processors)
-
-        if extra_phases:
-            phases.extend(extra_phases)
+        if dag_stages:
+            phases.extend(dag_stages)
 
         return phases
 
@@ -1000,6 +995,8 @@ class PipelineFactory(Fingerprintable):
         decision: DecisionPorts | None = None,
         refinement: RefinementPorts | None = None,
         storage: StoragePorts | None = None,
+        dag_stages: Sequence[PhaseRunner[Any]] = (),
+        post_forward_stages: Sequence[PostForwardStage] = (),
         extensions: dict[str, Any] | None = None,
         task: str = "knowledge_graph",
     ) -> Pipeline:
@@ -1020,9 +1017,13 @@ class PipelineFactory(Fingerprintable):
         decision : DecisionPorts or None, optional
             Optional System-1 decision engine and quality-gate overrides.
         refinement : RefinementPorts or None, optional
-            Optional closed-loop refinement and workflow extension overrides.
+            Optional closed-loop refinement collaborator overrides.
         storage : StoragePorts or None, optional
             Optional graph storage, checkpointing, and event emitter ports.
+        dag_stages : Sequence of PhaseRunner, optional
+            Optional acyclic DAG stages appended to the forward workflow.
+        post_forward_stages : Sequence of PostForwardStage, optional
+            Optional ordered post-forward stages executed after forward DAG completion.
         extensions : dict of str to Any or None, optional
             Optional extension capability bundles (e.g., ``'verification'``).
         task : str, default "knowledge_graph"
@@ -1055,7 +1056,7 @@ class PipelineFactory(Fingerprintable):
             components=components,
             extraction=ext,
             argument_mining=arg,
-            refinement=ref,
+            dag_stages=dag_stages,
         )
         workflow = cls.build_workflow(
             task=task,
@@ -1081,7 +1082,7 @@ class PipelineFactory(Fingerprintable):
             modal_resolver=components.modal_resolver,
             quality_gates=components.quality_gates,
             workflow=workflow,
-            post_forward_stages=ref.post_forward_stages,
+            post_forward_stages=post_forward_stages,
             extensions=components.extensions,
             **extra_pipeline_kwargs,
         )

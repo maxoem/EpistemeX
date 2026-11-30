@@ -536,7 +536,7 @@ def test_engine_fingerprint_records_post_forward_stages_uniformly(tmp_path) -> N
 def test_post_forward_lineage_tracks_matching_extension_bundle_and_skips_sink(
     tmp_path,
 ) -> None:
-    """Verify ``PostForwardRunner.compute_stage_lineage_fingerprint`` includes ``extensions.<stage_key>``."""
+    """Verify ``PostForwardRunner.compute_stage_lineage_fingerprint`` inspects the stage directly."""
     from episteme_contracts.protocols.phase import PipelineInput
     from episteme_pipeline.runtime.post_forward_runner import PostForwardRunner
 
@@ -558,6 +558,28 @@ def test_post_forward_lineage_tracks_matching_extension_bundle_and_skips_sink(
     class _VerificationPorts:
         verifier: _Verifier
         sink: _TrajectorySink
+
+    class _VerificationStage:
+        stage_key = "verification"
+
+        def __init__(self, ports: _VerificationPorts) -> None:
+            self.ports = ports
+
+        def is_enabled(self, config: PipelineConfig) -> bool:
+            return True
+
+        def config_fingerprint(self, config: PipelineConfig) -> str | None:
+            return None
+
+        def fingerprint(self) -> dict[str, str]:
+            return {"stage": self.stage_key}
+
+        async def run(
+            self,
+            collection: ArtifactCollection,
+            context: ArtifactExecutionContext,
+        ) -> ArtifactCollection:
+            return collection
 
     class _StubLLM:
         def fingerprint(self) -> dict[str, str]:
@@ -582,10 +604,14 @@ def test_post_forward_lineage_tracks_matching_extension_bundle_and_skips_sink(
         def fingerprint(self) -> dict[str, str]:
             return {"reranker": "stub"}
 
-    def _build_manifest(version: str, sink: _TrajectorySink) -> RunManifest:
+    def _build_stage_and_manifest(
+        version: str, sink: _TrajectorySink
+    ) -> tuple[_VerificationStage, PipelineConfig, RunManifest]:
         cfg = PipelineConfig()
         cfg.execution.runs_dir = str(tmp_path / "runs")
         cfg.execution.artifacts_dir = str(tmp_path / "artifacts")
+        ports = _VerificationPorts(verifier=_Verifier(version), sink=sink)
+        stage = _VerificationStage(ports)
         pipe = (
             Pipeline.builder(
                 config=cfg,
@@ -595,35 +621,179 @@ def test_post_forward_lineage_tracks_matching_extension_bundle_and_skips_sink(
                     relation_reranker=_StubReranker(),
                 ),
             )
-            .with_extension(
-                "verification",
-                _VerificationPorts(verifier=_Verifier(version), sink=sink),
-            )
+            .with_extension("verification", ports)
+            .with_post_forward_stages((stage,))
             .build()
         )
-        return pipe.engine.build_manifest(
+        manifest = pipe.engine.build_manifest(
             run_id=f"run-{version}",
             pipeline_input=PipelineInput(source_paths=[]),
         )
+        return stage, cfg, manifest
 
     sink = _TrajectorySink()
-    m1 = _build_manifest("v1", sink)
+    s1, cfg1, m1 = _build_stage_and_manifest("v1", sink)
     sink.records.append("new-trajectory-entry")
-    m1_after_sink_write = _build_manifest("v1", sink)
-    m2 = _build_manifest("v2", sink)
+    s1_sink, cfg1_sink, m1_after_sink_write = _build_stage_and_manifest("v1", sink)
+    s2, cfg2, m2 = _build_stage_and_manifest("v2", sink)
 
     empty_upstream = ArtifactCollection([])
     fp1 = PostForwardRunner.compute_stage_lineage_fingerprint(
-        stage_key="verification", manifest=m1, upstream_collection=empty_upstream
+        stage=s1, config=cfg1, manifest=m1, upstream_collection=empty_upstream
     )
     fp1_after_sink = PostForwardRunner.compute_stage_lineage_fingerprint(
-        stage_key="verification",
+        stage=s1_sink,
+        config=cfg1_sink,
         manifest=m1_after_sink_write,
         upstream_collection=empty_upstream,
     )
     fp2 = PostForwardRunner.compute_stage_lineage_fingerprint(
-        stage_key="verification", manifest=m2, upstream_collection=empty_upstream
+        stage=s2, config=cfg2, manifest=m2, upstream_collection=empty_upstream
     )
 
     assert fp1 == fp1_after_sink
     assert fp1 != fp2
+
+
+@pytest.mark.asyncio
+async def test_two_post_forward_stages_sharing_frozen_bundle_invalidate_jointly(
+    tmp_path,
+) -> None:
+    """Verify two stages sharing one frozen slotted dataclass bundle both invalidate when nested Fingerprintable state changes while ignoring non-Fingerprintable write-only sinks."""
+    from episteme_contracts.protocols.phase import PipelineInput
+    from episteme_pipeline.config import ExecutionConfig
+    from episteme_pipeline.runtime.execution_engine import ArtifactExecutionEngine
+    from episteme_pipeline.runtime.workflow_dag import WorkflowDAG
+
+    class _NestedRouter:
+        def __init__(self, routing_policy: str) -> None:
+            self.routing_policy = routing_policy
+
+        def fingerprint(self) -> dict[str, str]:
+            return {"routing_policy": self.routing_policy}
+
+    class _WriteOnlySink:
+        """Non-Fingerprintable write-only sink whose buffer mutates at runtime."""
+
+        def __init__(self) -> None:
+            self.records: list[str] = []
+
+        def append(self, item: str) -> None:
+            self.records.append(item)
+
+    @dataclass(frozen=True, slots=True)
+    class _SharedVerificationBundle:
+        router: _NestedRouter
+        sink: _WriteOnlySink
+
+    class _SharedBundleStage:
+        def __init__(
+            self,
+            stage_key: str,
+            bundle: _SharedVerificationBundle,
+            exec_log: list[str],
+        ) -> None:
+            self._stage_key = stage_key
+            self.bundle = bundle
+            self._exec_log = exec_log
+
+        @property
+        def stage_key(self) -> str:
+            return self._stage_key
+
+        def is_enabled(self, config: PipelineConfig) -> bool:
+            return True
+
+        def config_fingerprint(self, config: PipelineConfig) -> str | None:
+            return None
+
+        def fingerprint(self) -> dict[str, str]:
+            return {"stage_impl": self._stage_key}
+
+        async def run(
+            self,
+            collection: ArtifactCollection,
+            context: ArtifactExecutionContext,
+        ) -> ArtifactCollection:
+            self._exec_log.append(self._stage_key)
+            self.bundle.sink.append(f"{self._stage_key}:{context.run_id}")
+            return collection
+
+    class _NoOpForwardPhase(PhaseRunner[PipelineInput]):
+        name = "Forward Stub"
+        phase_key = "forward_stub"
+        input_view = None
+        reads_kinds: frozenset[Any] = frozenset()
+        writes_kinds: frozenset[Any] = frozenset()
+
+        async def run(
+            self,
+            input: PipelineInput,
+            context: ArtifactExecutionContext,
+        ) -> ArtifactCollection:
+            return ArtifactCollection([])
+
+        def fingerprint(self) -> dict[str, str]:
+            return {"forward": "v1"}
+
+    cfg = PipelineConfig(
+        execution=ExecutionConfig(
+            runs_dir=str(tmp_path / "runs"),
+            artifacts_dir=str(tmp_path / "artifacts"),
+            allow_phase_reuse=True,
+            allow_artifact_hydration=True,
+            project_artifacts_to_graph=False,
+        )
+    )
+    exec_log: list[str] = []
+    sink = _WriteOnlySink()
+    router = _NestedRouter("strict-v1")
+    shared_bundle = _SharedVerificationBundle(router=router, sink=sink)
+
+    stage_formal = _SharedBundleStage("formal_verification", shared_bundle, exec_log)
+    stage_empirical = _SharedBundleStage(
+        "empirical_operationalization", shared_bundle, exec_log
+    )
+
+    engine = ArtifactExecutionEngine(
+        workflow=WorkflowDAG(phases=[_NoOpForwardPhase()]),
+        config=cfg,
+        post_forward_stages=[stage_formal, stage_empirical],
+    )
+
+    res1 = await engine.run(PipelineInput(source_paths=[]), run_id="run-1")
+    assert exec_log == ["formal_verification", "empirical_operationalization"]
+    assert sink.records == [
+        "formal_verification:run-1",
+        "empirical_operationalization:run-1",
+    ]
+
+    # Mutate non-Fingerprintable write-only sink; both stages must reuse cache
+    exec_log.clear()
+    sink.append("out-of-band-write")
+    res2 = await engine.run(
+        PipelineInput(source_paths=[]), run_id="run-2", parent_run_id="run-1"
+    )
+    assert exec_log == []
+    assert (
+        res2.manifest.post_forward_lineage_fingerprints
+        == res1.manifest.post_forward_lineage_fingerprints
+    )
+
+    # Mutate nested Fingerprintable collaborator inside the shared frozen bundle;
+    # BOTH stages must invalidate post_forward_lineage_fingerprints and re-execute.
+    router.routing_policy = "strict-v2"
+    res3 = await engine.run(
+        PipelineInput(source_paths=[]), run_id="run-3", parent_run_id="run-2"
+    )
+    assert exec_log == ["formal_verification", "empirical_operationalization"]
+    assert (
+        res3.manifest.post_forward_lineage_fingerprints["formal_verification"]
+        != res2.manifest.post_forward_lineage_fingerprints["formal_verification"]
+    )
+    assert (
+        res3.manifest.post_forward_lineage_fingerprints["empirical_operationalization"]
+        != res2.manifest.post_forward_lineage_fingerprints[
+            "empirical_operationalization"
+        ]
+    )

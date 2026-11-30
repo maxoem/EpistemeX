@@ -91,18 +91,26 @@ class PostForwardRunner:
     @staticmethod
     def compute_stage_lineage_fingerprint(
         *,
-        stage_key: str,
+        stage: PostForwardStage,
+        config: PipelineConfig,
         manifest: RunManifest,
         upstream_collection: ArtifactCollection,
     ) -> str:
         """Compute deterministic SHA-256 lineage fingerprint for a post-forward stage.
 
+        Derives the stage lineage hash directly from ``stage`` and ``config``
+        (``stage.fingerprint()``, ``ManifestTracker.component_fingerprints_for(stage)``,
+        and ``stage.config_fingerprint(config)``) plus upstream inputs and artifacts,
+        without scraping ``manifest.method_fingerprints`` by string prefix.
+
         Parameters
         ----------
-        stage_key : str
-            Unique post-forward stage identifier.
+        stage : PostForwardStage
+            Post-forward stage instance whose dependencies are hashed.
+        config : PipelineConfig
+            Active pipeline configuration.
         manifest : RunManifest
-            Current run manifest.
+            Current run manifest supplying ``input_fingerprint``.
         upstream_collection : ArtifactCollection
             Collection entering this post-forward stage.
 
@@ -111,24 +119,19 @@ class PostForwardRunner:
         str
             Deterministic lineage hash.
         """
+        stage_key = stage.stage_key
+        stage_cfg_fp = stage.config_fingerprint(config)
+        if stage_cfg_fp is None:
+            stage_cfg_fp = manifest.phase_config_fingerprints.get(stage_key)
         return stable_fingerprint(
             {
-                "phase_key": stage_key,
+                "stage_key": stage_key,
                 "input_fingerprint": manifest.input_fingerprint,
-                "config_fingerprint": manifest.phase_config_fingerprints.get(stage_key),
-                "method_fingerprints": {
-                    k: v
-                    for k, v in sorted(manifest.method_fingerprints.items())
-                    if k == stage_key
-                    or k.startswith(
-                        (
-                            f"{stage_key}.",
-                            f"extensions.{stage_key}.",
-                            "decision_engine.",
-                        )
-                    )
-                    or k in {f"extensions.{stage_key}", "decision_engine"}
-                },
+                "stage_fingerprint": stage.fingerprint(),
+                "component_fingerprints": ManifestTracker.component_fingerprints_for(
+                    stage
+                ),
+                "config_fingerprint": stage_cfg_fp,
                 "upstream_fingerprint": ManifestTracker.fingerprint_collection(
                     upstream_collection
                 ),
@@ -204,7 +207,8 @@ class PostForwardRunner:
         """Execute or reuse a single ``PostForwardStage``."""
         stage_key = stage.stage_key
         stage_lineage_fp = self.compute_stage_lineage_fingerprint(
-            stage_key=stage_key,
+            stage=stage,
+            config=self.config,
             manifest=manifest,
             upstream_collection=upstream_collection,
         )

@@ -6,7 +6,7 @@
 | **Domain / Category** | `13-Core Architecture & Docs Refactoring` (Wave 2 — Runtime Correctness, Extension Ports & `PipelineBuilder`) |
 | **Target Package(s)** | `packages/episteme-pipeline` (`protocols/post_forward.py`, `runtime/post_forward_runner.py`, `runtime/manifest_tracker.py`, `runtime/ports.py`, `runtime/builder.py`, `runtime/pipeline_factory.py`) |
 | **Priority** | **High** (Prevents Silent Cache-Invalidation Bug Blocking Suite 12 `ISSUE-111` & `ISSUE-115`) |
-| **Status** | `Open` |
+| **Status** | `Implemented` |
 | **Roadmap Horizon** | Horizon 1 & 2 |
 | **Prerequisites** | [ISSUE-117](ISSUE-117-execution-engine-decomposition-and-post-forward-stage-port.md) (`Implemented`), [ISSUE-118](ISSUE-118-pipeline-builder-typed-port-bundles-and-component-discovery.md) (`Implemented`) |
 | **Downstream Blocked** | [ISSUE-111](../12-neuro-symbolic-world-models-and-lean/ISSUE-111-core-epistemic-commit-interceptor-and-operator-algebra.md), [ISSUE-115](../12-neuro-symbolic-world-models-and-lean/ISSUE-115-epistemic-node-router-and-programmatic-empirical-world-models.md) |
@@ -75,7 +75,7 @@ Eliminate the overlapping `extra_phases` / `post_processors` / `post_forward_sta
 
 ## 3. Acceptance Criteria
 
-- [ ] `PostForwardStage` defines `config_fingerprint(self, config: PipelineConfig) -> str | None`, and `PostForwardRunner.compute_stage_lineage_fingerprint()` computes lineage deterministically from `stage.fingerprint()` + `find_components(stage)` + `stage.config_fingerprint(config)` with zero string-prefix scraping of `manifest.method_fingerprints`.
-- [ ] Add a deterministic regression test proving two distinct `PostForwardStage` instances sharing one frozen `@dataclass(slots=True)` extension bundle both invalidate their `post_forward_lineage_fingerprints` when a nested `Fingerprintable` component inside the shared bundle changes, while ignoring non-`Fingerprintable` write-only sinks.
-- [ ] Remove `extra_phases`, `post_processors`, and `post_forward_stages` from `RefinementPorts` (`[NO LEGACY]`) and introduce `PipelineBuilder.with_dag_stages(...)` and `PipelineBuilder.with_post_forward_stages(...)`.
-- [ ] Update all callers/tests across `episteme-pipeline` and `episteme-studio` and verify `rtk uv run pytest` passes with zero regressions.
+- [x] `PostForwardStage` defines `config_fingerprint(self, config: PipelineConfig) -> str | None`, and `PostForwardRunner.compute_stage_lineage_fingerprint()` computes lineage deterministically from `stage.fingerprint()` + `find_components(stage)` + `stage.config_fingerprint(config)` with zero string-prefix scraping of `manifest.method_fingerprints`.
+- [x] Add a deterministic regression test proving two distinct `PostForwardStage` instances sharing one frozen `@dataclass(slots=True)` extension bundle both invalidate their `post_forward_lineage_fingerprints` when a nested `Fingerprintable` component inside the shared bundle changes, while ignoring non-`Fingerprintable` write-only sinks.
+- [x] Remove `extra_phases`, `post_processors`, and `post_forward_stages` from `RefinementPorts` (`[NO LEGACY]`) and introduce `PipelineBuilder.with_dag_stages(...)` and `PipelineBuilder.with_post_forward_stages(...)`.
+- [x] Update all callers/tests across `episteme-pipeline` and `episteme-studio` and verify `rtk uv run pytest` passes with zero regressions.

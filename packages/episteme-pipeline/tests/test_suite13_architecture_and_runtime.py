@@ -37,7 +37,6 @@ from episteme_pipeline.runtime.ports import (
     DecisionPorts,
     ExtractionPorts,
     ModelPorts,
-    RefinementPorts,
     StoragePorts,
 )
 from episteme_pipeline.runtime.projection_coordinator import ProjectionCoordinator
@@ -279,6 +278,9 @@ class _RecordingPostStage:
     def is_enabled(self, config: PipelineConfig) -> bool:
         return self._enabled
 
+    def config_fingerprint(self, config: PipelineConfig) -> str | None:
+        return None
+
     def fingerprint(self) -> dict[str, str]:
         return {"stage": self._key, "version": self.version}
 
@@ -408,7 +410,7 @@ def test_pipeline_builder_fluent_ports_and_extensions(tmp_path: Path) -> None:
         .with_extraction(ExtractionPorts())
         .with_argument_mining(ArgumentMiningPorts())
         .with_decision(DecisionPorts(decision_engine=decision_engine, quality_gates=()))
-        .with_refinement(RefinementPorts(post_forward_stages=(custom_stage,)))
+        .with_post_forward_stages((custom_stage,))
         .with_storage(StoragePorts())
         .with_extension("verification", ext_bundle)
         .build(task="knowledge_graph")

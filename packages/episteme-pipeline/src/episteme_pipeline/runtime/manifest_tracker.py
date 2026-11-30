@@ -125,6 +125,33 @@ class ManifestTracker:
         self.post_forward_stages: list[PostForwardStage] = list(post_forward_stages)
         self.extensions: dict[str, Any] = dict(extensions or {})
 
+    @staticmethod
+    def component_fingerprints_for(root: Any) -> dict[str, str]:
+        """Collect deterministic fingerprints for ``Fingerprintable`` components under ``root``.
+
+        Traverses object attributes and ``@dataclass(slots=True)`` bundles via
+        :func:`find_components`, skipping any collaborator marked
+        :class:`FingerprintExcluded` or lacking a recognizable fingerprint.
+
+        Parameters
+        ----------
+        root : Any
+            Root stage, runner, or extension bundle to inspect.
+
+        Returns
+        -------
+        dict of str to str
+            Sorted mapping from dotted component paths to SHA-256 fingerprints.
+        """
+        fps: dict[str, str] = {}
+        for comp_name, comp_obj in sorted(find_components(root).items()):
+            if is_fingerprint_excluded(comp_obj):
+                continue
+            fp = fingerprint_method(comp_obj)
+            if fp:
+                fps[comp_name] = fp
+        return fps
+
     def _is_stage_enabled(self, stage_key: str) -> bool:
         """Return whether any registered ``PostForwardStage`` for ``stage_key`` is enabled."""
         return any(
@@ -330,9 +357,13 @@ class ManifestTracker:
             for stage in self.post_forward_stages:
                 if not stage.is_enabled(self.config):
                     continue
-                cfg = self.config.get_phase_config(stage.stage_key)
-                if cfg is not None:
-                    fps[stage.stage_key] = fingerprint_phase_config(cfg)
+                stage_cfg_fp = stage.config_fingerprint(self.config)
+                if stage_cfg_fp is not None:
+                    fps[stage.stage_key] = stage_cfg_fp
+                else:
+                    cfg = self.config.get_phase_config(stage.stage_key)
+                    if cfg is not None:
+                        fps[stage.stage_key] = fingerprint_phase_config(cfg)
         return fps
 
     def phase_dependencies(self) -> dict[str, set[str]]:

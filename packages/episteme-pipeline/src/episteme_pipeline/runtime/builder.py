@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
 
 from episteme_pipeline.runtime.ports import (
@@ -16,6 +17,8 @@ from episteme_pipeline.runtime.ports import (
 if TYPE_CHECKING:
     from episteme_pipeline.config import PipelineConfig
     from episteme_pipeline.pipeline import Pipeline
+    from episteme_pipeline.protocols.phase_runner import PhaseRunner
+    from episteme_pipeline.protocols.post_forward import PostForwardStage
 
 
 class PipelineBuilder:
@@ -40,6 +43,8 @@ class PipelineBuilder:
         self._decision = DecisionPorts()
         self._refinement = RefinementPorts()
         self._storage = StoragePorts()
+        self._dag_stages: list[PhaseRunner[Any]] = []
+        self._post_forward_stages: list[PostForwardStage] = []
         self._extensions: dict[str, Any] = {}
 
     def with_extraction(self, ports: ExtractionPorts) -> PipelineBuilder:
@@ -91,12 +96,12 @@ class PipelineBuilder:
         return self
 
     def with_refinement(self, ports: RefinementPorts) -> PipelineBuilder:
-        """Bind closed-loop refinement and custom post-forward stage overrides.
+        """Bind closed-loop refinement collaborator overrides.
 
         Parameters
         ----------
         ports : RefinementPorts
-            Refinement coordinator, deficit detector, and workflow extension overrides.
+            Refinement coordinator and deficit detector overrides.
 
         Returns
         -------
@@ -104,6 +109,45 @@ class PipelineBuilder:
             This builder instance for fluent chaining.
         """
         self._refinement = ports
+        return self
+
+    def with_dag_stages(
+        self, stages: Sequence[PhaseRunner[Any]]
+    ) -> PipelineBuilder:
+        """Append acyclic ``PhaseRunner`` stages to the forward ``WorkflowDAG``.
+
+        Stages registered here are topologically ordered by ``reads_kinds`` and
+        ``writes_kinds`` alongside the core forward phases.
+
+        Parameters
+        ----------
+        stages : Sequence of PhaseRunner
+            Ordered acyclic phase runners to append to the forward DAG.
+
+        Returns
+        -------
+        PipelineBuilder
+            This builder instance for fluent chaining.
+        """
+        self._dag_stages = list(stages)
+        return self
+
+    def with_post_forward_stages(
+        self, stages: Sequence[PostForwardStage]
+    ) -> PipelineBuilder:
+        """Register ordered ``PostForwardStage`` plugins executed after the forward DAG.
+
+        Parameters
+        ----------
+        stages : Sequence of PostForwardStage
+            Ordered post-forward stages executed by ``PostForwardRunner``.
+
+        Returns
+        -------
+        PipelineBuilder
+            This builder instance for fluent chaining.
+        """
+        self._post_forward_stages = list(stages)
         return self
 
     def with_storage(self, ports: StoragePorts) -> PipelineBuilder:
@@ -166,5 +210,7 @@ class PipelineBuilder:
             decision=self._decision,
             refinement=self._refinement,
             storage=self._storage,
+            dag_stages=tuple(self._dag_stages),
+            post_forward_stages=tuple(self._post_forward_stages),
             extensions=dict(self._extensions),
         )

@@ -52,6 +52,22 @@ class PostForwardStage(Fingerprintable, Protocol):
         """
         ...
 
+    def config_fingerprint(self, config: PipelineConfig) -> str | None:
+        """Return deterministic hash of the config section(s) governing this stage.
+
+        Parameters
+        ----------
+        config : PipelineConfig
+            Active pipeline configuration.
+
+        Returns
+        -------
+        str or None
+            Deterministic configuration fingerprint, or ``None`` if the stage has
+            no governing configuration section.
+        """
+        ...
+
     async def run(
         self,
         collection: ArtifactCollection,
@@ -111,7 +127,7 @@ def ensure_post_forward_stage(stage: Any) -> PostForwardStage:
         return stage
     raise TypeError(
         f"{type(stage).__name__} does not satisfy the PostForwardStage protocol: "
-        "it must define 'stage_key', 'is_enabled', 'run', and 'fingerprint'."
+        "it must define 'stage_key', 'is_enabled', 'config_fingerprint', 'run', and 'fingerprint'."
     )
 
 

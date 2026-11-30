@@ -18,8 +18,6 @@ if TYPE_CHECKING:
     from episteme_contracts.protocols.quality_gate import EpistemicQualityGate
 
     from episteme_pipeline.events.bus import EventEmitter
-    from episteme_pipeline.protocols.phase_runner import PhaseRunner
-    from episteme_pipeline.protocols.post_forward import PostForwardStage
     from episteme_pipeline.protocols.refinement import (
         EpistemicDeficitDetector,
         HermeneuticRefinementCoordinator,
@@ -104,7 +102,7 @@ class DecisionPorts:
 
 @dataclass(frozen=True, slots=True)
 class RefinementPorts:
-    """Top-down closed-loop refinement collaborators and workflow extensions.
+    """Top-down closed-loop refinement collaborator overrides.
 
     Parameters
     ----------
@@ -112,19 +110,10 @@ class RefinementPorts:
         Optional override for epistemic deficit detection.
     refinement_coordinator : HermeneuticRefinementCoordinator or None, default None
         Optional override for closed-loop refinement coordination.
-    extra_phases : Sequence of PhaseRunner, default ()
-        Additional forward phases appended before post-processors.
-    post_processors : Sequence of PhaseRunner, default ()
-        Optional forward post-processor phases.
-    post_forward_stages : Sequence of PostForwardStage, default ()
-        Additional post-forward stages executed after forward DAG completion.
     """
 
     deficit_detector: EpistemicDeficitDetector | None = None
     refinement_coordinator: HermeneuticRefinementCoordinator | None = None
-    extra_phases: Sequence[PhaseRunner[Any]] = ()
-    post_processors: Sequence[PhaseRunner[Any]] = ()
-    post_forward_stages: Sequence[PostForwardStage] = ()
 
 
 @dataclass(frozen=True, slots=True)

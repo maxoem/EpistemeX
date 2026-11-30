@@ -10,7 +10,10 @@ from episteme_pipeline.protocols.refinement import (
     HermeneuticRefinementCoordinator,
     ensure_refinement_coordinator,
 )
-from episteme_pipeline.runs.fingerprints import fingerprint_method
+from episteme_pipeline.runs.fingerprints import (
+    fingerprint_method,
+    fingerprint_phase_config,
+)
 
 if TYPE_CHECKING:
     from episteme_pipeline.artifacts.execution import (
@@ -62,6 +65,21 @@ class ClosedLoopRefinementStage:
             ``True`` if ``config.refinement.max_refinement_cycles > 0``.
         """
         return config.refinement.max_refinement_cycles > 0
+
+    def config_fingerprint(self, config: PipelineConfig) -> str | None:
+        """Return deterministic fingerprint of ``config.refinement``.
+
+        Parameters
+        ----------
+        config : PipelineConfig
+            Active pipeline configuration.
+
+        Returns
+        -------
+        str or None
+            SHA-256 fingerprint of ``config.refinement``.
+        """
+        return fingerprint_phase_config(config.refinement)
 
     def fingerprint(self) -> Any:
         """Return deterministic fingerprint of the wrapped refinement coordinator.
