@@ -5,9 +5,9 @@ description = "Monorepo workspace for Episteme theory graph construction"
 requires-python = ">=3.13"
 dependencies = [
     "episteme-contracts",
-    "episteme-pipeline",
-    "epistemetrics",
-    "episteme-studio",
+    "episteme-pipeline[full]",
+    "epistemetrics[contracts]",
+    "episteme-studio[worker]",
 ]
 
 [tool.setuptools]
@@ -44,7 +44,7 @@ testpaths = [
 ]
 pythonpath = [
     "packages/episteme-contracts/src",
-    "packages/episteme-pipeline",
+    "packages/episteme-pipeline/src",
     "packages/epistemetrics/src",
     "packages/episteme-studio/src",
 ]

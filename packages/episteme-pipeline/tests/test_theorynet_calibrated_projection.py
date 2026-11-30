@@ -387,7 +387,7 @@ class TestPhase6RunnerProjection:
             schema=SchemaConfig(),
             graph_store=graph_store,
         )
-        from episteme_pipeline.runs.models import RunManifest
+        from episteme_contracts.runs import RunManifest
 
         ctx = ArtifactExecutionContext(
             run_id="run_p6_test",

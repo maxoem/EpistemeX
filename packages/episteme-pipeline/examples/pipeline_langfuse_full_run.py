@@ -62,8 +62,8 @@ from dotenv import load_dotenv
 from episteme_pipeline.runs.reporting import format_text
 
 if TYPE_CHECKING:
+    from episteme_contracts.runs import ExecutionResult
     from episteme_pipeline.events import EventEmitter
-    from episteme_pipeline.runs.models import ExecutionResult
 
 from episteme_pipeline.events import (
     LangfuseObserver,

@@ -1,6 +1,7 @@
 """Tests for prompt version changes tracked in method fingerprints."""
 
 import pytest
+from episteme_contracts.runs import RunManifest, RunPhaseRecord, RunStatus
 from episteme_pipeline.artifacts.execution import (
     ArtifactCollection,
     ArtifactExecutionContext,
@@ -9,7 +10,6 @@ from episteme_pipeline.artifacts.store import JsonArtifactStore
 from episteme_pipeline.config import PipelineConfig
 from episteme_pipeline.pipeline import Pipeline
 from episteme_pipeline.protocols.phase_runner import PhaseRunner
-from episteme_pipeline.runs.models import RunManifest, RunPhaseRecord, RunStatus
 
 
 @pytest.mark.asyncio

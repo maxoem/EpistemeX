@@ -17,6 +17,7 @@ from episteme_contracts.domain import (
     TheoryAtom,
     TheoryNet,
 )
+from episteme_contracts.events import ModalStrengthResolved
 from episteme_contracts.protocols.decision import ensure_modal_strength_resolver
 from episteme_contracts.schema import SchemaConfig
 from episteme_pipeline.config import ModalResolverConfig
@@ -28,7 +29,6 @@ from episteme_pipeline.decision.modal_resolver import (
 )
 from episteme_pipeline.events.bus import SimpleEventEmitter
 from episteme_pipeline.events.context import use_event_emitter
-from episteme_pipeline.events.models import ModalStrengthResolved
 from episteme_pipeline.projection.theorynet_projector import TheoryNetProjector
 
 

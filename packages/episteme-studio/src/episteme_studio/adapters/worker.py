@@ -12,8 +12,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from episteme_pipeline.events.bus import ContextualEventEmitter, SimpleEventEmitter
-from episteme_pipeline.events.models import (
+from episteme_contracts.events import (
     ComponentCompleted,
     ComponentStarted,
     DecisionEvaluationCompleted,
@@ -25,7 +24,8 @@ from episteme_pipeline.events.models import (
     ProgressStarted,
     TripleCommitted,
 )
-from episteme_pipeline.runs.models import RunManifest, RunPhaseRecord, RunStatus
+from episteme_contracts.runs import RunManifest, RunPhaseRecord, RunStatus
+from episteme_pipeline.events.bus import ContextualEventEmitter, SimpleEventEmitter
 from episteme_pipeline.runs.persistence import JsonRunManifestStore
 
 from episteme_studio.runtime.observer import StudioEventObserver

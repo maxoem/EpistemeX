@@ -23,6 +23,7 @@ from episteme_contracts.domain import (
     TheoryRelation,
 )
 from episteme_contracts.protocols.phase import PipelineInput
+from episteme_contracts.runs import RunManifest
 from episteme_contracts.schema import DEFAULT_SCHEMA
 from episteme_pipeline.artifacts.codecs import (
     ChunkCodec,
@@ -58,7 +59,6 @@ from episteme_pipeline.post_processing.theoretical_enrichment.runner import (
     TheoreticalEnrichmentRunner,
 )
 from episteme_pipeline.projection.artifact_projector import ArtifactGraphProjector
-from episteme_pipeline.runs.models import RunManifest
 
 
 def test_document_codec_roundtrip() -> None:

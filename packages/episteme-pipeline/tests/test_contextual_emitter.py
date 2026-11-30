@@ -1,7 +1,7 @@
 from __future__ import annotations
 
+from episteme_contracts.events import DenseCandidatesGenerated
 from episteme_pipeline.events.bus import ContextualEventEmitter, SimpleEventEmitter
-from episteme_pipeline.events.models import DenseCandidatesGenerated
 
 
 class _Capture:

@@ -12,6 +12,10 @@ from episteme_contracts.domain import (
     TheoryRelation,
 )
 from episteme_contracts.protocols.phase import PipelineInput
+from episteme_contracts.runs import (
+    ExecutionResult,
+    RunStatus,
+)
 from episteme_pipeline.artifacts.execution import (
     ArtifactCollection,
     ArtifactExecutionContext,
@@ -29,10 +33,6 @@ from episteme_pipeline.contracts.phase_contracts import (
 )
 from episteme_pipeline.pipeline import Pipeline
 from episteme_pipeline.protocols.phase_runner import PhaseRunner
-from episteme_pipeline.runs.models import (
-    ExecutionResult,
-    RunStatus,
-)
 
 from tests.helpers.artifact_mappers import (
     map_phase1_output_to_artifacts,

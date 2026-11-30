@@ -31,6 +31,7 @@ from episteme_contracts.domain import (
 )
 from episteme_contracts.protocols.extractors import EmbeddingModel
 from episteme_contracts.protocols.phase import PipelineInput
+from episteme_contracts.runs import RunManifest, RunStatus
 from episteme_contracts.schema import DEFAULT_SCHEMA, SchemaConfig
 from episteme_pipeline.artifacts.builders import (
     build_argument_component_artifact,
@@ -75,7 +76,6 @@ from episteme_pipeline.protocols.extractors import (
 from episteme_pipeline.runs.fingerprints import (
     compute_document_fingerprints,
 )
-from episteme_pipeline.runs.models import RunManifest, RunStatus
 
 # ---------------------------------------------------------------------------
 # Test Mocks & Stubs

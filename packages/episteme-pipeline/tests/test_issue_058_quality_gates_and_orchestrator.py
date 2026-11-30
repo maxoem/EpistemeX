@@ -40,6 +40,7 @@ from episteme_contracts.protocols.quality_gate import (
     ensure_quality_gate,
     ensure_quality_gates,
 )
+from episteme_contracts.runs import RunStatus
 from episteme_pipeline.artifacts.builders import (
     build_canonicalization_artifact,
     build_chunk_artifact,
@@ -72,7 +73,6 @@ from episteme_pipeline.events import (
 from episteme_pipeline.pipeline import Pipeline
 from episteme_pipeline.protocols.phase_runner import PhaseRunner
 from episteme_pipeline.runs.fingerprints import fingerprint_method
-from episteme_pipeline.runs.models import RunStatus
 from episteme_pipeline.runtime import (
     ArtifactExecutionEngine,
     ConformalCalibrationGate,

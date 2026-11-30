@@ -20,6 +20,11 @@ from episteme_contracts.fingerprint import (
     find_components,
     is_component,
 )
+from episteme_contracts.runs import (
+    RunManifest,
+    RunPhaseRecord,
+    RunStatus,
+)
 from episteme_pipeline.artifacts.execution import (
     ArtifactCollection,
     ArtifactExecutionContext,
@@ -36,11 +41,6 @@ from episteme_pipeline.decision.observable import ObservableDecisionEngine
 from episteme_pipeline.pipeline import Pipeline
 from episteme_pipeline.protocols.phase_runner import PhaseRunner
 from episteme_pipeline.runs.fingerprints import fingerprint_method
-from episteme_pipeline.runs.models import (
-    RunManifest,
-    RunPhaseRecord,
-    RunStatus,
-)
 from episteme_pipeline.runtime.ports import ModelPorts
 from pydantic import BaseModel
 

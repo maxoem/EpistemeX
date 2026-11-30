@@ -16,18 +16,18 @@ import hashlib
 from unittest.mock import MagicMock
 
 import pytest
+from episteme_contracts.events import (
+    DecisionEvaluationCompleted,
+    DecisionEvaluationStarted,
+    DecisionGatingTriggered,
+    PipelineEvent,
+)
 from episteme_contracts.protocols.decision import DecisionEngine
 from episteme_pipeline.decision.mock import MockJevDecisionEngine
 from episteme_pipeline.decision.observable import ObservableDecisionEngine
 from episteme_pipeline.events import SimpleEventEmitter, use_event_emitter
 from episteme_pipeline.events.bus import EventObserver
 from episteme_pipeline.events.langfuse_observer import LangfuseObserver
-from episteme_pipeline.events.models import (
-    DecisionEvaluationCompleted,
-    DecisionEvaluationStarted,
-    DecisionGatingTriggered,
-    PipelineEvent,
-)
 from episteme_pipeline.prompts.models import StructuredPromptBundle
 
 

@@ -39,6 +39,7 @@ from episteme_contracts.domain import (
 from episteme_contracts.fingerprint import Fingerprintable
 from episteme_contracts.protocols.decision import GleaningStoppingOracle
 from episteme_contracts.protocols.phase import PipelineInput
+from episteme_contracts.runs import RunStatus
 from episteme_contracts.schema import SchemaConfig
 from episteme_pipeline.artifacts.builders import (
     build_document_artifact,
@@ -77,7 +78,6 @@ from episteme_pipeline.post_processing.theoretical_enrichment.enrichment_models 
 )
 from episteme_pipeline.projection.artifact_projector import ArtifactGraphProjector
 from episteme_pipeline.protocols.phase_runner import PhaseRunner
-from episteme_pipeline.runs.models import RunStatus
 from episteme_pipeline.runtime import ArtifactExecutionEngine, WorkflowDAG
 
 # ---------------------------------------------------------------------------

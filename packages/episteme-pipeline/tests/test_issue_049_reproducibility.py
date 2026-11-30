@@ -409,7 +409,7 @@ def test_should_audit_combines_engine_task_id_and_primitive():
 @pytest.mark.asyncio
 async def test_calibrator_drift_invalidates_phase_reuse(tmp_path):
     """Verify that recalibrating ConformalCalibrator on decision_engine invalidates prior run reuse."""
-    from episteme_pipeline.runs.models import RunPhaseRecord, RunStatus
+    from episteme_contracts.runs import RunPhaseRecord, RunStatus
 
     class DummyPhase1(PhaseRunner):
         phase_key = "phase1"

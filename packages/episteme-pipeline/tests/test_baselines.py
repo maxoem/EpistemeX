@@ -92,6 +92,7 @@ def pilot_manifest_path() -> Path:
     """Path to STNB pilot evaluation manifest."""
     return (
         Path(__file__).parent.parent
+        / "src"
         / "episteme_pipeline"
         / "evaluation"
         / "manifests"
@@ -104,6 +105,7 @@ def pilot_data_path() -> Path:
     """Path to STNB CPM pilot JSON-LD data."""
     return (
         Path(__file__).parent.parent
+        / "src"
         / "episteme_pipeline"
         / "evaluation"
         / "data"

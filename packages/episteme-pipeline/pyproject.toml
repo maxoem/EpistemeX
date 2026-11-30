@@ -3,6 +3,7 @@ requires = ["setuptools>=61.0"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
+where = ["src"]
 include = ["episteme_pipeline*"]
 
 [project]
@@ -12,8 +13,8 @@ description = "Episteme pipeline engine"
 requires-python = ">=3.13"
 dependencies = [
     "episteme-contracts",
-    "ipykernel>=7.3.0",
-    "langfuse==4.15.0",
+    "epistemetrics[contracts]",
+    "igraph>=1.0.0",
     "llama-index-embeddings-litellm>=0.5.0",
     "llama-index-embeddings-ollama>=0.9.0",
     "llama-index-embeddings-openai>=0.6.0",
@@ -22,25 +23,34 @@ dependencies = [
     "llama-index-llms-ollama>=0.10.1",
     "llama-index-llms-openai==0.7.10",
     "llama-index-llms-openai-like>=0.7.2",
-    "mteb==2.20.5",
-    "neo4j==6.3.0",
     "nest-asyncio>=1.6.0",
     "networkx[default]>=3.6.1",
     "nltk==3.10.3",
     "numpy>=2.5.3",
-    "ogb>=1.3.6",
     "ollama>=0.6.1",
-    "openinference-instrumentation-llama-index==4.4.8",
     "pandas-stubs==3.0.5.260730",
     "pydantic-settings>=2.15.0",
     "python-dotenv>=1.2.2",
-    "pyvis>=0.3.2",
     "rich>=15.0.0",
-    "sentence-transformers==6.0.1",
     "tiktoken==0.14.0",
     "tqdm>=4.70.0",
-    "epistemetrics",
-    "igraph>=1.0.0",
+]
+
+[project.optional-dependencies]
+neo4j = ["neo4j==6.3.0"]
+langfuse = [
+    "langfuse==4.15.0",
+    "openinference-instrumentation-llama-index==4.4.8",
+]
+local-rerank = ["sentence-transformers==6.0.1"]
+eval = [
+    "mteb==2.20.5",
+    "ogb>=1.3.6",
+    "pyvis>=0.3.2",
+    "ipykernel>=7.3.0",
+]
+full = [
+    "episteme-pipeline[neo4j,langfuse,local-rerank,eval]",
 ]
 
 [tool.uv.sources]
@@ -57,5 +67,5 @@ dev = [
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 testpaths = ["tests"]
-pythonpath = ["."]
+pythonpath = ["src"]
 addopts = "--disable-socket --allow-unix-socket --allow-hosts=127.0.0.1,localhost"

@@ -42,6 +42,7 @@ from episteme_contracts.protocols.decision import (
 )
 from episteme_contracts.protocols.extractors import EmbeddingModel, RelationReranker
 from episteme_contracts.protocols.phase import PipelineInput
+from episteme_contracts.runs import RunManifest
 from episteme_contracts.schema import DEFAULT_SCHEMA, SchemaConfig
 from episteme_pipeline.artifacts.builders import (
     build_argument_component_artifact,
@@ -99,12 +100,11 @@ from episteme_pipeline.refinement.premise_recovery import (
     PremiseRecoveryOutput,
     RecoveredImplicitPremise,
 )
-from episteme_pipeline.runs.models import RunManifest
 from episteme_pipeline.runtime.execution_engine import ArtifactExecutionEngine
 from episteme_pipeline.runtime.pipeline_factory import PipelineFactory
 from episteme_pipeline.utils.similarity import cosine_similarity
 
-PACKAGE_ROOT = Path(__file__).resolve().parent.parent / "episteme_pipeline"
+PACKAGE_ROOT = Path(__file__).resolve().parent.parent / "src" / "episteme_pipeline"
 
 
 def _make_context(

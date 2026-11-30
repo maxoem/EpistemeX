@@ -43,6 +43,7 @@ from episteme_contracts.fingerprint import (
     Fingerprintable,
     find_components,
 )
+from episteme_contracts.runs import RunManifest, RunPhaseRecord, RunStatus
 from episteme_contracts.schema import DEFAULT_SCHEMA
 from episteme_pipeline.artifacts import (
     ArtifactEnvelope,
@@ -99,7 +100,6 @@ from episteme_pipeline.protocols.refinement import (
     ensure_deficit_detector,
     ensure_refinement_coordinator,
 )
-from episteme_pipeline.runs.models import RunManifest, RunPhaseRecord, RunStatus
 from episteme_pipeline.runs.persistence import JsonRunManifestStore
 from pydantic import ValidationError
 
@@ -224,7 +224,9 @@ def test_epistemic_deficit_codec_and_payload_roundtrip() -> None:
         ),
         payload=payload,
     )
-    rehydrated_env = ArtifactEnvelope.model_validate_json(envelope.model_dump_json())
+    rehydrated_env = ArtifactEnvelope[ArtifactPayload].model_validate_json(
+        envelope.model_dump_json()
+    )
     assert isinstance(rehydrated_env.payload, EpistemicDeficitArtifact)
     assert rehydrated_env.payload.to_domain() == deficit
     assert rehydrated_env.provenance.refinement_pass == 1
@@ -793,22 +795,26 @@ def test_refinement_protocols_and_fingerprintable_discovery() -> None:
 
 def test_zero_reflection_and_docstrings_in_step1_files() -> None:
     """Verify zero getattr/hasattr in Step 1 files and docstrings on new symbols."""
-    root_dir = Path(__file__).resolve().parent.parent / "episteme_pipeline"
+    root_dir = Path(__file__).resolve().parent.parent / "src" / "episteme_pipeline"
     contracts_dir = (
-        root_dir.parent.parent / "episteme-contracts" / "src" / "episteme_contracts"
+        Path(__file__).resolve().parents[2]
+        / "episteme-contracts"
+        / "src"
+        / "episteme_contracts"
     )
 
     full_audit_files = [
         contracts_dir / "domain.py",
+        contracts_dir / "runs.py",
+        contracts_dir / "artifacts.py",
+        contracts_dir / "events.py",
         root_dir / "contracts" / "__init__.py",
         root_dir / "artifacts" / "models.py",
         root_dir / "artifacts" / "__init__.py",
         root_dir / "artifacts" / "codecs.py",
         root_dir / "artifacts" / "builders.py",
         root_dir / "artifacts" / "execution.py",
-        root_dir / "runs" / "models.py",
         root_dir / "config.py",
-        root_dir / "events" / "models.py",
         root_dir / "events" / "__init__.py",
         root_dir / "events" / "observers.py",
         root_dir / "protocols" / "refinement.py",

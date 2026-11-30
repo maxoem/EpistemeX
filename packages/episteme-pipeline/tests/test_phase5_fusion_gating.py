@@ -6,6 +6,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from episteme_contracts.domain import TheoryAtom
+from episteme_contracts.events import DecisionGatingTriggered
 from episteme_contracts.protocols.decision import DecisionScore
 from episteme_contracts.protocols.phase import PipelineInput
 from episteme_pipeline.artifacts.execution import (
@@ -16,7 +17,6 @@ from episteme_pipeline.config import FusionGatingConfig, Phase5Config
 from episteme_pipeline.decision.conformal import ConformalCalibrator
 from episteme_pipeline.decision.mock import MockJevDecisionEngine
 from episteme_pipeline.events import SimpleEventEmitter, set_event_emitter
-from episteme_pipeline.events.models import DecisionGatingTriggered
 from episteme_pipeline.phases.phase5_fusion.argument_clustering import (
     verify_inter_document_cluster,
 )

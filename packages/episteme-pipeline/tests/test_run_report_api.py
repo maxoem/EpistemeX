@@ -2,6 +2,13 @@ from pathlib import Path
 
 import pytest
 from episteme_contracts.protocols.phase import PipelineInput
+from episteme_contracts.runs import (
+    ArtifactReportEntry,
+    RunManifest,
+    RunPhaseRecord,
+    RunReport,
+    RunStatus,
+)
 from episteme_pipeline.artifacts.models import (
     ArtifactEnvelope,
     ArtifactKind,
@@ -12,13 +19,6 @@ from episteme_pipeline.artifacts.store import JsonArtifactStore
 from episteme_pipeline.config import PipelineConfig
 from episteme_pipeline.pipeline import Pipeline
 from episteme_pipeline.protocols.phase_runner import PhaseRunner
-from episteme_pipeline.runs.models import (
-    ArtifactReportEntry,
-    RunManifest,
-    RunPhaseRecord,
-    RunReport,
-    RunStatus,
-)
 
 
 class StubPhase(PhaseRunner[object]):

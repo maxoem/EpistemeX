@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from episteme_pipeline.events.models import BaseEvent, ComponentStarted
+from episteme_contracts.events import BaseEvent, ComponentStarted
 from episteme_studio.adapters.event_mapper import to_studio_event
 from episteme_studio.app import create_app
 from episteme_studio.domain.runs import RunStatus

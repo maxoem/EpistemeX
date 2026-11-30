@@ -42,6 +42,7 @@ from episteme_contracts.domain import (
 )
 from episteme_contracts.protocols.extractors import EmbeddingModel, RelationReranker
 from episteme_contracts.protocols.phase import PipelineInput
+from episteme_contracts.runs import RunManifest
 from episteme_contracts.schema import DEFAULT_SCHEMA, SchemaConfig
 from episteme_pipeline.artifacts.builders import (
     build_argument_component_artifact,
@@ -107,7 +108,6 @@ from episteme_pipeline.protocols.extractors import (
     NERExtractor,
 )
 from episteme_pipeline.protocols.graph_store import ProjectionGraph
-from episteme_pipeline.runs.models import RunManifest
 
 # ---------------------------------------------------------------------------
 # Deterministic Fakes & Recording Spies

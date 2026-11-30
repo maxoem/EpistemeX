@@ -53,6 +53,7 @@ from episteme_contracts.domain import (
 )
 from episteme_contracts.fingerprint import Fingerprintable, find_components
 from episteme_contracts.protocols.phase import PipelineInput
+from episteme_contracts.runs import RunManifest, RunStatus
 from episteme_contracts.schema import DEFAULT_SCHEMA, SchemaConfig
 from episteme_pipeline.artifacts.builders import (
     build_chunk_artifact,
@@ -124,10 +125,9 @@ from episteme_pipeline.refinement.premise_recovery import (
     PremiseRecoveryOutput,
     RecoveredImplicitPremise,
 )
-from episteme_pipeline.runs.models import RunManifest, RunStatus
 from episteme_pipeline.runtime.pipeline_factory import PipelineFactory
 
-PACKAGE_ROOT = Path(__file__).resolve().parent.parent / "episteme_pipeline"
+PACKAGE_ROOT = Path(__file__).resolve().parent.parent / "src" / "episteme_pipeline"
 
 
 class _ListObserver:

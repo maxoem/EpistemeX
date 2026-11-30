@@ -16,6 +16,7 @@ from episteme_contracts.domain import (
     TheoryAtom,
     TheoryRelation,
 )
+from episteme_contracts.runs import RunManifest
 from episteme_pipeline.artifacts.execution import (
     ArtifactExecutionContext,
     Phase4ArtifactsView,
@@ -43,7 +44,6 @@ from episteme_pipeline.post_processing.theoretical_enrichment import (
     TheoryLaw,
     TheoryRegistry,
 )
-from episteme_pipeline.runs.models import RunManifest
 
 
 @pytest.fixture

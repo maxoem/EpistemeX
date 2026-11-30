@@ -1,10 +1,10 @@
+from episteme_contracts.runs import RunManifest, RunPhaseRecord, RunStatus
 from episteme_pipeline.artifacts.models import (
     ArtifactEnvelope,
     ArtifactKind,
     ArtifactProvenance,
     ChunkArtifact,
 )
-from episteme_pipeline.runs.models import RunManifest, RunPhaseRecord, RunStatus
 
 
 def test_artifact_envelope_captures_run_scope_and_payload() -> None:

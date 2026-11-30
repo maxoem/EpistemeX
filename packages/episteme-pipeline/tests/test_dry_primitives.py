@@ -263,7 +263,7 @@ async def test_pipeline_resume_from_run_observability_context() -> None:
 
 def test_zero_reflection_in_orchestration_and_phases() -> None:
     """Static AST audit asserting zero getattr/hasattr in pipeline orchestration and phases."""
-    root_dir = Path(__file__).resolve().parent.parent / "episteme_pipeline"
+    root_dir = Path(__file__).resolve().parent.parent / "src" / "episteme_pipeline"
 
     target_paths: list[Path] = [
         root_dir / "pipeline.py",

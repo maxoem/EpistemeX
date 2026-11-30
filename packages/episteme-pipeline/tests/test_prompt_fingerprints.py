@@ -1,7 +1,7 @@
 """Tests for prompt fingerprinting in RunManifest and _build_manifest."""
 
 from episteme_contracts.fingerprint import stable_fingerprint
-from episteme_pipeline.runs.models import RunManifest
+from episteme_contracts.runs import RunManifest
 
 
 def test_prompt_fingerprints_captures_custom_ner_prompt():

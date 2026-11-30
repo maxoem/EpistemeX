@@ -17,6 +17,7 @@ from episteme_contracts.domain import (
 )
 from episteme_contracts.protocols.phase import PipelineInput
 from episteme_contracts.protocols.query import GraphReader
+from episteme_contracts.runs import RunManifest
 from episteme_contracts.schema import SchemaConfig
 from episteme_pipeline.artifacts.execution import (
     ArtifactExecutionContext,
@@ -29,7 +30,6 @@ from episteme_pipeline.phases.phase3_global_relations.tag_extractor import (
     TAGRelationExtractor,
 )
 from episteme_pipeline.protocols.extractors import GlobalRelationExtractor
-from episteme_pipeline.runs.models import RunManifest
 
 
 class StubGlobalExtractor(GlobalRelationExtractor):

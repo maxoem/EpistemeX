@@ -6,7 +6,7 @@
 | **Domain / Category** | `13-Core Architecture & Docs Refactoring` (Wave 2 — Dependency Inversion, Packaging & Workspace Layout) |
 | **Target Package(s)** | `packages/episteme-contracts/`, `packages/episteme-pipeline/`, `packages/episteme-studio/`, `packages/epistemetrics/`, Root [`pyproject.toml`](../../pyproject.toml), [`zensical.toml`](../../zensical.toml), [`Dockerfile`](../../Dockerfile), `tests/architecture/` |
 | **Priority** | **High** (Wave-2 Foundation; Unblocks `ISSUE-121` CI Isolation & Suite 12 `ISSUE-112`) |
-| **Status** | `Open` |
+| **Status** | `Implemented` |
 | **Roadmap Horizon** | Horizon 1 & 2 |
 | **Prerequisites** | [ISSUE-116](ISSUE-116-extract-episteme-contracts-and-workspace-dependency-inversion.md) (`Implemented`), [ISSUE-119](ISSUE-119-monorepo-uv-packaging-hygiene-and-plugin-isolation.md) (`Implemented`) |
 | **Governing ADR & Plan** | [ADR-0026 Proposal](ADR-0026-PROPOSAL-contract-first-workspace-modular-runtime-and-systems-first-framing.md) \| [Execution Plan (`WP-7`)](EXECUTION-PLAN.md) |
@@ -59,8 +59,8 @@ Refactor [`packages/episteme-pipeline/pyproject.toml`](../../packages/episteme-p
 
 ## 3. Acceptance Criteria
 
-- [ ] Pure `RunManifest` / `RunPhaseRecord` / `RunReport`, `ArtifactEnvelope` / `ArtifactKind`, and `BaseEvent` / domain event schemas reside in `episteme_contracts` (`src/episteme_contracts/`) with zero non-stdlib/non-`pydantic` imports verified by `test_package_boundaries.py`.
-- [ ] `packages/episteme-pipeline/pyproject.toml` isolates `neo4j`, `langfuse`, `sentence-transformers`, and `mteb`/`ogb`/`pyvis`/`ipykernel` into explicit optional extras (`[neo4j]`, `[langfuse]`, `[local-rerank]`, `[eval]`, `[full]`).
-- [ ] `episteme-studio` read endpoints and `event_mapper.py` import only `episteme-contracts` + `epistemetrics` (verified by AST boundary tests), with `episteme-pipeline` moved to `episteme-studio[worker]`.
-- [ ] `epistemetrics` adds `epistemetrics[contracts]` (`adapters/contracts.py`) while keeping core `[project].dependencies` workspace-sibling-free (`networkx`, `numpy`, `pydantic`).
-- [ ] `packages/episteme-pipeline/` uses `src/episteme_pipeline/` layout across `pyproject.toml`, `zensical.toml`, `Dockerfile`, and `rtk uv run pytest` passes cleanly.
+- [x] Pure `RunManifest` / `RunPhaseRecord` / `RunReport`, `ArtifactEnvelope` / `ArtifactKind`, and `BaseEvent` / domain event schemas reside in `episteme_contracts` (`src/episteme_contracts/`) with zero non-stdlib/non-`pydantic` imports verified by `test_package_boundaries.py`.
+- [x] `packages/episteme-pipeline/pyproject.toml` isolates `neo4j`, `langfuse`, `sentence-transformers`, and `mteb`/`ogb`/`pyvis`/`ipykernel` into explicit optional extras (`[neo4j]`, `[langfuse]`, `[local-rerank]`, `[eval]`, `[full]`).
+- [x] `episteme-studio` read endpoints and `event_mapper.py` import only `episteme-contracts` + `epistemetrics` (verified by AST boundary tests), with `episteme-pipeline` moved to `episteme-studio[worker]`.
+- [x] `epistemetrics` adds `epistemetrics[contracts]` (`adapters/contracts.py`) while keeping core `[project].dependencies` workspace-sibling-free (`networkx`, `numpy`, `pydantic`).
+- [x] `packages/episteme-pipeline/` uses `src/episteme_pipeline/` layout across `pyproject.toml`, `zensical.toml`, `Dockerfile`, and `rtk uv run pytest` passes cleanly.

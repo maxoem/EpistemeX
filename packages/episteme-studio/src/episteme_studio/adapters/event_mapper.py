@@ -6,11 +6,12 @@ import re
 from datetime import UTC, datetime
 from typing import Any, Literal
 
-from episteme_pipeline.events.models import (
+from episteme_contracts.events import (
     BaseEvent,
     get_event_type_name,
     serialize_event,
 )
+from pydantic import BaseModel
 
 from episteme_studio.domain.events import StudioEvent
 
@@ -101,12 +102,12 @@ def serialize_pipeline_event(event: Any) -> dict[str, Any]:
         data = serialize_event(event)
         data["_raw_type"] = get_event_type_name(event)
         return data
-    if hasattr(event, "model_dump"):
+    if isinstance(event, BaseModel):
         data = event.model_dump()
-        data["_raw_type"] = event.__class__.__name__
+        data["_raw_type"] = type(event).__name__
         return data
     return {
-        "_raw_type": getattr(event, "__class__", type(event)).__name__,
+        "_raw_type": type(event).__name__,
         "payload": str(event),
     }
 

@@ -1,7 +1,6 @@
 from __future__ import annotations
 
-from episteme_pipeline.events.langfuse_observer import LangfuseObserver
-from episteme_pipeline.events.models import (
+from episteme_contracts.events import (
     ComponentCompleted,
     ComponentStarted,
     DenseCandidatesGenerated,
@@ -9,6 +8,7 @@ from episteme_pipeline.events.models import (
     PhaseCompleted,
     RerankerScoreAssigned,
 )
+from episteme_pipeline.events.langfuse_observer import LangfuseObserver
 
 
 class _RecClient:

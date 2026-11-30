@@ -1,9 +1,9 @@
 from pathlib import Path
 
 from episteme_contracts.domain import L1Chunk, L1Document, L2Entity, L2Triple
+from episteme_contracts.runs import RunManifest
 from episteme_pipeline.artifacts.store import InMemoryArtifactStore, JsonArtifactStore
 from episteme_pipeline.contracts.phase_contracts import Phase1Output, Phase2Output
-from episteme_pipeline.runs.models import RunManifest
 from episteme_pipeline.runs.persistence import JsonRunManifestStore
 
 from tests.helpers.artifact_mappers import (

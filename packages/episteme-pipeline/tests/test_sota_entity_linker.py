@@ -3,8 +3,8 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 import torch
 from episteme_contracts.domain import L2Entity, L2Triple, SubGraph
+from episteme_contracts.events import UnlinkableMentionError
 from episteme_contracts.protocols.extractors import CrossEncoder, EmbeddingModel
-from episteme_pipeline.events.models import UnlinkableMentionError
 from episteme_pipeline.phases.phase2_entity_discovery.mention_context_injector import (
     DefaultMentionContextInjector,
 )

@@ -280,7 +280,7 @@ emoji_index = "zensical.extensions.emoji.twemoji"
 [project.plugins.mkdocstrings.handlers.python]
 paths = [
     "packages/episteme-contracts/src",
-    "packages/episteme-pipeline",
+    "packages/episteme-pipeline/src",
     "packages/epistemetrics/src",
     "packages/episteme-studio/src",
 ]

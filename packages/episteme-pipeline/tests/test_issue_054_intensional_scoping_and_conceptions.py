@@ -26,7 +26,12 @@ from episteme_contracts.domain import (
     TheoryAtom,
     TheoryRelation,
 )
+from episteme_contracts.events import (
+    EntityConceptionStratified,
+    EntityMaturationSynthesized,
+)
 from episteme_contracts.protocols.phase import PipelineInput
+from episteme_contracts.runs import RunManifest
 from episteme_contracts.schema import DEFAULT_SCHEMA
 from episteme_pipeline.artifacts.builders import (
     build_argument_component_artifact,
@@ -49,10 +54,6 @@ from episteme_pipeline.artifacts.models import ArtifactKind
 from episteme_pipeline.config import Phase4EntityMaturationConfig, Phase6Config
 from episteme_pipeline.events import use_event_emitter
 from episteme_pipeline.events.bus import EventEmitter
-from episteme_pipeline.events.models import (
-    EntityConceptionStratified,
-    EntityMaturationSynthesized,
-)
 from episteme_pipeline.graph.theory_graph_mapper import theory_atom_to_graph_properties
 from episteme_pipeline.llm.cache import DiskCachedStructuredLLM
 from episteme_pipeline.phases.phase4_argument_mining.acc_classifier import (
@@ -69,7 +70,6 @@ from episteme_pipeline.phases.phase4_entity_maturation import (
 )
 from episteme_pipeline.phases.phase6_theorynet.runner import Phase6Runner
 from episteme_pipeline.projection.theorynet_projector import TheoryNetProjector
-from episteme_pipeline.runs.models import RunManifest
 
 
 class _RecordingEmitter:

@@ -22,6 +22,7 @@ from episteme_contracts.domain import (
     L2Entity,
     SubGraph,
 )
+from episteme_contracts.events import CandidateRejectedByThreshold
 from episteme_contracts.schema import DEFAULT_SCHEMA
 from episteme_pipeline.artifacts.execution import (
     ArtifactExecutionContext,
@@ -31,7 +32,6 @@ from episteme_pipeline.config import (
     Phase2Config,
     Phase3Config,
 )
-from episteme_pipeline.events.models import CandidateRejectedByThreshold
 from episteme_pipeline.phases.phase1_foundation.chunker import (
     _count_tokens,
     chunk_document,

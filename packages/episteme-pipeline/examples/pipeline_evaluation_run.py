@@ -47,6 +47,7 @@ from episteme_contracts.domain import (
     TheoryNet,
     TheoryRelation,
 )
+from episteme_contracts.events import EvaluationCompleted
 from episteme_contracts.schema import DEFAULT_SCHEMA
 from episteme_pipeline.evaluation.baselines import (
     BaselineNaiveKG,
@@ -73,7 +74,6 @@ from episteme_pipeline.evaluation.strategies import (
     ArgumentationStrategy,
 )
 from episteme_pipeline.events import SimpleEventEmitter
-from episteme_pipeline.events.models import EvaluationCompleted
 from episteme_pipeline.graph.in_memory_store import InMemoryGraphStore
 
 # Ensure project root is on sys.path when executed directly
@@ -84,10 +84,15 @@ if _PROJECT_ROOT not in sys.path:
 logger = logging.getLogger("episteme.examples.evaluation")
 
 _EVAL_DATA_DIR = (
-    Path(__file__).resolve().parents[1] / "episteme_pipeline" / "evaluation" / "data"
+    Path(__file__).resolve().parents[1]
+    / "src"
+    / "episteme_pipeline"
+    / "evaluation"
+    / "data"
 )
 _EVAL_MANIFESTS_DIR = (
     Path(__file__).resolve().parents[1]
+    / "src"
     / "episteme_pipeline"
     / "evaluation"
     / "manifests"

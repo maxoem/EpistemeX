@@ -43,6 +43,7 @@ from episteme_contracts.domain import (
 )
 from episteme_contracts.protocols.extractors import EmbeddingModel, RelationReranker
 from episteme_contracts.protocols.phase import PipelineInput
+from episteme_contracts.runs import RunStatus
 from episteme_contracts.schema import (
     DEFAULT_SCHEMA,
     STRUCTURAL_EDGE_TYPES,
@@ -72,11 +73,11 @@ from episteme_pipeline.artifacts.execution import (
 )
 from episteme_pipeline.artifacts.invalidate import ArtifactDependencyGraph
 from episteme_pipeline.artifacts.models import (
-    ArtifactEnvelope,
     ArtifactKind,
     DocumentArtifact,
     EntityMentionArtifact,
     LinkedEntityArtifact,
+    PipelineArtifactEnvelope,
     TheoryAtomArtifact,
 )
 from episteme_pipeline.config import (
@@ -139,7 +140,6 @@ from episteme_pipeline.refinement.axiom_grounder import (
     RecoveredMeasurement,
     RecoveredObservationAtom,
 )
-from episteme_pipeline.runs.models import RunStatus
 from episteme_pipeline.runtime.pipeline_factory import PipelineFactory
 from episteme_pipeline.runtime.workflow_dag import WorkflowDAG
 
@@ -1581,7 +1581,7 @@ async def test_phase2_must_link_rewrites_triples_and_mention_envelopes_without_d
     ctx = ArtifactExecutionContext(
         run_id="r-ml",
         manifest=__import__(
-            "episteme_pipeline.runs.models", fromlist=["RunManifest"]
+            "episteme_contracts.runs", fromlist=["RunManifest"]
         ).RunManifest(run_id="r-ml"),
         pipeline_input=PipelineInput(source_paths=[], curation_ledger=ledger),
         previous=col_in,
@@ -1940,7 +1940,7 @@ async def test_standalone_refinement_wires_premise_recoverer_and_handles_missing
     ctx = ArtifactExecutionContext(
         run_id="r-no-llm",
         manifest=__import__(
-            "episteme_pipeline.runs.models", fromlist=["RunManifest"]
+            "episteme_contracts.runs", fromlist=["RunManifest"]
         ).RunManifest(run_id="r-no-llm"),
         pipeline_input=PipelineInput(source_paths=[]),
     )
@@ -2234,6 +2234,8 @@ def test_document_codec_preserves_metadata_types_and_local_relation_codec_preser
         phase_name="Phase 2",
         method="stub",
     )
-    rehydrated_env = ArtifactEnvelope.model_validate_json(rel_env.model_dump_json())
+    rehydrated_env = PipelineArtifactEnvelope.model_validate_json(
+        rel_env.model_dump_json()
+    )
     assert rehydrated_env.payload.source_chunk_id is None
     assert rehydrated_env.payload.to_domain().source_chunk_id is None

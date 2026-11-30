@@ -13,6 +13,7 @@ from datetime import UTC
 import pytest
 from episteme_contracts.domain import L1Chunk, L1Document, L2Entity, L2Triple
 from episteme_contracts.protocols.phase import PipelineInput
+from episteme_contracts.runs import RunManifest
 from episteme_contracts.schema import SchemaConfig
 from episteme_pipeline.artifacts.execution import (
     ArtifactExecutionContext,
@@ -27,7 +28,6 @@ from episteme_pipeline.phases.phase2_entity_discovery.models import (
     NERExtractionOutput,
 )
 from episteme_pipeline.protocols.extractors import EntityLinker, NERExtractor
-from episteme_pipeline.runs.models import RunManifest
 
 # ---------------------------------------------------------------------------
 # Stub implementations

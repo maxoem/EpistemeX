@@ -6,14 +6,14 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from episteme_pipeline.events.bus import SimpleEventEmitter
-from episteme_pipeline.events.context import use_event_emitter
-from episteme_pipeline.events.langfuse_observer import LangfuseObserver
-from episteme_pipeline.events.models import (
+from episteme_contracts.events import (
     EvaluationCompleted,
     EvaluationScoreLogged,
     LLMGenerationCompleted,
 )
+from episteme_pipeline.events.bus import SimpleEventEmitter
+from episteme_pipeline.events.context import use_event_emitter
+from episteme_pipeline.events.langfuse_observer import LangfuseObserver
 from episteme_pipeline.llm.cache import DiskCachedStructuredLLM
 from episteme_pipeline.llm.metadata import LLMResponseMetadataExtractor
 from episteme_pipeline.llm.structured import LlamaIndexStructuredLLMAdapter
@@ -320,7 +320,7 @@ class _MockRawEmbeddingEncoder:
 @pytest.mark.asyncio
 async def test_observable_embedding_model_emits_events() -> None:
     """ObservableEmbeddingModel emits EmbeddingGenerationCompleted upon computing embeddings."""
-    from episteme_pipeline.events.models import EmbeddingGenerationCompleted
+    from episteme_contracts.events import EmbeddingGenerationCompleted
     from episteme_pipeline.protocols.extractors import ensure_embedding_model
 
     emitter = SimpleEventEmitter()
@@ -365,7 +365,7 @@ async def test_observable_embedding_model_emits_events() -> None:
 
 def test_langfuse_observer_maps_embedding_generation(monkeypatch: Any) -> None:
     """LangfuseObserver maps EmbeddingGenerationCompleted to 'generation' observation with token usage."""
-    from episteme_pipeline.events.models import EmbeddingGenerationCompleted
+    from episteme_contracts.events import EmbeddingGenerationCompleted
 
     monkeypatch.setattr(
         "episteme_pipeline.events.langfuse_observer.LANGFUSE_AVAILABLE", True
@@ -399,7 +399,7 @@ def test_langfuse_observer_maps_embedding_generation(monkeypatch: Any) -> None:
 
 def test_langfuse_observer_maps_domain_and_lifecycle_events(monkeypatch: Any) -> None:
     """LangfuseObserver captures domain outputs (reranker, linking, chunks) and lifecycle properly."""
-    from episteme_pipeline.events.models import (
+    from episteme_contracts.events import (
         ComponentCompleted,
         ComponentStarted,
         LLMDurationMeasured,

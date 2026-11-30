@@ -12,7 +12,7 @@ PACKAGES_DIR = WORKSPACE_ROOT / "packages"
 def _guarded_files() -> list[Path]:
     """Collect contract and refactored runtime/artifact modules subject to zero-getattr."""
     contracts_src = PACKAGES_DIR / "episteme-contracts" / "src" / "episteme_contracts"
-    pipeline_src = PACKAGES_DIR / "episteme-pipeline" / "episteme_pipeline"
+    pipeline_src = PACKAGES_DIR / "episteme-pipeline" / "src" / "episteme_pipeline"
 
     files = sorted(contracts_src.rglob("*.py"))
     files.extend(sorted((pipeline_src / "runtime").rglob("*.py")))

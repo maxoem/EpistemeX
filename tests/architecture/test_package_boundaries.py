@@ -63,7 +63,7 @@ def test_episteme_contracts_imports_only_stdlib_and_pydantic() -> None:
 
 def test_episteme_pipeline_never_imports_optional_plugins() -> None:
     """Enforce zero direct imports from opt-in plugin packages in ``episteme_pipeline``."""
-    pipeline_src = PACKAGES_DIR / "episteme-pipeline" / "episteme_pipeline"
+    pipeline_src = PACKAGES_DIR / "episteme-pipeline" / "src" / "episteme_pipeline"
     py_files = sorted(pipeline_src.rglob("*.py"))
     assert py_files, "Expected Python modules under episteme_pipeline"
 
@@ -121,3 +121,81 @@ def test_workspace_pyproject_python_floor_and_plugin_isolation() -> None:
     assert "episteme-contracts" in root_deps
     assert "episteme-formal" not in root_deps
     assert "episteme-worldmodel" not in root_deps
+
+
+def test_episteme_studio_read_plane_never_imports_pipeline() -> None:
+    """Enforce that ``episteme_studio`` read plane and domain never import ``episteme_pipeline``."""
+    studio_src = PACKAGES_DIR / "episteme-studio" / "src" / "episteme_studio"
+    targets = [
+        *sorted((studio_src / "domain").rglob("*.py")),
+        *sorted((studio_src / "api").rglob("*.py")),
+        studio_src / "adapters" / "event_mapper.py",
+    ]
+    assert targets, "Expected Python modules in episteme_studio read plane"
+
+    violations: list[str] = []
+    for py_file in targets:
+        for lineno, full_mod, root in _iter_imported_roots(py_file):
+            if root == "episteme_pipeline":
+                violations.append(
+                    f"{py_file.relative_to(WORKSPACE_ROOT)}:{lineno} imports '{full_mod}'"
+                )
+
+    assert violations == [], (
+        f"Forbidden episteme_pipeline imports in episteme_studio read plane: {violations}"
+    )
+
+
+def test_optional_extras_and_leaf_package_isolation() -> None:
+    """Verify slim extras in pipeline/studio and leaf isolation in epistemetrics."""
+    pipeline_data = tomllib.loads(
+        (PACKAGES_DIR / "episteme-pipeline" / "pyproject.toml").read_text(
+            encoding="utf-8"
+        )
+    )
+    pipeline_deps = {
+        d.split(">=")[0].split("==")[0].split("[")[0]
+        for d in pipeline_data["project"]["dependencies"]
+    }
+    for heavy_pkg in (
+        "neo4j",
+        "langfuse",
+        "sentence-transformers",
+        "mteb",
+        "ogb",
+        "pyvis",
+        "ipykernel",
+    ):
+        assert heavy_pkg not in pipeline_deps, (
+            f"Heavy optional dependency '{heavy_pkg}' leaked into core episteme-pipeline dependencies"
+        )
+    pipeline_extras = pipeline_data["project"]["optional-dependencies"]
+    assert {"neo4j", "langfuse", "local-rerank", "eval", "full"}.issubset(
+        pipeline_extras
+    )
+
+    studio_data = tomllib.loads(
+        (PACKAGES_DIR / "episteme-studio" / "pyproject.toml").read_text(
+            encoding="utf-8"
+        )
+    )
+    assert "episteme-pipeline" not in studio_data["project"]["dependencies"]
+    assert (
+        "episteme-pipeline"
+        in studio_data["project"]["optional-dependencies"]["worker"]
+    )
+
+    metrics_data = tomllib.loads(
+        (PACKAGES_DIR / "epistemetrics" / "pyproject.toml").read_text(encoding="utf-8")
+    )
+    metrics_deps = {
+        d.split(">=")[0].split("==")[0].split("[")[0]
+        for d in metrics_data["project"]["dependencies"]
+    }
+    assert not any(dep.startswith("episteme-") for dep in metrics_deps), (
+        f"epistemetrics core dependencies must stay free of workspace siblings: {metrics_deps}"
+    )
+    assert (
+        "episteme-contracts"
+        in metrics_data["project"]["optional-dependencies"]["contracts"]
+    )

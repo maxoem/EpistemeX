@@ -87,8 +87,8 @@ if _PROJECT_ROOT not in sys.path:
     sys.path.insert(0, _PROJECT_ROOT)
 
 if TYPE_CHECKING:
+    from episteme_contracts.runs import ExecutionResult
     from episteme_pipeline.events import EventEmitter
-    from episteme_pipeline.runs.models import ExecutionResult
 
 _SOURCE_ROOT = Path(__file__).resolve().parents[1]
 

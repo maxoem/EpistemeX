@@ -28,6 +28,7 @@ from episteme_contracts.domain import (
     TheoryRelation,
 )
 from episteme_contracts.protocols.phase import PipelineInput
+from episteme_contracts.runs import RunManifest
 from episteme_contracts.schema import DEFAULT_SCHEMA
 from episteme_pipeline.artifacts.builders import (
     build_argument_component_artifact,
@@ -61,7 +62,6 @@ from episteme_pipeline.post_processing.theoretical_enrichment import (
     TheoryRegistry,
 )
 from episteme_pipeline.projection.theorynet_projector import TheoryNetProjector
-from episteme_pipeline.runs.models import RunManifest
 
 
 # ---------------------------------------------------------------------------

@@ -129,9 +129,11 @@ def _resolve_pipeline_root() -> Path:
 
 
 _PIPELINE_ROOT = _resolve_pipeline_root()
-_DEFAULT_EVAL_DATA_DIR = _PIPELINE_ROOT / "episteme_pipeline" / "evaluation" / "data"
+_DEFAULT_EVAL_DATA_DIR = (
+    _PIPELINE_ROOT / "src" / "episteme_pipeline" / "evaluation" / "data"
+)
 _DEFAULT_EVAL_MANIFESTS_DIR = (
-    _PIPELINE_ROOT / "episteme_pipeline" / "evaluation" / "manifests"
+    _PIPELINE_ROOT / "src" / "episteme_pipeline" / "evaluation" / "manifests"
 )
 
 

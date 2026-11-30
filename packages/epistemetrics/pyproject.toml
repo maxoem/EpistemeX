@@ -17,6 +17,14 @@ dependencies = [
     "pydantic>=2.0",
 ]
 
+[project.optional-dependencies]
+contracts = [
+    "episteme-contracts",
+]
+
+[tool.uv.sources]
+episteme-contracts = { workspace = true }
+
 [dependency-groups]
 dev = [
     "pytest>=8.0",

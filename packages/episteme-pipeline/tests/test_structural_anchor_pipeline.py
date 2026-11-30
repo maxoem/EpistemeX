@@ -22,6 +22,7 @@ from episteme_contracts.domain import (
     L1Document,
 )
 from episteme_contracts.protocols.phase import PipelineInput
+from episteme_contracts.runs import RunManifest
 from episteme_contracts.schema import SchemaConfig
 from episteme_pipeline.artifacts.execution import (
     ArtifactExecutionContext,
@@ -38,7 +39,6 @@ from episteme_pipeline.phases.phase2_entity_discovery.working_memory import (
 from episteme_pipeline.runs.fingerprints import (
     fingerprint_structural_anchor,
 )
-from episteme_pipeline.runs.models import RunManifest
 
 # ---------------------------------------------------------------------------
 # 1. Domain Contract & Formatting Tests

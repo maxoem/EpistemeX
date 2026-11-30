@@ -13,7 +13,13 @@ import pytest
 from episteme_contracts.domain import (
     L1Chunk,
 )
+from episteme_contracts.events import (
+    ProgressAdvanced,
+    ProgressCompleted,
+    ProgressStarted,
+)
 from episteme_contracts.protocols.phase import PipelineInput
+from episteme_contracts.runs import RunManifest
 from episteme_contracts.schema import DEFAULT_SCHEMA
 from episteme_pipeline.artifacts.execution import (
     ArtifactCollection,
@@ -25,11 +31,6 @@ from episteme_pipeline.config import (
     Phase1Config,
     Phase2Config,
     Phase4Config,
-)
-from episteme_pipeline.events.models import (
-    ProgressAdvanced,
-    ProgressCompleted,
-    ProgressStarted,
 )
 from episteme_pipeline.phases.phase1_foundation import Phase1Runner
 from episteme_pipeline.phases.phase2_entity_discovery import (
@@ -50,7 +51,6 @@ from episteme_pipeline.phases.phase4_argument_mining.adu_segmenter import (
     LLMADUSegmenter,
 )
 from episteme_pipeline.protocols.phase_runner import PhaseRunner
-from episteme_pipeline.runs.models import RunManifest
 
 
 class DummyRunner(PhaseRunner[None]):

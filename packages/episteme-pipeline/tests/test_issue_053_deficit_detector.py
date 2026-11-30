@@ -40,6 +40,7 @@ from episteme_contracts.fingerprint import (
     find_components,
 )
 from episteme_contracts.protocols.phase import PipelineInput
+from episteme_contracts.runs import RunManifest
 from episteme_contracts.schema import DEFAULT_SCHEMA
 from episteme_pipeline.artifacts.builders import (
     build_epistemic_deficit_artifact,
@@ -84,7 +85,6 @@ from episteme_pipeline.protocols.refinement import (
     ensure_deficit_detector,
 )
 from episteme_pipeline.refinement.detector import TheoryNetDeficitDetector
-from episteme_pipeline.runs.models import RunManifest
 
 
 class _RecordingObserver:
@@ -1031,7 +1031,7 @@ async def test_theoretical_enrichment_runner_emits_deficit_artifacts_after_recon
 
 def test_step2_zero_reflection_and_docstrings() -> None:
     """Verify zero getattr/hasattr and complete docstrings in all Step 2 files."""
-    pkg_root = Path(__file__).resolve().parent.parent / "episteme_pipeline"
+    pkg_root = Path(__file__).resolve().parent.parent / "src" / "episteme_pipeline"
     files_to_audit = [
         pkg_root / "artifacts" / "execution.py",
         pkg_root / "refinement" / "__init__.py",

@@ -33,6 +33,7 @@ from unittest.mock import AsyncMock, MagicMock
 import numpy as np
 import pytest
 from episteme_contracts.domain import L2Entity, TheoryAtom
+from episteme_contracts.events import DecisionGatingTriggered
 from episteme_contracts.fingerprint import Fingerprintable
 from episteme_contracts.protocols.decision import DecisionNoulResult, DecisionScore
 from episteme_contracts.schema import DEFAULT_SCHEMA
@@ -48,7 +49,6 @@ from episteme_pipeline.decision.gleaning import JevGleaningGate
 from episteme_pipeline.decision.mock import MockJevDecisionEngine
 from episteme_pipeline.decision.observable import ObservableDecisionEngine
 from episteme_pipeline.events import SimpleEventEmitter, use_event_emitter
-from episteme_pipeline.events.models import DecisionGatingTriggered
 from episteme_pipeline.llm.cache import DiskCachedStructuredLLM
 from episteme_pipeline.phases.phase3_global_relations.dense_retrieval_extractor import (
     CandidatePair,
