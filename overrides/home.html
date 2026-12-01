@@ -57,8 +57,8 @@
             </h1>
 
             <p class="glp-hero__lead">
-                GLP transforms unstructured German and English scholarly literature into computable, queryable theory
-                nets with an extensive library of metrics.
+                Episteme compiles unstructured German and English scientific literature into span-grounded knowledge
+                graphs, defeasible argument hypergraphs, and quantitatively evaluable theory networks.
             </p>
 
             <div class="glp-hero__attribution">
@@ -67,21 +67,23 @@
 
             <div class="glp-hero__actions">
                 <div class="glp-hero__primary-ctas">
-                    <a href="overview/" class="glp-btn glp-btn--primary">
+                    <a href="getting_started/quick_start/" class="glp-btn glp-btn--primary">
                         Documentation
                     </a>
                     <a href="getting_started/studio/" class="glp-btn glp-btn--studio">
-                        <span>GLP Studio</span>
+                        <span>Episteme Studio</span>
                         <span class="glp-btn__arrow" aria-hidden="true">↗</span>
                     </a>
                 </div>
 
                 <div class="glp-hero__sub-links">
-                    <a href="getting_started/quick_start/">Quickstart</a>
+                    <a href="architecture/overview/">System Architecture</a>
+                    <span class="glp-sep">/</span>
+                    <a href="workflow/">Pipeline Workflow</a>
                     <span class="glp-sep">/</span>
                     <a href="concepts/theory/metrics/">Epistemetrics Suite</a>
                     <span class="glp-sep">/</span>
-                    <a href="adr/">Architecture &amp; ADRs</a>
+                    <a href="adr/">ADRs</a>
                     <span class="glp-sep">/</span>
                     <a href="roadmap/">Roadmap</a>
                     <span class="glp-sep">/</span>
@@ -93,7 +95,7 @@
         <!-- Interactive Constructive TheoryNet Canvas -->
         <div class="glp-hero__visual">
             <canvas id="theorynet-hero-canvas" role="img"
-                    aria-label="Interactive 3D visualization of the Grund GLP theory graph construction"></canvas>
+                    aria-label="Interactive 3D visualization of Episteme theory graph construction"></canvas>
             <div class="glp-hero__tooltip" id="hero-node-tooltip" role="tooltip" aria-live="polite"></div>
 
             <!-- Minimal Floating Status Pill -->
@@ -120,7 +122,7 @@
         </div>
 
         <div class="glp-card-grid">
-            <!-- Pillar 1: Deterministic 5-Phase Pipeline -->
+            <!-- Pillar 1: Deterministic 8-Stage Pipeline -->
             <a href="workflow/" class="glp-card">
                 <div class="glp-card__icon glp-card__icon--blue">
                     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
@@ -128,15 +130,16 @@
                         <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
                     </svg>
                 </div>
-                <h3>Deterministic Flexible Pipeline</h3>
+                <h3>Deterministic 8-Stage Pipeline</h3>
                 <p>
-                    Orchestrates Data Foundation, Entity Discovery, Relation Extraction, Maturation, and Alignment
-                    Fusion with atomic checkpointing and invalidation graphs.
+                    Executes an 8-stage forward DAG (Ingestion through TheoryNet equilibrium) via the 5-service
+                    ArtifactExecutionEngine, pluggable PostForwardStage loops, SHA-256 ManifestTracker caching, and
+                    atomic offline checkpoints.
                 </p>
                 <div class="glp-card__chips">
-                    <span class="glp-chip">5-Phase DAG</span>
-                    <span class="glp-chip">Decision Engine (Jev Gating)</span>
-                    <span class="glp-chip">Dual-Store Graph</span>
+                    <span class="glp-chip">8-Stage DAG</span>
+                    <span class="glp-chip">PostForwardStage</span>
+                    <span class="glp-chip">Conformal S1/S2 Gating</span>
                 </div>
                 <span class="glp-card__link">View Pipeline Workflow &rarr;</span>
             </a>
@@ -153,13 +156,18 @@
                 </div>
                 <h3>Epistemetrics Evaluation Suite</h3>
                 <p>
-                    Standalone quantitative evaluation suite computing Schurz's unification, LPG-ECHO coherence,
-                    Lakatosian progressive shifts, and structural elegance.
+                    Standalone graph-math and formal evaluation library computing continuous D-QBAF equilibrium solvers,
+                    Schurz's unification, LPG-ECHO coherence, Lakatosian progressive shifts, and structural elegance.
                 </p>
+                <div class="glp-card__chips">
+                    <span class="glp-chip">D-QBAF Solvers</span>
+                    <span class="glp-chip">5-Pillar Metrics</span>
+                    <span class="glp-chip">Optional [contracts]</span>
+                </div>
                 <span class="glp-card__link">Discover Epistemetrics &rarr;</span>
             </a>
 
-            <!-- Pillar 3: GLP Studio Workbench -->
+            <!-- Pillar 3: Episteme Studio Workbench -->
             <a href="getting_started/studio/" class="glp-card glp-card--workbench">
                 <div class="glp-card__top">
                     <div class="glp-card__icon glp-card__icon--emerald">
@@ -172,21 +180,21 @@
                     </div>
                     <span class="glp-card__badge glp-card__badge--workbench">Interactive UI</span>
                 </div>
-                <h3>GLP Studio Workbench</h3>
+                <h3>Episteme Studio Workbench</h3>
                 <p>
-                    FastAPI + React/TS run-oriented workbench for exploring theory graphs, inspecting identity diffs,
-                    and triaging extracted candidate triples.
+                    FastAPI + React/TS run-oriented workbench over episteme-contracts and epistemetrics for inspecting
+                    L1–L3 graphs, run-to-run identity diffs, HITL curation ledgers, and zero-setup --demo exploration.
                 </p>
                 <div class="glp-card__chips">
-                    <span class="glp-chip">DAG Composer</span>
-                    <span class="glp-chip">Cypher Console</span>
+                    <span class="glp-chip">Zero-Setup Demo</span>
+                    <span class="glp-chip">Run Diffs &amp; HITL</span>
                     <span class="glp-chip">Graph Explorer</span>
                 </div>
                 <span class="glp-card__link glp-card__link--workbench">Explore Studio Workbench &rarr;</span>
             </a>
 
-            <!-- Pillar 4: Architecture & ADR Suite -->
-            <a href="adr/" class="glp-card">
+            <!-- Pillar 4: Contract-First Architecture & ADRs -->
+            <a href="architecture/overview/" class="glp-card">
                 <div class="glp-card__icon glp-card__icon--amber">
                     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
                          stroke-linecap="round" stroke-linejoin="round">
@@ -197,12 +205,16 @@
                         <polyline points="10 9 9 9 8 9"></polyline>
                     </svg>
                 </div>
-                <h3>Architecture Decisions (ADRs)</h3>
+                <h3>Contract-First Architecture &amp; ADRs</h3>
                 <p>
-                    Comprehensive register of 18+ Architectural Decision Records detailing dual-memory graphs, async
-                    Neo4j stores, and constrained decoding strategies.
+                    Strict downward dependency inversion rooted in pure Pydantic v2 episteme-contracts, typed
+                    PipelineBuilder port bundles, offline-first persistence, and 26 Architecture Decision Records.
                 </p>
-                <span class="glp-card__link">Read Architecture Register &rarr;</span>
+                <div class="glp-card__chips">
+                    <span class="glp-chip">episteme-contracts</span>
+                    <span class="glp-chip">PipelineBuilder</span>
+                </div>
+                <span class="glp-card__link">Explore Architecture &amp; ADRs &rarr;</span>
             </a>
         </div>
     </section>
@@ -231,16 +243,18 @@
                 </div>
             </div>
 
-            <!-- Stage 02: World Models -->
+            <!-- Stage 02: Formal Verification & World Models -->
             <div class="glp-trajectory-step">
                 <div class="glp-trajectory-step__marker">
                     <span class="glp-trajectory-step__num">02</span>
                     <span class="glp-trajectory-step__line"></span>
                 </div>
                 <div class="glp-trajectory-item">
-                    <h3 class="glp-trajectory-item__title">World Models</h3>
+                    <h3 class="glp-trajectory-item__title">Formal Verification &amp; World Models</h3>
                     <p class="glp-trajectory-item__desc">
-                        Simulating domain environments and world dynamics to evaluate the empirical correctness, predictive validity, and factual grounding of empirical nodes.
+                        Pluggable opt-in extensions (episteme-formal for Lean 4/SMT verification and episteme-worldmodel
+                        for neural triage, TransitionGraphIR, and empirical simulation) wired cleanly via
+                        episteme-contracts and PostForwardStage.
                     </p>
                 </div>
             </div>
@@ -274,7 +288,7 @@
             <div class="glp-section-header">
                 <h2>Citation &amp; Academic Reference</h2>
                 <p>
-                    If you utilize Grund GLP, Epistemetrics, or GLP Studio in scholarly research, please cite the
+                    If you utilize Episteme, Epistemetrics, or Episteme Studio in scholarly research, please cite the
                     project specification:
                 </p>
             </div>
@@ -282,15 +296,14 @@
             <div class="glp-citation-box">
                 <div class="glp-citation-header">
                     <span class="glp-citation-format">BIBTEX</span>
-                    <a href="https://github.com/maoem/network-construct/blob/main/CITATION.cff" class="glp-citation-cff"
+                    <a href="{{ config.repo_url or 'https://github.com/maxoem/epistemeX' }}/blob/main/CITATION.cff" class="glp-citation-cff"
                        target="_blank" rel="noopener">View CITATION.cff &rarr;</a>
                 </div>
-                <pre class="glp-citation-code"><code>@article{maoem2026synergized,
-  author  = {Maoem},
-  title   = {A Synergized Bidirectional Reasoning Engine for Scientific Theory Graphs},
+                <pre class="glp-citation-code"><code>@article{maoem2026episteme,
+  title   = {Episteme: A Neuro-Symbolic Engine for Scientific Theory Graph Construction and Evaluation},
+  author  = {MAOEM},
   year    = {2026},
-  url     = {https://github.com/maoem/episteme},
-  note    = {Software repository: Grund GLP: Theory Graph Construction Pipeline}
+  url     = {https://github.com/maxoem/episteme}
 }</code></pre>
             </div>
         </div>
