@@ -8,11 +8,16 @@ from fastapi import APIRouter, Depends, Response, status
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from episteme_studio.api.deps import get_graph_service, get_metric_service
+from episteme_studio.api.deps import (
+    get_engine_settings_service,
+    get_graph_service,
+    get_metric_service,
+)
 from episteme_studio.api.errors import StudioProblemException
 from episteme_studio.domain.errors import ProblemDetail
 from episteme_studio.domain.graph import GraphView
 from episteme_studio.domain.metrics import MetricDescriptor, MetricResult
+from episteme_studio.services.engine_settings_service import EngineSettingsService
 from episteme_studio.services.graph_service import GraphService
 from episteme_studio.services.metric_service import ExecutionStatus, MetricService
 
@@ -106,6 +111,7 @@ async def submit_metric_execution(
     payload: ExecuteMetricRequest,
     metric_service: MetricService = Depends(get_metric_service),
     graph_service: GraphService = Depends(get_graph_service),
+    engine_service: EngineSettingsService = Depends(get_engine_settings_service),
 ) -> Response:
     """Submit a metric calculation job with sub-250ms fast-path execution.
 
@@ -120,6 +126,8 @@ async def submit_metric_execution(
         Injected metric service.
     graph_service : GraphService
         Injected graph service.
+    engine_service : EngineSettingsService
+        Injected engine settings service supplying the active schema mapper.
 
     Returns
     -------
@@ -128,6 +136,7 @@ async def submit_metric_execution(
     """
     # Resolve graph snapshot
     graph_view: GraphView
+    active_run_id: str | None = payload.run_id
     if payload.source == "neo4j":
         graph_view = await graph_service.get_neo4j_view()
     elif payload.run_id:
@@ -137,7 +146,8 @@ async def submit_metric_execution(
             reader = graph_service.require_reader()
             summaries = reader.list_runs(limit=1)
             if summaries:
-                graph_view = graph_service.get_run_graph(run_id=summaries[0].run_id)
+                active_run_id = summaries[0].run_id
+                graph_view = graph_service.get_run_graph(run_id=active_run_id)
             else:
                 graph_view = GraphView(
                     nodes=[],
@@ -160,12 +170,21 @@ async def submit_metric_execution(
             update={"graph_version": payload.graph_version}
         )
 
+    schema_mapper = (
+        graph_service.get_run_schema_mapper(active_run_id)
+        if active_run_id and isinstance(graph_service, GraphService)
+        else None
+    )
+    if schema_mapper is None:
+        schema_mapper = await engine_service.get_schema_mapper()
+
     job, completed_fast = await metric_service.submit_execution(
         metric_id=payload.metric_id,
         graph_view=graph_view,
         focus_node_id=payload.focus_node_id,
         params=payload.params,
         fast_path_timeout=0.250,
+        schema_mapper=schema_mapper,
     )
 
     if completed_fast and job.result is not None:

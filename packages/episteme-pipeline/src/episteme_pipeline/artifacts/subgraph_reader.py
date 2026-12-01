@@ -28,6 +28,8 @@ from episteme_contracts.protocols.query import GraphReader
 from episteme_pipeline.utils.similarity import cosine_similarity
 
 if TYPE_CHECKING:
+    from episteme_contracts.schema import SchemaConfig
+
     from episteme_pipeline.artifacts.execution import (
         ArtifactCollection,
         EpistemicStateView,
@@ -125,13 +127,20 @@ class ArtifactSubgraphReader(GraphReader):
         )
 
     @classmethod
-    def from_collection(cls, collection: ArtifactCollection) -> ArtifactSubgraphReader:
+    def from_collection(
+        cls,
+        collection: ArtifactCollection,
+        *,
+        schema: SchemaConfig | None = None,
+    ) -> ArtifactSubgraphReader:
         """Construct an :class:`ArtifactSubgraphReader` directly from an :class:`ArtifactCollection`.
 
         Parameters
         ----------
         collection : ArtifactCollection
             Run artifact collection.
+        schema : SchemaConfig or None, optional
+            Active schema configuration forwarded to Layer-3 hydration.
 
         Returns
         -------
@@ -140,7 +149,7 @@ class ArtifactSubgraphReader(GraphReader):
         """
         from episteme_pipeline.artifacts.execution import Phase4ArtifactsView
 
-        view = Phase4ArtifactsView.from_collection(collection)
+        view = Phase4ArtifactsView.from_collection(collection, schema=schema)
         return cls.from_view(view)
 
     def register_entity(self, entity: L2Entity, envelope: str | None = None) -> None:

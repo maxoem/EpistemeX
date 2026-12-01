@@ -295,6 +295,7 @@ class PhaseExecutor:
                 entry=entry,
                 pipeline_input=pipeline_input,
                 previous=branch_previous,
+                schema=self.config.graph_schema,
             )
 
             lineage_fp = stable_fingerprint(

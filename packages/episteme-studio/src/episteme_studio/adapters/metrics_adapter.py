@@ -22,7 +22,8 @@ from epistemetrics.graph.algorithms import (
     weakly_connected_components,
 )
 
-from episteme_studio.domain.graph import GraphView, Layer
+from episteme_studio.adapters.schema_mapper import SchemaMapper
+from episteme_studio.domain.graph import GraphView, Layer, StudioEdge
 from episteme_studio.domain.metrics import (
     AffectedEdgeDetail,
     AffectedNodeDetail,
@@ -618,6 +619,7 @@ def compute_local_gradual_strength(
     focus_node_id: str,
     params: dict[str, Any] | None = None,
     execution_id: str | None = None,
+    schema_mapper: SchemaMapper | None = None,
 ) -> MetricResult:
     """Compute local gradual strength acceptability score and upstream causal explanations.
 
@@ -642,12 +644,25 @@ def compute_local_gradual_strength(
         and 'iterations' (default 20).
     execution_id : str or None, optional
         Unique execution id. If None, a random UUID is generated.
+    schema_mapper : SchemaMapper or None, optional
+        Schema mapper used to resolve edge polarities when ``edge.polarity`` is
+        ``None``. Defaults to ``SchemaMapper()``.
 
     Returns
     -------
     MetricResult
         Complete calculation result with affected nodes, affected edges, and summary.
     """
+    mapper = schema_mapper or SchemaMapper()
+
+    def _resolve_edge_polarity(edge: StudioEdge) -> int:
+        if edge.polarity is not None:
+            return edge.polarity
+        mapped = mapper.resolve_polarity(edge.type)
+        if mapped is not None:
+            return mapped
+        return mapper.schema.get_relation_polarity(edge.type)
+
     opts = params or {}
     max_depth = int(opts.get("max_depth", 2))
     tolerance = float(opts.get("tolerance", 1e-4))
@@ -778,15 +793,7 @@ def compute_local_gradual_strength(
                         continue
 
                     phi = edge_weights.get(edge.id, 1.0)
-                    pol = edge.polarity
-                    if pol is None:
-                        # Infer polarity from relationship type if unmapped
-                        if edge.type in ("SUPPORTS", "CONTAINS"):
-                            pol = 1
-                        elif edge.type in ("ATTACKS", "UNDERCUTS"):
-                            pol = -1
-                        else:
-                            pol = 0
+                    pol = _resolve_edge_polarity(edge)
 
                     src_score = rho.get(src, 0.5)
                     if pol > 0:
@@ -824,13 +831,7 @@ def compute_local_gradual_strength(
     # Build forward graph within traversed edges: source -> list of (target, polarity)
     forward_adj: dict[str, list[tuple[str, int]]] = defaultdict(list)
     for edge in traversed_edges:
-        pol = edge.polarity
-        if pol is None:
-            pol = (
-                1
-                if edge.type == "SUPPORTS"
-                else (-1 if edge.type in ("ATTACKS", "UNDERCUTS") else 0)
-            )
+        pol = _resolve_edge_polarity(edge)
         forward_adj[edge.source].append((edge.target, pol))
 
     node_roles: dict[str, set[str]] = defaultdict(set)
@@ -906,13 +907,7 @@ def compute_local_gradual_strength(
     sum_attack_weight = 0.0
 
     for edge in traversed_edges:
-        pol = edge.polarity
-        if pol is None:
-            pol = (
-                1
-                if edge.type == "SUPPORTS"
-                else (-1 if edge.type in ("ATTACKS", "UNDERCUTS") else 0)
-            )
+        pol = _resolve_edge_polarity(edge)
 
         role = (
             "undercut"

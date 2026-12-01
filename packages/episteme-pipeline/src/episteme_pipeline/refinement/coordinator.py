@@ -424,7 +424,9 @@ class ClosedLoopRefinementCoordinator:
         if self.enrichment_runner is None:
             return []
 
-        full_view = Phase4ArtifactsView.from_collection(working_collection)
+        full_view = Phase4ArtifactsView.from_collection(
+            working_collection, schema=self.schema
+        )
         all_atoms = (
             full_view.canonical_theory_atoms
             if full_view.canonical_theory_atoms
@@ -671,7 +673,9 @@ class ClosedLoopRefinementCoordinator:
         if self.theorynet_projector is None or not affected_component_atoms:
             return []
 
-        updated_view = Phase4ArtifactsView.from_collection(working_collection)
+        updated_view = Phase4ArtifactsView.from_collection(
+            working_collection, schema=self.schema
+        )
         localized_view = slice_phase4_component_view(
             updated_view, affected_component_atoms
         )
@@ -826,7 +830,9 @@ class ClosedLoopRefinementCoordinator:
             pass_started_at = datetime.now(UTC)
             phase_name = f"Hermeneutic Refinement (Pass {pass_idx})"
 
-            state = EpistemicDeficitArtifactsView.from_collection(working_collection)
+            state = EpistemicDeficitArtifactsView.from_collection(
+                working_collection, schema=self.schema
+            )
             raw_deficits = (
                 pending_detected
                 if pending_detected is not None
@@ -945,7 +951,7 @@ class ClosedLoopRefinementCoordinator:
                     working_collection, pass_envelopes_by_id
                 )
                 current_state = EpistemicDeficitArtifactsView.from_collection(
-                    working_collection
+                    working_collection, schema=self.schema
                 )
 
             if pass_envelopes_by_id:
@@ -954,7 +960,9 @@ class ClosedLoopRefinementCoordinator:
                 )
 
             if changed_graph_structure:
-                reconv_view = Phase4ArtifactsView.from_collection(working_collection)
+                reconv_view = Phase4ArtifactsView.from_collection(
+                    working_collection, schema=self.schema
+                )
                 reconv_atoms = (
                     reconv_view.canonical_theory_atoms
                     if reconv_view.canonical_theory_atoms
@@ -1015,7 +1023,7 @@ class ClosedLoopRefinementCoordinator:
                         )
 
             post_state = EpistemicDeficitArtifactsView.from_collection(
-                working_collection
+                working_collection, schema=self.schema
             )
             next_detected = self.detector.detect_deficits(
                 post_state,

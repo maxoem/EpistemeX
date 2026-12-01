@@ -4,8 +4,11 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from episteme_contracts.schema import SchemaConfig
+
 from episteme_studio.adapters.artifact_reader import ArtifactReader
 from episteme_studio.adapters.neo4j_reader import Neo4jReader
+from episteme_studio.adapters.schema_mapper import SchemaMapper
 from episteme_studio.api.errors import StudioProblemException
 from episteme_studio.domain.errors import Neo4jUnavailableError
 from episteme_studio.domain.graph import CypherResult, GraphView
@@ -155,6 +158,30 @@ class GraphService:
         return reader.get_graph(
             run_id, budget=active_budget, use_run_schema=use_run_schema
         )
+
+    def get_run_schema_mapper(self, run_id: str) -> SchemaMapper | None:
+        """Build a ``SchemaMapper`` from a run's embedded schema snapshot if available.
+
+        Parameters
+        ----------
+        run_id : str
+            Unique pipeline run identifier.
+
+        Returns
+        -------
+        SchemaMapper or None
+            Mapper initialized from ``run.graph_schema``, or ``None`` if the
+            run has no valid embedded schema snapshot.
+        """
+        if self.reader is None:
+            return None
+        run = self.reader.get_run(run_id)
+        if run is None or not run.graph_schema:
+            return None
+        try:
+            return SchemaMapper(SchemaConfig.model_validate(run.graph_schema))
+        except Exception:  # noqa: BLE001, S110 baseline
+            return None
 
     def get_evidence(self, run_id: str, node_id: str) -> EvidenceTrail:
         """Trace the evidence trail for a specific graph node.

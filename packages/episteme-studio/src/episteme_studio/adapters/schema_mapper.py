@@ -4,7 +4,13 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-from episteme_contracts.schema import DEFAULT_SCHEMA, SchemaConfig
+from episteme_contracts.schema import (
+    DEFAULT_SCHEMA,
+    SchemaConfig,
+    StructuralRelationType,
+)
+
+from episteme_studio.domain.graph import Layer
 
 
 class SchemaMapper:
@@ -83,6 +89,47 @@ class SchemaMapper:
             },
         }
         return payload
+
+    def resolve_edge_layer(
+        self,
+        relation_type: str,
+        *,
+        source_layer: Layer | None = None,
+        target_layer: Layer | None = None,
+    ) -> Layer:
+        """Resolve the canonical graph layer (L1, L2, or L3) for an edge relation type.
+
+        Parameters
+        ----------
+        relation_type : str
+            Relationship predicate label.
+        source_layer : Layer or None, optional
+            Optional graph layer of the source endpoint node.
+        target_layer : Layer or None, optional
+            Optional graph layer of the target endpoint node.
+
+        Returns
+        -------
+        Layer
+            Resolved graph layer.
+        """
+        if relation_type in (
+            StructuralRelationType.CONTAINS.value,
+            StructuralRelationType.EXTRACTED_FROM.value,
+            StructuralRelationType.MENTIONS.value,
+            "NEXT_CHUNK",
+            "MENTIONED_IN",
+        ):
+            return Layer.L1
+        if relation_type in self.schema.argument_relation_types or relation_type in (
+            "PART_OF_ARGUMENT",
+            StructuralRelationType.HAS_PREMISE.value,
+            StructuralRelationType.CONCLUDES.value,
+        ):
+            return Layer.L3
+        if source_layer == Layer.L3 and target_layer == Layer.L3:
+            return Layer.L3
+        return Layer.L2
 
     def resolve_polarity(self, relation_type: str) -> int | None:
         """Resolve edge polarity (+1, -1, 0) or None if unmapped.
@@ -212,11 +259,11 @@ class SchemaMapper:
                 alias_of = alias_entry
 
         inferred_layer = layer
-        if inferred_layer is None:
-            if relation_type in self.schema.argument_relation_types:
-                inferred_layer = 3
-            elif relation_type in self.schema.relation_types:
-                inferred_layer = 2
+        if inferred_layer is None and (
+            relation_type in self.schema.argument_relation_types
+            or relation_type in self.schema.relation_types
+        ):
+            inferred_layer = int(self.resolve_edge_layer(relation_type))
 
         return {
             "type": relation_type,

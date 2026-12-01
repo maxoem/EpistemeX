@@ -1,7 +1,8 @@
 import React, {useMemo, useState} from "react";
-import {CURATED_LENSES, extractTheoriesFromGraph, SubgraphMask, useViewOverlayStore,} from "../store/viewOverlayStore";
+import {buildCuratedLenses, extractTheoriesFromGraph, SubgraphMask, useViewOverlayStore,} from "../store/viewOverlayStore";
 import {GraphView, OverlayKind} from "../api/types";
 import {api} from "../api/client";
+import {useEngineSettingsStore} from "../store/engineSettingsStore";
 import {useRunsStore} from "../store/runsStore";
 import {
     Activity,
@@ -149,19 +150,25 @@ export const ViewOverlayDrawer: React.FC<ViewOverlayDrawerProps> = ({
   const [isLoadingOverlay, setIsLoadingOverlay] = useState(false);
   const [overlayError, setOverlayError] = useState<string | null>(null);
 
+  const activeSchema = useEngineSettingsStore((s) => s.schema);
+
   // Dynamically extract theory elements from the active graph (generic Phi_spec)
   const dynamicTheories = useMemo(() => {
     return extractTheoriesFromGraph(graphData || null);
   }, [graphData]);
 
-  // Group curated domain-agnostic lenses
+  // Group curated domain-agnostic lenses derived from active runtime schema
+  const curatedLenses = useMemo(
+    () => buildCuratedLenses(activeSchema),
+    [activeSchema]
+  );
   const partitionLenses = useMemo(
-    () => CURATED_LENSES.filter((l) => l.category === "partition"),
-    []
+    () => curatedLenses.filter((l) => l.category === "partition"),
+    [curatedLenses]
   );
   const layerLenses = useMemo(
-    () => CURATED_LENSES.filter((l) => l.category === "layer" || l.category === "general"),
-    []
+    () => curatedLenses.filter((l) => l.category === "layer" || l.category === "general"),
+    [curatedLenses]
   );
 
   const totalLensesCount =
@@ -461,7 +468,7 @@ export const ViewOverlayDrawer: React.FC<ViewOverlayDrawerProps> = ({
                   return (
                     <div
                       key={lens.id}
-                      onClick={() => handleSelectLens(lens.id)}
+                      onClick={() => handleSelectLens(lens.id, lens.mask)}
                       className={`px-3 py-2.5 cursor-pointer transition-colors text-xs flex flex-col space-y-1.5 hover:bg-app-hover group ${
                         isActive ? "bg-blue-500/10 border-l-2 border-blue-500" : ""
                       }`}
@@ -522,7 +529,7 @@ export const ViewOverlayDrawer: React.FC<ViewOverlayDrawerProps> = ({
                   return (
                     <div
                       key={lens.id}
-                      onClick={() => handleSelectLens(lens.id)}
+                      onClick={() => handleSelectLens(lens.id, lens.mask)}
                       className={`px-3 py-2.5 cursor-pointer transition-colors text-xs flex flex-col space-y-1.5 hover:bg-app-hover group ${
                         isActive ? "bg-emerald-500/10 border-l-2 border-emerald-500" : ""
                       }`}

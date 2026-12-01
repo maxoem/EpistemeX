@@ -21,6 +21,7 @@ from episteme_studio.adapters.metrics_adapter import (
     run_epistemetrics_wcc,
 )
 from episteme_studio.adapters.neo4j_reader import Neo4jReader
+from episteme_studio.adapters.schema_mapper import SchemaMapper
 from episteme_studio.domain.errors import ProblemDetail
 from episteme_studio.domain.graph import GraphView
 from episteme_studio.domain.metrics import (
@@ -502,6 +503,7 @@ class MetricService:
         focus_node_id: str | None = None,
         params: dict[str, Any] | None = None,
         execution_id: str | None = None,
+        schema_mapper: SchemaMapper | None = None,
     ) -> MetricResult:
         """Run the computation synchronously or in-process.
 
@@ -517,6 +519,8 @@ class MetricService:
             Algorithmic parameters.
         execution_id : str or None, optional
             Optional execution identifier.
+        schema_mapper : SchemaMapper or None, optional
+            Schema mapper used for edge polarity resolution in local QBAF evaluation.
 
         Returns
         -------
@@ -538,6 +542,7 @@ class MetricService:
                 focus_node_id=focus_node_id,
                 params=opts,
                 execution_id=exec_id,
+                schema_mapper=schema_mapper,
             )
 
         elif metric_id == "pagerank_global":
@@ -994,6 +999,7 @@ class MetricService:
         focus_node_id: str | None = None,
         params: dict[str, Any] | None = None,
         fast_path_timeout: float = 0.250,
+        schema_mapper: SchemaMapper | None = None,
     ) -> tuple[ExecutionJob, bool]:
         """Submit a metric calculation job with sub-250ms fast-path evaluation.
 
@@ -1009,6 +1015,8 @@ class MetricService:
             Calculation parameters.
         fast_path_timeout : float, default 0.250
             Fast-path synchronous timeout window in seconds.
+        schema_mapper : SchemaMapper or None, optional
+            Schema mapper forwarded to ``execute_metric`` for schema-aware polarity.
 
         Returns
         -------
@@ -1029,6 +1037,7 @@ class MetricService:
                     focus_node_id=focus_node_id,
                     params=params,
                     execution_id=execution_id,
+                    schema_mapper=schema_mapper,
                 )
                 if job.cancel_event.is_set():
                     job.status = ExecutionStatus.CANCELLED
