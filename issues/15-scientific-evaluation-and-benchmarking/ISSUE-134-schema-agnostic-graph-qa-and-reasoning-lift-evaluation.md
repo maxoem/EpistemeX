@@ -1,0 +1,104 @@
+# [ISSUE-134] Schema-Agnostic Downstream Graph-QA & Multi-Hop Reasoning Lift Evaluation
+
+| Metadata | Details |
+| :--- | :--- |
+| **Issue ID** | `ISSUE-134` |
+| **Domain / Category** | `15-Scientific Evaluation & Benchmarking` (`WP-4B` — Schema-Agnostic Extrinsic Reasoning & RAG Grounding Triad) |
+| **Target Package(s)** | `packages/episteme-contracts/` (`evaluation.py`, `protocols/evaluation.py`), `packages/episteme-eval/` (`evaluators/graph_qa.py`, `retrievers/`) |
+| **Priority** | **High** (Proves Downstream Reasoning Lift Over Closed-Book LLM, Flat Chunk RAG, and L2 Knowledge Graphs) |
+| **Status** | `Open` |
+| **Roadmap Horizon** | Horizon 1 & 2 |
+| **Prerequisites** | [ISSUE-127](ISSUE-127-evaluation-contracts-typed-scopes-and-package-extraction.md), [ISSUE-128](ISSUE-128-run-scope-hydration-bipartite-alignment-ledger-and-caching.md) |
+| **Governing ADR & Plan** | [ADR-0027 Proposal](ADR-0027-PROPOSAL-contract-driven-hexagonal-evaluation-and-benchmark-architecture.md) \| [Execution Plan (`WP-4B`)](EXECUTION-PLAN.md) |
+
+---
+
+## 1. Architectural & Scientific Problem Statement
+
+Intrinsic graph metrics (GM-GBS, OEP, MCC, poset $F_1$) and raw retrieval rankings (`SubgraphRetrievalEvaluator` MRR / Hits@k) leave two critical scientific questions unanswered:
+
+1. **Does the Constructed Graph Actually Improve Downstream LLM Reasoning?**
+   Retrieving a gold `TheoryAtom` ID in the top 10 does not prove that a reader LLM can synthesize multi-hop argumentative dependencies, distinguish `ASSERTED` claims from `SUPPOSITIONAL` (*reductio*) premises (`IntensionalMode`), resolve cross-document contradictions (`D-QBAF` $\tau^*$), or trace specialization chains (`specializes` / `reducesTo`) better than flat chunk RAG.
+2. **How Do We Evaluate Graph Utility Without Ontology/Schema Coupling or Memorization Leakage?**
+   Intrinsic graph metrics depend on exact schema alignment (`SchemaConfig`, Bourbaki classes), and evaluating LLMs on canonical texts (Newton's *Principia*, Kant's *Critique of Pure Reason*, Festinger 1959) risks mistaking **pretraining memorization** for genuine graph-grounded reasoning.
+
+Episteme needs a **schema-agnostic**, **memorization-controlled**, **token-budget-matched** evaluator measuring the **net reasoning lift** of reading from a constructed Theory Graph versus (a) zero context (closed-book), (b) dense chunk RAG, and (c) flat L2 Knowledge Graphs.
+
+---
+
+## 2. Target Architecture & Concrete Deliverables
+
+### 2.1 Narrow `ContextRetriever` Port (`episteme_contracts/protocols/evaluation.py`)
+
+Define a schema-agnostic retrieval port returning serialized context strictly bounded by a shared context token budget $B_{\text{ctx}}$:
+
+```python
+class RetrievedContext(BaseModel):
+    """Token-budgeted serialized context emitted by a ContextRetriever adapter."""
+    model_config = ConfigDict(frozen=True)
+    query: str
+    serialized_context: str
+    token_count: int
+    retrieved_item_ids: tuple[str, ...] = ()
+    retrieved_text_spans: tuple[str, ...] = ()
+    retriever_kind: str
+
+
+@runtime_checkable
+class ContextRetriever(Fingerprintable, Protocol):
+    """Schema-agnostic port retrieving serialized evidence under a fixed token cap."""
+
+    def retrieve_context(
+        self,
+        query: str,
+        *,
+        max_tokens: int,
+    ) -> RetrievedContext: ...
+```
+
+### 2.2 Four Controlled `ContextRetriever` Adapters (`episteme_eval/retrievers/`)
+
+Each adapter implements `ContextRetriever` + `Fingerprintable` and respects identical `max_tokens = B_ctx` (using `tiktoken` counting), isolating representation quality from context length:
+
+1. **`ClosedBookZeroContextRetriever` (Memorization Baseline):** Returns `serialized_context = ""` (`token_count = 0`). Quantifies how much of the QA benchmark the frozen Reader LLM already answers from pretraining weights alone.
+2. **`DenseChunkContextRetriever` (Flat Text RAG Baseline):** Retrieves top-$k$ `L1Chunk` passages from `GroundingView` / `RetrievalView` using the **exact same `EmbeddingModel`** until `max_tokens` is reached.
+3. **`KnowledgeGraphSubgraphRetriever` (L2 Triple Graph):** Retrieves seed `L2Entity` nodes from `KnowledgeGraphView`, expands 1–2 hop canonical `L2Triple` neighborhoods, and linearizes `(subject -[predicate]-> object [evidence])` triples up to `max_tokens`.
+4. **`TheoryGraphSubgraphRetriever` (L3/L4 Argument & TheoryNet Graph):** Expands `TheorySubgraphQuery` (`poset_ancestors`, `k_hop_cone`, `contrastive_anchors`) across `ArgumentGraphView` & `TheoryNetView`, serializing reified multi-premise inferences, `IntensionalMode` / `perspective` tags, `D-QBAF` equilibrium degrees $\tau^*$, and structuralist model links up to `max_tokens`.
+
+### 2.3 `GraphQAReasoningEvaluator` (`episteme_eval/evaluators/graph_qa.py`)
+
+Executes a **frozen, deterministic Reader LLM** (`temperature=0.0`, injected `StructuredLLM` wrapped by `DiskCachedStructuredLLM`) answering structured multi-hop competency queries (`GraphQAItem(query, gold_answer, supporting_facts, reasoning_hop_count, expected_conclusion_polarity)`) across all four retriever conditions:
+
+1. **Downstream Answer Correctness & Reasoning Quality:**
+   - **Exact Match (EM)**, **Normalized Token $F_1$**, and **NLI / Entailment Accuracy** (verified against `gold_answer` + `expected_conclusion_polarity` using a cross-family or non-circular scorer).
+   - **Confusion Matrix on Binary/Ternary Verdict QA (`Supported` / `Refuted` / `Insufficient Evidence`):** Reports per-class $F_1$ and multiclass `matthews_corrcoef` (`ClassificationConfusionEvaluator`) so imbalanced "yes"-bias is exposed.
+2. **Causal Lift Deltas (Paired Across Identical Queries & Token Budget $B_{\text{ctx}}$):**
+   - **Net Memorization Lift:** $\Delta_{\text{mem}} = \text{Acc}(\text{TheoryGraph}) - \text{Acc}(\text{ClosedBook})$ (proves the graph adds factual/structural signal beyond LLM parametric memory).
+   - **Structural Lift over Flat RAG:** $\Delta_{\text{RAG}} = \text{Acc}(\text{TheoryGraph}) - \text{Acc}(\text{DenseChunkRAG})$ at equal token budget $B_{\text{ctx}}$ (proves the graph beats raw text retrieval; Edge et al., 2024; Gutiérrez et al., 2024).
+   - **Theory-vs-KG Lift:** $\Delta_{\text{L3-L2}} = \text{Acc}(\text{TheoryGraph}) - \text{Acc}(\text{KnowledgeGraph})$ (proves L3 argumentation, `IntensionalMode`, and D-QBAF add value over flat L2 entity triples).
+3. **RAG Grounding Triad (Es et al., 2024; Dalvi et al., 2021):**
+   - **Context Supporting-Fact Recall:** Fraction of gold `supporting_facts` present in `RetrievedContext.retrieved_text_spans`.
+   - **Signal-to-Token Density:** Supporting facts retrieved per $1{,}000$ context tokens.
+   - **Answer Groundedness & Reasoning-Trace Faithfulness:** Fraction of claims in the Reader LLM's explanation entailed *solely* by `serialized_context` (paired with a $2 \times 2$ `(Answer Correct/Wrong) x (Trace Grounded/Hallucinated)` matrix to detect ungrounded memorized guesses; Turpin et al., 2023).
+4. **Statistical Significance (`ISSUE-132` Integration):**
+   - Every $\Delta_{\text{mem}}$, $\Delta_{\text{RAG}}$, and $\Delta_{\text{L3-L2}}$ is reported with paired bootstrap 95% confidence intervals ($B = 10{,}000$) and paired randomization $p$-values across queries.
+
+---
+
+## 3. References
+
+- Dalvi, B., Jansen, P., Tafjord, O., Xie, Z., Smith, H., Pipatanangkura, L., & Clark, P. (2021). Explaining Answers with Entailment Trees. *EMNLP*, 7358–7370.
+- Edge, D., Trinh, H., Cheng, N., Bradley, J., Chao, A., Mody, A., Truitt, S., & Larson, J. (2024). From Local to Global: A Graph RAG Approach to Query-Focused Summarization. *arXiv:2404.16130*.
+- Es, S., James, J., Espinosa-Anke, L., & Schockaert, S. (2024). RAGAS: Automated Evaluation of Retrieval Augmented Generation. *EACL System Demonstrations*, 150–158.
+- Gutiérrez, B. J., Shu, Y., Gu, Y., Yasunaga, M., & Su, Y. (2024). HippoRAG: Neurobiologically Inspired Long-Term Memory for Large Language Models. *NeurIPS*.
+- He, X., Tian, Y., Sun, Y., Chawla, N. V., Laurent, T., LeCun, Y., Bresson, X., & Hooi, B. (2024). G-Retriever: Retrieval-Augmented Generation for Textual Graph Understanding and Question Answering. *NeurIPS*.
+- Turpin, M., Michael, J., Perez, E., & Bowman, S. R. (2023). Language Models Don't Always Say What They Think: Unfaithful Explanations in Chain-of-Thought Prompting. *NeurIPS*.
+
+---
+
+## 4. Acceptance Criteria
+
+- [ ] `ContextRetriever` protocol and `RetrievedContext` schema reside in `episteme_contracts` (`episteme_contracts.protocols.evaluation` / `evaluation.py`) with zero ontology/schema coupling.
+- [ ] All four `ContextRetriever` adapters (`ClosedBookZeroContextRetriever`, `DenseChunkContextRetriever`, `KnowledgeGraphSubgraphRetriever`, `TheoryGraphSubgraphRetriever`) enforce identical `max_tokens` budgets (`token_count <= max_tokens`) and implement `Fingerprintable`.
+- [ ] `GraphQAReasoningEvaluator` computes EM, Token-$F_1$, Verdict Confusion Matrix, $\Delta_{\text{mem}}$, $\Delta_{\text{RAG}}$, $\Delta_{\text{L3-L2}}$ (with paired bootstrap 95% CIs), and the RAG Grounding Triad.
+- [ ] Offline unit tests with a deterministic mock `StructuredLLM` verify strict token-budget compliance, positive $\Delta_{\text{RAG}}$ on multi-hop/suppositional queries requiring L3 `IntensionalMode` & edge topology, and $2 \times 2$ ungrounded-memorization flagging.
