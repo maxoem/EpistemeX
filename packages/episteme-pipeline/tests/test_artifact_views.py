@@ -1,5 +1,6 @@
 """Tests for ArtifactsView kind validation in execution.py."""
 
+from episteme_contracts.artifacts import ArtifactKind, ArtifactProvenance
 from episteme_contracts.domain import (
     L1Chunk,
     L1Document,
@@ -10,6 +11,7 @@ from episteme_contracts.domain import (
 )
 from episteme_contracts.protocols.phase import PipelineInput
 from episteme_contracts.runs import RunManifest
+from episteme_contracts.schema import SchemaConfig
 from episteme_pipeline.artifacts.builders import (
     build_argument_component_artifact,
     build_argument_relation_artifact,
@@ -24,9 +26,17 @@ from episteme_pipeline.artifacts.builders import (
 from episteme_pipeline.artifacts.execution import (
     ArtifactCollection,
     ArtifactExecutionContext,
+    EpistemicDeficitArtifactsView,
     Phase1ArtifactsView,
     Phase2ArtifactsView,
+    Phase4ArtifactsView,
 )
+from episteme_pipeline.artifacts.models import (
+    PipelineArtifactEnvelope,
+    TheoreticalEnrichmentArtifact,
+)
+from episteme_pipeline.runtime.hydration_service import RunHydrationService
+from episteme_pipeline.runtime.workflow_dag import WorkflowNode
 
 _run_manifest = RunManifest(run_id="test-run")
 
@@ -197,3 +207,114 @@ def test_artifact_view_respects_of_kind_filter():
     view = Phase1ArtifactsView.from_collection(collection)
     assert len(view.documents) == 1
     assert len(view.chunks) == 0
+
+
+def test_phase4_view_respects_custom_schema_observation_type() -> None:
+    """Phase4ArtifactsView and callers exclude all Partition-B types from cluster fallback."""
+    obs_atom = TheoryAtom(
+        id="obs-1",
+        text="Custom empirical datum",
+        component_type="CustomDatum",
+        source_chunk_id="chunk-1",
+        plausibility=0.9,
+    )
+    emp_atom = TheoryAtom(
+        id="emp-1",
+        text="Secondary empirical statement",
+        component_type="CustomEmpiricalRecord",
+        source_chunk_id="chunk-1",
+        plausibility=0.85,
+    )
+    hyp_atom = TheoryAtom(
+        id="hyp-1",
+        text="Custom law",
+        component_type="CustomLaw",
+        source_chunk_id="chunk-1",
+        plausibility=0.8,
+    )
+    fallback_hyp_atom = TheoryAtom(
+        id="hyp-2",
+        text="Cluster-matched custom law",
+        component_type="CustomLaw",
+        source_chunk_id="chunk-1",
+        plausibility=0.75,
+    )
+    enrichment = TheoreticalEnrichmentArtifact(
+        enrichment_id="enr-1",
+        cluster_id="cluster-chunk-1",
+        theory_id="t1",
+        claimant_atom_ids=["hyp-1"],
+        local_tenability=0.77,
+        aggregated_tenability=0.77,
+        admissible_blur_delta=0.1,
+        is_tenable=True,
+    )
+    enr_env = PipelineArtifactEnvelope(
+        artifact_id="artifact::theoretical-enrichment::enr-1",
+        identity_key="theoretical-enrichment::enr-1",
+        kind=ArtifactKind.THEORETICAL_ENRICHMENT,
+        run_id="test",
+        phase_name="Theoretical Enrichment",
+        method="test",
+        provenance=ArtifactProvenance(
+            run_id="test", phase_name="Theoretical Enrichment", method="test"
+        ),
+        payload=enrichment,
+    )
+    collection = ArtifactCollection(
+        [
+            build_argument_component_artifact(
+                obs_atom, run_id="test", phase_name="Phase 4", method="test"
+            ),
+            build_argument_component_artifact(
+                emp_atom, run_id="test", phase_name="Phase 4", method="test"
+            ),
+            build_argument_component_artifact(
+                hyp_atom, run_id="test", phase_name="Phase 4", method="test"
+            ),
+            build_argument_component_artifact(
+                fallback_hyp_atom, run_id="test", phase_name="Phase 4", method="test"
+            ),
+            enr_env,
+        ]
+    )
+    custom_schema = SchemaConfig(
+        component_types=["CustomDatum", "CustomEmpiricalRecord", "CustomLaw"],
+        component_partitions={
+            "CustomDatum": "B",
+            "CustomEmpiricalRecord": "B",
+            "CustomLaw": "A",
+        },
+    )
+
+    view = Phase4ArtifactsView.from_collection(collection, schema=custom_schema)
+    atoms_by_id = {a.id: a for a in view.theory_atoms}
+    assert atoms_by_id["obs-1"].local_tenability is None
+    assert atoms_by_id["emp-1"].local_tenability is None
+    assert atoms_by_id["hyp-1"].local_tenability == 0.77
+    assert atoms_by_id["hyp-2"].local_tenability == 0.77
+
+    deficit_view = EpistemicDeficitArtifactsView.from_collection(
+        collection, schema=custom_schema
+    )
+    deficit_atoms = {a.id: a for a in deficit_view.theory_atoms}
+    assert deficit_atoms["obs-1"].local_tenability is None
+    assert deficit_atoms["emp-1"].local_tenability is None
+    assert deficit_atoms["hyp-2"].local_tenability == 0.77
+
+    node = WorkflowNode(
+        index=6,
+        runner=object(),  # type: ignore[arg-type]
+        phase_key="phase6",
+        input_view=Phase4ArtifactsView,
+    )
+    hydrated = RunHydrationService.build_phase_input(
+        entry=node,
+        pipeline_input=PipelineInput(source_paths=[]),
+        previous=collection,
+        schema=custom_schema,
+    )
+    hydrated_atoms = {a.id: a for a in hydrated.theory_atoms}
+    assert hydrated_atoms["obs-1"].local_tenability is None
+    assert hydrated_atoms["emp-1"].local_tenability is None
+    assert hydrated_atoms["hyp-2"].local_tenability == 0.77

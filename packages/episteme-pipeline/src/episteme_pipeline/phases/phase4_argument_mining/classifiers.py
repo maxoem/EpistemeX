@@ -10,7 +10,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
-from typing import Any, Literal, Protocol, runtime_checkable
+from typing import Any, Protocol, runtime_checkable
 
 from episteme_contracts.domain import L2Entity, TheoryAtom, TheoryRelation
 from episteme_contracts.fingerprint import Fingerprintable
@@ -22,7 +22,7 @@ from episteme_contracts.protocols.decision import (
 )
 from episteme_contracts.protocols.models import EmbeddingModel
 from episteme_contracts.protocols.query import GraphReader
-from episteme_contracts.schema import SchemaConfig
+from episteme_contracts.schema import IntensionalModeLiteral, SchemaConfig
 
 from episteme_pipeline.config import Phase4Config
 from episteme_pipeline.decision.cascade import (
@@ -311,9 +311,7 @@ class JevACCClassifier(ACCClassifier):
             ):
                 confidence = 0.0
             empirical_accuracy = decision.empirical_accuracy
-            intensional_mode: Literal[
-                "asserted", "attributed", "suppositional", "historical"
-            ] = "asserted"
+            intensional_mode: IntensionalModeLiteral = "asserted"
             if self.infer_intensional_mode:
                 mode_decision: DecisionScore = (
                     await self.decision_engine.evaluate_choice(

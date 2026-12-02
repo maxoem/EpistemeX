@@ -31,6 +31,7 @@ from episteme_contracts.runs import (
     RunReport,
     RunStatus,
 )
+from episteme_contracts.schema import SchemaConfig
 from pydantic import BaseModel
 
 from episteme_pipeline.artifacts.checkpoint_store import FileSystemCheckpointStore
@@ -800,12 +801,14 @@ class ArtifactExecutionEngine:
         entry: WorkflowNode,
         pipeline_input: PipelineInput,
         previous: ArtifactCollection | None,
+        schema: SchemaConfig | None = None,
     ) -> Any:
         """Build the phase-specific input expected by ``entry.runner``."""
         return RunHydrationService.build_phase_input(
             entry=entry,
             pipeline_input=pipeline_input,
             previous=previous,
+            schema=schema,
         )
 
     def reused_phase_names(self, decision: InvalidationDecision) -> set[str]:

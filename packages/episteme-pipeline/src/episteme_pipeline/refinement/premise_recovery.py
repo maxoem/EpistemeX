@@ -23,7 +23,7 @@ from __future__ import annotations
 import hashlib
 import logging
 from enum import Enum
-from typing import Any, Literal
+from typing import Any
 
 from episteme_contracts.domain import (
     EpistemicDeficit,
@@ -35,7 +35,11 @@ from episteme_contracts.domain import (
 )
 from episteme_contracts.fingerprint import Fingerprintable
 from episteme_contracts.protocols.decision import DecisionEngine, ModalStrengthResolver
-from episteme_contracts.schema import DEFAULT_SCHEMA, SchemaConfig
+from episteme_contracts.schema import (
+    DEFAULT_SCHEMA,
+    IntensionalModeLiteral,
+    SchemaConfig,
+)
 from pydantic import BaseModel, Field
 
 from episteme_pipeline.artifacts.execution import (
@@ -115,9 +119,7 @@ class RecoveredImplicitPremise(BaseModel):
     weight: float = Field(default=0.8, ge=0.0, le=1.0)
     scope_type: str | None = None
     epistemic_status: str | None = None
-    intensional_mode: Literal[
-        "asserted", "attributed", "suppositional", "historical"
-    ] = "asserted"
+    intensional_mode: IntensionalModeLiteral = "asserted"
     attributed_to: str | None = None
     entity_names: list[str] = Field(default_factory=list)
 

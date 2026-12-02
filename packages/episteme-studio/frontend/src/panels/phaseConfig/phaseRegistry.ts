@@ -158,25 +158,21 @@ export const PHASE_REGISTRY: Record<string, PhaseMetadata> = {
       "graph_schema.node_types": {
         label: "L2 Entity Node Types",
         description: "Permitted entity classifications for named entity recognition and knowledge graph projection",
-        defaultValue: "Concept, Person, Work, Theory, Institution",
         group: "general",
       },
       "graph_schema.relation_types": {
         label: "L2 Domain Relation Types",
         description: "Permitted relationship predicates between L2 entity mentions",
-        defaultValue: "RELATED_TO, INSTANCE_OF, PART_OF, SUBCLASS_OF, SUPPORTS, REFUTES, IMPLIES, CONTRADICTS",
         group: "general",
       },
       "graph_schema.component_types": {
         label: "L3 Argument Component Types",
         description: "Epistemic argument unit types (e.g. ObservationUnit, EmpiricalStatement, TheoreticalHypothesis)",
-        defaultValue: "ObservationUnit, EmpiricalStatement, TheoreticalHypothesis, CoreExpansion",
         group: "general",
       },
       "graph_schema.argument_relation_types": {
         label: "L3 Argument Relation Types",
         description: "Dialectical and inferential argument edges (e.g. ATTACKS, SUPPORTS_ARG, UNDERCUTS, SPECIALIZES)",
-        defaultValue: "ATTACKS, SUPPORTS_ARG, UNDERCUTS, SPECIALIZES, CONSTRAINS, REDUCES_TO, ENTAILS, DEDUCES, COHERES_WITH, INHIBITS",
         group: "general",
       },
     },

@@ -1,5 +1,5 @@
 import {create} from "zustand";
-import type {Overlay, OverlayKind} from "../api/types.ts";
+import type {Overlay, OverlayKind, SchemaConfig} from "../api/types.ts";
 
 export interface SubgraphMask {
   lensId: string | null;
@@ -38,119 +38,129 @@ export interface DynamicTheoryLens {
  * (Sneed, 1971; Stegmüller, 1976; Balzer et al., 1987).
  * Domain-specific theory lenses (Phi_spec) are induced dynamically at runtime.
  */
-export const CURATED_LENSES: CuratedLens[] = [
-  {
-    id: "all",
-    name: "Full Graph Snapshot",
-    category: "general",
-    description: "Complete graph across all ontological layers and element types.",
-    mask: {
-      lensId: "all",
-      theoryId: null,
-      allowedNodeTypes: null,
-      allowedEdgeTypes: null,
-      allowedPolarities: null,
-      partitionFilter: null,
-      layerFilter: null,
+export function buildCuratedLenses(
+  schema?: Partial<SchemaConfig> | null
+): CuratedLens[] {
+  const componentTypes = schema?.component_types ?? [];
+  const componentPartitions = (schema?.component_partitions ?? {}) as Record<string, string>;
+  const argumentRelationTypes = schema?.argument_relation_types ?? [];
+
+  const partitionBComponents = componentTypes.filter(
+    (c) => componentPartitions[c] === "B"
+  );
+  const partitionAComponents = componentTypes.filter(
+    (c) => componentPartitions[c] === "A"
+  );
+
+  return [
+    {
+      id: "all",
+      name: "Full Graph Snapshot",
+      category: "general",
+      description: "Complete graph across all ontological layers and element types.",
+      mask: {
+        lensId: "all",
+        theoryId: null,
+        allowedNodeTypes: null,
+        allowedEdgeTypes: null,
+        allowedPolarities: null,
+        partitionFilter: null,
+        layerFilter: null,
+      },
     },
-  },
-  {
-    id: "empirical_base",
-    name: "Empirical Base (B)",
-    category: "partition",
-    badge: "M_pp",
-    description:
-      "Non-theoretical empirical observations and grounded data statements (partition B).",
-    mask: {
-      lensId: "empirical_base",
-      theoryId: null,
-      allowedNodeTypes: ["ObservationUnit", "EmpiricalStatement", "Chunk"],
-      allowedEdgeTypes: null,
-      allowedPolarities: null,
-      partitionFilter: "B",
-      layerFilter: null,
+    {
+      id: "empirical_base",
+      name: "Empirical Base (B)",
+      category: "partition",
+      badge: "M_pp",
+      description:
+        "Non-theoretical empirical observations and grounded data statements (partition B).",
+      mask: {
+        lensId: "empirical_base",
+        theoryId: null,
+        allowedNodeTypes:
+          partitionBComponents.length > 0 ? [...partitionBComponents, "Chunk"] : null,
+        allowedEdgeTypes: null,
+        allowedPolarities: null,
+        partitionFilter: "B",
+        layerFilter: null,
+      },
     },
-  },
-  {
-    id: "theoretical_core",
-    name: "Theoretical Postulates (A)",
-    category: "partition",
-    badge: "M",
-    description:
-      "Theoretical hypotheses, latent constructs, and core systemic laws (partition A).",
-    mask: {
-      lensId: "theoretical_core",
-      theoryId: null,
-      allowedNodeTypes: ["TheoreticalHypothesis", "CoreExpansion", "Concept"],
-      allowedEdgeTypes: null,
-      allowedPolarities: null,
-      partitionFilter: "A",
-      layerFilter: [2, 3],
+    {
+      id: "theoretical_core",
+      name: "Theoretical Postulates (A)",
+      category: "partition",
+      badge: "M",
+      description:
+        "Theoretical hypotheses, latent constructs, and core systemic laws (partition A).",
+      mask: {
+        lensId: "theoretical_core",
+        theoryId: null,
+        allowedNodeTypes:
+          partitionAComponents.length > 0 ? [...partitionAComponents, "Concept"] : null,
+        allowedEdgeTypes: null,
+        allowedPolarities: null,
+        partitionFilter: "A",
+        layerFilter: [2, 3],
+      },
     },
-  },
-  {
-    id: "argument_web",
-    name: "Dialectical Argument Web",
-    category: "layer",
-    badge: "L3",
-    description:
-      "TheoryNet argument units (ADUs), inferential support, attack, and undercut relations.",
-    mask: {
-      lensId: "argument_web",
-      theoryId: null,
-      allowedNodeTypes: null,
-      allowedEdgeTypes: [
-        "SUPPORTS_ARG",
-        "ATTACKS",
-        "UNDERCUTS",
-        "SPECIALIZES",
-        "CONSTRAINS",
-        "REDUCES_TO",
-        "ENTAILS",
-        "DEDUCES",
-        "COHERES_WITH",
-        "INHIBITS",
-        "SUPPORTS",
-      ],
-      allowedPolarities: null,
-      partitionFilter: null,
-      layerFilter: [3],
+    {
+      id: "argument_web",
+      name: "Dialectical Argument Web",
+      category: "layer",
+      badge: "L3",
+      description:
+        "TheoryNet argument units (ADUs), inferential support, attack, and undercut relations.",
+      mask: {
+        lensId: "argument_web",
+        theoryId: null,
+        allowedNodeTypes: null,
+        allowedEdgeTypes:
+          argumentRelationTypes.length > 0
+            ? [...argumentRelationTypes, "SUPPORTS"]
+            : null,
+        allowedPolarities: null,
+        partitionFilter: null,
+        layerFilter: [3],
+      },
     },
-  },
-  {
-    id: "knowledge_graph",
-    name: "Entity Knowledge Graph",
-    category: "layer",
-    badge: "L2",
-    description: "Extracted named entities, academic concepts, and domain relationships.",
-    mask: {
-      lensId: "knowledge_graph",
-      theoryId: null,
-      allowedNodeTypes: null,
-      allowedEdgeTypes: null,
-      allowedPolarities: null,
-      partitionFilter: null,
-      layerFilter: [2],
+    {
+      id: "knowledge_graph",
+      name: "Entity Knowledge Graph",
+      category: "layer",
+      badge: "L2",
+      description: "Extracted named entities, academic concepts, and domain relationships.",
+      mask: {
+        lensId: "knowledge_graph",
+        theoryId: null,
+        allowedNodeTypes: null,
+        allowedEdgeTypes: null,
+        allowedPolarities: null,
+        partitionFilter: null,
+        layerFilter: [2],
+      },
     },
-  },
-  {
-    id: "bridges",
-    name: "Intertheoretical Bridges",
-    category: "layer",
-    badge: "Links",
-    description:
-      "Constraint and reduction relations bridging different theoretical frameworks.",
-    mask: {
-      lensId: "bridges",
-      theoryId: null,
-      allowedNodeTypes: null,
-      allowedEdgeTypes: ["CONSTRAINS", "REDUCES_TO", "ENTAILS", "SPECIALIZES"],
-      allowedPolarities: null,
-      partitionFilter: null,
-      layerFilter: [2, 3],
+    {
+      id: "bridges",
+      name: "Intertheoretical Bridges",
+      category: "layer",
+      badge: "Links",
+      description:
+        "Constraint and reduction relations bridging different theoretical frameworks.",
+      mask: {
+        lensId: "bridges",
+        theoryId: null,
+        allowedNodeTypes: null,
+        allowedEdgeTypes: ["CONSTRAINS", "REDUCES_TO", "ENTAILS", "SPECIALIZES"],
+        allowedPolarities: null,
+        partitionFilter: null,
+        layerFilter: [2, 3],
+      },
     },
-  },
-];
+  ];
+}
+
+export const CURATED_LENSES: CuratedLens[] = buildCuratedLenses();
 
 /**
  * Dynamically extract active Theory-Elements (Phi_spec) from graph data.

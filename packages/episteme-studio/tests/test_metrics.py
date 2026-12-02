@@ -442,3 +442,68 @@ async def test_epistemetrics_components_betweenness_and_eigenvector() -> None:
     assert eig_res.metric_id == "eigenvector_global"
     assert eig_res.summary["engine"] == "epistemetrics"
     assert len(eig_res.affected_nodes) == len(graph.nodes)
+
+
+def test_compute_local_gradual_strength_respects_custom_schema_mapper() -> None:
+    """Local QBAF polarity resolution uses injected SchemaMapper and treats CONTAINS as neutral."""
+    from episteme_contracts.schema import SchemaConfig
+    from episteme_studio.adapters.schema_mapper import SchemaMapper
+
+    nodes = [
+        StudioNode(
+            id="A", layer=Layer.L3, type="Hypothesis", label="A", base_score=0.8
+        ),
+        StudioNode(
+            id="C", layer=Layer.L1, type="Chunk", label="Chunk 1", base_score=0.9
+        ),
+        StudioNode(
+            id="F", layer=Layer.L3, type="Hypothesis", label="Focus", base_score=0.5
+        ),
+    ]
+    edges = [
+        StudioEdge(
+            id="e_custom",
+            source="A",
+            target="F",
+            type="WIDERSPRICHT",
+            layer=Layer.L3,
+            polarity=None,
+            weight=1.0,
+        ),
+        StudioEdge(
+            id="e_contains",
+            source="C",
+            target="F",
+            type="CONTAINS",
+            layer=Layer.L1,
+            polarity=None,
+            weight=1.0,
+        ),
+    ]
+    graph = GraphView(
+        nodes=nodes,
+        edges=edges,
+        source="fixture",
+        graph_version="custom-schema-v1",
+        schema_version="custom",
+    )
+    custom_mapper = SchemaMapper(
+        schema=SchemaConfig(
+            argument_relation_types=["STUERZT"],
+            relation_polarities={"STUERZT": -1},
+        ),
+        predicate_aliases={"WIDERSPRICHT": {"polarity": -1, "canonical": "STUERZT"}},
+    )
+
+    result = compute_local_gradual_strength(
+        graph=graph,
+        focus_node_id="F",
+        schema_mapper=custom_mapper,
+    )
+    edge_by_id = {e.relationship_id: e for e in result.affected_edges}
+    assert edge_by_id["e_custom"].polarity == -1
+    assert edge_by_id["e_custom"].role == "attack"
+    assert edge_by_id["e_contains"].polarity == 0
+    assert edge_by_id["e_contains"].role == "neutral"
+    # Attack reduces focus strength below prior 0.5, while neutral CONTAINS adds no support
+    assert result.result_value < 0.5

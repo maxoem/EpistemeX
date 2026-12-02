@@ -1,13 +1,6 @@
 import React, {useMemo, useState} from "react";
 import {Plus, Search, X} from "lucide-react";
-import {
-    DEFAULT_COMPONENT_PARTITIONS,
-    DEFAULT_L2_NODE_DEFINITIONS,
-    DEFAULT_L2_RELATION_DEFINITIONS,
-    DEFAULT_L3_ARGUMENT_RELATION_DEFINITIONS,
-    DEFAULT_L3_COMPONENT_DEFINITIONS,
-    DEFAULT_RELATION_POLARITIES,
-} from "../../constants";
+import {useEngineSettingsStore} from "../../../../store/engineSettingsStore";
 import {SchemaFilterState} from "../../types";
 
 interface EpistemicSchemaViewProps {
@@ -35,25 +28,27 @@ export const EpistemicSchemaView: React.FC<EpistemicSchemaViewProps> = ({
   const [schemaActiveTab, setSchemaActiveTab] = useState<SchemaFilterState["activeTab"]>("all");
   const [schemaFilterText, setSchemaFilterText] = useState<string>("");
 
+  const runtimeSchema = useEngineSettingsStore((s) => s.schema);
+
   // Schema state
   const activeNodeTypes: string[] =
     patch["graph_schema.node_types"] ||
     configValues?.["graph_schema.node_types"] ||
-    Object.keys(DEFAULT_L2_NODE_DEFINITIONS);
+    runtimeSchema.node_types;
 
   const activeRelationTypes: string[] =
     patch["graph_schema.relation_types"] ||
     configValues?.["graph_schema.relation_types"] ||
-    Object.keys(DEFAULT_L2_RELATION_DEFINITIONS);
+    runtimeSchema.relation_types;
 
   const activeNodeDefinitions: Record<string, string> = {
-    ...DEFAULT_L2_NODE_DEFINITIONS,
+    ...runtimeSchema.node_definitions,
     ...(configValues?.["graph_schema.node_definitions"] || {}),
     ...(patch["graph_schema.node_definitions"] || {}),
   };
 
   const activeRelationDefinitions: Record<string, string> = {
-    ...DEFAULT_L2_RELATION_DEFINITIONS,
+    ...runtimeSchema.relation_definitions,
     ...(configValues?.["graph_schema.relation_definitions"] || {}),
     ...(patch["graph_schema.relation_definitions"] || {}),
   };
@@ -61,16 +56,16 @@ export const EpistemicSchemaView: React.FC<EpistemicSchemaViewProps> = ({
   const activeComponentTypes: string[] =
     patch["graph_schema.component_types"] ||
     configValues?.["graph_schema.component_types"] ||
-    Object.keys(DEFAULT_L3_COMPONENT_DEFINITIONS);
+    runtimeSchema.component_types;
 
   const activeComponentDefinitions: Record<string, string> = {
-    ...DEFAULT_L3_COMPONENT_DEFINITIONS,
+    ...runtimeSchema.component_definitions,
     ...(configValues?.["graph_schema.component_definitions"] || {}),
     ...(patch["graph_schema.component_definitions"] || {}),
   };
 
   const activeComponentPartitions: Record<string, string> = {
-    ...DEFAULT_COMPONENT_PARTITIONS,
+    ...runtimeSchema.component_partitions,
     ...(configValues?.["graph_schema.component_partitions"] || {}),
     ...(patch["graph_schema.component_partitions"] || {}),
   };
@@ -78,16 +73,16 @@ export const EpistemicSchemaView: React.FC<EpistemicSchemaViewProps> = ({
   const activeArgumentRelationTypes: string[] =
     patch["graph_schema.argument_relation_types"] ||
     configValues?.["graph_schema.argument_relation_types"] ||
-    Object.keys(DEFAULT_L3_ARGUMENT_RELATION_DEFINITIONS);
+    runtimeSchema.argument_relation_types;
 
   const activeArgumentRelationDefinitions: Record<string, string> = {
-    ...DEFAULT_L3_ARGUMENT_RELATION_DEFINITIONS,
+    ...runtimeSchema.argument_relation_definitions,
     ...(configValues?.["graph_schema.argument_relation_definitions"] || {}),
     ...(patch["graph_schema.argument_relation_definitions"] || {}),
   };
 
   const activeRelationPolarities: Record<string, number> = {
-    ...DEFAULT_RELATION_POLARITIES,
+    ...runtimeSchema.relation_polarities,
     ...(configValues?.["graph_schema.relation_polarities"] || {}),
     ...(patch["graph_schema.relation_polarities"] || {}),
   };

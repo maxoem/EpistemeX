@@ -25,7 +25,7 @@ Unlike conventional RAG pipelines or flat `(subject, predicate, object)` knowled
 2. **Layer 2 — Context-Disambiguated Entity-Relation Graph:** Polysemy-aware entity resolution (`EntityConception`), latent consolidation, and cross-document dense retrieval + reranking.
 3. **Layer 3 — Defeasible Argument Hypergraph (`TheoryNet`):** Directed support/attack/undercut hyperedges, perspective/modal scoping (`asserted`, `attributed`, `suppositional`, `historical`), and continuous bipolar argumentation equilibrium (`D-QBAF`).
 
-Under the hood, the runtime executes an **8-stage forward DAG** (`1, 2, 3, 3b, 4, 4b, 5, 6`) followed by pluggable **`PostForwardStage`** plugins (`Theoretical Enrichment`, `Closed-Loop Refinement`, and opt-in formal/world-model stages) backed by `ManifestTracker` SHA-256 lineage caching and batched Neo4j projection.
+Under the hood, the runtime executes an **8-stage forward DAG** (`1, 2, 3, 3b, 4, 4b, 5, 6` with optional `Theoretical Enrichment` DAG extension) followed by pluggable **`PostForwardStage`** plugins (`ClosedLoopRefinementStage` and opt-in formal/world-model stages) backed by offline-first `ManifestTracker` SHA-256 lineage caching, JSON artifact/manifest stores, and optional batched Neo4j projection (`[neo4j]`).
 
 ---
 
@@ -60,7 +60,7 @@ The documentation is organized into **5 top-level sections** (Home plus 4 Diáta
 
     ---
 
-    Contract-first workspace layout, 5-service `ArtifactExecutionEngine`, **26+ Architecture Decision Records (ADRs)**, and per-package API specs.
+    Contract-first workspace layout, 5-service `ArtifactExecutionEngine`, **26 Architecture Decision Records (ADRs)**, and per-package API specs.
 
     - [System Architecture Overview](architecture/overview.md){ data-preview }
     - [Artifact & Run Model](architecture/artifact_run_model.md){ data-preview }
@@ -94,7 +94,8 @@ flowchart TD
 
     Pipeline --> Contracts
     Pipeline --> Metrics
+    Metrics -.->|"optional [contracts]"| Contracts
     Studio --> Contracts
-    Studio --> Pipeline
+    Studio -.->|"optional [worker]"| Pipeline
     Studio --> Metrics
 ```

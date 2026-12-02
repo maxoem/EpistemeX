@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from enum import StrEnum
-from typing import Literal
+from enum import Enum, StrEnum
+from typing import Literal, cast
 
 from pydantic import BaseModel, Field
 
@@ -41,19 +41,6 @@ POLARITY_OVERRIDE_TOKENS: dict[str, int] = {
     "NEUTRAL": 0,
 }
 
-L2_NODE_TYPES: list[str] = ["Concept", "Person", "Work", "Theory", "Institution"]
-
-L2_RELATION_TYPES: list[str] = [
-    "RELATED_TO",
-    "INSTANCE_OF",
-    "PART_OF",
-    "SUBCLASS_OF",
-    "SUPPORTS",
-    "REFUTES",
-    "IMPLIES",
-    "CONTRADICTS",
-]
-
 L2_NODE_DEFINITIONS: dict[str, str] = {
     "Concept": "Abstract idea, category, mental construct, or theoretical term (e.g. 'Justified True Belief', 'Working Memory').",
     "Person": "Individual thinker, scientist, philosopher, author, or historical figure (e.g. 'Edmund Gettier', 'Immanuel Kant').",
@@ -61,6 +48,8 @@ L2_NODE_DEFINITIONS: dict[str, str] = {
     "Theory": "Cohesive conceptual framework, formal model, doctrine, or system (e.g. 'Classical Theory of Knowledge', 'Behaviorism').",
     "Institution": "Academic school, university, research group, movement, or organization (e.g. 'Vienna Circle', 'Harvard University').",
 }
+
+L2_NODE_TYPES: list[str] = list(L2_NODE_DEFINITIONS.keys())
 
 L2_RELATION_DEFINITIONS: dict[str, str] = {
     "RELATED_TO": "General associative semantic connection between entities.",
@@ -73,25 +62,7 @@ L2_RELATION_DEFINITIONS: dict[str, str] = {
     "CONTRADICTS": "Direct propositional inconsistency or mutual exclusivity.",
 }
 
-L3_COMPONENT_TYPES: list[str] = [
-    "ObservationUnit",
-    "EmpiricalStatement",
-    "TheoreticalHypothesis",
-    "CoreExpansion",
-]
-L3_RELATION_TYPES: list[str] = [
-    "ATTACKS",
-    "SUPPORTS_ARG",
-    "UNDERCUTS",
-    "BACKS",
-    "SPECIALIZES",
-    "CONSTRAINS",
-    "REDUCES_TO",
-    "ENTAILS",
-    "DEDUCES",
-    "COHERES_WITH",
-    "INHIBITS",
-]
+L2_RELATION_TYPES: list[str] = list(L2_RELATION_DEFINITIONS.keys())
 
 L3_COMPONENT_DEFINITIONS: dict[str, str] = {
     "ObservationUnit": "Singular or localized statements containing exclusively observational terms. Act as raw data nodes.",
@@ -99,6 +70,8 @@ L3_COMPONENT_DEFINITIONS: dict[str, str] = {
     "TheoreticalHypothesis": "Statements containing theoretical concepts or whose quantifiers have theoretical scope. These represent core laws or abstract hypotheses.",
     "CoreExpansion": "Special auxiliary laws and constraints that form a shifting superstructure around the stable theory core.",
 }
+
+L3_COMPONENT_TYPES: list[str] = list(L3_COMPONENT_DEFINITIONS.keys())
 
 L3_RELATION_DEFINITIONS: dict[str, str] = {
     "ATTACKS": "Argument component attacks another (critical relationship).",
@@ -113,6 +86,8 @@ L3_RELATION_DEFINITIONS: dict[str, str] = {
     "COHERES_WITH": "Positive (excitatory) connections between hypotheses that explain evidence, or co-hypotheses that jointly explain a fact.",
     "INHIBITS": "Negative (inhibitory) weights representing incoherence between logically contradictory or competing hypotheses.",
 }
+
+L3_RELATION_TYPES: list[str] = list(L3_RELATION_DEFINITIONS.keys())
 
 RELATION_POLARITIES: dict[str, int] = {
     "RELATED_TO": 0,
@@ -160,18 +135,179 @@ COMPONENT_PARTITION_ALIASES: dict[str, str] = {
     "Datum": "B",
 }
 
-SCOPE_TYPES: list[str] = [
-    "Essentieller Allsatz",
-    "Lokalisierter Allsatz",
-    "Lokalisierter Existenzsatz",
-    "Statistischer/probabilistischer Allsatz",
-    "Existenzsatz",
+
+class ScopeType(str, Enum):
+    """Structuralist scope type taxonomy grounded in Schurz (2014).
+
+    Classifies theoretical propositions by logical and empirical quantifier scope.
+    """
+
+    ESSENTIELLER_ALLSATZ = "Essentieller Allsatz"
+    LOKALISIERTER_ALLSATZ = "Lokalisierter Allsatz"
+    LOKALISIERTER_EXISTENZSATZ = "Lokalisierter Existenzsatz"
+    STATISTISCHER_ALLSATZ = "Statistischer/probabilistischer Allsatz"
+    EXISTENZSATZ = "Existenzsatz"
+
+    @classmethod
+    def from_str(cls, val: str | ScopeType | None) -> ScopeType | None:
+        """Parse or normalize a string or existing ScopeType into a canonical ScopeType.
+
+        Parameters
+        ----------
+        val : str or ScopeType or None
+            Raw or candidate scope type string.
+
+        Returns
+        -------
+        ScopeType or None
+            Canonical ScopeType enum member, or None if unparseable/empty.
+        """
+        if val is None:
+            return None
+        if isinstance(val, cls):
+            return val
+        s = str(val).strip()
+        if not s:
+            return None
+        for member in cls:
+            if s.lower() == member.value.lower() or s.lower() == member.name.lower():
+                return member
+        norm = s.upper().replace(" ", "_").replace("-", "_").replace("/", "_")
+        if "ESSENTIELL" in norm and "ALLSATZ" in norm:
+            return cls.ESSENTIELLER_ALLSATZ
+        if "LOKALISIERT" in norm and "ALLSATZ" in norm:
+            return cls.LOKALISIERTER_ALLSATZ
+        if "LOKALISIERT" in norm and "EXISTENZSATZ" in norm:
+            return cls.LOKALISIERTER_EXISTENZSATZ
+        if "STATISTISCH" in norm or "PROBABILISTISCH" in norm:
+            return cls.STATISTISCHER_ALLSATZ
+        if "EXISTENZSATZ" in norm:
+            return cls.EXISTENZSATZ
+        return None
+
+
+class EpistemicStatus(str, Enum):
+    """Structuralist epistemic status taxonomy grounded in Schurz (2014).
+
+    Distinguishes analytic / nomological necessity from empirical / synthetic contingency.
+    """
+
+    ANALYTISCH = "Analytisch"
+    SYNTHETISCH = "Synthetisch"
+
+    @classmethod
+    def from_str(cls, val: str | EpistemicStatus | None) -> EpistemicStatus | None:
+        """Parse or normalize a string or existing EpistemicStatus into a canonical EpistemicStatus.
+
+        Parameters
+        ----------
+        val : str or EpistemicStatus or None
+            Raw or candidate epistemic status string.
+
+        Returns
+        -------
+        EpistemicStatus or None
+            Canonical EpistemicStatus enum member, or None if unparseable/empty.
+        """
+        if val is None:
+            return None
+        if isinstance(val, cls):
+            return val
+        s = str(val).strip()
+        if not s:
+            return None
+        for member in cls:
+            if s.lower() == member.value.lower() or s.lower() == member.name.lower():
+                return member
+        norm = s.upper().replace(" ", "_").replace("-", "_")
+        if "ANALYT" in norm:
+            return cls.ANALYTISCH
+        if "SYNTHET" in norm:
+            return cls.SYNTHETISCH
+        return None
+
+
+IntensionalModeLiteral = Literal[
+    "asserted", "attributed", "suppositional", "historical"
 ]
 
-EPISTEMIC_STATUSES: list[str] = [
-    "Analytisch",
-    "Synthetisch",
-]
+
+class IntensionalMode(str, Enum):
+    """Intensional and perspectival scoping mode for propositions (Layer 3).
+
+    Distinguishes genuine authorial assertions from exegetical attributions,
+    counterfactual/*Reductio* suppositions, and historical background contexts
+    to prevent epistemic scope pollution in D-QBAF evaluation.
+    """
+
+    ASSERTED = "asserted"
+    ATTRIBUTED = "attributed"
+    SUPPOSITIONAL = "suppositional"
+    HISTORICAL = "historical"
+
+    @classmethod
+    def from_str(cls, val: object) -> IntensionalMode:
+        """Parse or normalize an intensional mode label into a canonical member.
+
+        Parameters
+        ----------
+        val : object
+            Raw or candidate intensional mode value.
+
+        Returns
+        -------
+        IntensionalMode
+            Normalized mode member, defaulting to ``IntensionalMode.ASSERTED``.
+        """
+        if val is None:
+            return cls.ASSERTED
+        if isinstance(val, cls):
+            return val
+        s = str(val).strip().lower().replace("-", "_").replace(" ", "_")
+        if not s:
+            return cls.ASSERTED
+        for member in cls:
+            if s == member.value or s == member.name.lower():
+                return member
+        if any(
+            k in s
+            for k in ("suppos", "reductio", "counterfactual", "hypothesized", "assum")
+        ):
+            return cls.SUPPOSITIONAL
+        if any(
+            k in s
+            for k in ("attrib", "exeget", "opponent", "report", "cited", "interlocutor")
+        ):
+            return cls.ATTRIBUTED
+        if any(k in s for k in ("histor", "archiv", "background", "chronolog")):
+            return cls.HISTORICAL
+        if any(k in s for k in ("assert", "author")):
+            return cls.ASSERTED
+        return cls.ASSERTED
+
+    @classmethod
+    def normalize_literal(cls, val: object) -> IntensionalModeLiteral:
+        """Normalize any candidate value into a canonical ``IntensionalModeLiteral``.
+
+        Parameters
+        ----------
+        val : object
+            Raw or candidate intensional mode value.
+
+        Returns
+        -------
+        IntensionalModeLiteral
+            Canonical string literal corresponding to the normalized
+            :class:`IntensionalMode` member.
+        """
+        return cast(IntensionalModeLiteral, cls.from_str(val).value)
+
+
+SCOPE_TYPES: list[str] = [m.value for m in ScopeType]
+
+EPISTEMIC_STATUSES: list[str] = [m.value for m in EpistemicStatus]
+
+INTENSIONAL_MODES: list[str] = [m.value for m in IntensionalMode]
 
 
 class SchemaConfig(BaseModel):
