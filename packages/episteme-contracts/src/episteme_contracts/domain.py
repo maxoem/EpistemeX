@@ -1,10 +1,17 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from enum import Enum, StrEnum
+from enum import StrEnum
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
+
+from episteme_contracts.schema import (
+    EpistemicStatus,
+    IntensionalMode,
+    IntensionalModeLiteral,
+    ScopeType,
+)
 
 
 class GlobalStructuralAnchor(BaseModel):
@@ -267,151 +274,6 @@ class TenabilityResult(BaseModel):
     anomalies: list[str] = Field(default_factory=list)
 
 
-class ScopeType(str, Enum):
-    """Structuralist scope type taxonomy grounded in Schurz (2014).
-
-    Classifies theoretical propositions by logical and empirical quantifier scope.
-    """
-
-    ESSENTIELLER_ALLSATZ = "Essentieller Allsatz"
-    LOKALISIERTER_ALLSATZ = "Lokalisierter Allsatz"
-    LOKALISIERTER_EXISTENZSATZ = "Lokalisierter Existenzsatz"
-    STATISTISCHER_ALLSATZ = "Statistischer/probabilistischer Allsatz"
-    EXISTENZSATZ = "Existenzsatz"
-
-    @classmethod
-    def from_str(cls, val: str | ScopeType | None) -> ScopeType | None:
-        """Parse or normalize a string or existing ScopeType into a canonical ScopeType.
-
-        Parameters
-        ----------
-        val : str or ScopeType or None
-            Raw or candidate scope type string.
-
-        Returns
-        -------
-        ScopeType or None
-            Canonical ScopeType enum member, or None if unparseable/empty.
-        """
-        if val is None:
-            return None
-        if isinstance(val, cls):
-            return val
-        s = str(val).strip()
-        if not s:
-            return None
-        for member in cls:
-            if s.lower() == member.value.lower() or s.lower() == member.name.lower():
-                return member
-        norm = s.upper().replace(" ", "_").replace("-", "_").replace("/", "_")
-        if "ESSENTIELL" in norm and "ALLSATZ" in norm:
-            return cls.ESSENTIELLER_ALLSATZ
-        if "LOKALISIERT" in norm and "ALLSATZ" in norm:
-            return cls.LOKALISIERTER_ALLSATZ
-        if "LOKALISIERT" in norm and "EXISTENZSATZ" in norm:
-            return cls.LOKALISIERTER_EXISTENZSATZ
-        if "STATISTISCH" in norm or "PROBABILISTISCH" in norm:
-            return cls.STATISTISCHER_ALLSATZ
-        if "EXISTENZSATZ" in norm:
-            return cls.EXISTENZSATZ
-        return None
-
-
-class EpistemicStatus(str, Enum):
-    """Structuralist epistemic status taxonomy grounded in Schurz (2014).
-
-    Distinguishes analytic / nomological necessity from empirical / synthetic contingency.
-    """
-
-    ANALYTISCH = "Analytisch"
-    SYNTHETISCH = "Synthetisch"
-
-    @classmethod
-    def from_str(cls, val: str | EpistemicStatus | None) -> EpistemicStatus | None:
-        """Parse or normalize a string or existing EpistemicStatus into a canonical EpistemicStatus.
-
-        Parameters
-        ----------
-        val : str or EpistemicStatus or None
-            Raw or candidate epistemic status string.
-
-        Returns
-        -------
-        EpistemicStatus or None
-            Canonical EpistemicStatus enum member, or None if unparseable/empty.
-        """
-        if val is None:
-            return None
-        if isinstance(val, cls):
-            return val
-        s = str(val).strip()
-        if not s:
-            return None
-        for member in cls:
-            if s.lower() == member.value.lower() or s.lower() == member.name.lower():
-                return member
-        norm = s.upper().replace(" ", "_").replace("-", "_")
-        if "ANALYT" in norm:
-            return cls.ANALYTISCH
-        if "SYNTHET" in norm:
-            return cls.SYNTHETISCH
-        return None
-
-
-class IntensionalMode(str, Enum):
-    """Intensional and perspectival scoping mode for propositions (Layer 3).
-
-    Distinguishes genuine authorial assertions from exegetical attributions,
-    counterfactual/*Reductio* suppositions, and historical background contexts
-    to prevent epistemic scope pollution in D-QBAF evaluation.
-    """
-
-    ASSERTED = "asserted"
-    ATTRIBUTED = "attributed"
-    SUPPOSITIONAL = "suppositional"
-    HISTORICAL = "historical"
-
-    @classmethod
-    def from_str(cls, val: str | IntensionalMode | None) -> IntensionalMode:
-        """Parse or normalize an intensional mode label into a canonical member.
-
-        Parameters
-        ----------
-        val : str or IntensionalMode or None
-            Raw or candidate intensional mode value.
-
-        Returns
-        -------
-        IntensionalMode
-            Normalized mode member, defaulting to ``IntensionalMode.ASSERTED``.
-        """
-        if val is None:
-            return cls.ASSERTED
-        if isinstance(val, cls):
-            return val
-        s = str(val).strip().lower().replace("-", "_").replace(" ", "_")
-        if not s:
-            return cls.ASSERTED
-        for member in cls:
-            if s == member.value or s == member.name.lower():
-                return member
-        if any(
-            k in s
-            for k in ("suppos", "reductio", "counterfactual", "hypothesized", "assum")
-        ):
-            return cls.SUPPOSITIONAL
-        if any(
-            k in s
-            for k in ("attrib", "exeget", "opponent", "report", "cited", "interlocutor")
-        ):
-            return cls.ATTRIBUTED
-        if any(k in s for k in ("histor", "archiv", "background", "chronolog")):
-            return cls.HISTORICAL
-        if any(k in s for k in ("assert", "author")):
-            return cls.ASSERTED
-        return cls.ASSERTED
-
-
 class TheoryAtom(BaseModel):
     """Propositional claim, hypothesis, axiom, or observation unit (Layer 3).
 
@@ -496,9 +358,7 @@ class TheoryAtom(BaseModel):
         ge=0.0,
         description="Keynes-Gardenfors epistemic weight volatility V(a)",
     )
-    intensional_mode: Literal[
-        "asserted", "attributed", "suppositional", "historical"
-    ] = Field(
+    intensional_mode: IntensionalModeLiteral = Field(
         default="asserted",
         description="Intensional context scope ('asserted', 'attributed', 'suppositional', or 'historical').",
     )
@@ -518,18 +378,9 @@ class TheoryAtom(BaseModel):
 
     @field_validator("intensional_mode", mode="before")
     @classmethod
-    def normalize_intensional_mode(
-        cls, v: Any
-    ) -> Literal["asserted", "attributed", "suppositional", "historical"]:
+    def normalize_intensional_mode(cls, v: Any) -> IntensionalModeLiteral:
         """Normalize intensional_mode via IntensionalMode enum."""
-        normalized = IntensionalMode.from_str(v).value
-        if normalized == "attributed":
-            return "attributed"
-        if normalized == "suppositional":
-            return "suppositional"
-        if normalized == "historical":
-            return "historical"
-        return "asserted"
+        return IntensionalMode.normalize_literal(v)
 
     @field_validator("scope_type", mode="before")
     @classmethod

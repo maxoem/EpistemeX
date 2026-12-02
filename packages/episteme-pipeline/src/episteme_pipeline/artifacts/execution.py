@@ -34,6 +34,7 @@ from episteme_contracts.domain import (
 )
 from episteme_contracts.protocols.phase import PipelineInput
 from episteme_contracts.runs import RunManifest
+from episteme_contracts.schema import DEFAULT_SCHEMA, SchemaConfig
 
 from episteme_pipeline.artifacts.builders import parse_mention_id
 from episteme_pipeline.artifacts.models import (
@@ -752,9 +753,13 @@ def _populate_canonical_l3(view: EpistemicStateView) -> None:
         view.canonical_theory_relations = canon_rels
 
 
-def _full_state_kwargs(collection: ArtifactCollection) -> dict[str, Any]:
+def _full_state_kwargs(
+    collection: ArtifactCollection,
+    *,
+    schema: SchemaConfig | None = None,
+) -> dict[str, Any]:
     """Assemble full cumulative L1–L4 state plus hydrated epistemic deficits."""
-    p4 = Phase4ArtifactsView.from_collection(collection)
+    p4 = Phase4ArtifactsView.from_collection(collection, schema=schema)
     deficits, deficit_ids = _extract_epistemic_deficits(collection)
     return {
         "documents": p4.documents,
@@ -838,20 +843,27 @@ class EpistemicStateView:
     consumed_artifact_ids: list[str] = field(default_factory=list)
 
     @classmethod
-    def from_collection(cls, collection: ArtifactCollection) -> EpistemicStateView:
+    def from_collection(
+        cls,
+        collection: ArtifactCollection,
+        *,
+        schema: SchemaConfig | None = None,
+    ) -> EpistemicStateView:
         """Hydrate a full cumulative :class:`EpistemicStateView` including deficits.
 
         Parameters
         ----------
         collection : ArtifactCollection
             Run artifact collection to hydrate from.
+        schema : SchemaConfig or None, optional
+            Active schema configuration forwarded to Layer-3 hydration.
 
         Returns
         -------
         EpistemicStateView
             Hydrated cumulative state view with canonical L2/L3 state and deficits.
         """
-        return cls(**_full_state_kwargs(collection))
+        return cls(**_full_state_kwargs(collection, schema=schema))
 
     def to_domain_deficits(self) -> list[EpistemicDeficit]:
         """Convert hydrated deficit payloads into domain :class:`EpistemicDeficit` models.
@@ -1098,8 +1110,14 @@ class Phase1ArtifactsView(EpistemicStateView):
     allowed_kinds = _allowed_kinds
 
     @classmethod
-    def from_collection(cls, collection: ArtifactCollection) -> Phase1ArtifactsView:
+    def from_collection(
+        cls,
+        collection: ArtifactCollection,
+        *,
+        schema: SchemaConfig | None = None,
+    ) -> Phase1ArtifactsView:
         """Hydrate a :class:`Phase1ArtifactsView` from an :class:`ArtifactCollection`."""
+        _ = schema
         documents, chunks, consumed_ids = _extract_l1_state(collection)
         return cls(
             documents=documents,
@@ -1123,8 +1141,14 @@ class Phase2ArtifactsView(EpistemicStateView):
     allowed_kinds = _allowed_kinds
 
     @classmethod
-    def from_collection(cls, collection: ArtifactCollection) -> Phase2ArtifactsView:
+    def from_collection(
+        cls,
+        collection: ArtifactCollection,
+        *,
+        schema: SchemaConfig | None = None,
+    ) -> Phase2ArtifactsView:
         """Hydrate a canonicalized :class:`Phase2ArtifactsView` from ``collection``."""
+        _ = schema
         documents, chunks, l1_ids = _extract_l1_state(collection)
         (
             entities,
@@ -1163,8 +1187,14 @@ class Phase3ArtifactsView(EpistemicStateView):
     allowed_kinds = _allowed_kinds
 
     @classmethod
-    def from_collection(cls, collection: ArtifactCollection) -> Phase3ArtifactsView:
+    def from_collection(
+        cls,
+        collection: ArtifactCollection,
+        *,
+        schema: SchemaConfig | None = None,
+    ) -> Phase3ArtifactsView:
         """Hydrate a cumulative :class:`Phase3ArtifactsView` from ``collection``."""
+        _ = schema
         documents, chunks, l1_ids = _extract_l1_state(collection)
         (
             entities,
@@ -1236,8 +1266,28 @@ class Phase4ArtifactsView(EpistemicStateView):
         _populate_canonical_l3(self)
 
     @classmethod
-    def from_collection(cls, collection: ArtifactCollection) -> Phase4ArtifactsView:
-        """Hydrate a cumulative :class:`Phase4ArtifactsView` from ``collection``."""
+    def from_collection(
+        cls,
+        collection: ArtifactCollection,
+        *,
+        schema: SchemaConfig | None = None,
+    ) -> Phase4ArtifactsView:
+        """Hydrate a cumulative :class:`Phase4ArtifactsView` from ``collection``.
+
+        Parameters
+        ----------
+        collection : ArtifactCollection
+            Artifact collection produced by Phases 1–4.
+        schema : SchemaConfig or None, optional
+            Active schema configuration used to identify empirical observation
+            component types during enrichment fallback. Defaults to
+            ``DEFAULT_SCHEMA``.
+
+        Returns
+        -------
+        Phase4ArtifactsView
+            Hydrated cumulative Layer-1/2/3 view.
+        """
         p3 = Phase3ArtifactsView.from_collection(collection)
 
         components: list[TheoryAtom] = []
@@ -1304,10 +1354,15 @@ class Phase4ArtifactsView(EpistemicStateView):
                         updated_rels.append(rel)
                 relations = updated_rels
 
+            active_schema = schema or DEFAULT_SCHEMA
             updated_atoms: list[TheoryAtom] = []
             for atom in components:
                 enr_match = atom_enrichment_map.get(atom.id)
-                if enr_match is None and atom.component_type != "ObservationUnit":
+                if (
+                    enr_match is None
+                    and active_schema.resolve_component_partition(atom.component_type)
+                    != "B"
+                ):
                     enr_match = cluster_enrichment_map.get(
                         f"cluster-{atom.source_chunk_id}"
                     )
@@ -1380,9 +1435,13 @@ class TheoreticalEnrichmentArtifactsView:
 
     @classmethod
     def from_collection(
-        cls, collection: ArtifactCollection
+        cls,
+        collection: ArtifactCollection,
+        *,
+        schema: SchemaConfig | None = None,
     ) -> TheoreticalEnrichmentArtifactsView:
         """Construct the view from an artifact collection."""
+        _ = schema
         enrichments: list[TheoreticalEnrichmentArtifact] = []
         consumed_ids: list[str] = []
         for artifact in collection.of_kind(*cls._allowed_kinds, latest_only=True):
@@ -1414,7 +1473,10 @@ class EpistemicDeficitArtifactsView(EpistemicStateView):
 
     @classmethod
     def from_collection(
-        cls, collection: ArtifactCollection
+        cls,
+        collection: ArtifactCollection,
+        *,
+        schema: SchemaConfig | None = None,
     ) -> EpistemicDeficitArtifactsView:
         """Hydrate an :class:`EpistemicDeficitArtifactsView` from ``collection``.
 
@@ -1422,13 +1484,15 @@ class EpistemicDeficitArtifactsView(EpistemicStateView):
         ----------
         collection : ArtifactCollection
             Run artifact collection containing L1–L4 and epistemic deficit artifacts.
+        schema : SchemaConfig or None, optional
+            Active schema configuration forwarded to Layer-3 hydration.
 
         Returns
         -------
         EpistemicDeficitArtifactsView
             Hydrated refinement view.
         """
-        return cls(**_full_state_kwargs(collection))
+        return cls(**_full_state_kwargs(collection, schema=schema))
 
 
 @dataclass(slots=True)

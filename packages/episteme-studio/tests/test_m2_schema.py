@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import pytest
-from episteme_contracts.schema import SchemaConfig
+from episteme_contracts.schema import SchemaConfig, StructuralRelationType
 from episteme_studio.adapters.schema_mapper import SchemaMapper
 from episteme_studio.app import create_app
+from episteme_studio.domain.graph import Layer
 from episteme_studio.settings import StudioSettings
 from httpx import ASGITransport, AsyncClient
 
@@ -103,3 +104,32 @@ def test_custom_schema_override() -> None:
     assert mapper.resolve_polarity("BESTAETIGT") == 1
     assert mapper.resolve_polarity("OTHER") is None
     assert mapper.resolve_partition("DataAtom") == "B"
+
+
+def test_schema_mapper_resolve_edge_layer() -> None:
+    """Edge layer resolution handles L1 structural, L3 argument, and endpoint-scoped SUPPORTS."""
+    mapper = SchemaMapper()
+
+    assert mapper.resolve_edge_layer(StructuralRelationType.CONTAINS.value) == Layer.L1
+    assert mapper.resolve_edge_layer("NEXT_CHUNK") == Layer.L1
+    assert mapper.resolve_edge_layer("SUPPORTS_ARG") == Layer.L3
+    assert mapper.resolve_edge_layer("PART_OF_ARGUMENT") == Layer.L3
+
+    # SUPPORTS is L2 between entities, but L3 when both endpoints are L3 TheoryAtoms
+    assert mapper.resolve_edge_layer("SUPPORTS") == Layer.L2
+    assert (
+        mapper.resolve_edge_layer(
+            "SUPPORTS", source_layer=Layer.L2, target_layer=Layer.L2
+        )
+        == Layer.L2
+    )
+    assert (
+        mapper.resolve_edge_layer(
+            "SUPPORTS", source_layer=Layer.L3, target_layer=Layer.L3
+        )
+        == Layer.L3
+    )
+
+    custom_mapper = SchemaMapper(SchemaConfig(argument_relation_types=["BEGRUENDET"]))
+    assert custom_mapper.resolve_edge_layer("BEGRUENDET") == Layer.L3
+    assert custom_mapper.resolve_edge_descriptor("BEGRUENDET")["layer"] == 3

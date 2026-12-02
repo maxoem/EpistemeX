@@ -11,8 +11,12 @@ from episteme_contracts.runs import (
     InvalidationDecision,
     RunManifest,
 )
+from episteme_contracts.schema import SchemaConfig
 
-from episteme_pipeline.artifacts.execution import ArtifactCollection
+from episteme_pipeline.artifacts.execution import (
+    ArtifactCollection,
+    EpistemicStateView,
+)
 from episteme_pipeline.runtime.manifest_tracker import artifact_kind_str
 
 if TYPE_CHECKING:
@@ -102,6 +106,7 @@ class RunHydrationService:
         entry: WorkflowNode,
         pipeline_input: PipelineInput,
         previous: ArtifactCollection | None,
+        schema: SchemaConfig | None = None,
     ) -> Any:
         """Build the phase-specific input expected by ``entry.runner``.
 
@@ -113,6 +118,9 @@ class RunHydrationService:
             Original pipeline invocation input.
         previous : ArtifactCollection or None
             Artifact collection accumulated by preceding phases.
+        schema : SchemaConfig or None, optional
+            Active schema configuration forwarded to :class:`EpistemicStateView`
+            hydration.
 
         Returns
         -------
@@ -121,7 +129,12 @@ class RunHydrationService:
         """
         if entry.input_view is None:
             return pipeline_input
-        return entry.input_view.from_collection(previous or ArtifactCollection([]))
+        collection = previous or ArtifactCollection([])
+        if isinstance(entry.input_view, type) and issubclass(
+            entry.input_view, EpistemicStateView
+        ):
+            return entry.input_view.from_collection(collection, schema=schema)
+        return entry.input_view.from_collection(collection)
 
     async def reused_artifact_entries(
         self,

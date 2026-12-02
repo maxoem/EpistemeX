@@ -543,6 +543,7 @@ class Neo4jReader:
                 )
             )
 
+        node_layers = {n.id: n.layer for n in nodes}
         for row in rel_res.rows:
             source_id = str(row["source_id"])
             target_id = str(row["target_id"])
@@ -554,18 +555,11 @@ class Neo4jReader:
             if polarity is None:
                 unmapped_predicates[rel_type] = unmapped_predicates.get(rel_type, 0) + 1
 
-            edge_layer = Layer.L2
-            if rel_type in (
-                "SUPPORTS",
-                "ATTACKS",
-                "UNDERCUTS",
-                "PART_OF_ARGUMENT",
-                "CONSTRAINS",
-                "REDUCES_TO",
-            ):
-                edge_layer = Layer.L3
-            elif rel_type in ("CONTAINS", "NEXT_CHUNK", "MENTIONED_IN"):
-                edge_layer = Layer.L1
+            edge_layer = self._schema_mapper.resolve_edge_layer(
+                rel_type,
+                source_layer=node_layers.get(source_id),
+                target_layer=node_layers.get(target_id),
+            )
 
             edge_tenability = props.get("tenability")
             if edge_tenability is not None:
@@ -827,6 +821,7 @@ class Neo4jReader:
                 )
             )
 
+        node_layers = {n.id: n.layer for n in nodes}
         for row in rel_res.rows:
             source_id = str(row["source_id"])
             target_id = str(row["target_id"])
@@ -838,18 +833,11 @@ class Neo4jReader:
             if polarity is None:
                 unmapped_predicates[rel_type] = unmapped_predicates.get(rel_type, 0) + 1
 
-            edge_layer = Layer.L2
-            if rel_type in (
-                "SUPPORTS",
-                "ATTACKS",
-                "UNDERCUTS",
-                "PART_OF_ARGUMENT",
-                "CONSTRAINS",
-                "REDUCES_TO",
-            ):
-                edge_layer = Layer.L3
-            elif rel_type in ("CONTAINS", "NEXT_CHUNK", "MENTIONED_IN"):
-                edge_layer = Layer.L1
+            edge_layer = self._schema_mapper.resolve_edge_layer(
+                rel_type,
+                source_layer=node_layers.get(source_id),
+                target_layer=node_layers.get(target_id),
+            )
 
             edge_tenability = props.get("tenability")
             if edge_tenability is not None:

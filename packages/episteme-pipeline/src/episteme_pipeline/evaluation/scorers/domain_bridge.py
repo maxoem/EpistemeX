@@ -176,7 +176,7 @@ def artifact_collection_to_theory_graph(
     em.TheoryGraph
         Populated TheoryGraph container.
     """
-    view = Phase4ArtifactsView.from_collection(collection)
+    view = Phase4ArtifactsView.from_collection(collection, schema=schema)
     projector = TheoryNetProjector(schema=schema or SchemaConfig())
     theory_net = projector.project(view)
     return theory_net_to_theory_graph(theory_net, name=name)

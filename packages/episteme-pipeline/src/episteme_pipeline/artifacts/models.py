@@ -34,7 +34,7 @@ from episteme_contracts.domain import (
     TheoryAtom,
     TheoryRelation,
 )
-from episteme_contracts.schema import StructuralRelationType
+from episteme_contracts.schema import IntensionalModeLiteral, StructuralRelationType
 from pydantic import BaseModel, Field
 
 if TYPE_CHECKING:
@@ -371,9 +371,7 @@ class TheoryAtomArtifact(DomainObjectPayload[TheoryAtom]):
     local_tenability: float | None = None
     equilibrium_strength: float | None = None
     controversy_volatility: float | None = None
-    intensional_mode: Literal[
-        "asserted", "attributed", "suppositional", "historical"
-    ] = "asserted"
+    intensional_mode: IntensionalModeLiteral = "asserted"
     attributed_to: str | None = None
     resolver_type: str | None = None
     syntax_bounds: tuple[float, float] | None = None

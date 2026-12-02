@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
+from episteme_contracts.schema import IntensionalMode, IntensionalModeLiteral
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 # ---------------------------------------------------------------------------
@@ -52,9 +53,7 @@ class ExtractedComponent(BaseModel):
     scope_type: str | None = Field(
         default=None, description="Scope / Type of the proposition."
     )
-    intensional_mode: Literal[
-        "asserted", "attributed", "suppositional", "historical"
-    ] = Field(
+    intensional_mode: IntensionalModeLiteral = Field(
         default="asserted",
         description="Intensional context mode: 'asserted', 'attributed', 'suppositional', or 'historical'.",
     )
@@ -65,20 +64,9 @@ class ExtractedComponent(BaseModel):
 
     @field_validator("intensional_mode", mode="before")
     @classmethod
-    def normalize_intensional_mode(
-        cls, v: Any
-    ) -> Literal["asserted", "attributed", "suppositional", "historical"]:
+    def normalize_intensional_mode(cls, v: Any) -> IntensionalModeLiteral:
         """Normalize intensional_mode via IntensionalMode enum."""
-        from episteme_contracts.domain import IntensionalMode
-
-        norm = IntensionalMode.from_str(v).value
-        if norm == "attributed":
-            return "attributed"
-        if norm == "suppositional":
-            return "suppositional"
-        if norm == "historical":
-            return "historical"
-        return "asserted"
+        return IntensionalMode.normalize_literal(v)
 
     @field_validator("text")
     @classmethod

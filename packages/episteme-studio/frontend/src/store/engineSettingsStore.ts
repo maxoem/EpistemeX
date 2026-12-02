@@ -11,14 +11,6 @@ import type {
     SchemaConfig,
     UnmappedPredicateInfo,
 } from "../api/types.ts";
-import {
-    DEFAULT_COMPONENT_PARTITIONS,
-    DEFAULT_L2_NODE_DEFINITIONS,
-    DEFAULT_L2_RELATION_DEFINITIONS,
-    DEFAULT_L3_ARGUMENT_RELATION_DEFINITIONS,
-    DEFAULT_L3_COMPONENT_DEFINITIONS,
-    DEFAULT_RELATION_POLARITIES,
-} from "../panels/configEditor/constants.ts";
 import type {SelectedItem} from "../panels/engine/types.ts";
 
 export interface EngineSettingsState {
@@ -71,24 +63,24 @@ export interface EngineSettingsState {
   getRelationDefinition: (relationType: string) => string | null;
 }
 
-const DEFAULT_FALLBACK_SCHEMA: SchemaConfig = {
-  version: "v1",
-  node_types: Object.keys(DEFAULT_L2_NODE_DEFINITIONS),
-  relation_types: Object.keys(DEFAULT_L2_RELATION_DEFINITIONS),
-  node_definitions: DEFAULT_L2_NODE_DEFINITIONS,
-  relation_definitions: DEFAULT_L2_RELATION_DEFINITIONS,
-  component_types: Object.keys(DEFAULT_L3_COMPONENT_DEFINITIONS),
-  argument_relation_types: Object.keys(DEFAULT_L3_ARGUMENT_RELATION_DEFINITIONS),
-  component_definitions: DEFAULT_L3_COMPONENT_DEFINITIONS,
-  argument_relation_definitions: DEFAULT_L3_ARGUMENT_RELATION_DEFINITIONS,
-  relation_polarities: DEFAULT_RELATION_POLARITIES,
-  component_partitions: DEFAULT_COMPONENT_PARTITIONS,
+const EMPTY_SCHEMA: SchemaConfig = {
+  version: "",
+  node_types: [],
+  relation_types: [],
+  node_definitions: {},
+  relation_definitions: {},
+  component_types: [],
+  argument_relation_types: [],
+  component_definitions: {},
+  argument_relation_definitions: {},
+  relation_polarities: {},
+  component_partitions: {},
   predicate_aliases: {},
 };
 
 export const useEngineSettingsStore = create<EngineSettingsState>((set, get) => ({
   settings: null,
-  schema: DEFAULT_FALLBACK_SCHEMA,
+  schema: EMPTY_SCHEMA,
   unmappedPredicates: [],
   isLoading: false,
   isSaving: false,
@@ -107,7 +99,7 @@ export const useEngineSettingsStore = create<EngineSettingsState>((set, get) => 
   unmappedSubTab: "discovered",
   setUnmappedSubTab: (tab) => set({ unmappedSubTab: tab }),
 
-  selectedItem: { type: "node", id: "Concept" },
+  selectedItem: null,
   setSelectedItem: (item) => set({ selectedItem: item }),
 
   selectedUnmapped: new Set<string>(),
@@ -126,8 +118,17 @@ export const useEngineSettingsStore = create<EngineSettingsState>((set, get) => 
         isLoading: false,
       });
     } catch (err: any) {
-      console.warn("Failed to load engine settings from backend, falling back to defaults:", err);
-      set({ isLoading: false, error: err?.detail || err?.message || "Failed to load settings" });
+      try {
+        const runtimeSchema = (await api.getSchema()) as SchemaConfig;
+        set({
+          schema: { ...EMPTY_SCHEMA, ...runtimeSchema },
+          isLoading: false,
+          error: err?.detail || err?.message || "Failed to load settings",
+        });
+      } catch {
+        console.warn("Failed to load engine settings and schema from backend:", err);
+        set({ isLoading: false, error: err?.detail || err?.message || "Failed to load settings" });
+      }
     }
   },
 
