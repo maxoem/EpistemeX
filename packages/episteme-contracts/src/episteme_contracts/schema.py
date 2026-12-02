@@ -135,6 +135,7 @@ COMPONENT_PARTITION_ALIASES: dict[str, str] = {
     "Datum": "B",
 }
 
+
 class ScopeType(str, Enum):
     """Structuralist scope type taxonomy grounded in Schurz (2014).
 
@@ -226,7 +227,9 @@ class EpistemicStatus(str, Enum):
         return None
 
 
-IntensionalModeLiteral = Literal["asserted", "attributed", "suppositional", "historical"]
+IntensionalModeLiteral = Literal[
+    "asserted", "attributed", "suppositional", "historical"
+]
 
 
 class IntensionalMode(str, Enum):

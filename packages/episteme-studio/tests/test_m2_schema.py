@@ -130,8 +130,6 @@ def test_schema_mapper_resolve_edge_layer() -> None:
         == Layer.L3
     )
 
-    custom_mapper = SchemaMapper(
-        SchemaConfig(argument_relation_types=["BEGRUENDET"])
-    )
+    custom_mapper = SchemaMapper(SchemaConfig(argument_relation_types=["BEGRUENDET"]))
     assert custom_mapper.resolve_edge_layer("BEGRUENDET") == Layer.L3
     assert custom_mapper.resolve_edge_descriptor("BEGRUENDET")["layer"] == 3

@@ -118,11 +118,7 @@ def test_no_duplicated_intensional_mode_literal() -> None:
 def test_frontend_has_no_static_schema_snapshot_or_hardcoded_default_tables() -> None:
     """Ensure Studio frontend resolves schema at runtime without static schema snapshots or default tables."""
     generated_path = (
-        PACKAGES_DIR
-        / "episteme-studio"
-        / "frontend"
-        / "src"
-        / "schema.generated.json"
+        PACKAGES_DIR / "episteme-studio" / "frontend" / "src" / "schema.generated.json"
     )
     assert not generated_path.exists(), (
         "Static schema.generated.json should not exist; Studio frontend must fetch schema at runtime."
@@ -147,4 +143,6 @@ def test_frontend_has_no_static_schema_snapshot_or_hardcoded_default_tables() ->
         "DEFAULT_RELATION_POLARITIES",
     )
     present = [sym for sym in forbidden_symbols if sym in constants_src]
-    assert present == [], f"Hardcoded default schema tables found in constants.ts: {present}"
+    assert present == [], (
+        f"Hardcoded default schema tables found in constants.ts: {present}"
+    )

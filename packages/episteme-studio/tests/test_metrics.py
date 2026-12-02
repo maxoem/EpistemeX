@@ -450,9 +450,15 @@ def test_compute_local_gradual_strength_respects_custom_schema_mapper() -> None:
     from episteme_studio.adapters.schema_mapper import SchemaMapper
 
     nodes = [
-        StudioNode(id="A", layer=Layer.L3, type="Hypothesis", label="A", base_score=0.8),
-        StudioNode(id="C", layer=Layer.L1, type="Chunk", label="Chunk 1", base_score=0.9),
-        StudioNode(id="F", layer=Layer.L3, type="Hypothesis", label="Focus", base_score=0.5),
+        StudioNode(
+            id="A", layer=Layer.L3, type="Hypothesis", label="A", base_score=0.8
+        ),
+        StudioNode(
+            id="C", layer=Layer.L1, type="Chunk", label="Chunk 1", base_score=0.9
+        ),
+        StudioNode(
+            id="F", layer=Layer.L3, type="Hypothesis", label="Focus", base_score=0.5
+        ),
     ]
     edges = [
         StudioEdge(

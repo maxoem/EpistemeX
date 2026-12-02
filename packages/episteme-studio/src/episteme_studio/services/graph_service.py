@@ -180,7 +180,7 @@ class GraphService:
             return None
         try:
             return SchemaMapper(SchemaConfig.model_validate(run.graph_schema))
-        except Exception:  # noqa: BLE001, S110 baseline
+        except Exception:  # noqa: BLE001 baseline
             return None
 
     def get_evidence(self, run_id: str, node_id: str) -> EvidenceTrail:
