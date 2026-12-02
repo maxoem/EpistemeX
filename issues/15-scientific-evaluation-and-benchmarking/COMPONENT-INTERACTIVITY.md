@@ -3,7 +3,7 @@
 - **Governing Index:** [Suite Index](index.md)
 - **Governing ADR:** [ADR-0027 Proposal](ADR-0027-PROPOSAL-contract-driven-hexagonal-evaluation-and-benchmark-architecture.md)
 - **Execution Plan:** [Execution Plan](EXECUTION-PLAN.md)
-- **Related Suites:** [Suite 13 Architecture](../archived/13-core-architecture-and-docs-refactoring/COMPONENT-INTERACTIVITY.md) | [Suite 12 World Models & Lean 4](../12-neuro-symbolic-world-models-and-lean/index.md) | [Suite 14 CI/CD (`ISSUE-121`)](../14-monorepo-cicd-and-governance/ISSUE-121-monorepo-cicd-hardening-and-plugin-isolation.md) | [Suite 16 Deferred Studio](../16-episteme-studio-deferred/index.md)
+- **Related Suites:** Suite 13 Architecture | [Suite 12 World Models & Lean 4](../12-neuro-symbolic-world-models-and-lean/index.md) | [Suite 14 CI/CD (`ISSUE-121`)](../14-monorepo-cicd-and-governance/ISSUE-121-monorepo-cicd-hardening-and-plugin-isolation.md) | [Suite 16 Deferred Studio](../16-episteme-studio-deferred/index.md)
 
 ---
 

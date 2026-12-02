@@ -42,9 +42,9 @@ flowchart TD
 
 ---
 
-### Phase 1A & 1B — Core Platform Prerequisites (Tracked in [Suite 13](../archived/13-core-architecture-and-docs-refactoring/index.md))
-- **`Phase 1A` ([ISSUE-116](../archived/13-core-architecture-and-docs-refactoring/ISSUE-116-extract-episteme-contracts-and-workspace-dependency-inversion.md) + [ISSUE-119](../archived/13-core-architecture-and-docs-refactoring/ISSUE-119-monorepo-uv-packaging-hygiene-and-plugin-isolation.md)):** Extract `packages/episteme-contracts/` (pure `pydantic>=2.0`, `stable_fingerprint`, `TheorySubgraphQuery`, `SchemaConfig`, L1–L4 contracts) and enforce Python `>=3.13` + AST boundary tests.
-- **`Phase 1B` ([ISSUE-117](../archived/13-core-architecture-and-docs-refactoring/ISSUE-117-execution-engine-decomposition-and-post-forward-stage-port.md) + [ISSUE-118](../archived/13-core-architecture-and-docs-refactoring/ISSUE-118-pipeline-builder-typed-port-bundles-and-component-discovery.md)):** Decompose [`execution_engine.py`](../../packages/episteme-pipeline/episteme_pipeline/runtime/execution_engine.py) into 5 services (`ManifestTracker`, `RunHydrationService`, `PhaseExecutor`, `ProjectionCoordinator`, `PostForwardRunner`), introduce generic `PostForwardStage` + `RunManifest.post_forward_lineage_fingerprints`, fix dataclass traversal in `find_components()`, and replace 23-arg `Pipeline.for_task` with `PipelineBuilder`. See [Suite 13 Execution Plan](../archived/13-core-architecture-and-docs-refactoring/EXECUTION-PLAN.md).
+### Phase 1A & 1B — Core Platform Prerequisites (Tracked in Suite 13)
+- **`Phase 1A` (`ISSUE-116` + `ISSUE-119`):** Extract `packages/episteme-contracts/` (pure `pydantic>=2.0`, `stable_fingerprint`, `TheorySubgraphQuery`, `SchemaConfig`, L1–L4 contracts) and enforce Python `>=3.13` + AST boundary tests.
+- **`Phase 1B` (`ISSUE-117` + `ISSUE-118`):** Decompose [`execution_engine.py`](../../packages/episteme-pipeline/episteme_pipeline/runtime/execution_engine.py) into 5 services (`ManifestTracker`, `RunHydrationService`, `PhaseExecutor`, `ProjectionCoordinator`, `PostForwardRunner`), introduce generic `PostForwardStage` + `RunManifest.post_forward_lineage_fingerprints`, fix dataclass traversal in `find_components()`, and replace 23-arg `Pipeline.for_task` with `PipelineBuilder`. See Suite 13 Execution Plan.
 
 ---
 

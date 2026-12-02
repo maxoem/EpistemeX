@@ -8,14 +8,14 @@
 | **Priority** | **High** (Post-Suite 15 & Studio Redesign; completes `ISSUE-122` read-plane isolation) |
 | **Status** | `Deferred` *(Blocked on Suite 15 backend contracts & upcoming `episteme-studio` redesign)* |
 | **Roadmap Horizon** | Post-Suite 15 & Studio Redesign |
-| **Prerequisites** | [ISSUE-127](../15-scientific-evaluation-and-benchmarking/ISSUE-127-evaluation-contracts-typed-scopes-and-package-extraction.md), [ISSUE-128](../15-scientific-evaluation-and-benchmarking/ISSUE-128-run-scope-hydration-bipartite-alignment-ledger-and-caching.md), [ISSUE-122](../archived/13-core-architecture-and-docs-refactoring/ISSUE-122-slim-pipeline-extras-run-contracts-and-studio-decoupling.md) (`Implemented`) |
+| **Prerequisites** | [ISSUE-127](../15-scientific-evaluation-and-benchmarking/ISSUE-127-evaluation-contracts-typed-scopes-and-package-extraction.md), [ISSUE-128](../15-scientific-evaluation-and-benchmarking/ISSUE-128-run-scope-hydration-bipartite-alignment-ledger-and-caching.md), `ISSUE-122` (`Implemented`) |
 | **Governing ADR & Plan** | [ADR-0027 Proposal](../15-scientific-evaluation-and-benchmarking/ADR-0027-PROPOSAL-contract-driven-hexagonal-evaluation-and-benchmark-architecture.md) \| [ISSUE-121](../14-monorepo-cicd-and-governance/ISSUE-121-monorepo-cicd-hardening-and-plugin-isolation.md) |
 
 ---
 
 ## 1. Architectural Problem Statement
 
-Suite 13 ([`ISSUE-122`](../archived/13-core-architecture-and-docs-refactoring/ISSUE-122-slim-pipeline-extras-run-contracts-and-studio-decoupling.md)) removed `episteme-pipeline` from mandatory `[project].dependencies` in [`packages/episteme-studio/pyproject.toml`](../../packages/episteme-studio/pyproject.toml#L11-L26), moving it into the optional `worker` extra so read-only Studio deployments stay lightweight.
+Suite 13 (`ISSUE-122`) removed `episteme-pipeline` from mandatory `[project].dependencies` in [`packages/episteme-studio/pyproject.toml`](../../packages/episteme-studio/pyproject.toml#L11-L26), moving it into the optional `worker` extra so read-only Studio deployments stay lightweight.
 
 However, inspection of `episteme-studio`'s evaluation layer uncovered three structural violations that should be resolved once `episteme-eval` (`Suite 15`) and the upcoming `episteme-studio` redesign are ready:
 

@@ -2,7 +2,7 @@
 
 This directory specifies the **contract-driven, hexagonal evaluation and benchmarking overhaul** transforming Episteme's legacy `episteme_pipeline/evaluation/` module into a publication-grade scientific validation platform (`episteme_contracts.evaluation` + standalone **`packages/episteme-eval/`**).
 
-It resolves the architectural drift left after [Suite 13](../archived/13-core-architecture-and-docs-refactoring/index.md), enforces hexagonal store-port injection (`RunManifestReader` + `ArtifactReader`), repairs critical alignment/baseline/calibration defects, adds multiclass confusion matrices, reasoning-faithfulness checks, schema-agnostic **Graph-QA reasoning lift** (`ISSUE-134`), empirical performance profiling, and native evaluators for Knowledge Graphs, Argument Hypergraphs, Theory-Nets, and [Suite 12](../12-neuro-symbolic-world-models-and-lean/index.md) Neuro-Symbolic Cascades. `episteme-studio` architectural decoupling is intentionally isolated and deferred to [Suite 16 (`16-episteme-studio-deferred/`)](../16-episteme-studio-deferred/index.md).
+It resolves the architectural drift left after Suite 13, enforces hexagonal store-port injection (`RunManifestReader` + `ArtifactReader`), repairs critical alignment/baseline/calibration defects, adds multiclass confusion matrices, reasoning-faithfulness checks, schema-agnostic **Graph-QA reasoning lift** (`ISSUE-134`), empirical performance profiling, and native evaluators for Knowledge Graphs, Argument Hypergraphs, Theory-Nets, and [Suite 12](../12-neuro-symbolic-world-models-and-lean/index.md) Neuro-Symbolic Cascades. `episteme-studio` architectural decoupling is intentionally isolated and deferred to [Suite 16 (`16-episteme-studio-deferred/`)](../16-episteme-studio-deferred/index.md).
 
 ---
 
@@ -51,5 +51,5 @@ Evaluators are pure, `Fingerprintable` components implementing `Evaluator[Target
 
 ## 4. Relationship to Prior & Deferred Suites (`07`, `09`, `16`)
 
-- **Supersedes [`07-evaluation-harness/`](../archived/07-evaluation-harness/ISSUE-024-scigraph-evaluation-methodology.md) (`ISSUE-018`–`ISSUE-021`, `ISSUE-024`):** Replaces those early `episteme-pipeline`-coupled drafts under `[NO LEGACY]`.
+- **Supersedes `07-evaluation-harness/` (`ISSUE-018`–`ISSUE-021`, `ISSUE-024`):** Replaces those early `episteme-pipeline`-coupled drafts under `[NO LEGACY]`.
 - **Defers Studio Architectural Changes to [Suite 16 (`16-episteme-studio-deferred/`)](../16-episteme-studio-deferred/index.md):** [`ISSUE-133`](../16-episteme-studio-deferred/ISSUE-133-studio-evaluation-read-plane-decoupling-and-curation-loop.md) and Studio workbench enhancements (`09-evaluation-workbench/`) wait until backend evaluation contracts and Studio's own architecture stabilize.

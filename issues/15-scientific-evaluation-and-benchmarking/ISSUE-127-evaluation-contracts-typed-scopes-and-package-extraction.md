@@ -8,7 +8,7 @@
 | **Priority** | **Critical** (Foundation for `ISSUE-128`–`ISSUE-133` & Suite 12 Stage-0 Spike) |
 | **Status** | `Open` |
 | **Roadmap Horizon** | Horizon 1 & 2 |
-| **Prerequisites** | [ISSUE-122](../13-core-architecture-and-docs-refactoring/ISSUE-122-slim-pipeline-extras-run-contracts-and-studio-decoupling.md) (`Implemented`), [ISSUE-125](../13-core-architecture-and-docs-refactoring/ISSUE-125-phase-constructor-hygiene-and-workspace-zero-getattr-enforcement.md) (`Implemented`) |
+| **Prerequisites** | `ISSUE-122` (`Implemented`), `ISSUE-125` (`Implemented`) |
 | **Governing ADR & Plan** | [ADR-0027 Proposal](ADR-0027-PROPOSAL-contract-driven-hexagonal-evaluation-and-benchmark-architecture.md) \| [Execution Plan (`WP-1`)](EXECUTION-PLAN.md) |
 
 ---

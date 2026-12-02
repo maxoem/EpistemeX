@@ -27,13 +27,7 @@ issues/
 ├── 12-neuro-symbolic-world-models-and-lean/     # Contracts extraction, opt-in Lean 4 & world models
 ├── 14-monorepo-cicd-and-governance/             # Isolated CI/CD leaf checks, strict PR gates & plugin jobs
 ├── 15-scientific-evaluation-and-benchmarking/   # episteme-eval extraction, role views, optimal bipartite alignment & rigor
-├── 16-episteme-studio-deferred/                 # Deferred Studio UI/read-plane decoupling & workbench redesign
-└── archived/                                    # Resolved, superseded, and legacy issue suites
-    ├── 07-evaluation-harness/                   # Superseded by Suite 15 (ISSUE-018–021, ISSUE-024)
-    ├── 09-architecture-workflow-domain/         # Resolved runtime & architecture refactor (ISSUE-046–065, ISSUE-108–110)
-    ├── 13-core-architecture-and-docs-refactoring/ # Implemented core architecture & docs overhaul (ISSUE-116–120, 122–126)
-    ├── legacy-10-decision-engine-and-jev-index.md # Legacy index for removed 10-decision-engine-and-jev suite
-    └── action_plan_qbaf.md                      # Historical QBAF action plan
+└── 16-episteme-studio-deferred/                 # Deferred Studio UI/read-plane decoupling & workbench redesign
 ```
 
 ---
@@ -61,7 +55,6 @@ issues/
 | [**ISSUE-017**](06-discovery-and-querying/ISSUE-017-visual-metamodel-and-schema-designer.md)           | Visual Metamodel & Ontology Schema Designer                 | 06-Discovery & Query     | `episteme-studio` / `episteme-pipeline` | Horizon 1 & 2   | Medium   | `Open`        |
 | [**ISSUE-022**](08-pipeline-enhancements/ISSUE-022-hierarchical-leiden-community-summarization.md)     | Hierarchical Leiden Community Summarization & Synthesis     | 08-Pipeline Enhancements | `episteme-pipeline`                     | Horizon 2       | Medium   | `Open`        |
 | [**ISSUE-023**](08-pipeline-enhancements/ISSUE-023-chunker-tokenization-and-provenance-hygiene.md)     | SemanticChunker Tokenization & Configurable Encodings       | 08-Pipeline Enhancements | `episteme-pipeline`                     | Horizon 1       | Low      | `Open`        |
-| [**ISSUE-025**](03-epistemic-metrics/ISSUE-025-model-theoretic-plausibility-score.md)                  | Model-Theoretic Plausibility Score ($p$) on Edges           | 03-Epistemic Metrics     | `epistemetrics` / `episteme-pipeline`   | Horizon 2       | Medium   | `Open`        |
 | [**ISSUE-111**](12-neuro-symbolic-world-models-and-lean/ISSUE-111-core-epistemic-commit-interceptor-and-operator-algebra.md) | Neuro-Symbolic Verification Contracts, `EpistemicVerificationService` & Sidecar Verdicts | 12-Neuro-Symbolic & Lean | `episteme-contracts` / `episteme-pipeline` / `episteme-studio` | Horizon 2       | High     | `Proposal`    |
 | [**ISSUE-112**](12-neuro-symbolic-world-models-and-lean/ISSUE-112-inductive-graph-world-model-and-jepa-capabilities.md) | Type-A World Models: Supervised Inductive Triage, Exact D-QBAF Counterfactuals & JEPA Track | 12-Neuro-Symbolic & Lean | `episteme-worldmodel` / `epistemetrics` / `episteme-studio` | Horizon 2 & 3   | Medium   | `Research`    |
 | [**ISSUE-113**](12-neuro-symbolic-world-models-and-lean/ISSUE-113-lean4-formal-verification-oracle-and-logikey-adapter.md) | Opt-In Lean 4 Integration: Consistency Checking, Calculation & Deductive Verification | 12-Neuro-Symbolic & Lean | `episteme-formal` / `episteme-contracts` | Horizon 2 & 3   | High     | `Research`    |
@@ -76,15 +69,3 @@ issues/
 | [**ISSUE-132**](15-scientific-evaluation-and-benchmarking/ISSUE-132-statistical-rigor-bilingual-benchmarks-and-performance-profiling.md) | Statistical Inference, Bilingual DE/EN Benchmarks, Krippendorff's $\alpha$ & Asymptotic Performance Suite | 15-Scientific Eval | `episteme-eval` / `datasets/` / `docs/research/` | Horizon 1 & 2 | High | `Open` |
 | [**ISSUE-133**](16-episteme-studio-deferred/ISSUE-133-studio-evaluation-read-plane-decoupling-and-curation-loop.md) | `episteme-studio` Evaluation Read-Plane Decoupling, Adapter Decomposition & Curation Loop | 16-Studio (Deferred) | `episteme-studio` / `episteme-contracts` / `tests/architecture` | Post-Suite 15 | High | `Deferred` |
 | [**ISSUE-134**](15-scientific-evaluation-and-benchmarking/ISSUE-134-schema-agnostic-graph-qa-and-reasoning-lift-evaluation.md) | Schema-Agnostic Downstream Graph-QA & Multi-Hop Reasoning Lift Evaluation | 15-Scientific Eval | `episteme-contracts` / `episteme-eval` | Horizon 1 & 2 | High | `Open` |
-
----
-
-## Archived / Resolved & Superseded Suites
-
-| Suite / Artifact | Issues Covered | Summary | Status |
-|:-----------------|:---------------|:--------|:-------|
-| [**07-evaluation-harness/**](archived/07-evaluation-harness/ISSUE-024-scigraph-evaluation-methodology.md) | `ISSUE-018`–`021`, `ISSUE-024` | Early `episteme-pipeline`-coupled evaluation drafts, replaced by [`15-scientific-evaluation-and-benchmarking/`](15-scientific-evaluation-and-benchmarking/index.md) | `Superseded` |
-| [**09-architecture-workflow-domain/**](archived/09-architecture-workflow-domain/index.md) | `ISSUE-046`–`065`, `ISSUE-108`–`110` | Runtime, workflow, and architecture refactoring issues | `Resolved` |
-| [**13-core-architecture-and-docs-refactoring/**](archived/13-core-architecture-and-docs-refactoring/index.md) | `ISSUE-116`–`120`, `ISSUE-122`–`126`, `ADR-0026` | Workspace contract extraction (`episteme-contracts`), 5-service runtime split, `PipelineBuilder`, Stage 1–8 alignment, and C4 docs overhaul | `Implemented` |
-| [**legacy-10-decision-engine-and-jev-index.md**](archived/legacy-10-decision-engine-and-jev-index.md) | `ISSUE-035`–`045` | Historical index for removed `10-decision-engine-and-jev/` folder | `Archived` |
-| [**action_plan_qbaf.md**](archived/action_plan_qbaf.md) | — | Historical QBAF action plan | `Archived` |

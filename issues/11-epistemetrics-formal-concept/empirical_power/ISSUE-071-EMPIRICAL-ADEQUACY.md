@@ -8,7 +8,7 @@
 | **Target Package(s)** | `epistemetrics`, `episteme-pipeline` |
 | **Priority** | **Critical** (contains unbound variables, symmetric vs. asymmetric Hausdorff collapse, and complete overlap with Tenability) |
 | **Status** | `Open` |
-| **Related Issues** | [`ISSUE-075`](../ISSUE-075-EMPIRICAL-POWER-CROSS-CUTTING.md), [`ISSUE-025`](../../03-epistemic-metrics/ISSUE-025-model-theoretic-plausibility-score.md), [`ISSUE-067`](../../10-formal-conceptual-docs/ISSUE-067-mathematical-errors-in-formalisms.md) |
+| **Related Issues** | [`ISSUE-075`](../ISSUE-075-EMPIRICAL-POWER-CROSS-CUTTING.md), `ISSUE-025` (superseded), [`ISSUE-067`](../../10-formal-conceptual-docs/ISSUE-067-mathematical-errors-in-formalisms.md) |
 
 Severity legend: **Critical** = invalidates the metric's mathematical/conceptual core or makes it uncomputable · **Major** = significant formal flaw, semantic shift, or literature misattribution · **Minor** = notation, alignment, or presentation issue.
 
