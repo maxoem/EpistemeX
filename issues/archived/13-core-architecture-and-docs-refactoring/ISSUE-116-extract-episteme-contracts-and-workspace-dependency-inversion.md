@@ -14,14 +14,14 @@
 
 ## 1. Architectural Problem Statement
 
-Currently, [`packages/episteme-pipeline/pyproject.toml`](../../packages/episteme-pipeline/pyproject.toml#L13-L43) bundles pure Pydantic schemas and `Protocol` ports alongside 25+ heavyweight infrastructure dependencies (`neo4j`, `mteb`, `ogb`, `sentence-transformers`, `langfuse`, `igraph`, `nltk`, and 8 `llama-index-*` packages). This creates three cascading problems:
+Currently, [`packages/episteme-pipeline/pyproject.toml`](../../../packages/episteme-pipeline/pyproject.toml#L13-L43) bundles pure Pydantic schemas and `Protocol` ports alongside 25+ heavyweight infrastructure dependencies (`neo4j`, `mteb`, `ogb`, `sentence-transformers`, `langfuse`, `igraph`, `nltk`, and 8 `llama-index-*` packages). This creates three cascading problems:
 
-1. **Transitive Bloat Across Consumers:** Any downstream tool—[`episteme-studio`](../../packages/episteme-studio/pyproject.toml#L19-L21), future `episteme-formal` (Lean 4/SMT), or future `episteme-worldmodel` (triage/IR)—inherits the full vector-embedding, Neo4j, and LlamaIndex stack simply to import `TheoryAtom` or `Fingerprintable`.
-2. **Parallel Model Duplication:** [`epistemetrics`](../../packages/epistemetrics/src/epistemetrics/__init__.py#L24-L33) maintains standalone `TheoryNode` / `TheoryEdge` dataclasses separately from `TheoryAtom` / `TheoryRelation` because importing `episteme-pipeline` would invert dependencies.
+1. **Transitive Bloat Across Consumers:** Any downstream tool—[`episteme-studio`](../../../packages/episteme-studio/pyproject.toml#L19-L21), future `episteme-formal` (Lean 4/SMT), or future `episteme-worldmodel` (triage/IR)—inherits the full vector-embedding, Neo4j, and LlamaIndex stack simply to import `TheoryAtom` or `Fingerprintable`.
+2. **Parallel Model Duplication:** [`epistemetrics`](../../../packages/epistemetrics/src/epistemetrics/__init__.py#L24-L33) maintains standalone `TheoryNode` / `TheoryEdge` dataclasses separately from `TheoryAtom` / `TheoryRelation` because importing `episteme-pipeline` would invert dependencies.
 3. **Upward Coupling Inside Pure Contracts:**
-   - In [`contracts/domain.py`](../../packages/episteme-pipeline/episteme_pipeline/contracts/domain.py#L1037), `CandidatePair.key` imports `stable_fingerprint` upward from `episteme_pipeline.runs.fingerprints`.
-   - In [`contracts/domain.py`](../../packages/episteme-pipeline/episteme_pipeline/contracts/domain.py#L912), `TheoryRelation.polarity` imports `DEFAULT_SCHEMA` from `episteme_pipeline.schema.default_schema`.
-   - In [`protocols/refinement.py`](../../packages/episteme-pipeline/episteme_pipeline/protocols/refinement.py#L16-L23), pure protocols import `ArtifactCollection` and `ArtifactExecutionContext` under `TYPE_CHECKING` from runtime `artifacts/execution.py`.
+   - In [`contracts/domain.py`](../../../packages/episteme-pipeline/episteme_pipeline/contracts/domain.py#L1037), `CandidatePair.key` imports `stable_fingerprint` upward from `episteme_pipeline.runs.fingerprints`.
+   - In [`contracts/domain.py`](../../../packages/episteme-pipeline/episteme_pipeline/contracts/domain.py#L912), `TheoryRelation.polarity` imports `DEFAULT_SCHEMA` from `episteme_pipeline.schema.default_schema`.
+   - In [`protocols/refinement.py`](../../../packages/episteme-pipeline/episteme_pipeline/protocols/refinement.py#L16-L23), pure protocols import `ArtifactCollection` and `ArtifactExecutionContext` under `TYPE_CHECKING` from runtime `artifacts/execution.py`.
 
 ---
 
@@ -115,7 +115,7 @@ class TheorySubgraphQuery(Protocol):
 
 ## 5. Acceptance Criteria
 
-- [x] Scaffold `packages/episteme-contracts/` (`src/` layout, `requires-python = ">=3.13"`, only `pydantic>=2.0` dependency) and register in root [`pyproject.toml`](../../pyproject.toml).
+- [x] Scaffold `packages/episteme-contracts/` (`src/` layout, `requires-python = ">=3.13"`, only `pydantic>=2.0` dependency) and register in root [`pyproject.toml`](../../../pyproject.toml).
 - [x] Move `Fingerprintable`, `stable_fingerprint`, `SchemaConfig` / `DEFAULT_SCHEMA`, pure L1–L4 Pydantic models, `EpistemicCurationLedger`, and narrow protocols into `episteme_contracts`.
 - [x] Verify `import episteme_contracts` succeeds in an isolated environment with zero `neo4j`, `torch`, `numpy`, or `llama_index` packages installed.
 - [x] Migrate all callers across `episteme-pipeline` and `episteme-studio` with zero legacy shims and verify full `rtk uv run pytest` pass.

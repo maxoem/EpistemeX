@@ -8,7 +8,7 @@
 | **Priority** | **High** |
 | **Status** | `Open` |
 | **Roadmap Horizon** | Horizon 1 & 2 |
-| **Prerequisites** | [ISSUE-119](../13-core-architecture-and-docs-refactoring/ISSUE-119-monorepo-uv-packaging-hygiene-and-plugin-isolation.md) (`Implemented`) |
+| **Prerequisites** | [ISSUE-119](../archived/13-core-architecture-and-docs-refactoring/ISSUE-119-monorepo-uv-packaging-hygiene-and-plugin-isolation.md) (`Implemented`) |
 | **Governing ADR** | [ADR-0026](../../docs/adr/0026-contract-first-workspace-modular-runtime-and-systems-first-framing.md) |
 
 ---

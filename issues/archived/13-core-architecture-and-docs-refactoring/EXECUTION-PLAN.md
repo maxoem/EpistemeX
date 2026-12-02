@@ -3,7 +3,7 @@
 - **Governing Index:** [Suite Index](index.md)
 - **Governing ADR:** [ADR-0026 Proposal](ADR-0026-PROPOSAL-contract-first-workspace-modular-runtime-and-systems-first-framing.md)
 - **Component & Module Interactivity:** [COMPONENT-INTERACTIVITY.md](COMPONENT-INTERACTIVITY.md)
-- **Downstream Consumers:** [Suite 14 (`ISSUE-121`)](../14-monorepo-cicd-and-governance/ISSUE-121-monorepo-cicd-hardening-and-plugin-isolation.md) \| [Suite 12 Execution Plan](../12-neuro-symbolic-world-models-and-lean/EXECUTION-PLAN.md)
+- **Downstream Consumers:** [Suite 14 (`ISSUE-121`)](../../14-monorepo-cicd-and-governance/ISSUE-121-monorepo-cicd-hardening-and-plugin-isolation.md) \| [Suite 12 Execution Plan](../../12-neuro-symbolic-world-models-and-lean/EXECUTION-PLAN.md)
 - **Policy:** Direct cutover with zero backward-compatibility shims (`AGENTS.md` §2 `[NO LEGACY]`)
 
 ---
@@ -12,7 +12,7 @@
 
 Suite 13 executes in two waves:
 - **Wave 1 (`WP-1`–`WP-6`, `Implemented`):** Extracted `episteme-contracts`, split `ArtifactExecutionEngine` into 5 services + `PostForwardStage`, introduced `PipelineBuilder` port bundles, aligned `requires-python >= 3.13`, and restructured `README.md` / `zensical.toml`.
-- **Wave 2 (`WP-7`–`WP-12`, `Implemented` — Follow-Up Hardening & Architecture Docs Overhaul):** Resolves the structural debts exposed during post-Wave-1 review (`ISSUE-122`–`ISSUE-126`) **before** locking in [`ISSUE-121`](../14-monorepo-cicd-and-governance/ISSUE-121-monorepo-cicd-hardening-and-plugin-isolation.md)'s strict CI gates and starting Suite 12 implementation (`ISSUE-111`–`ISSUE-115`).
+- **Wave 2 (`WP-7`–`WP-12`, `Implemented` — Follow-Up Hardening & Architecture Docs Overhaul):** Resolves the structural debts exposed during post-Wave-1 review (`ISSUE-122`–`ISSUE-126`) **before** locking in [`ISSUE-121`](../../14-monorepo-cicd-and-governance/ISSUE-121-monorepo-cicd-hardening-and-plugin-isolation.md)'s strict CI gates and starting Suite 12 implementation (`ISSUE-111`–`ISSUE-115`).
 
 ### Wave 2 Execution Order & Sequencing Rationale
 
@@ -24,7 +24,7 @@ Suite 13 executes in two waves:
    - **`WP-10` ([`ISSUE-125`](ISSUE-125-phase-constructor-hygiene-and-workspace-zero-getattr-enforcement.md)):** Remove dead `graph_store` / unused `Phase1Runner.llm` constructor parameters and expand `test_no_getattr_dispatch.py` across all 4 workspace `src/` trees. *Depends on `WP-9` so runner `__init__` signatures and protocol imports settle once.*
 3. **Step 3 (Architecture Docs Overhaul & Strict Cutover — `WP-11` $\to$ `WP-12` $\to$ `ISSUE-121` & Suite 12):**
    - **`WP-11` ([`ISSUE-126`](ISSUE-126-architecture-docs-c4-overhaul-diagram-accuracy-and-deduplication.md)):** Execute the C4 overhaul of `docs/architecture/` (`overview.md`, `pipeline_architecture.md`, `artifact_run_model.md`, `invalidation_and_resume.md`, `conformal_prediction.md`, `constrained_decoding.md`, `runtime_analysis.md`, `event-system.md`, `design_patterns_and_standards.md`; delete `cross_cutting_concerns.md`). *Runs after `WP-7`–`WP-10` so every documented `src/` path, `PipelineBuilder` hook, `PostForwardStage` method, and `Stage 1`–`Stage 8` name matches the final code.*
-   - **`WP-12` (Wave-2 Parity Gate):** Run `rtk uv run pytest`, `rtk uv run ruff check .`, and `rtk uv run zensical build --strict`, then hand off cleanly to [`ISSUE-121`](../14-monorepo-cicd-and-governance/ISSUE-121-monorepo-cicd-hardening-and-plugin-isolation.md) PR CI gates and Suite 12 `Phase 1C` (`ISSUE-111`).
+   - **`WP-12` (Wave-2 Parity Gate):** Run `rtk uv run pytest`, `rtk uv run ruff check .`, and `rtk uv run zensical build --strict`, then hand off cleanly to [`ISSUE-121`](../../14-monorepo-cicd-and-governance/ISSUE-121-monorepo-cicd-hardening-and-plugin-isolation.md) PR CI gates and Suite 12 `Phase 1C` (`ISSUE-111`).
 
 ```mermaid
 flowchart TD
@@ -46,12 +46,12 @@ flowchart TD
 ### `WP-1` — Extract `packages/episteme-contracts/` ([ISSUE-116](ISSUE-116-extract-episteme-contracts-and-workspace-dependency-inversion.md))
 - **Goal:** Establish the zero-heavy-dependency foundation at the bottom of the workspace DAG.
 - **Concrete Code Moves:**
-  1. Scaffold `packages/episteme-contracts/pyproject.toml` (`requires-python = ">=3.13"`, `dependencies = ["pydantic>=2.0"]`) using `src/episteme_contracts/` layout and register in root [`pyproject.toml`](../../pyproject.toml).
+  1. Scaffold `packages/episteme-contracts/pyproject.toml` (`requires-python = ">=3.13"`, `dependencies = ["pydantic>=2.0"]`) using `src/episteme_contracts/` layout and register in root [`pyproject.toml`](../../../pyproject.toml).
   2. Move pure modules into `episteme_contracts/`:
-     - `fingerprint.py`: `Fingerprintable`, `is_component`, `find_components`, and `stable_fingerprint` (eliminating `CandidatePair.key`'s upward import in [`domain.py#L1037`](../../packages/episteme-pipeline/episteme_pipeline/contracts/domain.py#L1037)).
+     - `fingerprint.py`: `Fingerprintable`, `is_component`, `find_components`, and `stable_fingerprint` (eliminating `CandidatePair.key`'s upward import in [`domain.py#L1037`](../../../packages/episteme-pipeline/episteme_pipeline/contracts/domain.py#L1037)).
      - `schema.py`: `SchemaConfig`, `DEFAULT_SCHEMA`, taxonomy enums (`COMPONENT_PARTITIONS`, `EPISTEMIC_STATUSES`, `ScopeType`, `IntensionalMode`).
      - `domain.py`: `L1Document`, `L1Chunk`, `L2Entity`, `L2Triple`, `EntityConception`, `TheoryAtom`, `TheoryRelation`, `TheoryNet`, `EpistemicDeficit`, `EpistemicDeficitKind`, `RefinementDelta`, `CandidatePair`, `Measurement`, `TenabilityResult`, `SubGraph`, `SearchResult`.
-     - `curation.py`: `RelationOverride`, `EpistemicCurationLedger` (split cleanly out of [`phase_contracts.py`](../../packages/episteme-pipeline/episteme_pipeline/contracts/phase_contracts.py#L105)).
+     - `curation.py`: `RelationOverride`, `EpistemicCurationLedger` (split cleanly out of [`phase_contracts.py`](../../../packages/episteme-pipeline/episteme_pipeline/contracts/phase_contracts.py#L105)).
      - `protocols/`: pure read-only ports (`PhaseRunner`, `DecisionEngine`, `ModalStrengthResolver`, `EpistemicQualityGate`, `TheorySubgraphQuery`) free of `artifacts/execution.py` imports.
   3. Update imports across `episteme-pipeline` and `episteme-studio` directly—leaving **no** compatibility aliases or circular re-exports.
 - **Verification Gate:** `python -c "import episteme_contracts"` passes in a fresh venv with only `pydantic`; `rtk uv run pytest` passes across all existing suites.
@@ -59,7 +59,7 @@ flowchart TD
 ---
 
 ### `WP-2` — Decompose `ArtifactExecutionEngine` & Add `PostForwardStage` ([ISSUE-117](ISSUE-117-execution-engine-decomposition-and-post-forward-stage-port.md))
-- **Goal:** Split the 2,291-line [`execution_engine.py`](../../packages/episteme-pipeline/episteme_pipeline/runtime/execution_engine.py) into five single-responsibility modules and remove `_run_refinement_stage()` special-casing.
+- **Goal:** Split the 2,291-line [`execution_engine.py`](../../../packages/episteme-pipeline/episteme_pipeline/runtime/execution_engine.py) into five single-responsibility modules and remove `_run_refinement_stage()` special-casing.
 - **Concrete Deliverables:**
   1. Create cohesive services under `packages/episteme-pipeline/episteme_pipeline/runtime/`:
      - `manifest_tracker.py` (`ManifestTracker`): manifest construction, config/method/ledger lineage hashes, reuse invalidation decisions, `RunReport` assembly.
@@ -75,7 +75,7 @@ flowchart TD
 ---
 
 ### `WP-3` — `PipelineBuilder` Typed Port Bundles & Dataclass-Safe Discovery ([ISSUE-118](ISSUE-118-pipeline-builder-typed-port-bundles-and-component-discovery.md))
-- **Goal:** Eliminate the 23-argument [`Pipeline.for_task`](../../packages/episteme-pipeline/episteme_pipeline/pipeline.py#L239-L264) signature and reflective scraping in [`build_standalone_refinement`](../../packages/episteme-pipeline/episteme_pipeline/runtime/pipeline_factory.py#L353-L384).
+- **Goal:** Eliminate the 23-argument [`Pipeline.for_task`](../../../packages/episteme-pipeline/episteme_pipeline/pipeline.py#L239-L264) signature and reflective scraping in [`build_standalone_refinement`](../../../packages/episteme-pipeline/episteme_pipeline/runtime/pipeline_factory.py#L353-L384).
 - **Concrete Deliverables:**
   1. Update `find_components()` in `episteme_contracts/fingerprint.py` to support `dataclasses.is_dataclass(root)` + `dataclasses.fields(root)` so `@dataclass(slots=True)` objects never fall through `vars(root)` with `TypeError` and return `{}`.
   2. Define frozen port bundles (`ModelPorts`, `ExtractionPorts`, `ArgumentMiningPorts`, `DecisionPorts`, `RefinementPorts`, `StoragePorts`, plus extension hook for `VerificationPorts`).
@@ -87,7 +87,7 @@ flowchart TD
 ### `WP-4` — Monorepo `uv` Packaging Hygiene & Boundary Fitness Tests ([ISSUE-119](ISSUE-119-monorepo-uv-packaging-hygiene-and-plugin-isolation.md))
 - **Goal:** Lock down workspace packaging consistency and enforce clean hexagonal boundaries automatically in CI.
 - **Concrete Deliverables:**
-  1. Unify `requires-python = ">=3.13"` across root [`pyproject.toml`](../../pyproject.toml), [`epistemetrics/pyproject.toml`](../../packages/epistemetrics/pyproject.toml#L13), and [`episteme-studio/pyproject.toml`](../../packages/episteme-studio/pyproject.toml#L10).
+  1. Unify `requires-python = ">=3.13"` across root [`pyproject.toml`](../../../pyproject.toml), [`epistemetrics/pyproject.toml`](../../../packages/epistemetrics/pyproject.toml#L13), and [`episteme-studio/pyproject.toml`](../../../packages/episteme-studio/pyproject.toml#L10).
   2. Ensure optional/future packages (`episteme-formal`, `episteme-worldmodel`) are workspace members omitted from mandatory root `dependencies` and configured with explicit extras (`[formal]`, `worldmodel[train]`).
   3. Audit `episteme-studio` read endpoints to import pure response/domain models from `episteme_contracts` directly rather than pulling runtime classes where unnecessary.
   4. Add workspace architecture fitness tests:
@@ -100,10 +100,10 @@ flowchart TD
 ### `WP-5` — Systems-First `README.md`, Docs & Naming Restructuring ([ISSUE-120](ISSUE-120-documentation-and-readme-systems-first-restructuring.md))
 - **Goal:** Re-anchor Episteme's public identity and onboarding documentation on **Language & Graph Engineering**, fix factual drift, and quarantine deep philosophy of science cleanly into Tier-2 conceptual/evaluation pillars.
 - **Concrete Deliverables:**
-  1. **Consolidate Home Pages:** Merge [`docs/index.md`](../../docs/index.md) and [`docs/overview.md`](../../docs/overview.md) into a single canonical home page referenced by [`zensical.toml`](../../zensical.toml#L24), eliminating stale counts ("5-phase", "18 ADRs", `>=3.12`) and dead `../paper/index.md` links.
-  2. **Rewrite [`README.md`](../../README.md):** Lead with the 8-stage + post-forward **Language-to-Argument-Graph Engine** architecture, updated package matrix (`episteme-contracts`, `episteme-pipeline`, `epistemetrics`, `episteme-studio`, plus opt-in plugins), `PipelineBuilder` snippet, and a concise **Systems $\leftrightarrow$ Epistemology Rosetta Stone** showing why Episteme's Theory-Graph abstraction beats flat RAG/KGs.
-  3. **Restructure [`zensical.toml`](../../zensical.toml):** Reorganize navigation into 5 crisp pillars (`Getting Started`, `Language & Pipeline Engineering`, `Packages & API Reference`, `Architecture & ADRs`, `Theory & Epistemetrics Research`), adding package-scoped reference indexes (`contracts`, `pipeline`, `epistemetrics`, `studio`).
-  4. **Update Runtime Docstrings & Guides:** Reframe core runtime docs ([`docs/architecture/overview.md`](../../docs/architecture/overview.md)) around CS/systems primitives while preserving exact Layer-3 mathematical/epistemic terminology in `docs/concepts/` and `epistemetrics`.
+  1. **Consolidate Home Pages:** Merge [`docs/index.md`](../../../docs/index.md) and [`docs/overview.md`](../../../docs/overview.md) into a single canonical home page referenced by [`zensical.toml`](../../../zensical.toml#L24), eliminating stale counts ("5-phase", "18 ADRs", `>=3.12`) and dead `../paper/index.md` links.
+  2. **Rewrite [`README.md`](../../../README.md):** Lead with the 8-stage + post-forward **Language-to-Argument-Graph Engine** architecture, updated package matrix (`episteme-contracts`, `episteme-pipeline`, `epistemetrics`, `episteme-studio`, plus opt-in plugins), `PipelineBuilder` snippet, and a concise **Systems $\leftrightarrow$ Epistemology Rosetta Stone** showing why Episteme's Theory-Graph abstraction beats flat RAG/KGs.
+  3. **Restructure [`zensical.toml`](../../../zensical.toml):** Reorganize navigation into 5 crisp pillars (`Getting Started`, `Language & Pipeline Engineering`, `Packages & API Reference`, `Architecture & ADRs`, `Theory & Epistemetrics Research`), adding package-scoped reference indexes (`contracts`, `pipeline`, `epistemetrics`, `studio`).
+  4. **Update Runtime Docstrings & Guides:** Reframe core runtime docs ([`docs/architecture/overview.md`](../../../docs/architecture/overview.md)) around CS/systems primitives while preserving exact Layer-3 mathematical/epistemic terminology in `docs/concepts/` and `epistemetrics`.
 - **Verification Gate:** `rtk uv run zensical build` builds cleanly with zero broken internal links; all phase/package/ADR counts verified against disk.
 
 ---
@@ -179,7 +179,7 @@ flowchart TD
   rtk uv run ruff check .
   rtk uv run zensical build --strict
   ```
-- **Exit Criteria:** All workspace unit/integration/AST-fitness tests pass, Ruff is clean, strict Zensical docs build passes, and the repository is ready for [`ISSUE-121`](../14-monorepo-cicd-and-governance/ISSUE-121-monorepo-cicd-hardening-and-plugin-isolation.md) CI hardening and Suite 12 (`ISSUE-111`–`ISSUE-115`). *(Completed in Wave 2.)*
+- **Exit Criteria:** All workspace unit/integration/AST-fitness tests pass, Ruff is clean, strict Zensical docs build passes, and the repository is ready for [`ISSUE-121`](../../14-monorepo-cicd-and-governance/ISSUE-121-monorepo-cicd-hardening-and-plugin-isolation.md) CI hardening and Suite 12 (`ISSUE-111`–`ISSUE-115`). *(Completed in Wave 2.)*
 
 ---
 
@@ -187,10 +187,10 @@ flowchart TD
 
 | Audit Finding | Location | Guardrail During Execution |
 | :--- | :--- | :--- |
-| **`CandidatePair.key` upward import** | [`domain.py#L1037`](../../packages/episteme-pipeline/episteme_pipeline/contracts/domain.py#L1037) | Relocate `stable_fingerprint` first inside `WP-1` before extracting `domain.py`. |
-| **`find_components()` fails on slotted dataclasses** | [`fingerprint.py#L120-L125`](../../packages/episteme-pipeline/episteme_pipeline/protocols/fingerprint.py#L120-L125) | Patch `find_components()` for `dataclasses.fields()` *before* switching `PipelineFactory` to port-bundle dataclasses in `WP-3`. |
-| **Refinement protocol imports runtime artifacts** | [`refinement.py#L16-L23`](../../packages/episteme-pipeline/episteme_pipeline/protocols/refinement.py#L16-L23) | Keep `ArtifactCollection` / `ArtifactExecutionContext` out of `episteme-contracts`; expose narrow read-only query protocols instead. |
-| **Docs refer to `../paper/index.md` & wrong phase counts** | [`docs/overview.md#L59`](../../docs/overview.md#L59), [`README.md#L92`](../../README.md#L92) | Remove dead links and verify phase/ADR counts dynamically before running `zensical build`. |
-| **`PostForwardRunner` prefix scraping misses shared `extensions.verification.*`** | [`post_forward_runner.py#L119-L131`](../../packages/episteme-pipeline/episteme_pipeline/runtime/post_forward_runner.py#L119-L131) | Replace prefix filtering with `stage.fingerprint()` + `find_components(stage)` + `stage.config_fingerprint(config)` in `WP-8` (`ISSUE-123`). |
-| **`run_from_phase(4)` executes Phase 3b instead of Entity Maturation / Argument Mining** | [`pipeline.py#L301`](../../packages/episteme-pipeline/episteme_pipeline/pipeline.py#L301), [`workflow_dag.py#L52`](../../packages/episteme-pipeline/episteme_pipeline/runtime/workflow_dag.py#L52) | Standardize canonical `Stage 1`–`Stage 8` keys and replace integer ordinals with `run_from_stage(stage_key)` in `WP-9` (`ISSUE-124`). |
-| **`epistemetrics` core dependency on `episteme-contracts` breaks `ISSUE-121` leaf isolation** | [`epistemetrics/pyproject.toml`](../../packages/epistemetrics/pyproject.toml), [`ISSUE-121`](../14-monorepo-cicd-and-governance/ISSUE-121-monorepo-cicd-hardening-and-plugin-isolation.md) | Keep `episteme-contracts` strictly inside `[project.optional-dependencies] contracts = [...]` on `epistemetrics` in `WP-7` (`ISSUE-122`). |
+| **`CandidatePair.key` upward import** | [`domain.py#L1037`](../../../packages/episteme-pipeline/episteme_pipeline/contracts/domain.py#L1037) | Relocate `stable_fingerprint` first inside `WP-1` before extracting `domain.py`. |
+| **`find_components()` fails on slotted dataclasses** | [`fingerprint.py#L120-L125`](../../../packages/episteme-pipeline/episteme_pipeline/protocols/fingerprint.py#L120-L125) | Patch `find_components()` for `dataclasses.fields()` *before* switching `PipelineFactory` to port-bundle dataclasses in `WP-3`. |
+| **Refinement protocol imports runtime artifacts** | [`refinement.py#L16-L23`](../../../packages/episteme-pipeline/episteme_pipeline/protocols/refinement.py#L16-L23) | Keep `ArtifactCollection` / `ArtifactExecutionContext` out of `episteme-contracts`; expose narrow read-only query protocols instead. |
+| **Docs refer to `../paper/index.md` & wrong phase counts** | [`docs/overview.md#L59`](../../../docs/overview.md#L59), [`README.md#L92`](../../../README.md#L92) | Remove dead links and verify phase/ADR counts dynamically before running `zensical build`. |
+| **`PostForwardRunner` prefix scraping misses shared `extensions.verification.*`** | [`post_forward_runner.py#L119-L131`](../../../packages/episteme-pipeline/episteme_pipeline/runtime/post_forward_runner.py#L119-L131) | Replace prefix filtering with `stage.fingerprint()` + `find_components(stage)` + `stage.config_fingerprint(config)` in `WP-8` (`ISSUE-123`). |
+| **`run_from_phase(4)` executes Phase 3b instead of Entity Maturation / Argument Mining** | [`pipeline.py#L301`](../../../packages/episteme-pipeline/episteme_pipeline/pipeline.py#L301), [`workflow_dag.py#L52`](../../../packages/episteme-pipeline/episteme_pipeline/runtime/workflow_dag.py#L52) | Standardize canonical `Stage 1`–`Stage 8` keys and replace integer ordinals with `run_from_stage(stage_key)` in `WP-9` (`ISSUE-124`). |
+| **`epistemetrics` core dependency on `episteme-contracts` breaks `ISSUE-121` leaf isolation** | [`epistemetrics/pyproject.toml`](../../../packages/epistemetrics/pyproject.toml), [`ISSUE-121`](../../14-monorepo-cicd-and-governance/ISSUE-121-monorepo-cicd-hardening-and-plugin-isolation.md) | Keep `episteme-contracts` strictly inside `[project.optional-dependencies] contracts = [...]` on `epistemetrics` in `WP-7` (`ISSUE-122`). |

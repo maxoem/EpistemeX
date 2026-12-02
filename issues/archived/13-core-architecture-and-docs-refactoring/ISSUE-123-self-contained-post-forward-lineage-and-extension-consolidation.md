@@ -9,22 +9,22 @@
 | **Status** | `Implemented` |
 | **Roadmap Horizon** | Horizon 1 & 2 |
 | **Prerequisites** | [ISSUE-117](ISSUE-117-execution-engine-decomposition-and-post-forward-stage-port.md) (`Implemented`), [ISSUE-118](ISSUE-118-pipeline-builder-typed-port-bundles-and-component-discovery.md) (`Implemented`) |
-| **Downstream Blocked** | [ISSUE-111](../12-neuro-symbolic-world-models-and-lean/ISSUE-111-core-epistemic-commit-interceptor-and-operator-algebra.md), [ISSUE-115](../12-neuro-symbolic-world-models-and-lean/ISSUE-115-epistemic-node-router-and-programmatic-empirical-world-models.md) |
+| **Downstream Blocked** | [ISSUE-111](../../12-neuro-symbolic-world-models-and-lean/ISSUE-111-core-epistemic-commit-interceptor-and-operator-algebra.md), [ISSUE-115](../../12-neuro-symbolic-world-models-and-lean/ISSUE-115-epistemic-node-router-and-programmatic-empirical-world-models.md) |
 | **Governing ADR & Plan** | [ADR-0026 Proposal](ADR-0026-PROPOSAL-contract-first-workspace-modular-runtime-and-systems-first-framing.md) \| [Execution Plan (`WP-8`)](EXECUTION-PLAN.md) |
 
 ---
 
 ## 1. Architectural Problem Statement
 
-Inspection of [`post_forward_runner.py`](../../packages/episteme-pipeline/episteme_pipeline/runtime/post_forward_runner.py), [`ports.py`](../../packages/episteme-pipeline/episteme_pipeline/runtime/ports.py), [`builder.py`](../../packages/episteme-pipeline/episteme_pipeline/runtime/builder.py), and [`pipeline_factory.py`](../../packages/episteme-pipeline/episteme_pipeline/runtime/pipeline_factory.py) exposes two runtime defects that must be fixed before Suite 12 attaches verification and operationalization stages:
+Inspection of [`post_forward_runner.py`](../../../packages/episteme-pipeline/episteme_pipeline/runtime/post_forward_runner.py), [`ports.py`](../../../packages/episteme-pipeline/episteme_pipeline/runtime/ports.py), [`builder.py`](../../../packages/episteme-pipeline/episteme_pipeline/runtime/builder.py), and [`pipeline_factory.py`](../../../packages/episteme-pipeline/episteme_pipeline/runtime/pipeline_factory.py) exposes two runtime defects that must be fixed before Suite 12 attaches verification and operationalization stages:
 
 1. **Silent Cache-Invalidation Hazard in `PostForwardRunner` & Untyped `extensions`:**
-   - [`PostForwardRunner.compute_stage_lineage_fingerprint()`](../../packages/episteme-pipeline/episteme_pipeline/runtime/post_forward_runner.py#L92-L136) constructs a stage's cache key by filtering global `manifest.method_fingerprints` with string-prefix heuristics (`k.startswith((f"{stage_key}.", f"extensions.{stage_key}.", "decision_engine."))`).
-   - Meanwhile, [`PipelineBuilder.with_extension(key: str, bundle: Any)`](../../packages/episteme-pipeline/episteme_pipeline/runtime/builder.py#L125-L141) accepts untyped `dict[str, Any]` entries.
+   - [`PostForwardRunner.compute_stage_lineage_fingerprint()`](../../../packages/episteme-pipeline/episteme_pipeline/runtime/post_forward_runner.py#L92-L136) constructs a stage's cache key by filtering global `manifest.method_fingerprints` with string-prefix heuristics (`k.startswith((f"{stage_key}.", f"extensions.{stage_key}.", "decision_engine."))`).
+   - Meanwhile, [`PipelineBuilder.with_extension(key: str, bundle: Any)`](../../../packages/episteme-pipeline/episteme_pipeline/runtime/builder.py#L125-L141) accepts untyped `dict[str, Any]` entries.
    - In Suite 12, two separate `PostForwardStage` implementations (`stage_key = "formal_verification"` and `stage_key = "empirical_operationalization"`) share a single `"verification"` extension bundle (`VerificationPorts`). Because `"extensions.verification.*"` matches **neither** `f"extensions.{stage_key}."` prefix, modifying the Lean 4 evaluator, `EpistemicNodeRouter`, or `EmpiricalOperationalizer` inside `VerificationPorts` will **silently fail to invalidate** downstream `PostForwardStage` caches!
 2. **Three Overlapping Post-Core Extension Mechanisms & Ordering Contradiction:**
-   - [`RefinementPorts`](../../packages/episteme-pipeline/episteme_pipeline/runtime/ports.py#L106-L128) exposes three separate extension hooks simultaneously: `extra_phases: Sequence[PhaseRunner]`, `post_processors: Sequence[PhaseRunner]`, and `post_forward_stages: Sequence[PostForwardStage]`.
-   - [`ports.py#L116`](../../packages/episteme-pipeline/episteme_pipeline/runtime/ports.py#L116) documents `extra_phases` as *"appended before post-processors"*, whereas [`PipelineFactory.build_phases()`](../../packages/episteme-pipeline/episteme_pipeline/runtime/pipeline_factory.py#L953-L957) appends `post_processors` *before* `extra_phases`, and `WorkflowDAG` treats both identically as `WorkflowNode`s.
+   - [`RefinementPorts`](../../../packages/episteme-pipeline/episteme_pipeline/runtime/ports.py#L106-L128) exposes three separate extension hooks simultaneously: `extra_phases: Sequence[PhaseRunner]`, `post_processors: Sequence[PhaseRunner]`, and `post_forward_stages: Sequence[PostForwardStage]`.
+   - [`ports.py#L116`](../../../packages/episteme-pipeline/episteme_pipeline/runtime/ports.py#L116) documents `extra_phases` as *"appended before post-processors"*, whereas [`PipelineFactory.build_phases()`](../../../packages/episteme-pipeline/episteme_pipeline/runtime/pipeline_factory.py#L953-L957) appends `post_processors` *before* `extra_phases`, and `WorkflowDAG` treats both identically as `WorkflowNode`s.
    - Furthermore, `TheoreticalEnrichmentRunner` sits awkwardly in both worlds—appended as a `WorkflowDAG` `PhaseRunner` yet also injected into `ClosedLoopRefinementCoordinator` to re-run inside post-forward cycles.
 
 ---
@@ -32,7 +32,7 @@ Inspection of [`post_forward_runner.py`](../../packages/episteme-pipeline/episte
 ## 2. Target Architecture & Deliverables
 
 ### 2.1 Self-Contained `PostForwardStage` Lineage Fingerprinting
-Update [`PostForwardStage`](../../packages/episteme-pipeline/episteme_pipeline/protocols/post_forward.py#L19-L75) and [`PostForwardRunner`](../../packages/episteme-pipeline/episteme_pipeline/runtime/post_forward_runner.py) so every stage owns its own dependency discovery directly—never scraping `manifest.method_fingerprints` by key prefix:
+Update [`PostForwardStage`](../../../packages/episteme-pipeline/episteme_pipeline/protocols/post_forward.py#L19-L75) and [`PostForwardRunner`](../../../packages/episteme-pipeline/episteme_pipeline/runtime/post_forward_runner.py) so every stage owns its own dependency discovery directly—never scraping `manifest.method_fingerprints` by key prefix:
 
 ```python
 @runtime_checkable
@@ -65,8 +65,8 @@ class PostForwardStage(Fingerprintable, Protocol):
 
 ### 2.3 Consolidate Post-Core Extensions to Two Orthogonal Primitives (`[NO LEGACY]`)
 Eliminate the overlapping `extra_phases` / `post_processors` / `post_forward_stages` triad on `RefinementPorts`:
-1. **Keep `RefinementPorts` Strictly Scoped:** Retain only `deficit_detector` and `refinement_coordinator` on [`RefinementPorts`](../../packages/episteme-pipeline/episteme_pipeline/runtime/ports.py#L106-L128).
-2. **Expose Two Orthogonal Builder Hooks on [`PipelineBuilder`](../../packages/episteme-pipeline/episteme_pipeline/runtime/builder.py):**
+1. **Keep `RefinementPorts` Strictly Scoped:** Retain only `deficit_detector` and `refinement_coordinator` on [`RefinementPorts`](../../../packages/episteme-pipeline/episteme_pipeline/runtime/ports.py#L106-L128).
+2. **Expose Two Orthogonal Builder Hooks on [`PipelineBuilder`](../../../packages/episteme-pipeline/episteme_pipeline/runtime/builder.py):**
    - `with_dag_stages(stages: Sequence[PhaseRunner[Any]]) -> PipelineBuilder`: appends strictly acyclic `PhaseRunner` nodes to `WorkflowDAG`, ordered topologically via `reads_kinds` / `writes_kinds`.
    - `with_post_forward_stages(stages: Sequence[PostForwardStage]) -> PipelineBuilder`: registers ordered iterative overlay or sidecar stages executed by `PostForwardRunner` after the forward DAG completes.
 3. **Unify `TheoreticalEnrichmentRunner` Execution:** Wrap or align `TheoreticalEnrichmentRunner` cleanly with the `PostForwardStage` / `WorkflowDAG` split so forward DAG stages (`Stage 1`–`Stage 8`) and post-forward enrichment/refinement/verification share one clear execution boundary.

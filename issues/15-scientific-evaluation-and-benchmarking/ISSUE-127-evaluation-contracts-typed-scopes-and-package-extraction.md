@@ -1,11 +1,11 @@
-# [ISSUE-127] Pure Evaluation Contracts, Role Views, Store Ports & `packages/episteme-eval/` Extraction
+# [ISSUE-127] Pure Evaluation Contracts, Typed `EvaluationScope` Protocols & `packages/episteme-eval/` Extraction
 
 | Metadata | Details |
 | :--- | :--- |
 | **Issue ID** | `ISSUE-127` |
-| **Domain / Category** | `15-Scientific Evaluation & Benchmarking` (`WP-1` — Contracts, Dependency Inversion, Store Ports & Packaging) |
-| **Target Package(s)** | `packages/episteme-contracts/`, `packages/episteme-eval/` *(New)*, `packages/episteme-pipeline/`, `packages/episteme-studio/` *(mechanical repoint only)*, Root [`pyproject.toml`](../../pyproject.toml), [`Dockerfile`](../../Dockerfile), [`zensical.toml`](../../zensical.toml), `tests/architecture/` |
-| **Priority** | **Critical** (Foundation for `ISSUE-128`–`ISSUE-134` & Suite 12 Stage-0 Spike) |
+| **Domain / Category** | `15-Scientific Evaluation & Benchmarking` (`WP-1` — Contracts, Dependency Inversion & Packaging) |
+| **Target Package(s)** | `packages/episteme-contracts/`, `packages/episteme-eval/` *(New)*, `packages/episteme-pipeline/`, Root [`pyproject.toml`](../../pyproject.toml), [`Dockerfile`](../../Dockerfile), [`zensical.toml`](../../zensical.toml), `tests/architecture/` |
+| **Priority** | **Critical** (Foundation for `ISSUE-128`–`ISSUE-133` & Suite 12 Stage-0 Spike) |
 | **Status** | `Open` |
 | **Roadmap Horizon** | Horizon 1 & 2 |
 | **Prerequisites** | [ISSUE-122](../13-core-architecture-and-docs-refactoring/ISSUE-122-slim-pipeline-extras-run-contracts-and-studio-decoupling.md) (`Implemented`), [ISSUE-125](../13-core-architecture-and-docs-refactoring/ISSUE-125-phase-constructor-hygiene-and-workspace-zero-getattr-enforcement.md) (`Implemented`) |
@@ -15,15 +15,12 @@
 
 ## 1. Architectural Problem Statement
 
-Following Suite 13, `episteme_pipeline/evaluation/` remains an unrefactored legacy subsystem inside `episteme-pipeline` with five structural violations of [`docs/architecture/design_patterns_and_standards.md`](../../docs/architecture/design_patterns_and_standards.md) and [`AGENTS.md`](../../AGENTS.md):
+Following Suite 13, `episteme_pipeline/evaluation/` remains an unrefactored legacy subsystem inside `episteme-pipeline` with four structural violations of [`docs/architecture/design_patterns_and_standards.md`](../../docs/architecture/design_patterns_and_standards.md) and [`AGENTS.md`](../../AGENTS.md):
 
-1. **Inverted Package Ownership:** Pure evaluation schemas (`EvaluationReport`, `EvaluationResult`, `EvaluationMetric`, `RunComparison`, `EvaluationRubric`, `EvaluationJudgment`) live in [`episteme_pipeline/evaluation/models.py`](../../packages/episteme-pipeline/src/episteme_pipeline/evaluation/models.py) and [`comparison.py`](../../packages/episteme-pipeline/src/episteme_pipeline/evaluation/comparison.py), preventing opt-in plugins (`episteme-formal`, `episteme-worldmodel`) from implementing evaluator ports without circular dependencies.
-2. **Untyped `Any` Signatures & Duck-Typed Dispatch:** `EvaluationStrategy.evaluate(predicted: Any, gold: Any)` ([`strategies.py#L60-L66`](../../packages/episteme-pipeline/src/episteme_pipeline/evaluation/strategies.py#L60-L66)) relies on `isinstance` cascades, obscuring which pipeline stage, canonicalization pass ($\pi_{L2}$ vs. $\pi_{L3}$), or perspective slice is being scored.
-3. **Persistence Port Debt in `episteme-pipeline` & `episteme-contracts`:**
-   - [`store.py`](../../packages/episteme-pipeline/src/episteme_pipeline/artifacts/store.py#L17-L101) defines `ArtifactStoreProtocol` + `InMemoryArtifactStore`, whereas [`persistence.py`](../../packages/episteme-pipeline/src/episteme_pipeline/runs/persistence.py#L11) implements concrete `JsonRunManifestStore` with **no `ManifestStoreProtocol` or `InMemoryRunManifestStore`**, and [`RunHydrationService`](../../packages/episteme-pipeline/src/episteme_pipeline/runtime/hydration_service.py#L37-L46) type-hints the concrete JSON store classes.
-   - [`StoragePorts`](../../packages/episteme-pipeline/src/episteme_pipeline/runtime/ports.py#L120-L138) omits `manifest_store` and `artifact_store`, and `episteme-contracts` defines no narrow read-only `RunManifestReader` or `ArtifactReader` ports for downstream consumers like `episteme-eval`.
-4. **Unlinked Provenance & Stale Schema Files:** `EvaluationReport` omits `RunManifest` cryptographic fingerprints and token/USD telemetry (`token_cost` is hardcoded to `0.0`), while [`run_manifest.schema.yaml`](../../packages/episteme-pipeline/src/episteme_pipeline/evaluation/run_manifest.schema.yaml#L88-L96) specifies obsolete 5-phase enums (`phase1_chunking`..`phase5_fusion`).
-5. **Heavyweight Dependency Coupling:** Keeping benchmark loaders, statistical bootstrap machinery (`scipy`), and evaluation baselines inside `episteme-pipeline` bloats the core engine and prevents standalone offline scoring without LLM/DB SDKs.
+1. **Inverted Package Ownership:** Pure evaluation schemas (`EvaluationReport`, `EvaluationResult`, `EvaluationMetric`, `RunComparison`, `EvaluationRubric`, `EvaluationJudgment`) live in [`episteme_pipeline/evaluation/models.py`](../../packages/episteme-pipeline/src/episteme_pipeline/evaluation/models.py) and [`comparison.py`](../../packages/episteme-pipeline/src/episteme_pipeline/evaluation/comparison.py). As a result, `episteme-studio` read endpoints cannot inspect reports without importing `episteme-pipeline`, and opt-in plugins (`episteme-formal`, `episteme-worldmodel`) cannot implement evaluator ports without circular dependencies.
+2. **Untyped `Any` Signatures & Duck-Typed Dispatch:** `EvaluationStrategy.evaluate(predicted: Any, gold: Any)` ([`strategies.py#L60-L66`](../../packages/episteme-pipeline/src/episteme_pipeline/evaluation/strategies.py#L60-L66)) forces every strategy to inspect runtime types via `isinstance` cascades, obscuring which pipeline stage, canonicalization pass ($\pi_{L2}$ vs. $\pi_{L3}$), or perspective slice is actually being scored.
+3. **Unlinked Provenance & Stale Schema Files:** `EvaluationReport` omits `RunManifest` cryptographic fingerprints and token/USD telemetry (`token_cost` is hardcoded to `0.0`), while [`run_manifest.schema.yaml`](../../packages/episteme-pipeline/src/episteme_pipeline/evaluation/run_manifest.schema.yaml#L88-L96) still specifies obsolete 5-phase enums (`phase1_chunking`..`phase5_fusion`).
+4. **Heavyweight Dependency Coupling:** Keeping benchmark loaders, statistical bootstrap machinery (`scipy`), and evaluation baselines inside `episteme-pipeline` bloats the core engine and prevents external researchers from installing a lightweight standalone scorer (`episteme-eval`) without LLM/DB SDKs.
 
 ---
 
@@ -35,14 +32,14 @@ Define zero-I/O, immutable (`ConfigDict(frozen=True)`) Pydantic v2 contracts imp
 
 ```python
 class EvaluationDomain(StrEnum):
-    SPAN_GROUNDING = "span_grounding"           # L1 <-> L2/L3 multi-modal & char-span anchors
-    KNOWLEDGE_GRAPH = "knowledge_graph"         # L2 entities, conceptions, local/global triples
-    ARGUMENT_HYPERGRAPH = "argument_hypergraph" # L3 ADUs, reified inferences, polarities, scopes
-    THEORY_NET = "theory_net"                   # L3/L4 Bourbaki models, posets, D-QBAF & virtues
+    SPAN_GROUNDING = "span_grounding"          # L1 <-> L2/L3 multi-modal & char-span anchors
+    KNOWLEDGE_GRAPH = "knowledge_graph"        # L2 entities, conceptions, local/global triples
+    ARGUMENT_HYPERGRAPH = "argument_hypergraph"# L3 ADUs, reified inferences, polarities, scopes
+    THEORY_NET = "theory_net"                  # L3/L4 Bourbaki models, posets, D-QBAF & virtues
     VERIFICATION_CASCADE = "verification_cascade" # Conformal C(X), Lean 4 verdicts, World-Model IR
-    EXTRINSIC_RETRIEVAL = "extrinsic_retrieval" # Downstream competency IR / Graph-QA reasoning
-    DIACHRONIC_DYNAMICS = "diachronic_dynamics" # Multi-epoch Lakatosian / Kuhn-loss trajectories
-    SYSTEM_PERFORMANCE = "system_performance"   # Latency, RAM, throughput & token/USD Pareto
+    EXTRINSIC_RETRIEVAL = "extrinsic_retrieval"# Downstream competency IR / graph QA
+    DIACHRONIC_DYNAMICS = "diachronic_dynamics"# Multi-epoch Lakatosian / Kuhn-loss trajectories
+    SYSTEM_PERFORMANCE = "system_performance"  # Latency, RAM, throughput & token/USD Pareto
 
 
 class ConfidenceInterval(BaseModel):
@@ -68,7 +65,7 @@ class MetricValue(BaseModel):
     sample_size: int | None = None
 
 
-class MatchStatus(StrEnum):
+class AlignmentStatus(StrEnum):
     EXACT = "exact"
     SOFT_MATCH = "soft_match"
     CURATED_MATCH = "curated_match"
@@ -77,16 +74,16 @@ class MatchStatus(StrEnum):
     OMITTED = "omitted"
 
 
-class NodeMatch(BaseModel):
+class NodeAlignment(BaseModel):
     model_config = ConfigDict(frozen=True)
     pred_id: str | None = None
     ref_id: str | None = None
     similarity: float = 0.0
-    status: MatchStatus
+    status: AlignmentStatus
     component_breakdown: dict[str, float] = Field(default_factory=dict)
 
 
-class EdgeMatch(BaseModel):
+class EdgeAlignment(BaseModel):
     model_config = ConfigDict(frozen=True)
     pred_edge_key: str | None = None
     ref_edge_key: str | None = None
@@ -96,110 +93,90 @@ class EdgeMatch(BaseModel):
     ref_relation: str | None = None
     similarity: float = 0.0
     polarity_concordant: bool | None = None
-    status: MatchStatus
+    status: AlignmentStatus
 
 
-class GraphAlignment(BaseModel):
-    """Single-evaluation 1-to-1 bipartite correspondence map shared across evaluators."""
+class AlignmentLedger(BaseModel):
+    """Canonical 1-to-1 bipartite correspondence shared across all evaluators and Studio."""
     model_config = ConfigDict(frozen=True)
-    alignment_id: str
+    ledger_id: str
     run_id: str
     dataset_id: str
     domain: EvaluationDomain
     aligner_fingerprint: str
     curation_ledger_fingerprint: str | None = None
-    node_matches: tuple[NodeMatch, ...] = ()
-    edge_matches: tuple[EdgeMatch, ...] = ()
+    node_alignments: tuple[NodeAlignment, ...] = ()
+    edge_alignments: tuple[EdgeAlignment, ...] = ()
 
     def ref_id_for_pred(self, pred_id: str) -> str | None: ...
     def is_matched_pred_edge(self, pred_edge_key: str) -> bool: ...
 
 
-class ConfusionMatrixResult(BaseModel):
-    """Multiclass confusion matrix & correlation metrics for classification/triage tasks."""
+class CostLatencyProfile(BaseModel):
     model_config = ConfigDict(frozen=True)
-    task_name: str
-    labels: tuple[str, ...]
-    counts: tuple[tuple[int, ...], ...]   # K x K matrix: rows=gold, cols=predicted
-    per_class_precision: dict[str, float]
-    per_class_recall: dict[str, float]
-    per_class_f1: dict[str, float]
-    per_class_support: dict[str, int]
-    macro_f1: float
-    weighted_f1: float
-    matthews_corrcoef: float              # Multiclass Gorodkin MCC (distinct from Bourbaki completeness)
-    cohens_kappa: float
-    top_confusions: tuple[tuple[str, str, int], ...] = ()
+    wall_clock_seconds: float = 0.0
+    stage_latencies_seconds: dict[str, float] = Field(default_factory=dict)
+    prompt_tokens: int = 0
+    completion_tokens: int = 0
+    cached_llm_hits: int = 0
+    estimated_cost_usd: float = 0.0
+    peak_memory_mb: float | None = None
+    system1_fast_exit_rate: float | None = None
+    lean_kernel_seconds: float | None = None
 
 
-class ReasoningFaithfulnessMatrix(BaseModel):
-    """2x2 matrix cross-tabulating (Label Correct/Wrong) x (Warrant Grounded/Ungrounded)."""
+class ProvenanceBinding(BaseModel):
     model_config = ConfigDict(frozen=True)
-    correct_grounded: int = 0
-    correct_ungrounded: int = 0   # "Right answer for hallucinated reason" shortcut
-    wrong_grounded: int = 0
-    wrong_ungrounded: int = 0
-    unfaithful_shortcut_rate: float = 0.0
-
-
-class RetrievedContext(BaseModel):
-    """Token-budgeted serialized context emitted by a ContextRetriever adapter."""
-    model_config = ConfigDict(frozen=True)
-    query: str
-    serialized_context: str
-    token_count: int
-    retrieved_item_ids: tuple[str, ...] = ()
-    retrieved_text_spans: tuple[str, ...] = ()
-    retriever_kind: str
+    run_id: str
+    code_version: str | None = None
+    schema_version: str | None = None
+    input_fingerprint: str | None = None
+    config_fingerprint: str | None = None
+    method_fingerprints: dict[str, str] = Field(default_factory=dict)
+    prompts_fingerprints: dict[str, str] = Field(default_factory=dict)
+    post_forward_lineage_fingerprints: dict[str, str] = Field(default_factory=dict)
+    curation_ledger_fingerprint: str | None = None
+    signature_ledger_fingerprint: str | None = None
+    dataset_fingerprint: str | None = None
+    evaluator_fingerprints: dict[str, str] = Field(default_factory=dict)
+    evaluation_regime: Literal["oracle_span", "full_document_haystack", "reference_free"] = "full_document_haystack"
+    authoritative: bool = True
 ```
 
-Along with `CostLatencyProfile`, `ProvenanceBinding`, `EvaluationResult`, `EvaluationReport`, `PairedMetricDelta` (with `ci`, `p_value`, `adjusted_p_value`, `effect_size`, `commensurable_domain`), `EvaluationComparison`, `EvaluationRubric`, and `EvaluationJudgment`. Also add evaluation lifecycle events (`EvaluationStarted`, `AlignmentCompleted`, `EvaluatorCompleted`) to `episteme_contracts/events.py`.
+Along with `EvaluationSliceResult`, `EvaluationReport`, `PairedMetricDelta` (with `ci`, `p_value`, `adjusted_p_value`, `effect_size`, `commensurable_domain`), `EvaluationComparison`, `EvaluationRubric`, and `EvaluationJudgment`. Also add evaluation lifecycle events (`EvaluationStarted`, `AlignmentCompleted`, `EvaluatorSliceCompleted`) to `episteme_contracts/events.py`.
 
-### 2.2 Read-Only Persistence Ports, Role Views & Evaluator Protocols (`episteme_contracts/protocols/evaluation.py`)
+### 2.2 Six Narrow Read-Only `EvaluationScope` Protocols in `episteme_contracts/protocols/evaluation.py`
 
-Define explicit, zero-`Any` ports cleanly separated by responsibility:
+Define explicit, zero-`Any` read-only scope ports and generic evaluator protocols (`ScopedEvaluator[ScopeT_contra, RefT_contra]`, `ReferenceFreeEvaluator[ScopeT_contra]`, `GraphAligner[ScopeT_contra, RefT_contra]`):
 
-1. **Read-Only Persistence Ports (Hexagonal DIP):**
-   - `RunManifestReader(Protocol)`: `read_manifest(run_id: str) -> RunManifest | None`, `latest_manifest(*, only_completed: bool = True) -> RunManifest | None`, `list_manifests() -> list[RunManifest]`.
-   - `ArtifactReader(Protocol)`: `async def list_run_artifacts(self, run_id: str) -> list[ArtifactEnvelope[Any]]`, `async def get_artifact(self, artifact_id: str) -> ArtifactEnvelope[Any] | None`.
-2. **SRP `@runtime_checkable` Role-View Protocols (`RunSnapshot` Projections):**
-   - `GroundingView` (`documents()`, `chunks()`, `anchored_spans()`),
-   - `KnowledgeGraphView` (`entities()`, `conceptions()`, `triples(scope=...)`, `equivalence_clusters()`),
-   - `ArgumentGraphView` (`atoms()`, `relations()`, `reified_inferences()`, `atoms_by_perspective(...)`, `fusion_clusters()`),
-   - `TheoryNetView` (`theory_net()`, `subgraph_query()`, `enrichments()`),
-   - `CascadeView` (`conformal_records(stage_key=...)`, `verification_verdicts()`, `signature_ledger()`, `operationalized_scenarios()`),
-   - `RetrievalView` (`graph_reader()`, `embedding_model()`),
-   - `TemporalTrajectoryView` (`epoch_snapshots()`, `cost_profile()`).
-   *(Evaluators also accept plain domain value objects such as `TheoryNet` or `Sequence[ClassificationRecord]` directly in unit tests without requiring wrapper classes.)*
-3. **Evaluator, Aligner & Context Retriever Protocols:**
-   - `Evaluator[TargetT_contra, RefT_contra](Fingerprintable, Protocol)`: `async def evaluate(self, target: TargetT_contra, reference: RefT_contra, *, alignment: GraphAlignment | None = None) -> list[EvaluationResult]`
-   - `UnsupervisedEvaluator[TargetT_contra](Fingerprintable, Protocol)`: `async def evaluate(self, target: TargetT_contra) -> list[EvaluationResult]`
-   - `GraphAligner[TargetT_contra, RefT_contra](Fingerprintable, Protocol)`: `async def align(self, target: TargetT_contra, reference: RefT_contra, *, run_id: str, dataset_id: str) -> GraphAlignment`
-   - `ContextRetriever(Fingerprintable, Protocol)`: `def retrieve_context(self, query: str, *, max_tokens: int) -> RetrievedContext`
+1. **`SpanGroundingScope`:** `documents() -> Sequence[L1Document]`, `chunks() -> Sequence[L1Chunk]`, `anchored_spans() -> Sequence[AnchoredAssertion]`.
+2. **`KnowledgeGraphScope`:** `entities() -> Sequence[L2Entity]` (canonicalized $\pi_{L2}$), `conceptions() -> Sequence[EntityConception]`, `triples(scope: Literal["local", "global", "all"] = "all") -> Sequence[L2Triple]`, `equivalence_clusters() -> Mapping[str, frozenset[str]]`.
+3. **`ArgumentGraphScope`:** `atoms() -> Sequence[TheoryAtom]` (canonicalized $\pi_{L3}$), `relations() -> Sequence[TheoryRelation]`, `reified_inferences() -> Sequence[ReifiedInferenceView]`, `atoms_by_perspective(perspective: str) -> Sequence[TheoryAtom]`, `fusion_clusters() -> Mapping[str, frozenset[str]]`.
+4. **`TheoryNetScope`:** `theory_net() -> TheoryNet`, `subgraph_query() -> TheorySubgraphQuery`, `enrichments() -> Sequence[TenabilitySummary]`.
+5. **`VerificationCascadeScope`:** `conformal_records(stage_key: str | None = None) -> Sequence[ConformalDecisionRecord]`, `verification_verdicts() -> Sequence[VerificationVerdictSummary]`, `signature_ledger() -> FormalSignatureLedger | None`, `operationalized_scenarios() -> Sequence[ScenarioSummary]`.
+6. **`RetrievalAndDynamicsScope`:** `graph_reader() -> GraphReader`, `epoch_snapshots() -> Sequence[TheoryNetScope]`, `cost_profile() -> CostLatencyProfile`.
 
-### 2.3 Store-Port Hygiene in `episteme-pipeline`
+Every `ScopedEvaluator` and `GraphAligner` inherits `Fingerprintable` from `episteme_contracts.fingerprint`.
 
-Close the hexagonal store debt in `packages/episteme-pipeline/`:
-1. Add `ManifestStoreProtocol` (`write_manifest`, `read_manifest`, `list_manifests`, `latest_manifest`) and `InMemoryRunManifestStore` in `episteme_pipeline/runs/persistence.py`.
-2. Type-hint `ManifestTracker`, `RunHydrationService`, `PhaseExecutor`, and `PostForwardRunner` against `ManifestStoreProtocol` and `ArtifactStoreProtocol` rather than concrete JSON classes.
-3. Add optional `manifest_store: ManifestStoreProtocol | None = None` and `artifact_store: ArtifactStoreProtocol | None = None` fields to `StoragePorts` (`runtime/ports.py`) and wire them through `PipelineBuilder` / `PipelineFactory` / `ArtifactExecutionEngine`, keeping `JsonRunManifestStore` / `JsonArtifactStore` defaulting strictly at the outer `ArtifactExecutionEngine` composition boundary.
-
-### 2.4 Extract `packages/episteme-eval/`, Retire `episteme_pipeline/evaluation/` & Repoint Studio
+### 2.3 Extract `packages/episteme-eval/` & Retire `episteme_pipeline/evaluation/`
 
 1. Scaffold `packages/episteme-eval/` (`src/episteme_eval/` layout, `requires-python = ">=3.13"`):
    - Core `[project].dependencies`: `episteme-contracts`, `epistemetrics[contracts]`, `networkx>=3.6.1`, `numpy>=2.5.3`, `scipy>=1.15.0`, `pyyaml>=6.0`.
-   - `[project.optional-dependencies]`: `pipeline = ["episteme-pipeline"]`, `formal = ["episteme-formal"]`, `worldmodel = ["episteme-worldmodel"]`, `perf = ["pytest-benchmark>=5.1.0"]`, `external-benchmarks = ["mteb==2.20.5", "ogb>=1.3.6"]`.
+   - `[project.optional-dependencies]`:
+     - `pipeline = ["episteme-pipeline"]`
+     - `formal = ["episteme-formal"]` *(ready for Suite 12)*
+     - `worldmodel = ["episteme-worldmodel"]` *(ready for Suite 12)*
+     - `perf = ["pytest-benchmark>=5.1.0"]`
+     - `external-benchmarks = ["mteb==2.20.5", "ogb>=1.3.6"]`
    - Register CLI entrypoint `episteme-eval = "episteme_eval.cli:main"`.
 2. Delete `packages/episteme-pipeline/src/episteme_pipeline/evaluation/` (including the obsolete `run_manifest.schema.yaml`) and remove the `[eval]` extra (`mteb`, `ogb`, `pyvis`, `ipykernel`) from `packages/episteme-pipeline/pyproject.toml`.
-3. **Minimal Mechanical Guardrail for Deferred Studio ([Suite 16 / ISSUE-133](../16-episteme-studio-deferred/ISSUE-133-studio-evaluation-read-plane-decoupling-and-curation-loop.md)):** Perform *only* a mechanical import-target repoint in `packages/episteme-studio/src/episteme_studio/adapters/evaluation_adapter.py` (`episteme_pipeline.evaluation.*` $\to$ `episteme_eval.*` + adding `episteme-eval` to `episteme-studio[worker]`) so existing Studio tests remain green without prematurely redesigning Studio.
-4. Register `episteme-eval[pipeline,perf]` in root [`pyproject.toml`](../../pyproject.toml), update [`Dockerfile`](../../Dockerfile) and [`zensical.toml`](../../zensical.toml), and extend [`tests/architecture/test_package_boundaries.py`](../../tests/architecture/test_package_boundaries.py) + [`test_no_getattr_dispatch.py`](../../tests/architecture/test_no_getattr_dispatch.py) to cover `packages/episteme-eval/src/episteme_eval/`.
+3. Register `episteme-eval[pipeline,perf]` in root [`pyproject.toml`](../../pyproject.toml) workspace dependencies/testpaths, update [`Dockerfile`](../../Dockerfile) and [`zensical.toml`](../../zensical.toml) (`mkdocstrings` paths), and extend [`tests/architecture/test_package_boundaries.py`](../../tests/architecture/test_package_boundaries.py) + [`test_no_getattr_dispatch.py`](../../tests/architecture/test_no_getattr_dispatch.py) to cover `packages/episteme-eval/src/episteme_eval/`.
 
 ---
 
 ## 3. Acceptance Criteria
 
 - [ ] `episteme_contracts.evaluation` and `episteme_contracts.protocols.evaluation` pass `test_episteme_contracts_imports_only_stdlib_and_pydantic` with 100% NumPy-style docstrings and `py.typed` compliance.
-- [ ] `episteme-pipeline` defines `ManifestStoreProtocol`, `InMemoryRunManifestStore`, and `StoragePorts.manifest_store`/`artifact_store`, allowing `ArtifactExecutionEngine` to run 100% in memory with zero JSON disk writes.
 - [ ] `packages/episteme-eval/` installs cleanly in an isolated virtualenv without `episteme-pipeline`, `neo4j`, `langfuse`, or `llama-index-*`, and runs offline evaluation unit tests with `--disable-socket`.
-- [ ] `packages/episteme-pipeline/src/episteme_pipeline/evaluation/` and `run_manifest.schema.yaml` are removed (`[NO LEGACY]`), existing `episteme-studio/tests` stay green via the mechanical repoint, and `episteme-pipeline` never imports `episteme_eval`.
+- [ ] `packages/episteme-pipeline/src/episteme_pipeline/evaluation/` and `run_manifest.schema.yaml` are completely removed (`[NO LEGACY]`), and `episteme-pipeline` never imports `episteme_eval` (enforced in `test_package_boundaries.py`).
 - [ ] `test_no_getattr_dispatch.py` enforces zero `getattr` / `hasattr` calls across all 5 workspace `src/` trees (`contracts`, `epistemetrics`, `pipeline`, `eval`, `studio`).

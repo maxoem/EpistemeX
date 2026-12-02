@@ -4,7 +4,7 @@
 | :--- | :--- |
 | **Issue ID** | `ISSUE-124` |
 | **Domain / Category** | `13-Core Architecture & Docs Refactoring` (Wave 2 — Workflow Naming, Resumption API & Protocol Hygiene) |
-| **Target Package(s)** | `packages/episteme-contracts` (`protocols/`), `packages/episteme-pipeline` (`pipeline.py`, `runtime/`, `phases/`, `protocols/`, `config.py`), [`zensical.toml`](../../zensical.toml), `docs/` |
+| **Target Package(s)** | `packages/episteme-contracts` (`protocols/`), `packages/episteme-pipeline` (`pipeline.py`, `runtime/`, `phases/`, `protocols/`, `config.py`), [`zensical.toml`](../../../zensical.toml), `docs/` |
 | **Priority** | **High** (Eliminates Off-by-One `run_from_phase(4)` Trap & Protocol Module Collisions) |
 | **Status** | `Implemented` |
 | **Roadmap Horizon** | Horizon 1 & 2 |
@@ -16,11 +16,11 @@
 ## 1. Architectural Problem Statement
 
 1. **Historical Phase Numbering Drift & Off-by-One `run_from_phase(int)` Footgun:**
-   - Because `Phase 3b` and `Phase 4: Entity Maturation` were inserted mid-evolution, the 8 forward stages receive 1-based `WorkflowNode.index` ordinals `1..8` in [`workflow_dag.py`](../../packages/episteme-pipeline/episteme_pipeline/runtime/workflow_dag.py#L52) and [`pipeline_factory.py#L861-L926`](../../packages/episteme-pipeline/episteme_pipeline/runtime/pipeline_factory.py#L861-L926), while retaining inconsistent historical numbers (`Phase 1`, `Phase 2`, `Phase 3`, `Phase 3b`, `Phase 4: Entity Maturation` / `4m`, `Phase 4: Argument Mining` / `Stage 4b`, `Phase 5`, `Phase 6`).
-   - Calling [`Pipeline.run_from_phase(4)`](../../packages/episteme-pipeline/episteme_pipeline/pipeline.py#L301) (`ArtifactExecutionEngine.run_from_phase`) executes **`Phase3bLatentConsolidationRunner` (ordinal 4)** rather than Entity Maturation (ordinal 5) or Argument Mining (ordinal 6), creating a subtle correctness trap for both engineers and researchers.
+   - Because `Phase 3b` and `Phase 4: Entity Maturation` were inserted mid-evolution, the 8 forward stages receive 1-based `WorkflowNode.index` ordinals `1..8` in [`workflow_dag.py`](../../../packages/episteme-pipeline/episteme_pipeline/runtime/workflow_dag.py#L52) and [`pipeline_factory.py#L861-L926`](../../../packages/episteme-pipeline/episteme_pipeline/runtime/pipeline_factory.py#L861-L926), while retaining inconsistent historical numbers (`Phase 1`, `Phase 2`, `Phase 3`, `Phase 3b`, `Phase 4: Entity Maturation` / `4m`, `Phase 4: Argument Mining` / `Stage 4b`, `Phase 5`, `Phase 6`).
+   - Calling [`Pipeline.run_from_phase(4)`](../../../packages/episteme-pipeline/episteme_pipeline/pipeline.py#L301) (`ArtifactExecutionEngine.run_from_phase`) executes **`Phase3bLatentConsolidationRunner` (ordinal 4)** rather than Entity Maturation (ordinal 5) or Argument Mining (ordinal 6), creating a subtle correctness trap for both engineers and researchers.
 2. **Colliding Protocol Module Names Across Packages:**
-   - `protocols/extractors.py` exists in **both** [`episteme_contracts/protocols/extractors.py`](../../packages/episteme-contracts/src/episteme_contracts/protocols/extractors.py) (pure `EmbeddingModel`, `CrossEncoder`, `RelationReranker`) and [`episteme_pipeline/protocols/extractors.py`](../../packages/episteme-pipeline/episteme_pipeline/protocols/extractors.py) (runtime `NERExtractor`, `EntityLinker`, `GlobalRelationExtractor`, plus stale `Pipeline.for_task` docstrings).
-   - `GraphReader` is defined in [`episteme_contracts/protocols/query.py`](../../packages/episteme-contracts/src/episteme_contracts/protocols/query.py#L31) and re-exported/mixed with writer contracts in [`episteme_pipeline/protocols/graph_store.py`](../../packages/episteme-pipeline/episteme_pipeline/protocols/graph_store.py#L14), making protocol ownership ambiguous.
+   - `protocols/extractors.py` exists in **both** [`episteme_contracts/protocols/extractors.py`](../../../packages/episteme-contracts/src/episteme_contracts/protocols/extractors.py) (pure `EmbeddingModel`, `CrossEncoder`, `RelationReranker`) and [`episteme_pipeline/protocols/extractors.py`](../../../packages/episteme-pipeline/episteme_pipeline/protocols/extractors.py) (runtime `NERExtractor`, `EntityLinker`, `GlobalRelationExtractor`, plus stale `Pipeline.for_task` docstrings).
+   - `GraphReader` is defined in [`episteme_contracts/protocols/query.py`](../../../packages/episteme-contracts/src/episteme_contracts/protocols/query.py#L31) and re-exported/mixed with writer contracts in [`episteme_pipeline/protocols/graph_store.py`](../../../packages/episteme-pipeline/episteme_pipeline/protocols/graph_store.py#L14), making protocol ownership ambiguous.
 
 ---
 
@@ -43,8 +43,8 @@ Standardize the 8 forward `WorkflowDAG` stages on sequential `Stage 1`–`Stage 
 - Align `PhaseRunner.phase_key` (or `stage_key`) and `WorkflowNode.phase_key` on these canonical keys (`[NO LEGACY]`), updating `ManifestTracker`, `PhaseExecutor`, and `RunManifest.phase_config_fingerprints`.
 
 ### 2.2 Stage-Key Resumption API (`run_from_stage`)
-- Replace ordinal-based [`Pipeline.run_from_phase(phase_number: int)`](../../packages/episteme-pipeline/episteme_pipeline/pipeline.py#L301) and `ArtifactExecutionEngine.run_from_phase` with **`run_from_stage(stage_key: str, input: PipelineInput | None = None, ...)`** (`[NO LEGACY]`).
-- Replace `from_phase: int | None` on [`Pipeline.resume_from_run`](../../packages/episteme-pipeline/episteme_pipeline/pipeline.py#L334) with **`from_stage: str | None = None`**.
+- Replace ordinal-based [`Pipeline.run_from_phase(phase_number: int)`](../../../packages/episteme-pipeline/episteme_pipeline/pipeline.py#L301) and `ArtifactExecutionEngine.run_from_phase` with **`run_from_stage(stage_key: str, input: PipelineInput | None = None, ...)`** (`[NO LEGACY]`).
+- Replace `from_phase: int | None` on [`Pipeline.resume_from_run`](../../../packages/episteme-pipeline/episteme_pipeline/pipeline.py#L334) with **`from_stage: str | None = None`**.
 - Validate `stage_key` against `WorkflowDAG` node keys and raise a descriptive `ValueError` listing available canonical keys on unknown input.
 
 ### 2.3 Disjoint Protocol Namespace Ownership

@@ -4,7 +4,7 @@
 | :--- | :--- |
 | **Issue ID** | `ISSUE-119` |
 | **Domain / Category** | `13-Core Architecture & Docs Refactoring` (Workspace Packaging, CI Isolation, Architecture Governance) |
-| **Target Package(s)** | Root [`pyproject.toml`](../../pyproject.toml), `packages/*`, `tests/architecture/` |
+| **Target Package(s)** | Root [`pyproject.toml`](../../../pyproject.toml), `packages/*`, `tests/architecture/` |
 | **Priority** | **High** |
 | **Status** | `Implemented` |
 | **Roadmap Horizon** | Horizon 1 & 2 |
@@ -19,18 +19,18 @@ Inspection of the four existing `pyproject.toml` files reveals concrete drift ac
 
 | Manifest File | Current State | Defect / Risk |
 | :--- | :--- | :--- |
-| Root [`pyproject.toml`](../../pyproject.toml) | `requires-python = ">=3.13"`; `members = ["packages/*"]`; mandatory root deps list all workspace packages. | If future packages (`episteme-formal`, `episteme-worldmodel`) are added to root `[project].dependencies`, `uv sync` breaks or pulls multi-GB PyTorch/Lean toolchains into every dev environment. |
-| [`episteme-pipeline/pyproject.toml`](../../packages/episteme-pipeline/pyproject.toml) | Non-`src` layout (`episteme_pipeline/`); `requires-python = ">=3.13"`; setuptools backend. | Bundles contracts + 25+ heavy ML/Neo4j/LLM deps. |
-| [`epistemetrics/pyproject.toml`](../../packages/epistemetrics/pyproject.toml#L13) | `src/` layout (`src/epistemetrics/`); **`requires-python = ">=3.11"`**; setuptools backend. | Python floor drifts from root workspace `>=3.13` and lacks explicit dependency on `episteme-contracts` adapter contracts. |
-| [`episteme-studio/pyproject.toml`](../../packages/episteme-studio/pyproject.toml#L10) | `src/` layout (`src/episteme_studio/`); **`requires-python = ">=3.11"`**; hatchling backend; pulls full `episteme-pipeline`. | Version drift (`>=3.11` vs `>=3.13`) and unnecessary pipeline coupling in lightweight read views. |
+| Root [`pyproject.toml`](../../../pyproject.toml) | `requires-python = ">=3.13"`; `members = ["packages/*"]`; mandatory root deps list all workspace packages. | If future packages (`episteme-formal`, `episteme-worldmodel`) are added to root `[project].dependencies`, `uv sync` breaks or pulls multi-GB PyTorch/Lean toolchains into every dev environment. |
+| [`episteme-pipeline/pyproject.toml`](../../../packages/episteme-pipeline/pyproject.toml) | Non-`src` layout (`episteme_pipeline/`); `requires-python = ">=3.13"`; setuptools backend. | Bundles contracts + 25+ heavy ML/Neo4j/LLM deps. |
+| [`epistemetrics/pyproject.toml`](../../../packages/epistemetrics/pyproject.toml#L13) | `src/` layout (`src/epistemetrics/`); **`requires-python = ">=3.11"`**; setuptools backend. | Python floor drifts from root workspace `>=3.13` and lacks explicit dependency on `episteme-contracts` adapter contracts. |
+| [`episteme-studio/pyproject.toml`](../../../packages/episteme-studio/pyproject.toml#L10) | `src/` layout (`src/episteme_studio/`); **`requires-python = ">=3.11"`**; hatchling backend; pulls full `episteme-pipeline`. | Version drift (`>=3.11` vs `>=3.13`) and unnecessary pipeline coupling in lightweight read views. |
 
 ---
 
 ## 2. Target Workspace Hygiene Rules
 
-1. **Unify `requires-python = ">=3.13"` Everywhere:** Update [`epistemetrics/pyproject.toml`](../../packages/epistemetrics/pyproject.toml#L13) and [`episteme-studio/pyproject.toml`](../../packages/episteme-studio/pyproject.toml#L10) to match root `>=3.13` so Ruff (`target-version = "py313"`) and type annotations behave identically across every member.
+1. **Unify `requires-python = ">=3.13"` Everywhere:** Update [`epistemetrics/pyproject.toml`](../../../packages/epistemetrics/pyproject.toml#L13) and [`episteme-studio/pyproject.toml`](../../../packages/episteme-studio/pyproject.toml#L10) to match root `>=3.13` so Ruff (`target-version = "py313"`) and type annotations behave identically across every member.
 2. **Standardize `src/` Layout for All New Packages:** `packages/episteme-contracts/`, `packages/episteme-formal/`, and `packages/episteme-worldmodel/` MUST use `src/<pkg_name>/` layout (matching `epistemetrics` and `episteme-studio`) so editable installs never accidentally resolve sibling directories.
-3. **Strict Optional Plugin Rule in Root [`pyproject.toml`](../../pyproject.toml):**
+3. **Strict Optional Plugin Rule in Root [`pyproject.toml`](../../../pyproject.toml):**
    - `episteme-contracts` becomes a mandatory core dependency imported by `episteme-pipeline`, `episteme-studio`, and optional extension packages.
    - Heavy/platform-specific plugin packages (`episteme-formal` for Lean 4/SMT; `episteme-worldmodel` for neural triage/IR) remain in `members = ["packages/*"]` and `[tool.uv.sources]`, **MUST NOT** live in root `[project].dependencies`, and expose explicit optional groups (`[project.optional-dependencies] formal = [...]`, `worldmodel = [...]`). Inside `episteme-worldmodel`, PyTorch/PyG training packages live strictly inside `worldmodel[train]`.
 4. **Automate Boundary Enforcement (Architecture Fitness Tests):** Add fast, non-LLM AST tests under workspace tests:

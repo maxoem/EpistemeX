@@ -3,7 +3,7 @@
 - **Governing Index:** [Suite Index](index.md)
 - **Governing ADR:** [ADR-0026 Proposal](ADR-0026-PROPOSAL-contract-first-workspace-modular-runtime-and-systems-first-framing.md)
 - **Execution Plan:** [Execution Plan](EXECUTION-PLAN.md)
-- **Downstream Neuro-Symbolic Plugins:** [Suite 12 Index](../12-neuro-symbolic-world-models-and-lean/index.md)
+- **Downstream Neuro-Symbolic Plugins:** [Suite 12 Index](../../12-neuro-symbolic-world-models-and-lean/index.md)
 
 ---
 
@@ -157,7 +157,7 @@ sequenceDiagram
 
 ## 4. Recommended Execution Sequencing: Suite 13 (Wave 1 $\to$ Wave 2) $\to$ Suite 14 & Suite 12 (`flowchart LR`)
 
-Always complete **Suite 13 Wave 2 (`WP-7`–`WP-12`)** before locking [`ISSUE-121`](../14-monorepo-cicd-and-governance/ISSUE-121-monorepo-cicd-hardening-and-plugin-isolation.md) PR CI gates and wiring Suite 12 runtime stages (`ISSUE-111`–`ISSUE-115`), because Suite 12 relies on self-contained `PostForwardStage` lineage hashing (`ISSUE-123`), slim `episteme-contracts` run/event schemas (`ISSUE-122`), and `epistemetrics[contracts]` (`ISSUE-122`). Suite 12's **Stage 0 validation spike** and standalone `episteme-formal` / `episteme-worldmodel` package skeletons can continue offline in parallel.
+Always complete **Suite 13 Wave 2 (`WP-7`–`WP-12`)** before locking [`ISSUE-121`](../../14-monorepo-cicd-and-governance/ISSUE-121-monorepo-cicd-hardening-and-plugin-isolation.md) PR CI gates and wiring Suite 12 runtime stages (`ISSUE-111`–`ISSUE-115`), because Suite 12 relies on self-contained `PostForwardStage` lineage hashing (`ISSUE-123`), slim `episteme-contracts` run/event schemas (`ISSUE-122`), and `epistemetrics[contracts]` (`ISSUE-122`). Suite 12's **Stage 0 validation spike** and standalone `episteme-formal` / `episteme-worldmodel` package skeletons can continue offline in parallel.
 
 ```mermaid
 flowchart LR

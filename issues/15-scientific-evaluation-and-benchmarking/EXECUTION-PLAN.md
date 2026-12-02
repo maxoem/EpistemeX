@@ -3,7 +3,7 @@
 - **Governing Index:** [Suite Index](index.md)
 - **Governing ADR:** [ADR-0027 Proposal](ADR-0027-PROPOSAL-contract-driven-hexagonal-evaluation-and-benchmark-architecture.md)
 - **Component & Role-View Interactivity:** [COMPONENT-INTERACTIVITY.md](COMPONENT-INTERACTIVITY.md)
-- **Coordinated Upstream/Downstream Suites:** [Suite 13](../13-core-architecture-and-docs-refactoring/index.md) (`Implemented`) | [Suite 14 (`ISSUE-121`)](../14-monorepo-cicd-and-governance/ISSUE-121-monorepo-cicd-hardening-and-plugin-isolation.md) | [Suite 12 (`ISSUE-111`–`ISSUE-115`)](../12-neuro-symbolic-world-models-and-lean/EXECUTION-PLAN.md) | [Suite 16 Deferred Studio](../16-episteme-studio-deferred/index.md) (`ISSUE-133`)
+- **Coordinated Upstream/Downstream Suites:** [Suite 13](../archived/13-core-architecture-and-docs-refactoring/index.md) (`Implemented`) | [Suite 14 (`ISSUE-121`)](../14-monorepo-cicd-and-governance/ISSUE-121-monorepo-cicd-hardening-and-plugin-isolation.md) | [Suite 12 (`ISSUE-111`–`ISSUE-115`)](../12-neuro-symbolic-world-models-and-lean/EXECUTION-PLAN.md) | [Suite 16 Deferred Studio](../16-episteme-studio-deferred/index.md) (`ISSUE-133`)
 - **Policy:** Direct cutover with zero backward-compatibility shims (`AGENTS.md` §2 `[NO LEGACY]`)
 
 ---
