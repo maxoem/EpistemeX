@@ -37,8 +37,14 @@ All evaluators implement `Evaluator[TargetT, RefT]` or `UnsupervisedEvaluator[Ta
 
 ### 2.2 Layer 2 Knowledge Graph Suite (`KnowledgeGraphView`)
 1. **`ContextualTripleBERTScorer`:** Computes Soft Precision, Soft Recall, and Soft $F_1$ over 1-to-1 optimal bipartite aligned entity-contextualized triples in $\mathcal{A}$, stratified by `scope="local"` (Stage 2), `scope="global"` (Stage 3), and `"all"`.
-2. **`GraphEditRateScorer` & `PolarityConcordanceEvaluator`:** Computes exact Hallucination Rate ($HR = |E_{\text{pred}}^{\text{unmatched}}| / |E_{\text{pred}}|$), Omission Rate ($OR = |E_{\text{ref}}^{\text{unmatched}}| / |E_{\text{ref}}|$), and schema-driven polarity accuracy/conflict rates over $\mathcal{A}$.
+2. **`GraphEditRateScorer` & `PolarityConcordanceEvaluator` (OWA/PCA-Stratified):**
+   - Under `completeness_regime="exhaustive_cwa"`, computes Spurious Error Rate ($SER = |E_{\text{pred}}^{\text{unmatched}}| / |E_{\text{pred}}|$, framing unmatched predictions against gold as extraction/modeling errors rather than conflating them with ungrounded hallucinations), Omission Rate ($OR = |E_{\text{ref}}^{\text{unmatched}}| / |E_{\text{ref}}|$), and schema-driven polarity accuracy/conflict rates over $\mathcal{A}$.
+   - Under `completeness_regime="core_only_owa"` (e.g., Full-Document Haystack STNB where gold graphs curate macro-claims only), executes a **Three-Stage OWA/PCA & Sampling Protocol** (Xue & Zou, 2023; Galárraga et al., 2013; Gao et al., 2019):
+     1. *Stage A — Source-Span Grounding Sieve:* Check verbatim quote + local span entailment against `L1Chunk.text`; unmatched predictions failing source grounding are **Confirmed Extraction Errors** (true hallucinations/misreadings).
+     2. *Stage B — Partial-Completeness Assumption (`PCA`):* Unmatched predictions attached to `(subject, predicate)` pairs locally covered in gold $G$ are scored under local closure (`SPURIOUS`); grounded predictions on subjects uncovered by sparse gold $G$ are classified as `GROUNDED_OWA_SURPLUS` (reported separately without penalizing core Precision or `CalibrationEvaluator`).
+     3. *Stage C — Clustered Spot-Sampling:* Supports stratified cluster sampling (`(predicate/type, confidence_bin)`) for human/oracle auditing on unlabeled runs with statistical precision bounds independent of total KG size (Gao et al., 2019).
 3. **`ConsolidationClusterEvaluator` *(Covers Stages 4 & 5)*:** Evaluates entity consolidation clusters and `EntityConception` polysemy splits using **B-Cubed Precision, Recall, and $F_1$** (Bagga & Baldwin, 1998) and **V-Measure** (Rosenberg & Hirschberg, 2007), emitting `false_merge` and `polysemy_collapse` error buckets.
+4. **`LiteralMeasurementEvaluator` *(Quantitative & Unit Fidelity)*:** Evaluates extracted `Measurement(dimension, value, unit)` and `TheoreticalParameter` literals against gold references, verifying SI unit/dimensional normalization equivalence (e.g., `50 mL/min == 0.05 L/min`), dimensional compatibility, and numeric scale-outlier error rates (Xue & Zou, 2023 §7.1.2).
 
 ### 2.3 Layer 3 Bipolar Argument Hypergraph: `ArgumentHypergraphEvaluator` (`ArgumentGraphView`)
 - **ADU Identification $F_1$** (exact/normalized and soft span/embedding bipartite match via $\mathcal{A}$).
@@ -49,11 +55,11 @@ All evaluators implement `Evaluator[TargetT, RefT]` or `UnsupervisedEvaluator[Ta
 ### 2.4 Layer 3/4 Formal Theory-Nets & Virtues (`TheoryNetView`)
 1. **`StructuralistSubsumptionEvaluator`:** Evaluates capability subsumption $G_{\text{pred}} \succeq_{\text{cap}} G_{\text{ref}}$ (**`component_completeness`**—renamed from `mcc` to prevent collision with `matthews_corrcoef`—strict zero-omission $AOR = 0.0$, $PFS$, per-class completeness across $\mathcal{M}_p, \mathcal{M}, \mathcal{M}_{pp}, GC, I_0$, and edge fidelity) using `OptimalStructuralistAligner`.
 2. **`SpecializationPosetEvaluator`:** Evaluates DAG acyclicity (`is_dag`), root element conformity $B(TN) = \{T_0\}$, direct specialization $F_1$, and transitive reachability $F_1$ over $\mathcal{A}$-mapped `TheoryElement`s.
-3. **`ReferenceFreeVirtueEvaluator` *(Strict Anti-Circularity Compliance)*:** Computes purely mathematical D-QBAF equilibrium stability ($\|\Delta \tau^*\|_\infty$), $Z_1$ empirical grounding ratio, Schurzian modesty/unification, and Thagardian coherence via `epistemetrics`—**strictly prohibiting LLM-as-a-Judge on Layer 3/4** per [`evaluation_methodology.md`](../../docs/research/evaluation_methodology.md#L101-L103).
+3. **`ReferenceFreeVirtueEvaluator` *(Strict Anti-Circularity Compliance)*:** Computes purely mathematical D-QBAF equilibrium stability ($\|\Delta \tau^*\|_\infty$), $Z_1$ empirical grounding ratio, Schurzian modesty/unification, MDL compression ratio, and Thagardian coherence via `epistemetrics`—**strictly prohibiting LLM-as-a-Judge on Layer 3/4** per [`evaluation_methodology.md`](../../docs/research/evaluation_methodology.md#L101-L103). *(Note: Codebase audit confirmed that Schurzian unification, MDL compression, and Thagardian coherence are not yet implemented in `packages/epistemetrics/src/epistemetrics/`; see [`ISSUE-138`](../17-kg-quality-ingestion-and-self-repair/ISSUE-138-mdl-compression-virtue-implementation-and-anomaly-post-processing.md), [`ISSUE-081`](../11-epistemetrics-formal-concept/metatheoretical/ISSUE-081-UNIFICATION.md), and [`ISSUE-090`](../11-epistemetrics-formal-concept/epistemic_coherence/ISSUE-090-ELEGANCE-AND-ECONOMY.md).)*
 
 ### 2.5 Cross-Layer `CalibrationEvaluator` & `SubgraphRetrievalEvaluator`
 1. **`CalibrationEvaluator` (`KnowledgeGraphView | ArgumentGraphView | TheoryNetView`):**
-   - Determines binary empirical correctness $y_i \in \{0, 1\}$ strictly via `alignment.is_matched_pred_node(...)` / `alignment.is_matched_pred_edge(...)` (fixing runtime-UUID false negatives and `TheoryAtom` key mismatches).
+   - Determines binary empirical correctness $y_i \in \{0, 1\}$ strictly via `alignment.is_matched_pred_node(...)` / `alignment.is_matched_pred_edge(...)` (fixing runtime-UUID false negatives and `TheoryAtom` key mismatches). In `core_only_owa` mode, excludes `GROUNDED_OWA_SURPLUS` and `SPLIT_PARTITION` items from negative $y_i = 0$ corruption.
    - Computes **ECE** (Guo et al., 2017), **Adaptive / Equal-Mass Calibration Error (ACE)** (Nixon et al., 2019), **MCE**, **Brier Score**, and 10-bin reliability diagrams.
 2. **`SubgraphRetrievalEvaluator` (`RetrievalView`):**
    - Requires an explicit `EmbeddingModel` injected via `__init__` (moving `default_deterministic_embedder` strictly to `tests/fixtures/` as `MockHashEmbeddingModel`).
@@ -70,24 +76,37 @@ Dedicated evaluator implementing `Evaluator` over aligned predictions (`Knowledg
 - **2 $\times$ 2 Reasoning-Faithfulness Matrix (`ReasoningFaithfulnessMatrix`):**
   - Cross-tabulates `(Predicted Classification == Gold)` $\times$ `(Cited Warrant / Span / Inference Path Grounded & Valid)` (Turpin et al., 2023), explicitly quantifying `unfaithful_shortcut_rate` (right classification label accompanied by ungrounded or contradictory supporting evidence).
 
+### 2.7 `ErrorPatternDiagnoser` (Error Pattern Derivation — Data X-Ray / Rule Induction) *(New)*
+Deterministic, zero-LLM root-cause diagnosis over `GraphAlignment` and `ConfusionMatrixResult` error buckets (`OMITTED`, `SPURIOUS`, `TYPE_CONFUSION`, `UNFAITHFUL_SHORTCUT`), modeled on **Data X-Ray** (Wang et al., 2015) and **Error Pattern Derivation** (Melo & Paulheim, 2020; Xue & Zou, 2023):
+- Extracts cheap, deterministic structural features per aligned item: `chunk_token_count`, `distance_to_chunk_boundary`, `has_latex_math`, `language` (`de`/`en`), `node_degree`, `intensional_mode`, and `conformal_set_size`.
+- Fits shallow decision-tree / subgroup rules (`max_depth=3`) over `is_error ~ features` and emits ranked `ErrorPatternRule` items inside `ErrorDiagnosisReport` (e.g., surfacing whether boundary omissions correlate with chunk-boundary proximity or German attributed prose).
+
 ---
 
 ## 3. References
 
 - Bagga, A., & Baldwin, B. (1998). Algorithms for Scoring Coreference Chains. *LREC*, 563–566.
 - Balzer, W., Moulines, C. U., & Sneed, J. D. (1987). *An Architectonic for Science: The Structuralist Program*. D. Reidel.
+- Galárraga, L. A., Teflioudi, C., Hose, K., & Suchanek, F. (2013). AMIE: Association Rule Mining Under Incomplete Evidence in Ontological Knowledge Bases. *WWW*, 413–422.
+- Gao, J., Li, X., Xu, Y. E., Sisman, B., Dong, X. L., & Yang, J. (2019). Efficient Knowledge Graph Accuracy Evaluation. *arXiv:1907.09657*.
 - Gorodkin, J. (2004). Comparing Two K-Category Assignments by a K-Category Correlation Coefficient. *Computational Biology and Chemistry*, 28(5–6), 367–374.
 - Guo, C., Pleiss, G., Sun, Y., & Weinberger, K. Q. (2017). On Calibration of Modern Neural Networks. *ICML*, 1321–1330.
+- Melo, A., & Paulheim, H. (2020). Automatic Detection of Relation Assertion Errors and Induction of Relation Constraints. *Semantic Web*, 11(5), 801–830.
 - Nixon, J., et al. (2019). Measuring Calibration in Deep Learning. *CVPR Workshops*, 38–41.
 - Rosenberg, A., & Hirschberg, J. (2007). V-Measure: A Conditional Entropy-Based External Cluster Evaluation Measure. *EMNLP-CoNLL*, 410–420.
 - Turpin, M., Michael, J., Perez, E., & Bowman, S. R. (2023). Language Models Don't Always Say What They Think: Unfaithful Explanations in Chain-of-Thought Prompting. *NeurIPS*.
+- Wang, X., Dong, X. L., & Meliou, A. (2015). Data X-Ray: A Diagnostic Tool for Data Errors. *ACM SIGMOD*, 1231–1245.
+- Xue, B., & Zou, L. (2023). Knowledge Graph Quality Management: A Comprehensive Survey. *IEEE Transactions on Knowledge and Data Engineering*, 35(5), 4969–4988.
 
 ---
 
 ## 4. Acceptance Criteria
 
 - [ ] `ContextualTripleBERTScorer` assigns Soft $F_1 = 0.0$ when `(Kant, refutes, Hume)` is compared against `(Newton, refutes, Descartes)` despite identical predicate labels, and assigns Soft $F_1 = 1.0$ on synonymous predicates between matched entities.
+- [ ] `GraphEditRateScorer` and `CalibrationEvaluator` support both `exhaustive_cwa` (`SER`) and `core_only_owa` (3-stage Grounding Sieve + PCA + Clustered Sampling), excluding `GROUNDED_OWA_SURPLUS` and `SPLIT_PARTITION` items from spurious-error calibration corruption.
+- [ ] `LiteralMeasurementEvaluator` reconciles unit-equivalent `Measurement`s (`50 mL/min` vs. `0.05 L/min`) and flags dimensional/outlier errors.
 - [ ] `CalibrationEvaluator` produces identical ECE, ACE, and Brier scores when all predicted entity/atom IDs are replaced with random UUIDs, and handles `TheoryAtom` predictions cleanly.
 - [ ] `ClassificationConfusionEvaluator` emits exact $K \times K$ confusion matrices, Gorodkin `matthews_corrcoef`, top off-diagonal pairs, and $2 \times 2$ `ReasoningFaithfulnessMatrix` metrics across entity/relation typing, `ACC`/`ARC`, `IntensionalMode`, and Bourbaki classes (with `component_completeness` cleanly separated from `matthews_corrcoef`).
+- [ ] `ErrorPatternDiagnoser` emits deterministic `ErrorDiagnosisReport` subgroup rules over synthetic chunk-boundary and modality error patterns with zero LLM calls.
 - [ ] `MultiModalGroundingEvaluator` handles $|\hat{V}| \ne |V^*|$ via `GraphAlignment` and flags fabricated `verbatimQuote` strings not present in `L1Chunk.text`.
 - [ ] `SubgraphRetrievalEvaluator` raises a clear configuration error if invoked without a real `EmbeddingModel` outside test mocks, and resolves runtime `TheoryAtom` IDs via `GraphAlignment`.

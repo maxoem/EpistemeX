@@ -181,19 +181,19 @@ sequenceDiagram
     participant R1 as DenseChunkContextRetriever
     participant R2 as KnowledgeGraphSubgraphRetriever
     participant R3 as TheoryGraphSubgraphRetriever
-    participant Reader as Frozen Reader LLM (temperature=0, DiskCached)
+    participant Reader as "Frozen Reader LLM (temperature=0, DiskCached)"
     participant Stats as StatisticalComparisonEngine
 
     loop For each multi-hop competency query q in QA Benchmark
         Suite->>R0: retrieve_context(q, max_tokens=B_ctx)
-        R0-->>Suite: Empty context (0 tokens; isolates parametric memorization)
+        R0-->>Suite: Empty context (0 tokens - isolates parametric memorization)
         Suite->>R1: retrieve_context(q, max_tokens=B_ctx)
         R1-->>Suite: Top-k L1Chunks (<= B_ctx tokens)
         Suite->>R2: retrieve_context(q, max_tokens=B_ctx)
         R2-->>Suite: Linearized L2 Entity/Triple subgraph (<= B_ctx tokens)
         Suite->>R3: retrieve_context(q, max_tokens=B_ctx)
         R3-->>Suite: TheorySubgraphQuery cone + IntensionalMode + D-QBAF tau* (<= B_ctx tokens)
-        Suite->>Reader: answer_and_justify(q, ctx_k) for k in {0, 1, 2, 3}
+        Suite->>Reader: answer_and_justify(q, ctx_k) for k in [0, 1, 2, 3]
         Reader-->>Suite: Verdict + Answer + Cited Supporting Facts
         Suite->>Suite: Score EM/F1, Verdict ConfusionMatrix, 2x2 Faithfulness & RAG Triad
     end

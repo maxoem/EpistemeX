@@ -8,6 +8,7 @@
 | **Priority** | High |
 | **Status** | Open |
 | **Source Ref** | [requirements_glp_project.md §6.1](issues/shared/requirements_glp_project.md#L257-L264), [docs/TODO_FUTURE.md §5](docs/TODO_FUTURE.md#L56-L69) |
+| **Backlog Alignment** | Underlying modular graph querying & multi-layer extraction requirements are tracked in [`ISSUE-140`](../18-graph-information-extraction-and-querying/ISSUE-140-modular-graph-information-extraction-and-query-requirements.md) (Suite 18). |
 
 ---
 

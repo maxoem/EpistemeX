@@ -83,6 +83,14 @@ Executes a **frozen, deterministic Reader LLM** (`temperature=0.0`, injected `St
 4. **Statistical Significance (`ISSUE-132` Integration):**
    - Every $\Delta_{\text{mem}}$, $\Delta_{\text{RAG}}$, and $\Delta_{\text{L3-L2}}$ is reported with paired bootstrap 95% confidence intervals ($B = 10{,}000$) and paired randomization $p$-values across queries.
 
+### 2.4 Paradigm-Conflict & Corrupted-Edge ("Hallucination Transfer") Diagnostic Slices *(New)*
+Grounded in Wu et al. (2026 §2.3 & §5.1.5), standard unanimous QA fails to test whether graph context helps a Reader LLM arbitrate disagreements or resist noisy KG extractions:
+1. **Dialectical Conflict QA Slice:** Multi-source contested queries where competing papers/theories disagree—measuring whether `TheoryGraphSubgraphRetriever` (exposing `ATTACKS`, `attributed_to`, and D-QBAF $\tau^*$) enables accurate conflict synthesis rather than flat-RAG or single-chunk flip-flopping.
+2. **Corrupted-Edge Perturbation Slice (Noise-Transfer Resistance):** Injects a controlled fraction (e.g., $10\%$) of synthetic false triples carrying low calibrated confidence / $\tau^*$ into retrieved subgraphs to measure whether surfacing epistemic calibration and equilibrium scores prevents "hallucination transfer" into Reader LLM answers compared to unweighted L2 triple RAG.
+
+> [!NOTE]
+> **Deferred Neuro-Symbolic Memory Retrievers:** Integrating HippoRAG / HippoRAG 2 or AriGraph-style retrievers into `ContextRetriever` is tracked as an open research investigation in [`ISSUE-143`](../19-knowledge-agents-and-cognitive-memory/ISSUE-143-neuro-symbolic-memory-indexing-hipporag-and-arigraph-investigation.md) (Suite 19).
+
 ---
 
 ## 3. References
@@ -93,6 +101,7 @@ Executes a **frozen, deterministic Reader LLM** (`temperature=0.0`, injected `St
 - Gutiérrez, B. J., Shu, Y., Gu, Y., Yasunaga, M., & Su, Y. (2024). HippoRAG: Neurobiologically Inspired Long-Term Memory for Large Language Models. *NeurIPS*.
 - He, X., Tian, Y., Sun, Y., Chawla, N. V., Laurent, T., LeCun, Y., Bresson, X., & Hooi, B. (2024). G-Retriever: Retrieval-Augmented Generation for Textual Graph Understanding and Question Answering. *NeurIPS*.
 - Turpin, M., Michael, J., Perez, E., & Bowman, S. R. (2023). Language Models Don't Always Say What They Think: Unfaithful Explanations in Chain-of-Thought Prompting. *NeurIPS*.
+- Wu, J., Zhao, Y., Liao, Z., & Liu, M. (2026). A Survey on Knowledge Graph-Augmented Large Language Model Reasoning: Theoretical Challenges, Technical Pathways, and Evolutionary Logic. *Knowledge and Information Systems*, 68:261.
 
 ---
 
@@ -100,5 +109,5 @@ Executes a **frozen, deterministic Reader LLM** (`temperature=0.0`, injected `St
 
 - [ ] `ContextRetriever` protocol and `RetrievedContext` schema reside in `episteme_contracts` (`episteme_contracts.protocols.evaluation` / `evaluation.py`) with zero ontology/schema coupling.
 - [ ] All four `ContextRetriever` adapters (`ClosedBookZeroContextRetriever`, `DenseChunkContextRetriever`, `KnowledgeGraphSubgraphRetriever`, `TheoryGraphSubgraphRetriever`) enforce identical `max_tokens` budgets (`token_count <= max_tokens`) and implement `Fingerprintable`.
-- [ ] `GraphQAReasoningEvaluator` computes EM, Token-$F_1$, Verdict Confusion Matrix, $\Delta_{\text{mem}}$, $\Delta_{\text{RAG}}$, $\Delta_{\text{L3-L2}}$ (with paired bootstrap 95% CIs), and the RAG Grounding Triad.
-- [ ] Offline unit tests with a deterministic mock `StructuredLLM` verify strict token-budget compliance, positive $\Delta_{\text{RAG}}$ on multi-hop/suppositional queries requiring L3 `IntensionalMode` & edge topology, and $2 \times 2$ ungrounded-memorization flagging.
+- [ ] `GraphQAReasoningEvaluator` computes EM, Token-$F_1$, Verdict Confusion Matrix, $\Delta_{\text{mem}}$, $\Delta_{\text{RAG}}$, $\Delta_{\text{L3-L2}}$ (with paired bootstrap 95% CIs), the RAG Grounding Triad, and the Dialectical Conflict & Corrupted-Edge Noise-Transfer diagnostic slices.
+- [ ] Offline unit tests with a deterministic mock `StructuredLLM` verify strict token-budget compliance, positive $\Delta_{\text{RAG}}$ on multi-hop/suppositional queries requiring L3 `IntensionalMode` & edge topology, noise-transfer resistance under low-confidence edge corruption, and $2 \times 2$ ungrounded-memorization flagging.

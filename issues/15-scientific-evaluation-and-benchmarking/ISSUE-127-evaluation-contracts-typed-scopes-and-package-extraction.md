@@ -70,7 +70,9 @@ class AlignmentStatus(StrEnum):
     SOFT_MATCH = "soft_match"
     CURATED_MATCH = "curated_match"
     BORDERLINE = "borderline"
-    HALLUCINATED = "hallucinated"
+    SPURIOUS = "spurious"
+    GROUNDED_OWA_SURPLUS = "grounded_owa_surplus"
+    SPLIT_PARTITION = "split_partition"
     OMITTED = "omitted"
 
 
@@ -80,6 +82,7 @@ class NodeAlignment(BaseModel):
     ref_id: str | None = None
     similarity: float = 0.0
     status: AlignmentStatus
+    grounding_status: Literal["grounded", "ungrounded", "unchecked"] = "unchecked"
     component_breakdown: dict[str, float] = Field(default_factory=dict)
 
 
@@ -94,6 +97,7 @@ class EdgeAlignment(BaseModel):
     similarity: float = 0.0
     polarity_concordant: bool | None = None
     status: AlignmentStatus
+    grounding_status: Literal["grounded", "ungrounded", "unchecked"] = "unchecked"
 
 
 class AlignmentLedger(BaseModel):
@@ -140,10 +144,11 @@ class ProvenanceBinding(BaseModel):
     dataset_fingerprint: str | None = None
     evaluator_fingerprints: dict[str, str] = Field(default_factory=dict)
     evaluation_regime: Literal["oracle_span", "full_document_haystack", "reference_free"] = "full_document_haystack"
+    completeness_regime: Literal["exhaustive_cwa", "core_only_owa"] = "exhaustive_cwa"
     authoritative: bool = True
 ```
 
-Along with `EvaluationSliceResult`, `EvaluationReport`, `PairedMetricDelta` (with `ci`, `p_value`, `adjusted_p_value`, `effect_size`, `commensurable_domain`), `EvaluationComparison`, `EvaluationRubric`, and `EvaluationJudgment`. Also add evaluation lifecycle events (`EvaluationStarted`, `AlignmentCompleted`, `EvaluatorSliceCompleted`) to `episteme_contracts/events.py`.
+Along with `EvaluationSliceResult`, `EvaluationReport`, `PairedMetricDelta` (with `ci`, `p_value`, `adjusted_p_value`, `effect_size`, `commensurable_domain`), `EvaluationComparison`, `EvaluationRubric`, `EvaluationJudgment`, `ErrorPatternRule` (predicate rule conditions, error bucket, subgroup error rate vs. baseline, support count), and `ErrorDiagnosisReport` (supporting Data X-Ray subgroup error pattern derivation in `ISSUE-129`). Also add evaluation lifecycle events (`EvaluationStarted`, `AlignmentCompleted`, `EvaluatorSliceCompleted`) to `episteme_contracts/events.py`.
 
 ### 2.2 Six Narrow Read-Only `EvaluationScope` Protocols in `episteme_contracts/protocols/evaluation.py`
 
