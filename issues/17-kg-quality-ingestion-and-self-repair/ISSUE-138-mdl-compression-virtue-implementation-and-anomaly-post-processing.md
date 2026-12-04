@@ -8,7 +8,7 @@
 | **Priority** | **High** (Unblocks `ISSUE-129` `ReferenceFreeVirtueEvaluator` & Adds Zero-LLM MDL Anomaly Signals) |
 | **Status** | `Open` |
 | **Roadmap Horizon** | Horizon 1 & 2 |
-| **Prerequisites** | Formal mathematical fixes specified in [`ISSUE-081`](../11-epistemetrics-formal-concept/metatheoretical/ISSUE-081-UNIFICATION.md), [`ISSUE-089`](../11-epistemetrics-formal-concept/epistemic_coherence/ISSUE-089-CONSISTENCY.md), [`ISSUE-090`](../11-epistemetrics-formal-concept/epistemic_coherence/ISSUE-090-ELEGANCE-AND-ECONOMY.md) |
+| **Prerequisites** | Formal mathematical fixes specified in [`ISSUE-081`](../11-epistemetrics-formal-concept/metatheoretical/ISSUE-081-UNIFICATION.md), [`ISSUE-089`](../11-epistemetrics-formal-concept/epistemic_coherence/ISSUE-089-CONSISTENCY.md), [`ISSUE-090`](../11-epistemetrics-formal-concept/epistemic_coherence/ISSUE-090-ELEGANCE-AND-ECONOMY.md); live-code Suite 11 blockers (`MC-01`, `TN-01`/`TN-03`, `DI-02`, `Cross-P2-02` in [Suite 11 Index](../11-epistemetrics-formal-concept/index.md)) |
 | **Governing Suite** | [Suite 17 Index](index.md) |
 
 ---
@@ -34,6 +34,13 @@
 - Expose deterministic per-edge and per-node residual bit-cost diagnostics (`mdl_residual_cost`) from `epistemetrics` (pure NetworkX/NumPy, leaf-isolated).
 - Wire optional MDL anomaly surfacing into `episteme-pipeline` post-processing / `ClosedLoopRefinementStage` (`ISSUE-137`) to flag anomalous high-surprise edges and missing motif completions for inspection or verification without LLM overhead.
 
+### 2.3 Upstream Live-Code Suite 11 Blocker Checklist (Required Before `ISSUE-129` Virtue/Dynamics Scoring)
+Resolving only `ISSUE-081`, `089`, and `090` leaves active bugs in live `epistemetrics` / `episteme-pipeline` code that directly distort downstream refinement and `ISSUE-129` (`ReferenceFreeVirtueEvaluator` / `DiachronicDynamicsEvaluator`):
+- **`MC-01` ([`ISSUE-103`](../11-epistemetrics-formal-concept/structural_topology/ISSUE-103-MODULARITY-CLUSTERING.md)):** Signed polarity handling for Louvain/Leiden community detection (`hermeneutic_refinement.md#L66`) so mutual `ATTACKS` opponents are not merged into one theoretical community.
+- **`TN-01` & `TN-03` ([`ISSUE-094`](../11-epistemetrics-formal-concept/epistemic_coherence/ISSUE-094-TENABILITY.md)):** Fix vacuous `Tenability = 1.0` on missing parameters/lawless theories and cross-dimensional `zip()` parameter subtraction in `TenabilitySolver` (`solvers.py`).
+- **`DI-02` ([`ISSUE-083`](../11-epistemetrics-formal-concept/theory_dynamics/ISSUE-083-DEGENERATION-INDEX.md)):** Fix inverted Lakatosian degeneration index and fabricated `anom_resolved = max(1, ...)` clamping in `epistemetrics/epistemic/dynamics.py`.
+- **`Cross-P2-02` ([`ISSUE-095`](../11-epistemetrics-formal-concept/ISSUE-095-EPISTEMIC-COHERENCE-CROSS-CUTTING.md)):** Reconcile `:EXPLAINS` ($A \to B$) vs. upward evidential support orientation in `qbaf.py` so hypotheses receive corroboration from explained observations.
+
 ---
 
 ## 3. References
@@ -51,3 +58,4 @@
 - [ ] `packages/epistemetrics/src/epistemetrics/epistemic/` implements tested, mathematically bounded MDL Compression Ratio (`CR_MDL`), Schurzian Unification (`U_weighted`), Logical Consistency, and Thagardian Coherence, maintaining strict leaf-package isolation (`test_package_boundaries.py`).
 - [ ] `ISSUE-129`'s `ReferenceFreeVirtueEvaluator` consumes these functions directly with zero `NotImplementedError` or stub fallbacks.
 - [ ] MDL residual bit-cost reliably assigns higher surprise scores to injected out-of-pattern noisy edges than to recurring motif-consistent edges on synthetic `TheoryGraph` fixtures.
+- [ ] Live-code Suite 11 blockers (`MC-01`, `TN-01`/`TN-03`, `DI-02`, `Cross-P2-02`) are resolved and regression-tested before `ISSUE-129` consumes `epistemetrics` evaluators.

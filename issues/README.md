@@ -30,7 +30,8 @@ issues/
 ├── 16-episteme-studio-deferred/                 # Deferred Studio UI/read-plane decoupling & workbench redesign
 ├── 17-kg-quality-ingestion-and-self-repair/     # Gloss embeddings, denoising, factored priors, objective-verifier self-repair & MDL
 ├── 18-graph-information-extraction-and-querying/# Modular graph querying & subgraph extraction requirements (solution open)
-└── 19-knowledge-agents-and-cognitive-memory/    # Knowledge agents, unified STM/episodic/LTM & HippoRAG/AriGraph research
+├── 19-knowledge-agents-and-cognitive-memory/    # Knowledge agents, unified STM/episodic/LTM & HippoRAG/AriGraph research
+└── 20-computational-argumentation-and-dialogue/ # Dung extensions, argument schemes/CQs, modus tollens & EQR dialogue protocols
 ```
 
 ---
@@ -81,3 +82,7 @@ issues/
 | [**ISSUE-141**](19-knowledge-agents-and-cognitive-memory/ISSUE-141-knowledge-agents-requirements-use-cases-and-navigation-maneuvers.md) | Knowledge Agents: Literature Findings, Target Use Cases, World-Model Coupling & Navigation Maneuvers *(Solution Open)* | 19-Agents & Memory | `episteme-contracts` / `episteme-pipeline` / `episteme-worldmodel` / `epistemetrics` | Horizon 2 & 3 | High | `Research` |
 | [**ISSUE-142**](19-knowledge-agents-and-cognitive-memory/ISSUE-142-unified-stm-episodic-ltm-memory-and-agent-integration.md) | Unified STM / Episodic / LTM Memory Audit & Knowledge Agent Integration Evaluation *(Solution Open)* | 19-Agents & Memory | `episteme-contracts` / `episteme-pipeline` | Horizon 2 | High | `Research` |
 | [**ISSUE-143**](19-knowledge-agents-and-cognitive-memory/ISSUE-143-neuro-symbolic-memory-indexing-hipporag-and-arigraph-investigation.md) | Neuro-Symbolic Memory Indexing Investigation: HippoRAG, HippoRAG 2 & AriGraph *(Deferred Analysis)* | 19-Agents & Memory | `episteme-pipeline` / `episteme-eval` | Horizon 2 & 3 | Medium | `Research` |
+| [**ISSUE-144**](20-computational-argumentation-and-dialogue/ISSUE-144-discrete-dung-extension-solvers-and-conflict-free-projections.md) | Discrete Dung Extension Solvers & Conflict-Free Read Projections | 20-Argumentation | `episteme-contracts` / `epistemetrics` / `episteme-eval` | Horizon 1 & 2 | High | `Open` |
+| [**ISSUE-145**](20-computational-argumentation-and-dialogue/ISSUE-145-typed-argument-schemes-critical-questions-and-suppositional-modus-tollens.md) | Typed Argument Schemes, Critical-Question Burden Regimes & Suppositional *Modus Tollens* | 20-Argumentation | `episteme-contracts` / `episteme-pipeline` / `epistemetrics` | Horizon 2 | High | `Open` |
+| [**ISSUE-146**](20-computational-argumentation-and-dialogue/ISSUE-146-argumentation-dialogue-protocols-eqr-xai-and-argument-harvesting.md) | Argumentation Dialogue Protocols, EQR Process-Consistent XAI & Argument Harvesting | 20-Argumentation | `episteme-contracts` / `episteme-pipeline` / `episteme-eval` | Horizon 2 & 3 | Medium | `Research` |
+| [**ISSUE-147**](15-scientific-evaluation-and-benchmarking/ISSUE-147-unsupervised-property-graph-profiling-conciseness-and-reference-free-completeness.md) | Unsupervised Property-Graph Profiling, Conciseness, `RIDE` Recovery & `ABECTO` Diffing | 15-Scientific Eval | `episteme-eval` / `episteme-contracts` | Horizon 1 & 2 | High | `Open` |

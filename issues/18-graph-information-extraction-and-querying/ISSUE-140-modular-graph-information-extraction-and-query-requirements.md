@@ -33,8 +33,9 @@ An audit of [`episteme_contracts/protocols/query.py`](../../packages/episteme-co
 ### 2.1 Functional Requirements
 1. **Unified Multi-Layer Addressing:**
    - Support composable selection and traversal across **L1** (`L1Document`, `L1Chunk`, `TextAnchor`, plus future episodic segments), **L2** (`L2Entity`, `EntityConception`, `L2Triple`), and **L3/L4** (`TheoryAtom`, reified `:TheoryInference` hyperedges, `TheoryRelation`, `TheoreticalEnrichment`, and sidecar `VerificationVerdict`s).
-2. **First-Class Epistemic, Structural & Provenance Filtering:**
+2. **First-Class Epistemic, Structural, Conflict-Free & Provenance Filtering:**
    - Queries must be able to filter and isolate subgraphs by `perspective` (`attributed_to`), `IntensionalMode` (isolating `suppositional` / `historical` cones), edge polarity, `SchemaConfig` partitions (`Partition A` vs. `Partition B`), `calibrated_confidence`, `D-QBAF` equilibrium $\tau^*$, tenability ($TS_{\text{local}}, TS_{\text{edge}}$), and temporal bounds (`published_year`, `temporal_bounds`).
+   - Support projecting conflict-free **`ExtensionPartition`** views (`grounded_ids` vs. enumerated `preferred_extensions` per [`ISSUE-144`](../20-computational-argumentation-and-dialogue/ISSUE-144-discrete-dung-extension-solvers-and-conflict-free-projections.md)) and surfacing **`DialecticalTension` / `ControversyLocus`** targets ([`ISSUE-137`](../17-kg-quality-ingestion-and-self-repair/ISSUE-137-dual-regime-objective-verifier-self-repair-and-offline-constraint-engine.md)) without merging mutually contradictory paradigms into one undifferentiated context.
 3. **Budgeted Ranking, Pruning & Multi-Format Output:**
    - Support deterministic relevance/centrality/equilibrium ranking and pruning under explicit item or token budgets (`max_tokens = B_ctx`), and return structured subgraph projections usable both programmatically and for bounded prompt serialization (preserving topological structure and provenance anchors).
 4. **Cross-Layer Semantic + Structural Entry:**
@@ -55,7 +56,7 @@ The unified query subsystem must cleanly serve all six system consumers:
 3. **Post-Forward Refinement (`ClosedLoopRefinementStage`):** Targeted retrieval of supporting/refuting context chunks and competing claims during premise recovery and axiom grounding.
 4. **Evaluation (`episteme-eval` — Suite 15):** Powers `RetrievalView` and schema-agnostic `ContextRetriever` adapters ([`ISSUE-134`](../15-scientific-evaluation-and-benchmarking/ISSUE-134-schema-agnostic-graph-qa-and-reasoning-lift-evaluation.md)) at fixed $B_{\text{ctx}}$.
 5. **Workbench (`episteme-studio` — Suite 06):** Replaces ad-hoc hybrid search wiring in [`ISSUE-014`](../06-discovery-and-querying/ISSUE-014-neuro-symbolic-hybrid-search.md).
-6. **Knowledge Agents (`Suite 19`):** Provides the safe, composable graph information extraction interface invoked by agent maneuvers ([`ISSUE-141`](../19-knowledge-agents-and-cognitive-memory/ISSUE-141-knowledge-agents-requirements-use-cases-and-navigation-maneuvers.md)).
+6. **Knowledge Agents (`Suite 19`) & Dialogue Protocols (`Suite 20`):** Provides the safe, composable graph information extraction interface invoked by agent maneuvers ([`ISSUE-141`](../19-knowledge-agents-and-cognitive-memory/ISSUE-141-knowledge-agents-requirements-use-cases-and-navigation-maneuvers.md)) and conflict-free extension / tension projections ([`ISSUE-144`](../20-computational-argumentation-and-dialogue/ISSUE-144-discrete-dung-extension-solvers-and-conflict-free-projections.md)).
 
 ---
 

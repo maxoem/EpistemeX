@@ -26,6 +26,9 @@ An audit of Episteme's Stage 2–5 entity pipeline against Xue & Zou (2023 §4.2
 3. **Blind Stage-2 Name+Label Collisions vs. the `N=2` Eager-Split Trap:**
    - [`ner_extractor.py#L254`](../../packages/episteme-pipeline/src/episteme_pipeline/phases/phase2_entity_discovery/ner_extractor.py#L254) assigns `stable_id = _stable_entity_id(ext.label, ext.name)`, blindly merging identical strings with divergent theoretical meanings (e.g., Newtonian invariant *Mass* vs. relativistic *Mass*) into one chimeric node prior to Stages 3 and 4.
    - Conversely, splitting into new entity IDs whenever two raw context embeddings have low cosine similarity at $N=2$ would misclassify *univocal cross-domain application* or *disagreement about the same concept* as polysemy, shattering core concepts into isolated fragments.
+4. **Identical `0.0` Threshold & Un-Trimmed Boundary Noise in Stage 6 (`phase4_argument_mining`):**
+   - [`docs/workflow/4_argument_mining/index.md#L89-L90`](../../docs/workflow/4_argument_mining/index.md#L89-L90) shows `Phase4Config` defaults `adu_confidence_threshold = 0.0` and `acc_confidence_threshold = 0.0`, mirroring Stage 2's noise admission bug into Layer 3.
+   - Castagna et al. (2024, Example 2, p. 1275; Cabrio & Villata, 2018) emphasize strict two-step ADU extraction: detecting argument components *and* recognizing exact textual boundaries by excluding irrelevant filler/discourse words before relation prediction.
 
 ---
 
@@ -46,10 +49,16 @@ An audit of Episteme's Stage 2–5 entity pipeline against Xue & Zou (2023 §4.2
   - **Singleton conformal confirmation `{INCOMPATIBLE_POLYSEMOUS_SENSE}`:** Fork a sense-scoped child immediately (`entity_id::sense_k`) linked to the shared Referential Topic so Stages 3–4 do not cross-contaminate incompatible senses.
   - **Ambiguous (`|C(X)| > 1`) or `SAME_SENSE_DIFFERENT_ASPECT`:** Keep attached to the shared topic and defer resolution to Stage 5's full-distribution [`ConceptionClusterer`](../../packages/episteme-pipeline/src/episteme_pipeline/phases/phase4_entity_maturation/__init__.py#L100) (spherical k-means + silhouette scoring) and Stage 8's [`PolysemyCollisionSubDetector`](../../docs/workflow/post_processing/hermeneutic_refinement.md#L96-L116).
 
+### 2.4 Stage-6 (`phase4_argument_mining`) Threshold & ADU Boundary-Trimming Parity
+- Add calibrated `adu_confidence_threshold` / `acc_confidence_threshold` denoising parity in `Phase4Config` (preventing zero-threshold boilerplate admission into Layer 3).
+- Enforce explicit two-step ADU boundary trimming (separating component identification from exact span delimitation, stripping extraneous discourse connectives/fillers; Cabrio & Villata, 2018; Castagna et al., 2024, Example 2) before `TheoryAtom` persistence and `ARC` pairing.
+
 ---
 
 ## 3. References
 
+- Cabrio, E., & Villata, S. (2018). Five Years of Argument Mining: A Data-Driven Analysis. *IJCAI*, 5427–5433.
+- Castagna, F., Kökciyan, N., Sassoon, I., Parsons, S., & Sklar, E. (2024). Computational Argumentation-based Chatbots: a Survey. *JAIR*, 80, 1271–1310 (Example 2, p. 1275).
 - Pujara, J., Augustine, E., & Getoor, L. (2017). Sparsity and Noise: Where Knowledge Graph Embeddings Fall Short. *EMNLP*, 1751–1756.
 - Wu, J., Zhao, Y., Liao, Z., & Liu, M. (2026). A Survey on Knowledge Graph-Augmented Large Language Model Reasoning: Theoretical Challenges, Technical Pathways, and Evolutionary Logic. *Knowledge and Information Systems*, 68:261.
 - Xue, B., & Zou, L. (2023). Knowledge Graph Quality Management: A Comprehensive Survey. *IEEE Transactions on Knowledge and Data Engineering*, 35(5), 4969–4988.
@@ -62,3 +71,4 @@ An audit of Episteme's Stage 2–5 entity pipeline against Xue & Zou (2023 §4.2
 - [ ] Co-occurring entities sharing the same chunk window (e.g., `"Kant"` vs. `"Hume"`) yield measurably lower pairwise cosine similarity under fused `local_gloss + textual_envelope` embeddings than under raw 512-char `textual_envelope` windows alone.
 - [ ] Non-salient/denoised mentions are excluded from Stage 3 global candidate pairing while preserving full Stage-2 provenance.
 - [ ] Stage-2 online polysemy guard forks `entity_id::sense_k` *only* on singleton conformal `INCOMPATIBLE_POLYSEMOUS_SENSE` decisions and does not fragment univocal cross-domain concepts at $N=2$.
+- [ ] Stage 6 (`phase4_argument_mining`) enforces calibrated `adu`/`acc` confidence denoising and two-step ADU boundary trimming excluding extraneous filler clauses prior to `TheoryAtom` creation.

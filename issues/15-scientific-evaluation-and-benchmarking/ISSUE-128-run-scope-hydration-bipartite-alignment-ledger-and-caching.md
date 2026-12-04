@@ -65,6 +65,7 @@ Separate correspondence resolution from scoring via three composable `GraphAlign
    - **Pass 1 (Node Alignment $\pi_V$):** Computes pairwise node similarity combining normalized surface/canonical names, `EmbeddingModel` cosine similarity (`l2_normalize` / `cosine_similarity_matrix`), ontological type compatibility, and `TextAnchor` character-span IoU when available. Solves `linear_sum_assignment(-S_nodes)` gated by `node_sim_threshold` to emit 1-to-1 `NodeMatch` records (`EXACT`, `SOFT_MATCH`, `BORDERLINE`, `SPURIOUS`, `OMITTED`).
    - **Granularity Split-Span Tolerance (`1-to-k` Atomic Decomposition Check):** When a gold assertion is matched by $\hat{v}_1$ and sibling predicted assertions $\hat{v}_2, \dots, \hat{v}_k$ partition the same `TextAnchor` span and are entailed by the gold compound claim, tag them as `SPLIT_PARTITION` rather than penalizing valid atomic decomposition as `SPURIOUS` errors.
    - **Pass 2 (Entity-Contextualized Edge Alignment $\pi_E$):** Verbalizes each directed edge $e = (u, r, v)$ in context (`f"{u.name} [{u.label}] --{r}--> {v.name} [{v.label}]"`) rather than embedding bare predicate strings, gates by endpoint alignment compatibility ($\pi_V(u), \pi_V(v)$), and solves 1-to-1 `linear_sum_assignment(-S_edges)`.
+   - **Pass 3 (Property-Graph Attribute Fidelity `AttributeAgreementMatrix`; Kropshofer & Wöß, 2026 §7.5):** Keeping Passes 1–2 structural so attribute bugs do not break correspondence, scores exact/normalized attribute agreement across matched $(\hat{v}, v^*)$ and $(\hat{e}, e^*)$ pairs on `intensional_mode`, `attributed_to`, `scope_type`, `epistemic_status`, `temporal_bounds`, and `measurements`, storing per-field residuals inside `GraphAlignment`.
 2. **`OptimalStructuralistAligner` (`TheoryNetView`):**
    - Wraps `epistemetrics` Bourbaki model-class similarity (`_compute_node_match_similarity` across $\mathcal{M}_p, \mathcal{M}, \mathcal{M}_{pp}, GC, I_0$), replacing greedy sorting in [`epistemetrics/epistemic/model_evaluation.py#L743-L758`](../../packages/epistemetrics/src/epistemetrics/epistemic/model_evaluation.py#L743-L758) with exact class-stratified Kuhn-Munkres assignment and exporting `GraphAlignment`.
 3. **Human Curation Override Integration:**
@@ -83,6 +84,7 @@ Following [`design_patterns_and_standards.md` §3.3](../../docs/architecture/des
 ## 3. References
 
 - Akrami, F., Saeef, M. S., Zhang, Q., Hu, W., & Li, C. (2020). Realistic Re-evaluation of Knowledge Graph Completion Methods: An Experimental Study. *ACM SIGMOD*, 1995–2010.
+- Kropshofer, J., & Wöß, W. (2026). Knowledge Graph Quality Revisited: Recent Methods, Emerging Trends, and Open Challenges. *Applied Computing Review*, 26(3), 34–49 (§7.5).
 - Kuhn, H. W. (1955). The Hungarian Method for the Assignment Problem. *Naval Research Logistics Quarterly*, 2(1–2), 83–97.
 - Xue, B., & Zou, L. (2023). Knowledge Graph Quality Management: A Comprehensive Survey. *IEEE Transactions on Knowledge and Data Engineering*, 35(5), 4969–4988.
 
@@ -92,6 +94,6 @@ Following [`design_patterns_and_standards.md` §3.3](../../docs/architecture/des
 
 - [ ] `RunSnapshotLoader.__init__` accepts `RunManifestReader` and `ArtifactReader` protocols with zero concrete `Json*Store` instantiation inside the loader; unit tests verify full loading using `InMemoryRunManifestStore` + `InMemoryArtifactStore`.
 - [ ] Live `build_graph=True` integration test loads 100% of emitted Stage 1–8 and `PostForwardStage` artifacts and harvests real `CostLatencyProfile` token/latency metrics from `RunManifest`.
-- [ ] `OptimalBipartiteTripleAligner` enforces strict global 1-to-1 bipartite matching: duplicating a predicted edge $k$ times against 1 gold edge yields `1` matched edge and `k - 1` `SPURIOUS` edges, deduplicates reciprocal/redundant triples prior to scoring, handles `SPLIT_PARTITION` span decompositions, and outperforms row-wise greedy on conflicting bipartite weights.
+- [ ] `OptimalBipartiteTripleAligner` enforces strict global 1-to-1 bipartite matching: duplicating a predicted edge $k$ times against 1 gold edge yields `1` matched edge and `k - 1` `SPURIOUS` edges, deduplicates reciprocal/redundant triples prior to scoring, handles `SPLIT_PARTITION` span decompositions, emits Pass-3 property-graph `AttributeAgreementMatrix` scores, and outperforms row-wise greedy on conflicting bipartite weights.
 - [ ] `GraphAlignmentCache` achieves deterministic 100% cache hit on repeated evaluations with identical `(view, gold, aligner, curation_ledger)` fingerprints and invalidates when thresholds or `EmbeddingModel` change.
 - [ ] Every aligner, retriever, and evaluator is wrapped via `ensure_observable_evaluator()` emitting symmetric events and recording `evaluator_fingerprints` in `ProvenanceBinding`.

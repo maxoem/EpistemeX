@@ -22,17 +22,20 @@ Inspection of Episteme's domain contracts and modal strength resolution against 
    - Wu et al. (§5.2.4) explicitly identify *multi-source credibility assessment* incorporating source authority, temporal decay, and contextual relevance as an essential prerequisite for principled argumentation-based conflict arbitration.
 2. **Heterogeneous, Uncalibrated `L2Triple.confidence`:**
    - [`L2Triple.confidence`](../../packages/episteme-contracts/src/episteme_contracts/domain.py#L203-L205) explicitly documents: `"Heterogeneous metric: could be LLM probability, reranker tau, or hardcoded 1.0"`. Mixing raw uncalibrated scales corrupts downstream weighting, thresholding, and calibration evaluation.
-3. **Missing `Timeliness` / Publication Epoch Metadata (Xue & Zou, 2023):**
-   - [`L1Document`](../../packages/episteme-contracts/src/episteme_contracts/domain.py#L109-L118) only stores wall-clock `ingested_at`, lacking bibliographic publication epoch or edition metadata, and `TheoryAtom` carries no optional temporal validity bounds—limiting diachronic ordering and temporal conflict resolution (`TGFD` in Xue & Zou, 2023 §5.4).
+3. **Missing `Timeliness`, Volatility, Retraction Status & External Authority IDs (Xue & Zou, 2023; Kropshofer & Wöß, 2026 §4.1.2, §7.3):**
+   - [`L1Document`](../../packages/episteme-contracts/src/episteme_contracts/domain.py#L109-L118) only stores wall-clock `ingested_at`, lacking bibliographic publication epoch, retraction/supersession status, or external authority IDs (`DOI`, `ORCID`, `Wikidata` QID, `GND`, `SEP`), and `L2Entity` lacks `external_ids` for deterministic FAIR cross-corpus interlinking.
+   - `TheoryAtom` carries no optional temporal validity bounds (`TGFD` in Xue & Zou, 2023 §5.4). Moreover, Ferradji & Benchikha (2022; Kropshofer & Wöß §4.1.2) show timestamp-based recency metrics alone do not imply currency without modeling domain update **volatility** and reference-source alignment/reliability.
 
 ---
 
 ## 2. Target Architecture & Concrete Deliverables
 
-### 2.1 Timeliness & Temporal Scope Contracts (`episteme_contracts/domain.py` & Stage 1)
-- Add minimal, zero-bloat temporal fields to pure contracts:
-  - `L1Document.published_year: int | None = None` and optional `edition_or_version: str | None = None`, parsed deterministically in Stage 1 from BibTeX, TeX `\date`, or document frontmatter.
+### 2.1 Timeliness, Volatility & External Authority Contracts (`episteme_contracts/domain.py` & Stage 1)
+- Add minimal, zero-bloat temporal and interlinking fields to pure contracts:
+  - `L1Document.published_year: int | None = None`, optional `edition_or_version: str | None = None`, and `retraction_or_supersession_status: Literal["active", "superseded", "retracted", "unverified"] = "active"`, parsed deterministically in Stage 1 from BibTeX, TeX `\date`, or document frontmatter.
+  - `L1Document.external_ids: dict[str, str]` and `L2Entity.external_ids: dict[str, str]` (e.g., `doi`, `orcid`, `wikidata`, `gnd`, `sep`) for deterministic zero-cost FAIR interlinking and cross-corpus alignment ([`ISSUE-147`](../15-scientific-evaluation-and-benchmarking/ISSUE-147-unsupervised-property-graph-profiling-conciseness-and-reference-free-completeness.md)).
   - `TheoryAtom.temporal_bounds: tuple[int | None, int | None] | None = None` (`(valid_from_year, valid_until_year)`), populated when a proposition explicitly bounds a historical/empirical era (complementing `intensional_mode="historical"`).
+- Pair `published_year` with configurable **domain volatility rates** (`Ferradji & Benchikha, 2022`) inside the source-credibility/currency policy so slow-changing axiomatic philosophy is not penalized by age while fast-moving empirical/clinical claims incorporate volatility decay and retraction status.
 
 ### 2.2 Factored Epistemic Priors (Separating Modality, Extraction Confidence & Source Credibility)
 - Preserve `authorial_modality` ($M(\phi_a)$ from `HybridModalResolver`) for intra-text structuralist reconstruction.
@@ -45,6 +48,8 @@ Inspection of Episteme's domain contracts and modal strength resolution against 
 
 ## 3. References
 
+- Ferradji, M. A., & Benchikha, F. (2022). Enhanced Metrics for Temporal Dimensions Toward Assessing Linked Data: A Case Study of Wikidata. *JKSU-CIS*, 34(8).
+- Kropshofer, J., & Wöß, W. (2026). Knowledge Graph Quality Revisited: Recent Methods, Emerging Trends, and Open Challenges. *Applied Computing Review*, 26(3), 34–49 (§4.1.2, §7.3).
 - Wu, J., Zhao, Y., Liao, Z., & Liu, M. (2026). A Survey on Knowledge Graph-Augmented Large Language Model Reasoning: Theoretical Challenges, Technical Pathways, and Evolutionary Logic. *Knowledge and Information Systems*, 68:261 (§2.3, §5.2.4).
 - Xue, B., & Zou, L. (2023). Knowledge Graph Quality Management: A Comprehensive Survey. *IEEE Transactions on Knowledge and Data Engineering*, 35(5), 4969–4988 (§2.2.2, §5.4 `TGFD`, §7.1.3).
 
@@ -52,7 +57,8 @@ Inspection of Episteme's domain contracts and modal strength resolution against 
 
 ## 4. Acceptance Criteria
 
-- [ ] `L1Document` exposes `published_year` / `edition_or_version` extracted deterministically from BibTeX/TeX/frontmatter in Stage 1, and `TheoryAtom` supports optional `temporal_bounds`.
+- [ ] `L1Document` exposes `published_year`, `edition_or_version`, `retraction_or_supersession_status`, and `external_ids`, `L2Entity` exposes `external_ids`, and `TheoryAtom` supports optional `temporal_bounds`.
+- [ ] Domain-volatility-aware currency scoring verifies that recency alone does not override source reliability or retraction status (Ferradji & Benchikha, 2022).
 - [ ] `authorial_modality`, `calibrated_extraction_confidence`, and `source_credibility` are tracked independently without mutating single-text Schurzian `StructuralistModalResolver` semantics.
 - [ ] Multi-document D-QBAF conflict arbitration tests verify that a hedged high-credibility empirical source outranks an unhedged low-credibility dogmatic source under default multi-doc priors.
 - [ ] `L2Triple` distinguishes calibrated extraction confidence / reranker scores cleanly rather than mixing hardcoded `1.0`s with raw LLM scores.

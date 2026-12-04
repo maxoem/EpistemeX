@@ -208,18 +208,27 @@ class VerificationTrajectorySink(Protocol):
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from episteme_contracts.protocols.verification import (
+        DomainWorldModelPort,
+        EmpiricalOperationalizer,
+        EpistemicNodeRouter,
+        EpistemicVerificationService,
+        VerificationTrajectorySink,
+    )
 
 
 @dataclass(frozen=True)
 class VerificationPorts:
     """Opt-in neuro-symbolic verification, routing, and empirical world-model collaborators."""
 
-    node_router: Any | None = None
-    verification_service: Any | None = None
-    operationalizer: Any | None = None
-    domain_world_model: Any | None = None
-    trajectory_sink: Any | None = None
+    node_router: EpistemicNodeRouter | None = None
+    verification_service: EpistemicVerificationService | None = None
+    operationalizer: EmpiricalOperationalizer | None = None
+    domain_world_model: DomainWorldModelPort | None = None
+    trajectory_sink: VerificationTrajectorySink | None = None
 ```
 
 Registered cleanly via `PipelineBuilder(...).with_extension("verification", verification_ports)` (traversed cleanly by dataclass-aware `find_components()`, while skipping `trajectory_sink` because it does not implement `Fingerprintable`).

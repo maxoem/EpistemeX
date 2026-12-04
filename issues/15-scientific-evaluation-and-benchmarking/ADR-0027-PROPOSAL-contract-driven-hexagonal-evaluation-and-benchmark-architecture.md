@@ -1,11 +1,11 @@
 
-# [ADR-0027 Proposal] Contract-Driven Hexagonal Evaluation Architecture, Typed Epistemic Scopes & Standalone `episteme-eval` Package
+# [ADR-0027 Proposal] Contract-Driven Hexagonal Evaluation Architecture, SRP Role Views & Standalone `episteme-eval` Package
 
 - **Status:** Proposed
 - **Date:** 2026-12-01
 - **Extends:** [ADR-0011](../../docs/adr/0011-declarative-graph-metrics-and-qbaf-semantics.md) (Declarative Graph Metrics & QBAF), [ADR-0014](../../docs/adr/0014-deterministic-identity-diffing-and-progression-workbench.md) (Deterministic Identity Diffing), [ADR-0018](../../docs/adr/0018-decision-engine-architecture-and-contracts.md) (Decision Engine & Conformal Cascades), [ADR-0021](../../docs/adr/0021-incremental-corpus-evolution-and-persistent-hitl-constraint-ledger.md) (Curation Ledgers), [ADR-0026](../../docs/adr/0026-contract-first-workspace-modular-runtime-and-systems-first-framing.md) (Contract-First Workspace & Modular Runtime)
 - **Coordinates With:** [ADR-0025 Proposal](../12-neuro-symbolic-world-models-and-lean/ADR-0025-PROPOSAL-epistemic-commit-cascade-and-world-models.md) (Opt-In Lean 4 & World Models), [ISSUE-121](../14-monorepo-cicd-and-governance/ISSUE-121-monorepo-cicd-hardening-and-plugin-isolation.md) (Monorepo CI/CD Leaf Isolation)
-- **Companion Specifications:** [Suite Index](index.md) | [Component Interactivity](COMPONENT-INTERACTIVITY.md) | [Execution Plan](EXECUTION-PLAN.md) | [ISSUE-127](ISSUE-127-evaluation-contracts-typed-scopes-and-package-extraction.md)–[ISSUE-133](ISSUE-133-studio-evaluation-read-plane-decoupling-and-curation-loop.md)
+- **Companion Specifications:** [Suite Index](index.md) | [Component Interactivity](COMPONENT-INTERACTIVITY.md) | [Execution Plan](EXECUTION-PLAN.md) | [ISSUE-127](ISSUE-127-evaluation-contracts-typed-scopes-and-package-extraction.md)–[ISSUE-133](../16-episteme-studio-deferred/ISSUE-133-studio-evaluation-read-plane-decoupling-and-curation-loop.md)
 
 ---
 
@@ -41,8 +41,8 @@ We adopt a **five-part Hexagonal Evaluation & Benchmarking Architecture** with d
 - **Pure Schemas & Narrow Scope Protocols (`packages/episteme-contracts/`):**
   Add `episteme_contracts/evaluation.py` and `episteme_contracts/protocols/evaluation.py` (stdlib + `pydantic>=2.0` only) owning:
   - Immutable report, metric, confidence-interval, provenance-binding, cost/latency, rubric/judgment, and comparison contracts (`EvaluationReport`, `EvaluationSliceResult`, `MetricValue`, `ConfidenceInterval`, `ProvenanceBinding`, `CostLatencyProfile`, `RunComparison`, `EvaluationRubric`, `EvaluationJudgment`).
-  - First-class **`AlignmentLedger`** schemas (`NodeAlignment`, `EdgeAlignment`, `AlignmentStatus`) decoupling graph correspondence from downstream metric computation and Studio visualization.
-  - Typed, variance-correct `ScopedEvaluator[ScopeT_contra, RefT_contra]`, `ReferenceFreeEvaluator[ScopeT_contra]`, `GraphAligner[ScopeT_contra, RefT_contra]`, and six narrow read-only `EvaluationScope` protocols.
+  - First-class **`GraphAlignment`** schemas (`NodeAlignment`, `EdgeAlignment`, `AlignmentStatus`) decoupling graph correspondence from downstream metric computation and Studio visualization.
+  - Typed, variance-correct `Evaluator[ViewT_contra, RefT_contra]`, `UnsupervisedEvaluator[ViewT_contra]`, `GraphAligner[ViewT_contra, RefT_contra]`, and seven narrow read-only SRP role-view protocols (`GroundingView`, `KnowledgeGraphView`, `ArgumentGraphView`, `TheoryNetView`, `CascadeView`, `RetrievalView`, `TemporalTrajectoryView`).
 - **Standalone Evaluation & Benchmarking Package (`packages/episteme-eval/`):**
   Extract all scorers, aligners, benchmark dataset adapters, statistical comparators, ablation/perturbation runners, and performance benchmarks out of `episteme-pipeline` into `packages/episteme-eval/src/episteme_eval/`:
   - Core dependencies: `episteme-contracts`, `epistemetrics[contracts]`, `networkx`, `numpy`, `scipy` (for exact Hungarian matching `linear_sum_assignment` and statistical bootstrap/permutation tests), `pyyaml`. **Zero mandatory LLM, Neo4j, or LlamaIndex dependencies**—allowing offline scoring of any run directory or external competitor JSON-LD/JSON output in milliseconds.
@@ -53,24 +53,25 @@ We adopt a **five-part Hexagonal Evaluation & Benchmarking Architecture** with d
     - `episteme-eval[perf] = ["pytest-benchmark>=5.0"]` (empirical asymptotic scaling & memory profiling).
   - Delete `packages/episteme-pipeline/src/episteme_pipeline/evaluation/` and remove the `[eval]` extra (`mteb`, `ogb`, `pyvis`, `ipykernel`) from `episteme-pipeline/pyproject.toml`.
 
-### 2. Six Narrow, Read-Only `EvaluationScope` Views & Unified `RunScopeHydrator`
-Evaluators never accept `Any`, file paths, or mutable `ProcessingGraph` handles, and never call `getattr`/`hasattr`. Instead, a single infrastructure adapter (`RunScopeHydrator` in `episteme_eval/hydration/`) hydrates an immutable **`RunEvaluationBundle`** from persisted `JsonRunManifestStore` + `JsonArtifactStore` (default), in-memory `(ExecutionResult, ArtifactCollection)`, or a `GraphReader` slice, exposing six canonical read-only scopes:
+### 2. Seven Narrow, Read-Only SRP Role Views & Port-Injected `RunSnapshotLoader`
+Evaluators never accept `Any`, file paths, or mutable `ProcessingGraph` handles, and never call `getattr`/`hasattr`. Instead, a single port-injected adapter (`RunSnapshotLoader(manifest_reader=..., artifact_reader=...)` in `episteme_eval/hydration/`) hydrates an immutable **`RunSnapshot`** from `RunManifestReader` + `ArtifactReader` (with concrete JSON store defaults instantiated strictly at the outer composition root `EvaluationSuiteBuilder.from_json_dirs(...)`), in-memory `(ExecutionResult, ArtifactCollection)`, or an external JSON/JSON-LD prediction, exposing seven canonical read-only SRP role views:
 
-1. **`SpanGroundingScope` (L1 $\leftrightarrow$ L2/L3):** Documents, chunks, character offsets, 2D bounding boxes, table/formula anchors, and chunk-boundary metadata.
-2. **`KnowledgeGraphScope` (L2 Property Graph):** Canonicalized `L2Entity` nodes (post-Stage 4 $\pi_{L2}$), `EntityConception` senses, `L2Triple`s (`local`, `global`, `all`), and consolidation equivalence classes.
-3. **`ArgumentGraphScope` (L3 Bipolar Hypergraph):** Canonicalized `TheoryAtom`s (post-Stage 7 $\pi_{L3}$), `TheoryRelation`s, reified multi-premise `TheoryInference` hyperedges, `IntensionalMode`, and `perspective` partitions.
-4. **`TheoryNetScope` (L3/L4 Metatheory & Equilibrium):** `TheoryNet`, `epistemetrics.TheoryGraph` (via `epistemetrics.adapters.contracts`), `TheorySubgraphQuery`, D-QBAF $\tau^*$ equilibria, and `TheoreticalEnrichment` ($TS_{\text{local}}, TS_{\text{edge}}$).
-5. **`VerificationCascadeScope` (Conformal System-1/2 & Suite 12 Neuro-Symbolic):** Stage/Mondrian-stratum conformal prediction sets $C(X)$, `DecisionEngine` fast-exit/audit telemetry, sidecar `VerificationVerdictArtifact`s, `FormalSignatureLedger`, and `OperationalizedScenarioArtifact` (`TransitionGraphIR`).
-6. **`RetrievalAndDynamicsScope` (Extrinsic IR, Diachronic & Telemetry):** `GraphReader` (`ArtifactSubgraphReader` backed by the run's actual `EmbeddingModel`, or `Neo4jGraphReader`), ordered multi-epoch `TheoryNetScope` snapshots, and `CostLatencyProfile` harvested from `RunManifest`.
+1. **`GroundingView` (L1 $\leftrightarrow$ L2/L3):** Documents, chunks, character offsets, 2D bounding boxes, table/formula anchors, and chunk-boundary metadata.
+2. **`KnowledgeGraphView` (L2 Property Graph):** Canonicalized `L2Entity` nodes (post-Stage 4 $\pi_{L2}$), `EntityConception` senses, `L2Triple`s (`local`, `global`, `all`), and consolidation equivalence classes.
+3. **`ArgumentGraphView` (L3 Bipolar Hypergraph):** Canonicalized `TheoryAtom`s (post-Stage 7 $\pi_{L3}$), `TheoryRelation`s, reified multi-premise `TheoryInference` hyperedges, `IntensionalMode`, and `perspective` partitions.
+4. **`TheoryNetView` (L3/L4 Metatheory & Equilibrium):** `TheoryNet`, `epistemetrics.TheoryGraph` (via `epistemetrics.adapters.contracts`), `TheorySubgraphQuery`, D-QBAF $\tau^*$ equilibria, and `TheoreticalEnrichment` ($TS_{\text{local}}, TS_{\text{edge}}$).
+5. **`CascadeView` (Conformal System-1/2 & Suite 12 Neuro-Symbolic):** Stage/Mondrian-stratum conformal prediction sets $C(X)$, `DecisionEngine` fast-exit/audit telemetry, sidecar `VerificationVerdictArtifact`s, `FormalSignatureLedger`, and `OperationalizedScenarioArtifact` (`TransitionGraphIR`).
+6. **`RetrievalView` (Extrinsic IR & Graph-QA):** `GraphReader` (`ArtifactSubgraphReader` backed by the run's actual `EmbeddingModel`, or `Neo4jGraphReader`) and `ContextRetriever` adapters.
+7. **`TemporalTrajectoryView` (Diachronic Evolution & Cost/Perf):** Ordered multi-epoch `TheoryNetView` snapshots and `CostLatencyProfile` harvested from `RunManifest`.
 
 ### 3. Explicit Algebraic Pipeline: `Hydrate -> Align -> Score -> Infer -> Certify`
 Every reference-based evaluation executes as a pure, cacheable functional pipeline:
-$$\text{Hydrate}(\text{Run}) \xrightarrow{\text{Scope}} \text{Align}(\text{Scope}, \text{Gold}) \xrightarrow{\mathcal{A}} \text{Score}(\text{Scope}, \text{Gold}, \mathcal{A}) \xrightarrow{\text{Slices}} \text{BootstrapCI}(\text{Runs}) \longrightarrow \text{EvaluationReport}$$
-- **1-to-1 Bipartite `AlignmentLedger` ($\mathcal{A}$):** Computed once via Kuhn-Munkres Hungarian assignment (`scipy.optimize.linear_sum_assignment`; Kuhn, 1955) over entity-contextualized triple embeddings or structuralist model-component similarities, honoring human `EpistemicCurationLedger` overrides. Cached on disk by `stable_fingerprint((scope_output_fp, gold_fp, aligner.fingerprint()))`.
-- **Alignment-Backed Downstream Scoring:** `EntityAwareGMGBSEvaluator`, `OptimalEditPathEvaluator`, `CalibrationEvaluator`, and `CompetencyRetrievalEvaluator` consume $\mathcal{A}$ directly, eliminating raw runtime-ID false negatives and `BaselineTextRAG` anchor-metadata asymmetries.
+$$\text{Hydrate}(\text{Run}) \xrightarrow{\text{View}} \text{Align}(\text{View}, \text{Gold}) \xrightarrow{\mathcal{A}} \text{Score}(\text{View}, \text{Gold}, \mathcal{A}) \xrightarrow{\text{Slices}} \text{BootstrapCI}(\text{Runs}) \longrightarrow \text{EvaluationReport}$$
+- **1-to-1 Bipartite `GraphAlignment` ($\mathcal{A}$):** Computed once via Kuhn-Munkres Hungarian assignment (`scipy.optimize.linear_sum_assignment`; Kuhn, 1955) over entity-contextualized triple embeddings or structuralist model-component similarities, honoring human `EpistemicCurationLedger` overrides. Cached on disk by `stable_fingerprint((view_output_fp, gold_fp, aligner.fingerprint()))`.
+- **Alignment-Backed Downstream Scoring:** `ContextualTripleBERTScorer`, `GraphEditRateScorer`, `CalibrationEvaluator`, and `SubgraphRetrievalEvaluator` consume $\mathcal{A}$ directly, eliminating raw runtime-ID false negatives and `DenseChunkRAGBaseline` anchor-metadata asymmetries.
 
 ### 4. Mandatory System Hooks, Provenance Binding & Controlled Experimentation
-- **`Fingerprintable` Evaluators & Decorator Observability:** Every `GraphAligner` and `ScopedEvaluator` binds all collaborators in `__init__`, implements `Fingerprintable.fingerprint()`, and is wrapped at `EvaluationSuiteBuilder` via `ensure_observable_evaluator()` (`design_patterns_and_standards.md` §3.3) to emit `EvaluationStarted`, `AlignmentCompleted`, `EvaluatorSliceCompleted`, and `EvaluationCompleted` events, log structured timings, cache expensive alignments, and link scores to Langfuse `run_id` traces.
+- **`Fingerprintable` Evaluators & Decorator Observability:** Every `GraphAligner` and `Evaluator` binds all collaborators in `__init__`, implements `Fingerprintable.fingerprint()`, and is wrapped at `EvaluationSuiteBuilder` via `ensure_observable_evaluator()` (`design_patterns_and_standards.md` §3.3) to emit `EvaluationStarted`, `AlignmentCompleted`, `EvaluatorSliceCompleted`, and `EvaluationCompleted` events, log structured timings, cache expensive alignments, and link scores to Langfuse `run_id` traces.
 - **Strict Provenance & Cost Binding:** `EvaluationReport.provenance` embeds the evaluated `RunManifest` fingerprints (`input_fingerprint`, `config_fingerprint`, `method_fingerprints`, `prompts_fingerprints`, `evaluator_fingerprints`, `code_version`) and real token/USD/wall-clock/memory metrics (`CostLatencyProfile`). Unlinked reports are marked `authoritative = False`.
 - **Honest Same-Backbone Baselines, `run_from_stage` Ablations & Pre-Stage-1 Perturbations:**
   - Separate Tier-0 heuristic floors (`HeuristicRegexBaseline`, `LexicalBM25Baseline`) from Tier-1 controlled baselines (`SinglePassStructuredLLMBaseline`, `FlatLLMOpenIEBaseline`, `DenseChunkRAGBaseline`) injected with the **exact same `ModelPorts`**.
@@ -98,13 +99,13 @@ $$\text{Hydrate}(\text{Run}) \xrightarrow{\text{Scope}} \text{Align}(\text{Scope
 ## Consequences
 
 ### Positive
-- **100% Acyclic Workspace DAG:** `episteme-studio` read endpoints inspect reports, leaderboards, calibration diagrams, and canvas `AlignmentLedger` overlays using only `episteme-contracts` + `epistemetrics`.
+- **100% Acyclic Workspace DAG:** `episteme-studio` read endpoints inspect reports, leaderboards, calibration diagrams, and canvas `GraphAlignment` overlays using only `episteme-contracts` + `epistemetrics`.
 - **Standalone External Benchmarkability:** External researchers can install `episteme-eval` without LLM/DB stacks to score arbitrary JSON/JSON-LD Knowledge Graph or Theory-Net predictions with identical Hungarian GM-GBS, Bourbaki subsumption, calibration, and bootstrap significance tests.
 - **Publication-Grade Validity:** Eliminates silent empty-graph runs, raw-ID calibration corruption, edge-only greedy matching, oracle-only chunking leakage, and zero-LLM baseline comparisons ahead of Suite 12's Stage-0 validation spike.
 
 ### Negative / Trade-offs
 - Adds a fifth core workspace package (`packages/episteme-eval/`), requiring `Dockerfile`, root `pyproject.toml`, `zensical.toml`, and `ISSUE-121` CI path filters to include `packages/episteme-eval/`.
-- Computing exact Hungarian assignment (`scipy.optimize.linear_sum_assignment`) costs $O(\max(|E_{\text{pred}}|, |E_{\text{ref}}|)^3)$ worst-case on dense similarity matrices; mitigated by blocking candidate matches by entity-neighborhood / cosine threshold sparsity and caching `AlignmentLedger` artifacts by fingerprint.
+- **Negative / Trade-offs & Schema Alignment:** Computing exact Hungarian assignment (`scipy.optimize.linear_sum_assignment`) costs $O(\max(|E_{\text{pred}}|, |E_{\text{ref}}|)^3)$ worst-case on dense similarity matrices; mitigated by blocking candidate matches by entity-neighborhood / cosine threshold sparsity and caching `GraphAlignment` artifacts by fingerprint.
 
 ---
 

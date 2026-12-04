@@ -63,7 +63,7 @@ Each adapter implements `ContextRetriever` + `Fingerprintable` and respects iden
 1. **`ClosedBookZeroContextRetriever` (Memorization Baseline):** Returns `serialized_context = ""` (`token_count = 0`). Quantifies how much of the QA benchmark the frozen Reader LLM already answers from pretraining weights alone.
 2. **`DenseChunkContextRetriever` (Flat Text RAG Baseline):** Retrieves top-$k$ `L1Chunk` passages from `GroundingView` / `RetrievalView` using the **exact same `EmbeddingModel`** until `max_tokens` is reached.
 3. **`KnowledgeGraphSubgraphRetriever` (L2 Triple Graph):** Retrieves seed `L2Entity` nodes from `KnowledgeGraphView`, expands 1–2 hop canonical `L2Triple` neighborhoods, and linearizes `(subject -[predicate]-> object [evidence])` triples up to `max_tokens`.
-4. **`TheoryGraphSubgraphRetriever` (L3/L4 Argument & TheoryNet Graph):** Expands `TheorySubgraphQuery` (`poset_ancestors`, `k_hop_cone`, `contrastive_anchors`) across `ArgumentGraphView` & `TheoryNetView`, serializing reified multi-premise inferences, `IntensionalMode` / `perspective` tags, `D-QBAF` equilibrium degrees $\tau^*$, and structuralist model links up to `max_tokens`.
+4. **`TheoryGraphSubgraphRetriever` (L3/L4 Argument & TheoryNet Graph):** Expands `TheorySubgraphQuery` (`poset_ancestors`, `k_hop_cone`, `contrastive_anchors`) across `ArgumentGraphView` & `TheoryNetView`, serializing reified multi-premise inferences, `IntensionalMode` / `perspective` tags, `D-QBAF` equilibrium degrees $\tau^*$, structuralist model links, and conflict-free **`ExtensionPartition`** projections ([`ISSUE-144`](../20-computational-argumentation-and-dialogue/ISSUE-144-discrete-dung-extension-solvers-and-conflict-free-projections.md): `[Uncontested Grounded Core]` separated from `[Competing Preferred Extensions]`) up to `max_tokens`.
 
 ### 2.3 `GraphQAReasoningEvaluator` (`episteme_eval/evaluators/graph_qa.py`)
 
@@ -83,10 +83,11 @@ Executes a **frozen, deterministic Reader LLM** (`temperature=0.0`, injected `St
 4. **Statistical Significance (`ISSUE-132` Integration):**
    - Every $\Delta_{\text{mem}}$, $\Delta_{\text{RAG}}$, and $\Delta_{\text{L3-L2}}$ is reported with paired bootstrap 95% confidence intervals ($B = 10{,}000$) and paired randomization $p$-values across queries.
 
-### 2.4 Paradigm-Conflict & Corrupted-Edge ("Hallucination Transfer") Diagnostic Slices *(New)*
-Grounded in Wu et al. (2026 §2.3 & §5.1.5), standard unanimous QA fails to test whether graph context helps a Reader LLM arbitrate disagreements or resist noisy KG extractions:
-1. **Dialectical Conflict QA Slice:** Multi-source contested queries where competing papers/theories disagree—measuring whether `TheoryGraphSubgraphRetriever` (exposing `ATTACKS`, `attributed_to`, and D-QBAF $\tau^*$) enables accurate conflict synthesis rather than flat-RAG or single-chunk flip-flopping.
+### 2.4 Paradigm-Conflict, Noise-Transfer & Process-Consistency Diagnostic Slices *(New)*
+Grounded in Wu et al. (2026 §2.3 & §5.1.5) and Castagna et al. (2024 §5.1; Bubeck et al., 2023), standard unanimous QA fails to test whether graph context helps a Reader LLM arbitrate disagreements, resist noisy extractions, or produce consistent reasoning across equivalent inputs:
+1. **Dialectical Conflict QA Slice:** Multi-source contested queries where competing papers/theories disagree—measuring whether `TheoryGraphSubgraphRetriever` (exposing `ATTACKS`, `attributed_to`, D-QBAF $\tau^*$, and discrete `ExtensionPartition` views) enables accurate conflict synthesis rather than flat-RAG or single-chunk flip-flopping.
 2. **Corrupted-Edge Perturbation Slice (Noise-Transfer Resistance):** Injects a controlled fraction (e.g., $10\%$) of synthetic false triples carrying low calibrated confidence / $\tau^*$ into retrieved subgraphs to measure whether surfacing epistemic calibration and equilibrium scores prevents "hallucination transfer" into Reader LLM answers compared to unweighted L2 triple RAG.
+3. **Process-Consistency Diagnostic (Bubeck et al., 2023; Castagna et al., 2024 §5.1):** Evaluates whether explanations/verdicts generated over retrieved Theory Graphs remain consistent across paraphrased or structurally isomorphic competency queries (`EQR`-grounded stability vs. ad-hoc single-shot rationale variance).
 
 > [!NOTE]
 > **Deferred Neuro-Symbolic Memory Retrievers:** Integrating HippoRAG / HippoRAG 2 or AriGraph-style retrievers into `ContextRetriever` is tracked as an open research investigation in [`ISSUE-143`](../19-knowledge-agents-and-cognitive-memory/ISSUE-143-neuro-symbolic-memory-indexing-hipporag-and-arigraph-investigation.md) (Suite 19).
@@ -95,6 +96,8 @@ Grounded in Wu et al. (2026 §2.3 & §5.1.5), standard unanimous QA fails to tes
 
 ## 3. References
 
+- Bubeck, S., et al. (2023). Sparks of artificial general intelligence: Early experiments with GPT-4. *arXiv:2303.12712*.
+- Castagna, F., Kökciyan, N., Sassoon, I., Parsons, S., & Sklar, E. (2024). Computational Argumentation-based Chatbots: a Survey. *JAIR*, 80, 1271–1310 (§5.1).
 - Dalvi, B., Jansen, P., Tafjord, O., Xie, Z., Smith, H., Pipatanangkura, L., & Clark, P. (2021). Explaining Answers with Entailment Trees. *EMNLP*, 7358–7370.
 - Edge, D., Trinh, H., Cheng, N., Bradley, J., Chao, A., Mody, A., Truitt, S., & Larson, J. (2024). From Local to Global: A Graph RAG Approach to Query-Focused Summarization. *arXiv:2404.16130*.
 - Es, S., James, J., Espinosa-Anke, L., & Schockaert, S. (2024). RAGAS: Automated Evaluation of Retrieval Augmented Generation. *EACL System Demonstrations*, 150–158.
@@ -109,5 +112,5 @@ Grounded in Wu et al. (2026 §2.3 & §5.1.5), standard unanimous QA fails to tes
 
 - [ ] `ContextRetriever` protocol and `RetrievedContext` schema reside in `episteme_contracts` (`episteme_contracts.protocols.evaluation` / `evaluation.py`) with zero ontology/schema coupling.
 - [ ] All four `ContextRetriever` adapters (`ClosedBookZeroContextRetriever`, `DenseChunkContextRetriever`, `KnowledgeGraphSubgraphRetriever`, `TheoryGraphSubgraphRetriever`) enforce identical `max_tokens` budgets (`token_count <= max_tokens`) and implement `Fingerprintable`.
-- [ ] `GraphQAReasoningEvaluator` computes EM, Token-$F_1$, Verdict Confusion Matrix, $\Delta_{\text{mem}}$, $\Delta_{\text{RAG}}$, $\Delta_{\text{L3-L2}}$ (with paired bootstrap 95% CIs), the RAG Grounding Triad, and the Dialectical Conflict & Corrupted-Edge Noise-Transfer diagnostic slices.
+- [ ] `GraphQAReasoningEvaluator` computes EM, Token-$F_1$, Verdict Confusion Matrix, $\Delta_{\text{mem}}$, $\Delta_{\text{RAG}}$, $\Delta_{\text{L3-L2}}$ (with paired bootstrap 95% CIs), the RAG Grounding Triad, and the Dialectical Conflict (`ExtensionPartition`-separated), Corrupted-Edge Noise-Transfer, and Process-Consistency diagnostic slices.
 - [ ] Offline unit tests with a deterministic mock `StructuredLLM` verify strict token-budget compliance, positive $\Delta_{\text{RAG}}$ on multi-hop/suppositional queries requiring L3 `IntensionalMode` & edge topology, noise-transfer resistance under low-confidence edge corruption, and $2 \times 2$ ungrounded-memorization flagging.

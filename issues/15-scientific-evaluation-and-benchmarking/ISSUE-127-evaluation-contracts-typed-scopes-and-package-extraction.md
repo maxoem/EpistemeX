@@ -1,4 +1,4 @@
-# [ISSUE-127] Pure Evaluation Contracts, Typed `EvaluationScope` Protocols & `packages/episteme-eval/` Extraction
+# [ISSUE-127] Pure Evaluation Contracts, SRP Role-View Protocols & `packages/episteme-eval/` Extraction
 
 | Metadata | Details |
 | :--- | :--- |
@@ -100,10 +100,10 @@ class EdgeAlignment(BaseModel):
     grounding_status: Literal["grounded", "ungrounded", "unchecked"] = "unchecked"
 
 
-class AlignmentLedger(BaseModel):
+class GraphAlignment(BaseModel):
     """Canonical 1-to-1 bipartite correspondence shared across all evaluators and Studio."""
     model_config = ConfigDict(frozen=True)
-    ledger_id: str
+    alignment_id: str
     run_id: str
     dataset_id: str
     domain: EvaluationDomain
@@ -150,18 +150,19 @@ class ProvenanceBinding(BaseModel):
 
 Along with `EvaluationSliceResult`, `EvaluationReport`, `PairedMetricDelta` (with `ci`, `p_value`, `adjusted_p_value`, `effect_size`, `commensurable_domain`), `EvaluationComparison`, `EvaluationRubric`, `EvaluationJudgment`, `ErrorPatternRule` (predicate rule conditions, error bucket, subgroup error rate vs. baseline, support count), and `ErrorDiagnosisReport` (supporting Data X-Ray subgroup error pattern derivation in `ISSUE-129`). Also add evaluation lifecycle events (`EvaluationStarted`, `AlignmentCompleted`, `EvaluatorSliceCompleted`) to `episteme_contracts/events.py`.
 
-### 2.2 Six Narrow Read-Only `EvaluationScope` Protocols in `episteme_contracts/protocols/evaluation.py`
+### 2.2 Seven Narrow Read-Only SRP Role-View Protocols & Persistence Ports in `episteme_contracts/protocols/evaluation.py`
 
-Define explicit, zero-`Any` read-only scope ports and generic evaluator protocols (`ScopedEvaluator[ScopeT_contra, RefT_contra]`, `ReferenceFreeEvaluator[ScopeT_contra]`, `GraphAligner[ScopeT_contra, RefT_contra]`):
+Define explicit, zero-`Any` read-only role-view ports, store reader ports (`RunManifestReader`, `ArtifactReader`), `ContextRetriever`, and generic evaluator protocols (`Evaluator[ViewT_contra, RefT_contra]`, `UnsupervisedEvaluator[ViewT_contra]`, `GraphAligner[ViewT_contra, RefT_contra]`):
 
-1. **`SpanGroundingScope`:** `documents() -> Sequence[L1Document]`, `chunks() -> Sequence[L1Chunk]`, `anchored_spans() -> Sequence[AnchoredAssertion]`.
-2. **`KnowledgeGraphScope`:** `entities() -> Sequence[L2Entity]` (canonicalized $\pi_{L2}$), `conceptions() -> Sequence[EntityConception]`, `triples(scope: Literal["local", "global", "all"] = "all") -> Sequence[L2Triple]`, `equivalence_clusters() -> Mapping[str, frozenset[str]]`.
-3. **`ArgumentGraphScope`:** `atoms() -> Sequence[TheoryAtom]` (canonicalized $\pi_{L3}$), `relations() -> Sequence[TheoryRelation]`, `reified_inferences() -> Sequence[ReifiedInferenceView]`, `atoms_by_perspective(perspective: str) -> Sequence[TheoryAtom]`, `fusion_clusters() -> Mapping[str, frozenset[str]]`.
-4. **`TheoryNetScope`:** `theory_net() -> TheoryNet`, `subgraph_query() -> TheorySubgraphQuery`, `enrichments() -> Sequence[TenabilitySummary]`.
-5. **`VerificationCascadeScope`:** `conformal_records(stage_key: str | None = None) -> Sequence[ConformalDecisionRecord]`, `verification_verdicts() -> Sequence[VerificationVerdictSummary]`, `signature_ledger() -> FormalSignatureLedger | None`, `operationalized_scenarios() -> Sequence[ScenarioSummary]`.
-6. **`RetrievalAndDynamicsScope`:** `graph_reader() -> GraphReader`, `epoch_snapshots() -> Sequence[TheoryNetScope]`, `cost_profile() -> CostLatencyProfile`.
+1. **`GroundingView`:** `documents() -> Sequence[L1Document]`, `chunks() -> Sequence[L1Chunk]`, `anchored_spans() -> Sequence[AnchoredAssertion]`.
+2. **`KnowledgeGraphView`:** `entities() -> Sequence[L2Entity]` (canonicalized $\pi_{L2}$), `conceptions() -> Sequence[EntityConception]`, `triples(scope: Literal["local", "global", "all"] = "all") -> Sequence[L2Triple]`, `equivalence_clusters() -> Mapping[str, frozenset[str]]`.
+3. **`ArgumentGraphView`:** `atoms() -> Sequence[TheoryAtom]` (canonicalized $\pi_{L3}$), `relations() -> Sequence[TheoryRelation]`, `reified_inferences() -> Sequence[ReifiedInferenceView]`, `atoms_by_perspective(perspective: str) -> Sequence[TheoryAtom]`, `fusion_clusters() -> Mapping[str, frozenset[str]]`.
+4. **`TheoryNetView`:** `theory_net() -> TheoryNet`, `subgraph_query() -> TheorySubgraphQuery`, `enrichments() -> Sequence[TenabilitySummary]`.
+5. **`CascadeView`:** `conformal_records(stage_key: str | None = None) -> Sequence[ConformalDecisionRecord]`, `verification_verdicts() -> Sequence[VerificationVerdictSummary]`, `signature_ledger() -> FormalSignatureLedger | None`, `operationalized_scenarios() -> Sequence[ScenarioSummary]`.
+6. **`RetrievalView`:** `graph_reader() -> GraphReader`, `cost_profile() -> CostLatencyProfile`.
+7. **`TemporalTrajectoryView`:** `epoch_snapshots() -> Sequence[TheoryNetView]`, `cost_profile() -> CostLatencyProfile`.
 
-Every `ScopedEvaluator` and `GraphAligner` inherits `Fingerprintable` from `episteme_contracts.fingerprint`.
+Every `Evaluator`, `UnsupervisedEvaluator`, `ContextRetriever`, and `GraphAligner` inherits `Fingerprintable` from `episteme_contracts.fingerprint`.
 
 ### 2.3 Extract `packages/episteme-eval/` & Retire `episteme_pipeline/evaluation/`
 

@@ -40,7 +40,7 @@ All evaluators implement `Evaluator[TargetT, RefT]` or `UnsupervisedEvaluator[Ta
 2. **`GraphEditRateScorer` & `PolarityConcordanceEvaluator` (OWA/PCA-Stratified):**
    - Under `completeness_regime="exhaustive_cwa"`, computes Spurious Error Rate ($SER = |E_{\text{pred}}^{\text{unmatched}}| / |E_{\text{pred}}|$, framing unmatched predictions against gold as extraction/modeling errors rather than conflating them with ungrounded hallucinations), Omission Rate ($OR = |E_{\text{ref}}^{\text{unmatched}}| / |E_{\text{ref}}|$), and schema-driven polarity accuracy/conflict rates over $\mathcal{A}$.
    - Under `completeness_regime="core_only_owa"` (e.g., Full-Document Haystack STNB where gold graphs curate macro-claims only), executes a **Three-Stage OWA/PCA & Sampling Protocol** (Xue & Zou, 2023; Galárraga et al., 2013; Gao et al., 2019):
-     1. *Stage A — Source-Span Grounding Sieve:* Check verbatim quote + local span entailment against `L1Chunk.text`; unmatched predictions failing source grounding are **Confirmed Extraction Errors** (true hallucinations/misreadings).
+     1. *Stage A — Decorrelated Source-Span Grounding Sieve:* Check verbatim quote slice + local span entailment using an orthogonal non-generative NLI / `DecisionEngine` or cross-family verifier with entity-masked counterfactual endpoint/polarity swaps (avoiding circular LLM self-validation; Marchesin et al., 2025; Yuan et al., 2026; Kropshofer & Wöß, 2026 §7.1.3); unmatched predictions failing source grounding are **Confirmed Extraction Errors** (true hallucinations/misreadings).
      2. *Stage B — Partial-Completeness Assumption (`PCA`):* Unmatched predictions attached to `(subject, predicate)` pairs locally covered in gold $G$ are scored under local closure (`SPURIOUS`); grounded predictions on subjects uncovered by sparse gold $G$ are classified as `GROUNDED_OWA_SURPLUS` (reported separately without penalizing core Precision or `CalibrationEvaluator`).
      3. *Stage C — Clustered Spot-Sampling:* Supports stratified cluster sampling (`(predicate/type, confidence_bin)`) for human/oracle auditing on unlabeled runs with statistical precision bounds independent of total KG size (Gao et al., 2019).
 3. **`ConsolidationClusterEvaluator` *(Covers Stages 4 & 5)*:** Evaluates entity consolidation clusters and `EntityConception` polysemy splits using **B-Cubed Precision, Recall, and $F_1$** (Bagga & Baldwin, 1998) and **V-Measure** (Rosenberg & Hirschberg, 2007), emitting `false_merge` and `polysemy_collapse` error buckets.
@@ -81,6 +81,8 @@ Deterministic, zero-LLM root-cause diagnosis over `GraphAlignment` and `Confusio
 - Extracts cheap, deterministic structural features per aligned item: `chunk_token_count`, `distance_to_chunk_boundary`, `has_latex_math`, `language` (`de`/`en`), `node_degree`, `intensional_mode`, and `conformal_set_size`.
 - Fits shallow decision-tree / subgroup rules (`max_depth=3`) over `is_error ~ features` and emits ranked `ErrorPatternRule` items inside `ErrorDiagnosisReport` (e.g., surfacing whether boundary omissions correlate with chunk-boundary proximity or German attributed prose).
 
+- **Reference-Free Profiling, Conciseness, `RIDE` & `ABECTO` Companion Suite:** Unsupervised property-graph profiling, conciseness, 7-subtype completeness, `RIDE` mask-recovery, `ABECTO` differential consistency, and version-evolution metrics are specified in [`ISSUE-147`](ISSUE-147-unsupervised-property-graph-profiling-conciseness-and-reference-free-completeness.md).
+
 ---
 
 ## 3. References
@@ -91,6 +93,8 @@ Deterministic, zero-LLM root-cause diagnosis over `GraphAlignment` and `Confusio
 - Gao, J., Li, X., Xu, Y. E., Sisman, B., Dong, X. L., & Yang, J. (2019). Efficient Knowledge Graph Accuracy Evaluation. *arXiv:1907.09657*.
 - Gorodkin, J. (2004). Comparing Two K-Category Assignments by a K-Category Correlation Coefficient. *Computational Biology and Chemistry*, 28(5–6), 367–374.
 - Guo, C., Pleiss, G., Sun, Y., & Weinberger, K. Q. (2017). On Calibration of Modern Neural Networks. *ICML*, 1321–1330.
+- Kropshofer, J., & Wöß, W. (2026). Knowledge Graph Quality Revisited: Recent Methods, Emerging Trends, and Open Challenges. *Applied Computing Review*, 26(3), 34–49 (§7.1.3).
+- Marchesin, S., Silvello, G., & Alonso, O. (2025). Large Language Models and Data Quality for Knowledge Graphs. *IPM*, 62(6), 104281.
 - Melo, A., & Paulheim, H. (2020). Automatic Detection of Relation Assertion Errors and Induction of Relation Constraints. *Semantic Web*, 11(5), 801–830.
 - Nixon, J., et al. (2019). Measuring Calibration in Deep Learning. *CVPR Workshops*, 38–41.
 - Rosenberg, A., & Hirschberg, J. (2007). V-Measure: A Conditional Entropy-Based External Cluster Evaluation Measure. *EMNLP-CoNLL*, 410–420.
@@ -98,12 +102,14 @@ Deterministic, zero-LLM root-cause diagnosis over `GraphAlignment` and `Confusio
 - Wang, X., Dong, X. L., & Meliou, A. (2015). Data X-Ray: A Diagnostic Tool for Data Errors. *ACM SIGMOD*, 1231–1245.
 - Xue, B., & Zou, L. (2023). Knowledge Graph Quality Management: A Comprehensive Survey. *IEEE Transactions on Knowledge and Data Engineering*, 35(5), 4969–4988.
 
+- Yuan, J., et al. (2026). Optimizing knowledge bias: An adaptive correction method for open knowledge graph construction (*KG-OBS*). *Neurocomputing*, 667, 132262.
+
 ---
 
 ## 4. Acceptance Criteria
 
 - [ ] `ContextualTripleBERTScorer` assigns Soft $F_1 = 0.0$ when `(Kant, refutes, Hume)` is compared against `(Newton, refutes, Descartes)` despite identical predicate labels, and assigns Soft $F_1 = 1.0$ on synonymous predicates between matched entities.
-- [ ] `GraphEditRateScorer` and `CalibrationEvaluator` support both `exhaustive_cwa` (`SER`) and `core_only_owa` (3-stage Grounding Sieve + PCA + Clustered Sampling), excluding `GROUNDED_OWA_SURPLUS` and `SPLIT_PARTITION` items from spurious-error calibration corruption.
+- [ ] `GraphEditRateScorer` and `CalibrationEvaluator` support both `exhaustive_cwa` (`SER`) and `core_only_owa` (3-stage Decorrelated Grounding Sieve + PCA + Clustered Sampling), excluding `GROUNDED_OWA_SURPLUS` and `SPLIT_PARTITION` items from spurious-error calibration corruption.
 - [ ] `LiteralMeasurementEvaluator` reconciles unit-equivalent `Measurement`s (`50 mL/min` vs. `0.05 L/min`) and flags dimensional/outlier errors.
 - [ ] `CalibrationEvaluator` produces identical ECE, ACE, and Brier scores when all predicted entity/atom IDs are replaced with random UUIDs, and handles `TheoryAtom` predictions cleanly.
 - [ ] `ClassificationConfusionEvaluator` emits exact $K \times K$ confusion matrices, Gorodkin `matthews_corrcoef`, top off-diagonal pairs, and $2 \times 2$ `ReasoningFaithfulnessMatrix` metrics across entity/relation typing, `ACC`/`ARC`, `IntensionalMode`, and Bourbaki classes (with `component_completeness` cleanly separated from `matthews_corrcoef`).
