@@ -3,11 +3,11 @@
 | Metadata | Details |
 | :--- | :--- |
 | **Issue ID** | `ISSUE-130` |
-| **Domain / Category** | `15-Scientific Evaluation & Benchmarking` (`WP-4` — Conformal Cascades & Suite 12 Neuro-Symbolic Evaluation) |
-| **Target Package(s)** | `packages/episteme-eval/` (`evaluators/verification.py`, `evaluators/conformal.py`), `packages/episteme-contracts/` (`evaluation.py`) |
-| **Priority** | **High** (Required Gate for [Suite 12](../12-neuro-symbolic-world-models-and-lean/EXECUTION-PLAN.md) Stage-0 Validation Spike & `ISSUE-111`–`ISSUE-115`) |
-| **Status** | `Open` |
-| **Roadmap Horizon** | Horizon 2 |
+| **Domain / Category** | `15-Scientific Evaluation & Benchmarking` (`WP-4A` Phase A: Conformal Cascades \| `WP-4` Phase B: Suite 12 Neuro-Symbolic) |
+| **Target Package(s)** | `packages/episteme-eval/` (`evaluators/conformal.py` *[Phase A]*, `evaluators/verification.py` *[Phase B]*), `packages/episteme-contracts/` (`evaluation.py`) |
+| **Priority** | **High** (Phase A evaluates active Stage 2–7 conformal cascades; Phase B gates [Suite 12](../12-neuro-symbolic-world-models-and-lean/EXECUTION-PLAN.md)) |
+| **Status** | `Open` *(Phase A: `ConformalCascadeEvaluator` ready now \| Phase B: Lean 4 & World-Model evaluators deferred pending Suite 12)* |
+| **Roadmap Horizon** | Phase A (Horizon 1) & Phase B (Horizon 2) |
 | **Prerequisites** | [ISSUE-127](ISSUE-127-evaluation-contracts-typed-scopes-and-package-extraction.md), [ISSUE-128](ISSUE-128-run-scope-hydration-bipartite-alignment-ledger-and-caching.md) |
 | **Governing ADR & Plan** | [ADR-0027 Proposal](ADR-0027-PROPOSAL-contract-driven-hexagonal-evaluation-and-benchmark-architecture.md) \| [Suite 12 ADR-0025](../12-neuro-symbolic-world-models-and-lean/ADR-0025-PROPOSAL-epistemic-commit-cascade-and-world-models.md) \| [Execution Plan (`WP-4`)](EXECUTION-PLAN.md) |
 
@@ -27,11 +27,11 @@ Currently, **zero evaluation infrastructure exists** for these subsystems, creat
 
 ## 2. Evaluator Design, Role Views & Concrete Deliverables
 
-All three evaluators implement `Evaluator[CascadeView, ...]` (or `UnsupervisedEvaluator`) consuming **`CascadeView`** (hydrated by `RunSnapshotLoader` from `RunManifest.decision_metrics`, `ObservableDecisionEngine` prediction-set logs, and Suite 12 sidecar `VERIFICATION_VERDICT` / `OPERATIONALIZED_SCENARIO` summaries defined in `episteme-contracts`—so `episteme-eval` core scores verdicts without requiring `elan`/Lean 4 or PyTorch to be installed!).
+All evaluators implement `Evaluator[CascadeView, ...]` (or `UnsupervisedEvaluator`) consuming **`CascadeView`** (hydrated by `RunSnapshotLoader` from `RunManifest.decision_metrics`, `ObservableDecisionEngine` prediction-set logs, and optional Phase B Suite 12 sidecar `VERIFICATION_VERDICT` / `OPERATIONALIZED_SCENARIO` summaries defined in `episteme-contracts`—so `episteme-eval` core scores verdicts without requiring `elan`/Lean 4 or PyTorch to be installed!).
 
-### 2.1 `ConformalCascadeEvaluator` (`CascadeView`)
+### 2.1 Phase A (Horizon 1 — Active Pipeline Cascades): `ConformalCascadeEvaluator` (`CascadeView`)
 
-Evaluates split and Mondrian conformal prediction guarantees across all active pipeline cascades (Stages 2–7 and Suite 12 Mode-1 triage):
+Evaluates split and Mondrian conformal prediction guarantees across all currently active pipeline cascades (Stages 2–7):
 
 - **Uncensored Holdout Evaluation Mode:** Supports pairing a cascade run against a **100%-Oracle / 100%-System-2 Reference Split** (`UncensoredCascadeReference`) so false-accept errors inside fast-exited singletons ($|C(X)| = 1, \hat{Y} \ne Y^*$) are measured directly without censoring bias.
 - **Metrics Computed:**
@@ -39,7 +39,7 @@ Evaluates split and Mondrian conformal prediction guarantees across all active p
   - **Worst-Stratum Mondrian Coverage Gap:** $\max_{g \in \mathcal{G}} \max(0, \hat{R}_g - \alpha_g)$ across language (`DE` vs. `EN`) and task/relation strata.
   - **Cascade Efficiency Profile:** Singleton Fast-Exit Rate ($\Pr[|C(X)| = 1 \land \text{fast\_exit}]$), Ambiguous Escalation Rate ($\Pr[|C(X)| > 1]$), OOD Empty-Set Rate ($\Pr[|C(X)| = 0]$), and **IPW vs. Uncensored Estimation Bias** $|\hat{R}_{\text{IPW}} - \hat{R}_{\text{uncensored}}|$.
 
-### 2.2 `FormalVerificationEvaluator` (`CascadeView`)
+### 2.2 Phase B (Horizon 2 — Deferred Pending Suite 12 Contracts): `FormalVerificationEvaluator` (`CascadeView`)
 
 Evaluates opt-in Lean 4 / LogiKEy formalization and deductive verification quality (`ISSUE-113`), cleanly separating *kernel compilation* from *semantic faithfulness*:
 
@@ -48,7 +48,7 @@ Evaluates opt-in Lean 4 / LogiKEy formalization and deductive verification quali
 - **Blind Read-Back Semantic Faithfulness:** Cross-family natural-language back-translation equivalence rate and drift rate (`target < 0.15` per Suite 12 Stage 0).
 - **TCB Integrity & Deductive Verdict Metrics:** `leanprover/comparator` held-out `FormalSignatureLedger` pass rate (banning `sorry`, `axiom` smuggling, and `native_decide`), Consistency-Cone Clash Rate ($\Gamma \vdash \bot$ triggering MCS pre-repair), SMT `unknown -> unverified` abstention rate, and **Lean Kernel Wall-Clock Seconds per Certified Atom**.
 
-### 2.3 `EmpiricalWorldModelEvaluator` (`CascadeView` + `TheoryNetView`)
+### 2.3 Phase B (Horizon 2 — Deferred Pending Suite 12 Contracts): `EmpiricalWorldModelEvaluator` (`CascadeView` + `TheoryNetView`)
 
 Evaluates Suite 12 Type-A counterfactuals (`ISSUE-112`) and Type-B declarative empirical operationalization (`ISSUE-115`):
 
@@ -69,7 +69,10 @@ Evaluates Suite 12 Type-A counterfactuals (`ISSUE-112`) and Type-B declarative e
 
 ## 4. Acceptance Criteria
 
-- [ ] `ConformalCascadeEvaluator` computes exact marginal and Mondrian stratum miscoverage $\hat{R}$, Clopper-Pearson confidence intervals, singleton efficiency, and IPW-vs-uncensored bias on existing Stage 2–7 conformal cascades offline.
+### Phase A (Horizon 1 — Active Stage 2–7 Cascades)
+- [ ] `ConformalCascadeEvaluator` computes exact marginal and Mondrian stratum miscoverage $\hat{R}$, Clopper-Pearson confidence intervals, singleton efficiency, and IPW-vs-uncensored bias on existing Stage 2–7 conformal cascades offline, with optional Suite 12 sidecar fields safely defaulting to empty/None.
+
+### Phase B (Horizon 2 — Suite 12 Lean 4 & World-Model Gate)
 - [ ] `FormalVerificationEvaluator` deterministically rejects vacuous `opaque P : Prop; P -> Q` formalizations in its Non-Triviality metric even when `kernel_accepted = True`, emits `ConfusionMatrixResult` + `ReasoningFaithfulnessMatrix` for `EpistemicNodeRouter`, and reports Blind Read-Back drift and `comparator` TCB pass rates.
 - [ ] `EmpiricalWorldModelEvaluator` scores `TransitionGraphIR` scenarios, Duhem-Quine & Mode-1 4-class triage confusion matrices, and exact D-QBAF counterfactual rank correlation without requiring `episteme-formal` or PyTorch when run on persisted verdict/scenario contracts.
 - [ ] Includes a turnkey CLI/manifest workflow (`episteme-eval spike-stage0`) directly executing Suite 12's Stage-0 Go/No-Go validation matrix against the Z3 + D-QBAF baseline.

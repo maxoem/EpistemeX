@@ -55,11 +55,17 @@ Separate fast deterministic sanity floors from publication-grade same-backbone L
 
 Exploit Episteme's content-addressed artifact store (`RunHydrationService` + `ManifestTracker`) for rigorous, low-cost scientific ablations across `ComparisonAxis`:
 - Given a `base_config` and an ablation `stage_key` (e.g., `"global_relations"`, `"entity_consolidation"`, `"argument_mining"`, or post-forward `"refinement"` / `"formal_verification"`):
-  1. Executes upstream stages `Stage 1 .. Stage (k-1)` **once** under `base_run_id`.
+  1. Executes upstream stages `Stage 1 .. Stage (k-1)` **once** under `base_run_id` (with `UsageTelemetryObserver` recording `RunUsageSummary` on `RunManifest`).
   2. For each experimental variant $v \in \{v_1, \dots, v_m\}$ (e.g., `use_csls=False` vs. `True`; Union-Find vs. clique-constrained consolidation; System-1 conformal $\alpha \in \{0.01, 0.05, 0.10\}$; `max_refinement_cycles \in \{0, 1, 2\}`), invokes `await variant_pipeline.run_from_stage(stage_key, input=pipeline_input, parent_run_id=base_run_id)`.
-  3. Verifies via `RunReport.reused_phase_ordinals` that upstream artifacts are byte-identical across all variants, loads each variant's `RunSnapshot` via `RunSnapshotLoader`, and computes marginal accuracy $\Delta$ vs. marginal `CostLatencyProfile` $\Delta$.
+  3. Verifies via `RunReport.reused_phase_ordinals` that upstream artifacts are byte-identical across all variants, loads each variant's `RunSnapshot` via `RunSnapshotLoader`, and computes marginal accuracy $\Delta$ vs. marginal `CostLatencyProfile` $\Delta$ (including `empty_prediction_rate` and `schema_parse_failure_rate` guardrails).
 
-### 2.4 Pre-Stage-1 `EndToEndRobustnessRunner` (`episteme_eval/orchestration/robustness.py`)
+### 2.4 Cross-Schema / Out-of-Domain Transfer Runner (`episteme_eval/orchestration/transfer.py`) *(New)*
+
+Addresses the cross-domain / relation-shift generalization collapse highlighted by Ghanem & Cruz (2025) (where WebNLG-tuned prompts/models dropped sharply on KELM-sub):
+- Freezes pipeline prompts, extraction hyperparameters, and calibrated aligner thresholds tuned on a **source domain/schema** (e.g., Physics/CS `SciERC` or `WebNLG`), swaps **only** the injected target `SchemaConfig`, and evaluates zero-tuning transfer on an **unseen target domain/schema** (e.g., `KELM-sub` / `Text2KGBench` domain splits or Biomedical/Economics papers).
+- Reports transfer retention ratio, strict exact `T-F1`/`G-F1`, `SemanticTripleAlignScorer` Soft $F_1$, and `empty_prediction_rate` / `schema_parse_failure_rate` deltas.
+
+### 2.5 Pre-Stage-1 `EndToEndRobustnessRunner` (`episteme_eval/orchestration/robustness.py`)
 
 Delete `_perturb_representation` on post-hoc outputs and implement true input-perturbation stress testing:
 - Perturbs raw `L1Document` / `L1Chunk` text **prior to Stage 1** using seeded, `Fingerprintable` `InputPerturbator` operators (`TypoNoisePerturbator`, `SentenceShufflePerturbator`, `TerminologySynonymPerturbator`, and `DistractorProsePerturbator`) across a configurable intensity sweep $\eta \in \{0.0, 0.05, 0.10, 0.20\}$.
@@ -67,9 +73,16 @@ Delete `_perturb_representation` on post-hoc outputs and implement true input-pe
 
 ---
 
-## 3. Acceptance Criteria
+## 3. References
 
-- [ ] `SinglePassStructuredLLMBaseline`, `FlatLLMOpenIEBaseline`, and `DenseChunkRAGBaseline` accept `ModelPorts` in `__init__`, implement `Fingerprintable`, and contain zero benchmark-specific regex patterns or hardcoded gold IDs.
+- Ghanem, H., & Cruz, C. (2025). *Enhancing Knowledge Graph Construction: Evaluating with Emphasis on Hallucination, Omission, and Graph Similarity Metrics*. arXiv:2502.05239.
+
+---
+
+## 4. Acceptance Criteria
+
+- [ ] `SinglePassStructuredLLMBaseline`, `FlatLLMOpenIEBaseline`, and `DenseChunkRAGBaseline` accept `ModelPorts` in `__init__`, implement `Fingerprintable`, record full `RunUsageSummary` / `CostLatencyProfile`, report `empty_prediction_rate` + `schema_parse_failure_rate`, and contain zero benchmark-specific regex patterns or hardcoded gold IDs.
 - [ ] Comparing metrics from incompatible `EvaluationDomain`s raises `ComparisonCommensurabilityError` instead of aliasing unrelated $F_1$ variants.
 - [ ] `StageAblationOrchestrator` reuses Stages $1..(k-1)$ from `base_run_id` (`reused_phase_ordinals` verified) and produces structured ablation tables across CSLS, consolidation, conformal $\alpha$, and refinement axes.
+- [ ] `CrossSchemaTransferRunner` evaluates frozen prompts/thresholds across disjoint `SchemaConfig` domains and logs source-vs-target retention deltas.
 - [ ] `EndToEndRobustnessRunner` mutates raw input text prior to Stage 1, produces distinct `source_fingerprint`s in `RunManifest`, and works identically on full `ArtifactCollection` pipeline runs.

@@ -17,18 +17,20 @@
 
 Following Suite 13, `episteme_pipeline/evaluation/` remains an unrefactored legacy subsystem inside `episteme-pipeline` with four structural violations of [`docs/architecture/design_patterns_and_standards.md`](../../docs/architecture/design_patterns_and_standards.md) and [`AGENTS.md`](../../AGENTS.md):
 
-1. **Inverted Package Ownership:** Pure evaluation schemas (`EvaluationReport`, `EvaluationResult`, `EvaluationMetric`, `RunComparison`, `EvaluationRubric`, `EvaluationJudgment`) live in [`episteme_pipeline/evaluation/models.py`](../../packages/episteme-pipeline/src/episteme_pipeline/evaluation/models.py) and [`comparison.py`](../../packages/episteme-pipeline/src/episteme_pipeline/evaluation/comparison.py). As a result, `episteme-studio` read endpoints cannot inspect reports without importing `episteme-pipeline`, and opt-in plugins (`episteme-formal`, `episteme-worldmodel`) cannot implement evaluator ports without circular dependencies.
+1. **Inverted Package & Read-Model Ownership:** Pure evaluation schemas (`EvaluationReport`, `EvaluationResult`, `EvaluationMetric`, `RunComparison`, `EvaluationRubric`, `EvaluationJudgment`) live in [`episteme_pipeline/evaluation/models.py`](../../packages/episteme-pipeline/src/episteme_pipeline/evaluation/models.py) and [`comparison.py`](../../packages/episteme-pipeline/src/episteme_pipeline/evaluation/comparison.py), while artifact payload DTOs (`DocumentArtifact`..`FusionDecisionArtifact`) and canonicalization/fusion projection (`EpistemicStateView`) also live in `episteme-pipeline`. As a result, `episteme-eval` core cannot hydrate persisted run directories without importing `episteme-pipeline`, `episteme-studio` read endpoints cannot inspect reports without importing `episteme-pipeline`, and opt-in plugins (`episteme-formal`, `episteme-worldmodel`) cannot implement evaluator ports without circular dependencies.
 2. **Untyped `Any` Signatures & Duck-Typed Dispatch:** `EvaluationStrategy.evaluate(predicted: Any, gold: Any)` ([`strategies.py#L60-L66`](../../packages/episteme-pipeline/src/episteme_pipeline/evaluation/strategies.py#L60-L66)) forces every strategy to inspect runtime types via `isinstance` cascades, obscuring which pipeline stage, canonicalization pass ($\pi_{L2}$ vs. $\pi_{L3}$), or perspective slice is actually being scored.
-3. **Unlinked Provenance & Stale Schema Files:** `EvaluationReport` omits `RunManifest` cryptographic fingerprints and token/USD telemetry (`token_cost` is hardcoded to `0.0`), while [`run_manifest.schema.yaml`](../../packages/episteme-pipeline/src/episteme_pipeline/evaluation/run_manifest.schema.yaml#L88-L96) still specifies obsolete 5-phase enums (`phase1_chunking`..`phase5_fusion`).
+3. **Unlinked Provenance, Missing Cost Telemetry Producer & Stale Schema Files:** `EvaluationReport` omits `RunManifest` cryptographic fingerprints and token/USD telemetry (`token_cost` is hardcoded to `0.0`), `CompositeObserver.get_observer_telemetry()` in `episteme-pipeline` records only `events_delivered`/`observer_errors` (zero token/cost counts), and [`run_manifest.schema.yaml`](../../packages/episteme-pipeline/src/episteme_pipeline/evaluation/run_manifest.schema.yaml#L88-L96) still specifies obsolete 5-phase enums (`phase1_chunking`..`phase5_fusion`).
 4. **Heavyweight Dependency Coupling:** Keeping benchmark loaders, statistical bootstrap machinery (`scipy`), and evaluation baselines inside `episteme-pipeline` bloats the core engine and prevents external researchers from installing a lightweight standalone scorer (`episteme-eval`) without LLM/DB SDKs.
 
 ---
 
 ## 2. Target Architecture & Concrete Deliverables
 
-### 2.1 Pure Evaluation Schemas in `packages/episteme-contracts/src/episteme_contracts/evaluation.py`
+### 2.1 Pure Evaluation Schemas, Read-Only Artifact Projection & Usage Telemetry in `packages/episteme-contracts/`
 
-Define zero-I/O, immutable (`ConfigDict(frozen=True)`) Pydantic v2 contracts importing **only** Python stdlib, `pydantic`, and sibling `episteme_contracts` modules:
+Define zero-I/O, immutable (`ConfigDict(frozen=True)`) Pydantic v2 contracts (plus pure stdlib JSON readers) importing **only** Python stdlib, `pydantic`, and sibling `episteme_contracts` modules:
+
+1. **Pure Evaluation Schemas (`episteme_contracts/evaluation.py`):**
 
 ```python
 class EvaluationDomain(StrEnum):
@@ -36,7 +38,7 @@ class EvaluationDomain(StrEnum):
     KNOWLEDGE_GRAPH = "knowledge_graph"        # L2 entities, conceptions, local/global triples
     ARGUMENT_HYPERGRAPH = "argument_hypergraph"# L3 ADUs, reified inferences, polarities, scopes
     THEORY_NET = "theory_net"                  # L3/L4 Bourbaki models, posets, D-QBAF & virtues
-    VERIFICATION_CASCADE = "verification_cascade" # Conformal C(X), Lean 4 verdicts, World-Model IR
+    VERIFICATION_CASCADE = "verification_cascade" # Conformal C(X); Phase B Lean 4 / World-Model IR
     EXTRINSIC_RETRIEVAL = "extrinsic_retrieval"# Downstream competency IR / graph QA
     DIACHRONIC_DYNAMICS = "diachronic_dynamics"# Multi-epoch Lakatosian / Kuhn-loss trajectories
     SYSTEM_PERFORMANCE = "system_performance"  # Latency, RAM, throughput & token/USD Pareto
@@ -49,6 +51,7 @@ class ConfidenceInterval(BaseModel):
     confidence_level: float = 0.95
     method: Literal["paired_bootstrap", "bca_bootstrap", "multi_seed_t"] = "paired_bootstrap"
     resamples: int = 10_000
+    low_power: bool = False
 
 
 class MetricValue(BaseModel):
@@ -63,6 +66,7 @@ class MetricValue(BaseModel):
     threshold: float | None = None
     passes_threshold: bool | None = None
     sample_size: int | None = None
+    low_power: bool = False
 
 
 class AlignmentStatus(StrEnum):
@@ -148,7 +152,16 @@ class ProvenanceBinding(BaseModel):
     authoritative: bool = True
 ```
 
-Along with `EvaluationSliceResult`, `EvaluationReport`, `PairedMetricDelta` (with `ci`, `p_value`, `adjusted_p_value`, `effect_size`, `commensurable_domain`), `EvaluationComparison`, `EvaluationRubric`, `EvaluationJudgment`, `ErrorPatternRule` (predicate rule conditions, error bucket, subgroup error rate vs. baseline, support count), and `ErrorDiagnosisReport` (supporting Data X-Ray subgroup error pattern derivation in `ISSUE-129`). Also add evaluation lifecycle events (`EvaluationStarted`, `AlignmentCompleted`, `EvaluatorSliceCompleted`) to `episteme_contracts/events.py`.
+Along with `EvaluationSliceResult`, `EvaluationReport`, `PairedMetricDelta` (with `ci`, `p_value`, `adjusted_p_value`, `effect_size`, `commensurable_domain`, `low_power`), `EvaluationComparison`, `EvaluationRubric`, `EvaluationJudgment`, `ErrorPatternRule` *(Phase B)*, and `ErrorDiagnosisReport` *(Phase B)*. Also add evaluation lifecycle events (`EvaluationStarted`, `AlignmentCompleted`, `EvaluatorSliceCompleted`, `EvaluationCompleted`) to `episteme_contracts/events.py`.
+
+2. **Pure Read-Only Artifact Payload DTOs, Projection & Stdlib JSON Readers (`episteme_contracts/artifact_payloads.py` & `artifact_projection.py`):**
+   - Lift pure Pydantic v2 read-only payload DTOs (`DocumentPayload`, `ChunkPayload`, `EntityMentionPayload`, `LinkedEntityPayload`, `LocalRelationPayload`, `GlobalRelationPayload`, `CanonicalizationPayload`, `TheoryAtomPayload`, `TheoryRelationPayload`, `FusionDecisionPayload`, `TheoreticalEnrichmentPayload`, `EpistemicDeficitPayload` — stripped of `project_to_graph()` / Neo4j write methods) into `episteme_contracts/artifact_payloads.py`.
+   - Lift `ReadOnlyArtifactCollection` + `ArtifactStateProjector` (resolving Stage-4 $\pi_{L2}$ canonicalization and Stage-7 $\pi_{L3}$ fusion) and pure stdlib `JsonRunManifestReader` / `JsonArtifactReader` into `episteme_contracts/artifact_projection.py`.
+   - Refactor `episteme_pipeline/artifacts/models.py` and `execution.py` to compose/inherit the pure DTOs and delegate canonicalization/fusion resolution to `ArtifactStateProjector` (single source of truth shared across `episteme-pipeline`, `episteme-eval`, and `episteme-studio`).
+
+3. **Run Usage Telemetry Contract & Producer (`episteme_contracts/runs.py` & `episteme_pipeline/events/observers.py`):**
+   - Add pure `RunUsageSummary` (`prompt_tokens`, `completion_tokens`, `cached_llm_hits`, `stage_latencies_seconds`, `estimated_cost_usd`, `model_pricing_metadata`) onto `RunManifest.usage_summary`.
+   - Implement an always-on `UsageTelemetryObserver` in `episteme_pipeline/events/observers.py` (registered by default in `PipelineBuilder`) so live runs populate `RunManifest.usage_summary` deterministically rather than leaving `CompositeObserver`'s event-count-only telemetry empty of token/cost data.
 
 ### 2.2 Seven Narrow Read-Only SRP Role-View Protocols & Persistence Ports in `episteme_contracts/protocols/evaluation.py`
 
@@ -167,12 +180,14 @@ Every `Evaluator`, `UnsupervisedEvaluator`, `ContextRetriever`, and `GraphAligne
 ### 2.3 Extract `packages/episteme-eval/` & Retire `episteme_pipeline/evaluation/`
 
 1. Scaffold `packages/episteme-eval/` (`src/episteme_eval/` layout, `requires-python = ">=3.13"`):
-   - Core `[project].dependencies`: `episteme-contracts`, `epistemetrics[contracts]`, `networkx>=3.6.1`, `numpy>=2.5.3`, `scipy>=1.15.0`, `pyyaml>=6.0`.
+   - Core `[project].dependencies`: `episteme-contracts`, `epistemetrics[contracts]`, `networkx>=3.6.1`, `numpy>=2.5.3`, `scipy>=1.15.0`, `pyyaml>=6.0`, `tiktoken>=0.9.0`. **Zero `episteme-pipeline`, LLM, Neo4j, or `scikit-learn` dependencies** (confusion matrices and summary stats use pure `numpy`/`scipy`).
    - `[project.optional-dependencies]`:
      - `pipeline = ["episteme-pipeline"]`
-     - `formal = ["episteme-formal"]` *(ready for Suite 12)*
-     - `worldmodel = ["episteme-worldmodel"]` *(ready for Suite 12)*
+     - `bertscore = ["bert-score>=0.3.13"]` *(optional exact ExplaGraphs/PiVe/Ghanem & Cruz `G-BS` & `GM-GBS`)*
+     - `formal = ["episteme-formal"]` *(Phase B / Horizon 2 — Suite 12)*
+     - `worldmodel = ["episteme-worldmodel"]` *(Phase B / Horizon 2 — Suite 12)*
      - `perf = ["pytest-benchmark>=5.1.0"]`
+     - `measurements = ["pint>=0.24"]` *(Phase B — `LiteralMeasurementEvaluator`)*
      - `external-benchmarks = ["mteb==2.20.5", "ogb>=1.3.6"]`
    - Register CLI entrypoint `episteme-eval = "episteme_eval.cli:main"`.
 2. Delete `packages/episteme-pipeline/src/episteme_pipeline/evaluation/` (including the obsolete `run_manifest.schema.yaml`) and remove the `[eval]` extra (`mteb`, `ogb`, `pyvis`, `ipykernel`) from `packages/episteme-pipeline/pyproject.toml`.
@@ -182,7 +197,8 @@ Every `Evaluator`, `UnsupervisedEvaluator`, `ContextRetriever`, and `GraphAligne
 
 ## 3. Acceptance Criteria
 
-- [ ] `episteme_contracts.evaluation` and `episteme_contracts.protocols.evaluation` pass `test_episteme_contracts_imports_only_stdlib_and_pydantic` with 100% NumPy-style docstrings and `py.typed` compliance.
-- [ ] `packages/episteme-eval/` installs cleanly in an isolated virtualenv without `episteme-pipeline`, `neo4j`, `langfuse`, or `llama-index-*`, and runs offline evaluation unit tests with `--disable-socket`.
+- [ ] `episteme_contracts.evaluation`, `episteme_contracts.protocols.evaluation`, `episteme_contracts.artifact_payloads`, and `episteme_contracts.artifact_projection` pass `test_episteme_contracts_imports_only_stdlib_and_pydantic` with 100% NumPy-style docstrings and `py.typed` compliance.
+- [ ] `packages/episteme-eval/` installs cleanly in an isolated virtualenv without `episteme-pipeline`, `neo4j`, `langfuse`, or `llama-index-*`, hydrates a persisted run directory via `ArtifactStateProjector` + stdlib JSON readers, and runs offline evaluation unit tests with `--disable-socket`.
+- [ ] `UsageTelemetryObserver` is registered by default in `PipelineBuilder` and populates non-zero `RunUsageSummary` on `RunManifest`.
 - [ ] `packages/episteme-pipeline/src/episteme_pipeline/evaluation/` and `run_manifest.schema.yaml` are completely removed (`[NO LEGACY]`), and `episteme-pipeline` never imports `episteme_eval` (enforced in `test_package_boundaries.py`).
 - [ ] `test_no_getattr_dispatch.py` enforces zero `getattr` / `hasattr` calls across all 5 workspace `src/` trees (`contracts`, `epistemetrics`, `pipeline`, `eval`, `studio`).

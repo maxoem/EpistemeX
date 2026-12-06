@@ -34,26 +34,37 @@ Four scientific validity gaps currently separate Episteme's evaluation suite fro
 ### 2.1 Statistical Comparison & Inter-Annotator Agreement Engine (`episteme_eval/statistics/`)
 
 1. **`StatisticalComparisonEngine` (`bootstrap.py`):**
-   - **Paired Bootstrap Confidence Intervals:** Non-parametric paired bootstrap resampling ($B = 10{,}000$, seeded RNG) over document/query/subgraph evaluation units computing 95% percentile and BCa `ConfidenceInterval`s on metric values and pairwise $\Delta = M_B - M_A$ (Efron & Tibshirani, 1993).
-   - **Paired Approximate Randomization Test:** Exact/Monte-Carlo sign-flip permutation $p$-values over per-instance score vectors (Yeh, 2000; Dror et al., 2018), plus **McNemar's test** for binary classification/verification decisions.
-   - **Multiple-Testing Control:** **Holm-Bonferroni** step-down $p$-value adjustment (Holm, 1979) across evaluated metric families; `winner` is declared *only* when `adjusted_p_value < alpha` (default `0.05`), otherwise `"inconclusive (n.s.)"`.
+   - **Document/Query-Level Cluster Block Bootstrap Confidence Intervals:** Non-parametric paired **cluster block bootstrap** resampling ($B = 10{,}000$, seeded RNG) at the independent **document or query level** (strictly forbidding triple-level or intra-document atom resampling, which ignores intra-document correlation and produces artificially narrow CIs), computing 95% percentile and BCa `ConfidenceInterval`s on metric values and pairwise $\Delta = M_B - M_A$ (Efron & Tibshirani, 1993).
+   - **Explicit $N < 20$ Low-Power Guardrail:** When the number of independent evaluation units (documents/queries) is $N < 20$ (e.g., on specialized STNB case studies), automatically sets `low_power = True`, **disables BCa bootstrap** (whose bias/acceleration estimates degrade at small $N$), and reports multi-seed mean $\pm$ SD alongside exact sign-flip permutation $p$-values where sample size permits.
+   - **Paired Approximate Randomization Test:** Exact/Monte-Carlo cluster-level sign-flip permutation $p$-values over per-document/query score vectors (Yeh, 2000; Dror et al., 2018), plus **McNemar's test** for binary classification/verification decisions.
+   - **Multiple-Testing Control:** **Holm-Bonferroni** step-down $p$-value adjustment (Holm, 1979) across evaluated metric families; `winner` is declared *only* when `adjusted_p_value < alpha` (default `0.05`) and `not low_power`, otherwise `"inconclusive (n.s.)"` or `"inconclusive (low_power)"`.
    - **Multi-Seed Aggregation:** Aggregates $k \ge 3$ stochastic LLM decoding runs (`mean`, `std_dev`, min/max envelope, and prompt-cache hit breakdown).
 2. **`InterAnnotatorAgreement` (`agreement.py`):**
    - Implements **Krippendorff's $\alpha$** (Krippendorff, 2011) supporting nominal (taxonomy/polarity labels), ordinal/interval (`EvaluationRubric` scores), and character-span overlap / Jaccard distance matrices over `EvaluationJudgment` records, handling missing data and $m \ge 2$ raters natively, alongside pairwise Cohen's $\kappa$.
 
-### 2.2 Dual-Regime STNB, Bilingual DE/EN Gold Benchmarks & Official Adapters (`episteme_eval/benchmarks/`)
+### 2.2 Three-Tiered Benchmark Portfolio (`episteme_eval/benchmarks/`)
 
-1. **Explicit Dual-Regime STNB Loader (`structuralist.py`):**
-   - `regime="oracle_span"`: Emits isolated `verbatimQuote` chunks (strictly labeled `evaluation_regime="oracle_span"` in `ProvenanceBinding` to isolate pure L3/L4 abstraction accuracy).
-   - `regime="full_document_haystack"` **(New Default)**: Loads the unabridged primary source document (e.g., `newton_principia_1687.txt` or stand-off verified local text via `scripts/fetch_stnb_corpora.py`) so Stage 1 (`SemanticChunker`) segments the raw text from scratch, testing distraction rejection, entity linking across chapters, and chunk-boundary resilience.
-2. **Curated Public-Domain German (DE) Gold Theory-Net Benchmarks (`datasets/`):**
-   - Ship at least **two complete, unabridged public-domain German STNB benchmarks** (JSON-LD envelope + bundled public-domain `.txt` source + German competency queries `.yaml`):
-     - `stnb_kant_kdrv_aesthetik_1787_de.jsonld` (Kant, *Kritik der reinen Vernunft* B-Edition, Transcendental Aesthetic — formal philosophical argument hypergraph + `EntityConception` disambiguation),
-     - `stnb_freud_unbewusste_1915_de.jsonld` or `stnb_wundt_grundriss_1896_de.jsonld` (following Balzer & Marcou, 1989 / Westmeyer, 1989 structuralist reconstructions).
-3. **Official Peldszus & Stede Bilingual DE/EN Adapter (`arg_microtexts.py`):**
-   - Parse the official Peldszus & Stede (2015) XML (`.xml` GraPat `edu`/`adu`/`edge` with `sup`, `reb`, `und`, `add` linked-premise hyperedges!) across both `corpus/de/` and `corpus/en/` splits without arbitrary `limit=5` truncation, preserving reified multi-premise `add` edges for `ArgumentHypergraphEvaluator`.
+Self-authored Theory-Net benchmarks alone cannot substantiate community-level SOTA claims, while isolated component benchmarks alone do not prove end-to-end resilience against cross-layer error propagation. Episteme therefore enforces a **Three-Tiered Benchmark Portfolio**:
 
-### 2.3 Empirical Performance, Memory & Pareto Profiling Suite (`packages/episteme-eval/tests/performance/`)
+1. **Tier 1 — Component-Isolated External Public Benchmarks (Primary Credibility Proof, $N \ge 100$, Closed `SchemaConfig`):**
+   Injects each benchmark's official ontology as a closed `SchemaConfig` (holding pipeline architecture and prompt templates frozen) and reports both strict exact-match (`T-F1`, `G-F1`, strict span NER/RE $F_1$) and calibrated soft metrics:
+   - **L2 KG, Cross-Sentence RE & Consolidation:**
+     - Full **SciERC** test split (100 abstracts; removing legacy `limit=5` in `scierc.py`).
+     - **Re-DocRED** (Tan et al., 2022) — document-level cross-sentence relation extraction and coreference resolution directly stress-testing Stage 3 global relations and Stage 4 consolidation.
+     - **Text2KGBench / KELM-sub** (Mihindukulasooriya et al., 2023; Han et al., 2023; Ghanem & Cruz, 2025) — enabling direct apples-to-apple T2KG comparison (including optional `[bertscore]` `G-BS`/`GM-GBS`) and **cross-schema generalization transfer** (`ISSUE-131 §2.4`).
+   - **L3 Argumentation & Evidence Verification:**
+     - Official **Peldszus & Stede (2015) Bilingual DE/EN Arg-Microtexts Adapter (`arg_microtexts.py`):** Parses official XML (`.xml` GraPat `edu`/`adu`/`edge` with `sup`, `reb`, `und`, `add` linked-premise hyperedges) across all 112 DE + 112 EN texts without `limit=5` truncation.
+     - Full **SciFact** dev split (300 claims over 5,183 abstracts; removing legacy `limit=5` in `scifact.py`).
+2. **Tier 2 — End-to-End Schema-Agnostic Graph-QA on Unmemorized Corpora (`ISSUE-134`):**
+   - Validates the full L1→L4 pipeline end-to-end (detecting cross-stage error compounding) without needing custom gold Theory-Nets, using external scientific/multi-hop QA (**QASPER** by Dasigi et al., 2021; **MuSiQue**) and/or post-cutoff (2025–2026) or entity-anonymized counterfactual splits where `ClosedBookZeroContextRetriever` is non-saturated.
+3. **Tier 3 — Unabridged Structuralist STNB (DE/EN) Specialized L4 Case-Study Benchmark (`structuralist.py`):**
+   - Explicitly framed as a **specialized L4 Bourbaki/Theory-Net structuralist benchmark** (not primary statistical proof of L2/L3 accuracy):
+   - **`regime="oracle_span"`:** Isolated `verbatimQuote` chunks (`evaluation_regime="oracle_span"` in `ProvenanceBinding` to isolate L3/L4 abstraction).
+   - **`regime="full_document_haystack"` *(New Default)*:** Replaces toy excerpts (such as the 65-line `newton_principia_1687.txt`) with genuinely **unabridged primary source texts** via `scripts/fetch_stnb_corpora.py`, testing Stage-1 chunking, distraction rejection, and cross-chapter linking.
+   - **Curated Public-Domain German (DE) Gold Theory-Net Benchmarks (`datasets/`):** Ship at least **two complete, unabridged public-domain German STNB benchmarks** (`stnb_kant_kdrv_aesthetik_1787_de.jsonld` and `stnb_freud_unbewusste_1915_de.jsonld` or `stnb_wundt_grundriss_1896_de.jsonld`), annotated with independent scholar agreement Krippendorff's $\alpha \ge 0.80$.
+
+### 2.3 Parallel Engineering Track: Empirical Performance, Memory & Pareto Profiling (`packages/episteme-eval/tests/performance/`)
+*(Tracked as an independent engineering CI guard rather than a blocker for scientific benchmark credibility.)*
 
 1. **Deterministic Asymptotic Scaling Benchmarks (`pytest-benchmark` + `tracemalloc`):**
    - Parameterized synthetic graph/vector scaling suite over $N \in \{100, 1{,}000, 5{,}000\}$ nodes (runnable offline in `< 30s` without LLMs via `rtk uv run pytest -m benchmark`):
@@ -72,11 +83,16 @@ Four scientific validity gaps currently separate Episteme's evaluation suite fro
 ## 3. References
 
 - Balzer, W., & Marcou, P. C. (1989). Freud's Conception of the Unconscious: A Structuralist Reconstruction. *Philosophy of Science*, 56(4), 585–607.
+- Dasigi, P., Lo, K., Beltagy, I., Cohan, A., Smith, N. A., & Gardner, M. (2021). A Dataset of Information-Seeking Questions and Answers Anchored in Research Papers (*QASPER*). *NAACL*, 4599–4610.
 - Dror, R., Baumer, G., Shlomov, S., & Reichart, R. (2018). The Hitchhiker's Guide to Testing Statistical Significance in Natural Language Processing. *ACL*, 1383–1392.
 - Efron, B., & Tibshirani, R. J. (1993). *An Introduction to the Bootstrap*. Chapman & Hall/CRC.
+- Ghanem, H., & Cruz, C. (2025). *Enhancing Knowledge Graph Construction: Evaluating with Emphasis on Hallucination, Omission, and Graph Similarity Metrics*. arXiv:2502.05239.
+- Han, J., Collier, N., Buntine, W., & Shareghi, E. (2023). PiVe: Prompting with Iterative Verification Improving Graph-Based Generative Capability of LLMs. *arXiv:2305.12392*.
 - Holm, S. (1979). A Simple Sequentially Rejective Multiple Test Procedure. *Scandinavian Journal of Statistics*, 6(2), 65–70.
 - Krippendorff, K. (2011). Computing Krippendorff's Alpha-Reliability. *Annenberg School for Communication*.
+- Mihindukulasooriya, N., Tiwari, S., Enguix, C. F., & Lata, K. (2023). Text2KGBench: A Benchmark for Ontology-Driven Knowledge Graph Generation from Text. *ISWC*, 247–265.
 - Peldszus, A., & Stede, M. (2015). Joint Prediction in MST-Style Discourse Parsing for Argumentation Mining. *EMNLP*, 938–948.
+- Tan, Q., He, R., Bing, L., & Ng, H. T. (2022). Revisiting DocRED — Addressing the False Negative Problem in Relation Extraction (*Re-DocRED*). *EMNLP*, 8472–8487.
 - Westmeyer, H. (Ed.). (1989). *Psychological Theories from a Structuralist Point of View*. Springer-Verlag.
 - Yeh, A. (2000). More Accurate Tests for the Statistical Significance of Result Differences. *COLING*, 947–953.
 
@@ -84,8 +100,8 @@ Four scientific validity gaps currently separate Episteme's evaluation suite fro
 
 ## 4. Acceptance Criteria
 
-- [ ] `StatisticalComparisonEngine` computes deterministic paired bootstrap 95% CIs ($B=10{,}000$), approximate randomization $p$-values, and Holm-Bonferroni adjusted significance verdicts, tested against analytical/synthetic distributions.
+- [ ] `StatisticalComparisonEngine` computes deterministic **document/query-level cluster** paired bootstrap 95% CIs ($B=10{,}000$), approximate randomization $p$-values, and Holm-Bonferroni adjusted significance verdicts, sets `low_power = True` and suppresses BCa when $N < 20$, and is tested against analytical/synthetic distributions.
 - [ ] `InterAnnotatorAgreement` matches textbook Krippendorff (2011) reference examples to $\le 10^{-4}$ across nominal, interval, and missing-rater matrices.
-- [ ] `load_structuralist_benchmark` defaults to `full_document_haystack` when full source text is available and tags `oracle_span` runs explicitly; at least two public-domain German (`DE`) gold Theory-Net benchmarks are bundled and tested offline; `arg_microtexts.py` parses real Peldszus & Stede XML (`sup`, `reb`, `und`, `add`).
+- [ ] Tier 1 full-split adapters load complete **SciERC**, **Re-DocRED**, **Text2KGBench / KELM-sub**, **SciFact**, and **Peldszus & Stede XML** (`sup`, `reb`, `und`, `add`, DE + EN) without `limit=5` truncation; Tier 2 loads unmemorized external QA (**QASPER** / **MuSiQue** / post-cutoff); Tier 3 `load_structuralist_benchmark` defaults to genuinely unabridged `full_document_haystack` texts alongside at least two German (`DE`) gold Theory-Net benchmarks with Krippendorff's $\alpha \ge 0.80$.
 - [ ] `tests/performance/` executes deterministic `pytest-benchmark` + `tracemalloc` scaling checks for CSLS/$K_{\text{eff}}$, Leiden, D-QBAF ODE solvers, and Hungarian alignment.
 - [ ] Zero references to non-existent benchmark scripts or legacy paths remain in `docs/research/`, and `rtk uv run zensical build --strict` passes with zero warnings.

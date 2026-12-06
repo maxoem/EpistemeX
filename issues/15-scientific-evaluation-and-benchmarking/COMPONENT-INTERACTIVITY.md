@@ -9,43 +9,44 @@
 
 ## 1. Workspace Package Topology & Downward Dependency Inversion
 
-Extracting pure evaluation contracts and read-only persistence ports (`RunManifestReader`, `ArtifactReader`, `ContextRetriever`) into `packages/episteme-contracts/` and concrete aligners, evaluators, baselines, Graph-QA retrievers, statistical inference, and orchestration into `packages/episteme-eval/` creates a **strictly acyclic downward DAG**:
+Extracting pure evaluation contracts, read-only artifact payload DTOs/`ArtifactStateProjector`, `RunUsageSummary`, and read-only persistence ports (`RunManifestReader`, `ArtifactReader`, `ContextRetriever`) into `packages/episteme-contracts/` and concrete aligners, evaluators, baselines, Graph-QA retrievers, statistical inference, and orchestration into `packages/episteme-eval/` creates a **strictly acyclic downward DAG**:
 
-- `episteme-eval` core scores any persisted run or external JSON/JSON-LD prediction **without** installing `episteme-pipeline`, `neo4j`, or LLM SDKs; live ablations, same-backbone baselines, Graph-QA readers, and Suite 12 benchmarks activate via optional extras (`[pipeline]`, `[formal]`, `[worldmodel]`, `[perf]`).
+- `episteme-eval` core scores any persisted run directory or external JSON/JSON-LD prediction **without** installing `episteme-pipeline`, `neo4j`, or LLM SDKs; live ablations, same-backbone baselines, `[bertscore]` G-BS, and Horizon-2 Phase B Suite 12/measurement benchmarks activate via optional extras (`[pipeline]`, `[bertscore]`, `[formal]`, `[worldmodel]`, `[perf]`, `[measurements]`).
 - `episteme-studio` read-plane decoupling (`ISSUE-133`) is deferred to [Suite 16](../16-episteme-studio-deferred/index.md) while `ISSUE-127` keeps Studio tests green via a minimal mechanical import repoint.
 
 ```mermaid
 flowchart TD
-    subgraph Contracts ["packages/episteme-contracts (Pure Pydantic v2 + Narrow Protocols)"]
+    subgraph Contracts ["packages/episteme-contracts (Pure Pydantic v2 + Stdlib + Narrow Protocols)"]
         C_Dom["domain.py, schema.py, fingerprint.py, curation.py, signatures.py"]
-        C_Run["runs.py, artifacts.py, events.py"]
+        C_Run["runs.py (RunManifest + RunUsageSummary), artifacts.py, events.py"]
+        C_Art["artifact_payloads.py (Read-Only DTOs), artifact_projection.py (ArtifactStateProjector + Stdlib JSON Readers)"]
         C_Eval["evaluation.py (EvaluationReport, GraphAlignment, ConfusionMatrixResult, CostLatencyProfile)"]
-        C_EvalPorts["protocols/evaluation.py (RunManifestReader, ArtifactReader, Role Views x7, Evaluator, GraphAligner, ContextRetriever)"]
+        C_EvalPorts["protocols/evaluation.py (RunManifestReader, ArtifactReader, Role Views x7, Evaluator, UnsupervisedEvaluator, GraphAligner, ContextRetriever)"]
     end
 
     subgraph Metrics ["packages/epistemetrics (Standalone Formal Graph Math & D-QBAF)"]
-        M_Core["Model Subsumption (component_completeness, AOR, PFS), Poset, Dynamics, Virtues, D-QBAF Solvers"]
+        M_Core["Model Subsumption (component_completeness, AOR, PFS), Poset, Dynamics, D-QBAF tau*, Z1"]
         M_Bridge["adapters/contracts.py (epistemetrics[contracts])"]
     end
 
     subgraph Pipeline ["packages/episteme-pipeline (8-Stage Runtime & Extraction Engine)"]
-        P_Build["PipelineBuilder + StoragePorts (manifest_store, artifact_store)"]
-        P_Views["EpistemicStateView (Phase1..Phase4ArtifactsView) + ArtifactSubgraphReader"]
+        P_Build["PipelineBuilder + StoragePorts (manifest_store, artifact_store) + UsageTelemetryObserver"]
+        P_Views["EpistemicStateView (delegating projection to contracts) + ArtifactSubgraphReader"]
         P_Stores["ManifestStoreProtocol (Json / InMemory) + ArtifactStoreProtocol (Json / InMemory)"]
     end
 
-    subgraph Plugins ["Opt-In Suite 12 Plugins"]
+    subgraph Plugins ["Opt-In Suite 12 Plugins (Phase B / Horizon 2)"]
         PL_Formal["packages/episteme-formal (Lean 4 / Pantograph / comparator)"]
         PL_WM["packages/episteme-worldmodel (Tier-1 Triage / TransitionGraphIR)"]
     end
 
     subgraph Eval ["packages/episteme-eval (Sovereign Evaluation & Benchmarking Engine)"]
-        EV_Hyd["hydration/ (RunSnapshotLoader injecting RunManifestReader + ArtifactReader -> RunSnapshot)"]
-        EV_Align["alignment/ (OptimalBipartiteAligner -> cached GraphAlignment)"]
-        EV_Score["evaluators/ (Grounding, KG, Argument, Confusion, TheoryNet, Calibration, SubgraphIR, GraphQA, Verification)"]
+        EV_Hyd["hydration/ (Zero-Pipeline RunSnapshotLoader + InMemoryEmbeddingGraphReader -> RunSnapshot)"]
+        EV_Align["alignment/ (Dual-Mode OptimalBipartiteAligner -> cached GraphAlignment)"]
+        EV_Score["evaluators/ (Phase A: StrictExact, SemanticTripleAlign, GraphEditRate+ExtNLI, Grounding, Argument, TheoryNet, Calibration, SubgraphIR, GraphQA, Conformal | Phase B: BertScore/Suite12/ISSUE-147)"]
         EV_Ret["retrievers/ (ContextRetriever: ClosedBook, DenseChunk, L2 KG, L3/L4 TheoryGraph)"]
-        EV_Stats["statistics/ (Paired Bootstrap CI, Permutation Tests, Krippendorff alpha, Pareto)"]
-        EV_Orch["orchestration/ (EvaluationSuiteBuilder.from_json_dirs, StageAblationOrchestrator, EndToEndRobustnessRunner)"]
+        EV_Stats["statistics/ (Cluster Paired Bootstrap CI + N<20 Guard, Permutation Tests, Krippendorff alpha, Pareto)"]
+        EV_Orch["orchestration/ (EvaluationSuiteBuilder.from_json_dirs, StageAblationOrchestrator, CrossSchemaTransfer, EndToEndRobustnessRunner)"]
         EV_Base["baselines/ (Tier-0 Heuristic Floors + Tier-1 Same-Backbone LLM/RAG Baselines)"]
     end
 
@@ -74,17 +75,17 @@ flowchart TD
 
 ## 2. Hexagonal Store Injection, Role-View `RunSnapshot` & Shared `GraphAlignment`
 
-Evaluators never depend on filesystem directories, `Any`, or concrete JSON store classes. The composition root (`EvaluationSuiteBuilder.from_json_dirs(...)` or tests injecting `InMemoryRunManifestStore` + `InMemoryArtifactStore`) injects `RunManifestReader` and `ArtifactReader` into `RunSnapshotLoader`. `RunSnapshotLoader` projects artifacts through `EpistemicStateView` into an immutable **`RunSnapshot`** exposing SRP role-view protocols (while evaluators also accept plain domain value objects in unit tests):
+Evaluators never depend on filesystem directories, `Any`, or concrete JSON store classes. The composition root (`EvaluationSuiteBuilder.from_json_dirs(...)` or tests injecting `InMemoryRunManifestStore` + `InMemoryArtifactStore`) injects `RunManifestReader` and `ArtifactReader` into `RunSnapshotLoader`. `RunSnapshotLoader` projects pure artifact payloads through `episteme-contracts`'s `ArtifactStateProjector` (zero `episteme-pipeline` import!) into an immutable **`RunSnapshot`** exposing SRP role-view protocols (while evaluators also accept plain domain value objects in unit tests):
 
 ```mermaid
 flowchart LR
     subgraph Ports ["Injected Persistence Ports (Hexagonal DIP)"]
-        P_Man["RunManifestReader<br/>(JsonRunManifestStore / InMemoryRunManifestStore)"]
-        P_Art["ArtifactReader<br/>(JsonArtifactStore / InMemoryArtifactStore)"]
+        P_Man["RunManifestReader<br/>(JsonRunManifestReader / InMemory)"]
+        P_Art["ArtifactReader<br/>(JsonArtifactReader / InMemory)"]
         P_Mem["In-Memory / External JSON-LD Adapters"]
     end
 
-    Loader["RunSnapshotLoader<br/>(__init__ injects ports; validates ProvenanceBinding)"]
+    Loader["RunSnapshotLoader<br/>(__init__ injects ports; ArtifactStateProjector; validates ProvenanceBinding)"]
 
     P_Man --> Loader
     P_Art --> Loader
@@ -95,16 +96,16 @@ flowchart LR
         V2["KnowledgeGraphView (Canonical L2 Entities, Conceptions, Triples)"]
         V3["ArgumentGraphView (Canonical L3 Atoms, Hyperedges, Modes)"]
         V4["TheoryNetView (Bourbaki Models, Poset, D-QBAF tau*, TS)"]
-        V5["CascadeView (Conformal C(X), Lean Verdicts, IR)"]
-        V6["RetrievalView (GraphReader + Real EmbeddingModel)"]
-        V7["TemporalTrajectoryView + CostLatencyProfile"]
+        V5["CascadeView (Conformal C(X); Phase B Lean/IR Sidecars)"]
+        V6["RetrievalView (InMemoryEmbeddingGraphReader / Optional Neo4j)"]
+        V7["TemporalTrajectoryView + CostLatencyProfile (RunUsageSummary)"]
     end
 
     Loader --> Snapshot
 
     Gold["BenchmarkDatasetAdapter<br/>(Gold Reference + Anchor Map + QA Queries)"]
-    Aligner["OptimalBipartiteAligner<br/>(1-to-1 linear_sum_assignment + Curation Overrides)"]
-    Align["GraphAlignment<br/>(Cached by Fingerprint; NodeMatch & EdgeMatch)"]
+    Aligner["OptimalBipartiteAligner<br/>(Dual-Mode 1-to-1 linear_sum_assignment + Deterministic SPLIT_PARTITION + Curation Overrides)"]
+    Align["GraphAlignment<br/>(Cached by Fingerprint; NodeAlignment & EdgeAlignment)"]
 
     V2 --> Aligner
     V3 --> Aligner
@@ -114,12 +115,12 @@ flowchart LR
 
     subgraph Evaluators ["Pure Fingerprintable Evaluator Implementations"]
         E1["MultiModalGroundingEvaluator"]
-        E2["ContextualTripleBERTScorer & GraphEditRateScorer"]
+        E2["StrictExactTripleEvaluator, SemanticTripleAlignScorer & GraphEditRateScorer"]
         E3["ArgumentHypergraphEvaluator & ClassificationConfusionEvaluator"]
         E4["StructuralistSubsumption & Poset Evaluators"]
         E5["CalibrationEvaluator (Alignment-Backed Labels)"]
         E6["SubgraphRetrievalEvaluator & GraphQAReasoningEvaluator"]
-        E7["ConformalCascade, FormalVerification & WorldModel Evaluators"]
+        E7["ConformalCascadeEvaluator (Phase A); Formal/WorldModel (Phase B)"]
     end
 
     V1 --> E1
@@ -154,12 +155,12 @@ sequenceDiagram
 
     Researcher->>Ablation: run_ablation(dataset, base_config, stage_key="argument_mining", variants=[vA, vB], seeds=[1,2,3])
     loop For each deterministic seed s
-        Ablation->>Builder: build base pipeline (Stages 1..5) with shared DiskCachedStructuredLLM
+        Ablation->>Builder: build base pipeline (Stages 1..5, UsageTelemetryObserver active) with shared DiskCachedStructuredLLM
         Builder->>Engine: run(PipelineInput) -> base_run_id (via injected StoragePorts)
         loop For each variant v in [vA, vB]
             Ablation->>Builder: build variant pipeline with port/config override v
             Builder->>Engine: run_from_stage("argument_mining", parent_run_id=base_run_id)
-            Engine-->>Ablation: ExecutionResult(manifest_v, report_v) with reused Stages 1..5
+            Engine-->>Ablation: ExecutionResult(manifest_v, report_v) with reused Stages 1..5 & RunUsageSummary
             Ablation->>Loader: load_snapshot(manifest_v.run_id)
             Loader-->>Ablation: RunSnapshot (with real CostLatencyProfile & Manifest Hashes)
             Ablation->>Aligner: align(snapshot.theory_net, gold_ref)
@@ -167,11 +168,11 @@ sequenceDiagram
             Ablation->>Ablation: run observable Evaluators -> EvaluationResults
         end
     end
-    Ablation->>Stats: compare_paired_runs(results_vA, results_vB, B=10000)
-    Stats-->>Researcher: EvaluationComparison (Mean +/- SD, 95% Bootstrap CI, Permutation p-value, Pareto Delta)
+    Ablation->>Stats: compare_paired_runs(results_vA, results_vB, cluster_by="doc", B=10000)
+    Stats-->>Researcher: EvaluationComparison (Mean +/- SD, Cluster 95% Bootstrap CI, Permutation p-value, Pareto Delta)
 ```
 
-### 3.2 Controlled 4-Condition Schema-Agnostic Graph-QA Reasoning Lift (`ISSUE-134`)
+### 3.2 Controlled 4-Condition Schema-Agnostic Graph-QA Reasoning Lift (`ISSUE-134`, Unmemorized Corpora)
 
 ```mermaid
 sequenceDiagram
@@ -184,19 +185,19 @@ sequenceDiagram
     participant Reader as "Frozen Reader LLM (temperature=0, DiskCached)"
     participant Stats as StatisticalComparisonEngine
 
-    loop For each multi-hop competency query q in QA Benchmark
+    loop For each multi-hop query q in External Unmemorized QA Benchmark (e.g. QASPER/MuSiQue/Post-Cutoff)
         Suite->>R0: retrieve_context(q, max_tokens=B_ctx)
-        R0-->>Suite: Empty context (0 tokens - isolates parametric memorization)
+        R0-->>Suite: Empty context (0 tokens - quantifies parametric memorization ceiling)
         Suite->>R1: retrieve_context(q, max_tokens=B_ctx)
-        R1-->>Suite: Top-k L1Chunks (<= B_ctx tokens)
+        R1-->>Suite: Top-k L1Chunks (<= B_ctx tiktoken tokens)
         Suite->>R2: retrieve_context(q, max_tokens=B_ctx)
-        R2-->>Suite: Linearized L2 Entity/Triple subgraph (<= B_ctx tokens)
+        R2-->>Suite: Linearized L2 Entity/Triple subgraph (<= B_ctx tiktoken tokens)
         Suite->>R3: retrieve_context(q, max_tokens=B_ctx)
-        R3-->>Suite: TheorySubgraphQuery cone + IntensionalMode + D-QBAF tau* (<= B_ctx tokens)
+        R3-->>Suite: Existing L3/L4 TheorySubgraphQuery cone + IntensionalMode + perspective + D-QBAF tau* (<= B_ctx tokens)
         Suite->>Reader: answer_and_justify(q, ctx_k) for k in [0, 1, 2, 3]
         Reader-->>Suite: Verdict + Answer + Cited Supporting Facts
         Suite->>Suite: Score EM/F1, Verdict ConfusionMatrix, 2x2 Faithfulness & RAG Triad
     end
-    Suite->>Stats: compute paired Delta_mem, Delta_RAG, Delta_L3_L2 + 95% Bootstrap CIs
+    Suite->>Stats: compute cluster-paired Delta_mem, Delta_RAG, Delta_L3_L2 + 95% Bootstrap CIs
     Stats-->>Suite: Graph-QA Reasoning Lift Report
 ```
