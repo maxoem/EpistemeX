@@ -41,6 +41,7 @@ from episteme_pipeline.artifacts.execution import (
 )
 from episteme_pipeline.artifacts.store import JsonArtifactStore
 from episteme_pipeline.config import PipelineConfig
+from episteme_pipeline.decision.observable import ObservableDecisionEngine
 from episteme_pipeline.events import (
     ContextualEventEmitter,
     EventEmitter,
@@ -49,10 +50,14 @@ from episteme_pipeline.events import (
     ResettableTelemetry,
     RunCompleted,
     RunStarted,
+    SimpleEventEmitter,
+    UsageTelemetryObserver,
     use_event_emitter,
 )
 from episteme_pipeline.observability.logging import run_folder_logger
 from episteme_pipeline.projection.artifact_projector import ArtifactGraphProjector
+from episteme_pipeline.protocols.artifact_store import ArtifactStoreProtocol
+from episteme_pipeline.protocols.manifest_store import ManifestStoreProtocol
 from episteme_pipeline.protocols.post_forward import (
     PostForwardStage,
     ensure_post_forward_stages,
@@ -91,10 +96,12 @@ class ArtifactExecutionEngine:
         Domain event emitter.
     decision_engine : DecisionEngine or None, optional
         Optional System 1 decision engine for fingerprinting.
-    manifest_store : JsonRunManifestStore or None, optional
+    manifest_store : ManifestStoreProtocol or None, optional
         Optional pre-constructed run manifest store.
-    artifact_store : JsonArtifactStore or None, optional
+    artifact_store : ArtifactStoreProtocol or None, optional
         Optional pre-constructed artifact store.
+    usage_observer : UsageTelemetryObserver or None, optional
+        Optional usage telemetry observer aggregating billed vs. cached token/cost metrics.
     projector : ArtifactGraphProjector or None, optional
         Optional pre-constructed artifact graph projector.
     refinement_coordinator : HermeneuticRefinementCoordinator or None, optional
@@ -115,11 +122,12 @@ class ArtifactExecutionEngine:
         checkpoint_store: Any = None,
         event_emitter: EventEmitter | None = None,
         decision_engine: DecisionEngine | None = None,
-        manifest_store: JsonRunManifestStore | None = None,
-        artifact_store: JsonArtifactStore | None = None,
+        manifest_store: ManifestStoreProtocol | None = None,
+        artifact_store: ArtifactStoreProtocol | None = None,
         projector: ArtifactGraphProjector | None = None,
         refinement_coordinator: HermeneuticRefinementCoordinator | None = None,
         post_forward_stages: Sequence[PostForwardStage] = (),
+        usage_observer: UsageTelemetryObserver | None = None,
         extensions: dict[str, Any] | None = None,
     ) -> None:
         self.workflow = workflow
@@ -133,6 +141,23 @@ class ArtifactExecutionEngine:
         self.checkpoint_store = checkpoint_store
         self.event_emitter: EventEmitter = event_emitter or NoOpEventEmitter()
         self.decision_engine = decision_engine
+        self.usage_observer: UsageTelemetryObserver | None = usage_observer
+        if self.usage_observer is None and isinstance(
+            self.event_emitter, SimpleEventEmitter
+        ):
+            existing_usage = next(
+                (
+                    obs
+                    for obs in self.event_emitter._observers
+                    if isinstance(obs, UsageTelemetryObserver)
+                ),
+                None,
+            )
+            if existing_usage is not None:
+                self.usage_observer = existing_usage
+            else:
+                self.usage_observer = UsageTelemetryObserver()
+                self.event_emitter.register_observer(self.usage_observer)
 
         resolved_manifest_store = manifest_store or JsonRunManifestStore(
             self.config.execution.runs_dir
@@ -208,24 +233,24 @@ class ArtifactExecutionEngine:
         return self.manifest_tracker.post_forward_stages
 
     @property
-    def manifest_store(self) -> JsonRunManifestStore:
+    def manifest_store(self) -> ManifestStoreProtocol:
         """Return the shared run manifest store."""
         return self.manifest_tracker.manifest_store
 
     @manifest_store.setter
-    def manifest_store(self, value: JsonRunManifestStore) -> None:
+    def manifest_store(self, value: ManifestStoreProtocol) -> None:
         self.manifest_tracker.manifest_store = value
         self.hydration_service.manifest_store = value
         self.phase_executor.manifest_store = value
         self.post_forward_runner.manifest_store = value
 
     @property
-    def artifact_store(self) -> JsonArtifactStore:
+    def artifact_store(self) -> ArtifactStoreProtocol:
         """Return the shared artifact store."""
         return self.manifest_tracker.artifact_store
 
     @artifact_store.setter
-    def artifact_store(self, value: JsonArtifactStore) -> None:
+    def artifact_store(self, value: ArtifactStoreProtocol) -> None:
         self.manifest_tracker.artifact_store = value
         self.hydration_service.artifact_store = value
         self.phase_executor.artifact_store = value
@@ -421,6 +446,8 @@ class ArtifactExecutionEngine:
         """
         if isinstance(self.event_emitter, ResettableTelemetry):
             self.event_emitter.reset_observer_telemetry()
+        if isinstance(self.decision_engine, ObservableDecisionEngine):
+            self.decision_engine.reset_decision_records()
 
         if self.config.execution.persist_run_manifests:
             self.manifest_store.write_manifest(manifest)
@@ -555,6 +582,46 @@ class ArtifactExecutionEngine:
         self.event_emitter.flush()
         report.observer_telemetry = self.event_emitter.get_observer_telemetry()
         manifest.observer_telemetry = report.observer_telemetry
+
+        if self.usage_observer is not None:
+            manifest.usage_summary = self.usage_observer.build_usage_summary()
+
+        conformal_records = (
+            self.decision_engine.consume_decision_records()
+            if isinstance(self.decision_engine, ObservableDecisionEngine)
+            else []
+        )
+        if not conformal_records and self.usage_observer is not None:
+            conformal_records = self.usage_observer.get_conformal_decision_records()
+
+        if conformal_records:
+            await self.artifact_store.write_conformal_decisions(
+                run_id, conformal_records
+            )
+
+        if self.usage_observer is not None:
+            decision_summary = self.usage_observer.build_decision_metrics(
+                conformal_records if conformal_records else None
+            )
+            if decision_summary is not None:
+                manifest.decision_metrics = decision_summary
+        elif conformal_records:
+            fast_exits = sum(1 for rec in conformal_records if rec.fast_exit)
+            audited = sum(1 for rec in conformal_records if rec.audited)
+            escalated = sum(1 for rec in conformal_records if rec.escalated_to_system2)
+            set_sizes = [len(rec.prediction_set) for rec in conformal_records]
+            singleton_count = sum(1 for sz in set_sizes if sz == 1)
+            total = len(conformal_records)
+            manifest.decision_metrics = {
+                "total_decisions": total,
+                "conformal_records_count": total,
+                "fast_exit_count": fast_exits,
+                "audited_count": audited,
+                "escalated_count": escalated,
+                "fast_exit_rate": fast_exits / total,
+                "singleton_rate": singleton_count / total,
+                "mean_prediction_set_size": sum(set_sizes) / total,
+            }
 
         if self.config.execution.persist_run_manifests:
             self.manifest_store.write_manifest(manifest)

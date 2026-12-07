@@ -1,13 +1,84 @@
-"""Pure model and scorer protocol contracts (EmbeddingModel, CrossEncoder, RelationReranker)."""
+"""Pure model, LLM, and scorer protocol contracts (EmbeddingModel, CrossEncoder, RelationReranker, StructuredLLM)."""
 
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from collections.abc import Sequence
-from typing import Protocol, runtime_checkable
+from typing import Any, Protocol, TypeVar, runtime_checkable
+
+from pydantic import BaseModel
 
 from episteme_contracts.domain import L2Entity, SubGraph
 from episteme_contracts.fingerprint import Fingerprintable
+
+ModelT = TypeVar("ModelT", bound=BaseModel)
+
+
+@runtime_checkable
+class StructuredPredictable(Protocol):
+    """Minimal owned protocol for async structured Pydantic prediction."""
+
+    async def predict_structured(
+        self,
+        output_cls: type[ModelT],
+        prompt_bundle: Any,
+        strategy: Any = "direct_constrained",
+        fallback_behavior: Any = "retry_then_omit",
+        llm_kwargs: dict[str, Any] | None = None,
+        **prompt_args: Any,
+    ) -> ModelT:
+        """Predict a Pydantic model from a prompt bundle or string.
+
+        Parameters
+        ----------
+        output_cls : type of ModelT
+            Target Pydantic model class for structured output decoding.
+        prompt_bundle : Any
+            Prompt template, string, or ``StructuredPromptBundle``.
+        strategy : Any, default "direct_constrained"
+            Decoding strategy identifier.
+        fallback_behavior : Any, default "retry_then_omit"
+            Fallback policy when constrained decoding fails.
+        llm_kwargs : dict of str to Any or None, optional
+            Provider-specific generation keyword arguments.
+        **prompt_args : Any
+            Format arguments interpolated into the prompt template.
+
+        Returns
+        -------
+        ModelT
+            Decoded Pydantic model instance.
+        """
+        ...
+
+
+@runtime_checkable
+class StructuredLLM(StructuredPredictable, Protocol):
+    """Owned boundary for structured and text LLM prediction across Episteme."""
+
+    async def predict_text(
+        self,
+        prompt: Any,
+        llm_kwargs: dict[str, Any] | None = None,
+        **prompt_args: Any,
+    ) -> str:
+        """Predict raw text (used for reasoning passes and freeform QA).
+
+        Parameters
+        ----------
+        prompt : Any
+            Prompt template, string, or ``StructuredPromptBundle``.
+        llm_kwargs : dict of str to Any or None, optional
+            Provider-specific generation keyword arguments.
+        **prompt_args : Any
+            Format arguments interpolated into the prompt template.
+
+        Returns
+        -------
+        str
+            Raw completion text.
+        """
+        ...
 
 
 class RelationReranker(Fingerprintable, ABC):

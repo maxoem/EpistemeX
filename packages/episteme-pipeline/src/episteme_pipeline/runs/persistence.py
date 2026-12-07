@@ -77,3 +77,51 @@ class JsonRunManifestStore:
             return None
         manifests.sort(key=lambda manifest: manifest.created_at)
         return manifests[-1]
+
+
+class InMemoryRunManifestStore:
+    """In-memory :class:`ManifestStoreProtocol` implementation for unit tests and ephemeral runs."""
+
+    def __init__(self) -> None:
+        self._manifests: dict[str, RunManifest] = {}
+
+    def write_manifest(self, manifest: RunManifest) -> str:
+        """Persist a deep copy of ``manifest`` in memory keyed by ``run_id``.
+
+        Parameters
+        ----------
+        manifest : RunManifest
+            Run manifest to store.
+
+        Returns
+        -------
+        str
+            Stored ``run_id``.
+        """
+        self._manifests[manifest.run_id] = manifest.model_copy(deep=True)
+        return manifest.run_id
+
+    def read_manifest(self, run_id: str) -> RunManifest | None:
+        """Return a copy of the stored manifest for ``run_id``, if present."""
+        found = self._manifests.get(run_id)
+        return found.model_copy(deep=True) if found is not None else None
+
+    def list_manifests(self) -> list[RunManifest]:
+        """Return copies of all stored run manifests ordered by ``run_id``."""
+        return [
+            self._manifests[rid].model_copy(deep=True)
+            for rid in sorted(self._manifests)
+        ]
+
+    def latest_manifest(self, *, only_completed: bool = True) -> RunManifest | None:
+        """Return the most recent stored manifest, optionally restricted to completed runs."""
+        manifests = self.list_manifests()
+        if only_completed:
+            manifests = [m for m in manifests if m.status == RunStatus.COMPLETED]
+        if not manifests:
+            return None
+        manifests.sort(key=lambda manifest: manifest.created_at)
+        return manifests[-1]
+
+
+__all__ = ["InMemoryRunManifestStore", "JsonRunManifestStore"]

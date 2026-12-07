@@ -5,6 +5,7 @@ pipeline. It re-exports protocols, models, and common observers.
 """
 
 from episteme_contracts.events import (
+    AlignmentCompleted,
     ArtifactProjected,
     BaseEvent,
     CandidateRejectedByThreshold,
@@ -23,6 +24,8 @@ from episteme_contracts.events import (
     EpistemicDeficitDetected,
     EvaluationCompleted,
     EvaluationScoreLogged,
+    EvaluationStarted,
+    EvaluatorSliceCompleted,
     FusionDecisionMade,
     LLMDurationMeasured,
     LLMGenerationCompleted,
@@ -61,10 +64,12 @@ from .observers import (
     JsonlRunObserver,
     LoggingObserver,
     MetricsObserver,
+    UsageTelemetryObserver,
 )
 from .progress_observer import RichProgressObserver
 
 __all__ = [
+    "AlignmentCompleted",
     "ArtifactProjected",
     "BaseEvent",
     "CandidateRejectedByThreshold",
@@ -87,6 +92,8 @@ __all__ = [
     "EpistemicDeficitDetected",
     "EvaluationCompleted",
     "EvaluationScoreLogged",
+    "EvaluationStarted",
+    "EvaluatorSliceCompleted",
     "EventEmitter",
     "EventObserver",
     "FusionDecisionMade",
@@ -120,6 +127,7 @@ __all__ = [
     "SchemaValidationRejectedRelation",
     "SimpleEventEmitter",
     "TripleCommitted",
+    "UsageTelemetryObserver",
     "get_event_emitter",
     "set_event_emitter",
     "use_event_emitter",

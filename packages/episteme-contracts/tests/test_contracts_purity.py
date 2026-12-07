@@ -38,6 +38,8 @@ _ALLOWED_IMPORT_ROOTS = frozenset(
         "__future__",
         "abc",
         "collections",
+        "contextlib",
+        "contextvars",
         "dataclasses",
         "datetime",
         "enum",

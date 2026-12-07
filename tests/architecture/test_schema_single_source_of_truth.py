@@ -56,6 +56,7 @@ def test_no_redeclared_schema_enums_outside_contracts_schema() -> None:
     search_roots = [
         PACKAGES_DIR / "episteme-contracts" / "src" / "episteme_contracts",
         PACKAGES_DIR / "episteme-pipeline" / "src" / "episteme_pipeline",
+        PACKAGES_DIR / "episteme-eval" / "src" / "episteme_eval",
         PACKAGES_DIR / "episteme-studio" / "src" / "episteme_studio",
     ]
     schema_file = (
@@ -83,6 +84,7 @@ def test_no_duplicated_intensional_mode_literal() -> None:
     search_roots = [
         PACKAGES_DIR / "episteme-contracts" / "src" / "episteme_contracts",
         PACKAGES_DIR / "episteme-pipeline" / "src" / "episteme_pipeline",
+        PACKAGES_DIR / "episteme-eval" / "src" / "episteme_eval",
         PACKAGES_DIR / "episteme-studio" / "src" / "episteme_studio",
     ]
     schema_file = (

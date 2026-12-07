@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Sequence
 from pathlib import Path
 
 from episteme_contracts.artifacts import ArtifactEnvelope
+from episteme_contracts.evaluation import ConformalDecisionRecord
 
 from episteme_pipeline.artifacts.models import (
     ArtifactPayload,
@@ -96,12 +98,40 @@ class JsonArtifactStore(ArtifactStoreProtocol):
         all_artifacts = await self.list_run_artifacts(run_id)
         return [a for a in all_artifacts if a.phase_name == phase_name]
 
+    async def write_conformal_decisions(
+        self, run_id: str, records: Sequence[ConformalDecisionRecord]
+    ) -> None:
+        """Persist per-item conformal triage records to ``{run_id}/conformal_decisions.jsonl``."""
+        run_dir = self.root_dir / run_id
+        run_dir.mkdir(parents=True, exist_ok=True)
+        path = run_dir / "conformal_decisions.jsonl"
+        tmp = path.with_suffix(".jsonl.tmp")
+        payload = "\n".join(rec.model_dump_json() for rec in records)
+        tmp.write_text(f"{payload}\n" if payload else "", encoding="utf-8")
+        tmp.replace(path)
+
+    async def list_conformal_decisions(
+        self, run_id: str
+    ) -> list[ConformalDecisionRecord]:
+        """Load persisted conformal triage records from ``{run_id}/conformal_decisions.jsonl``."""
+        path = self.root_dir / run_id / "conformal_decisions.jsonl"
+        if not path.exists():
+            return []
+        records: list[ConformalDecisionRecord] = []
+        for line in path.read_text(encoding="utf-8").splitlines():
+            stripped = line.strip()
+            if not stripped:
+                continue
+            records.append(ConformalDecisionRecord.model_validate_json(stripped))
+        return records
+
 
 class InMemoryArtifactStore(ArtifactStoreProtocol):
     """In-memory artifact store for testing."""
 
     def __init__(self) -> None:
         self._store: dict[str, ArtifactEnvelope[ArtifactPayload]] = {}
+        self._conformal_decisions: dict[str, list[ConformalDecisionRecord]] = {}
 
     async def write_artifact(self, artifact: ArtifactEnvelope[ArtifactPayload]) -> None:
         self._store[artifact.artifact_id] = artifact
@@ -123,4 +153,21 @@ class InMemoryArtifactStore(ArtifactStoreProtocol):
             a
             for a in self._store.values()
             if a.run_id == run_id and a.phase_name == phase_name
+        ]
+
+    async def write_conformal_decisions(
+        self, run_id: str, records: Sequence[ConformalDecisionRecord]
+    ) -> None:
+        """Persist copies of conformal triage records in memory keyed by ``run_id``."""
+        self._conformal_decisions[run_id] = [
+            rec.model_copy(deep=True) for rec in records
+        ]
+
+    async def list_conformal_decisions(
+        self, run_id: str
+    ) -> list[ConformalDecisionRecord]:
+        """Return copies of stored conformal triage records for ``run_id``."""
+        return [
+            rec.model_copy(deep=True)
+            for rec in self._conformal_decisions.get(run_id, [])
         ]

@@ -36,7 +36,12 @@ from episteme_pipeline.config import PipelineConfig
 from episteme_pipeline.decision.conformal import ConformalCalibrator
 from episteme_pipeline.decision.modal_resolver import HybridModalResolver
 from episteme_pipeline.decision.observable import ObservableDecisionEngine
-from episteme_pipeline.events import EventEmitter, NoOpEventEmitter
+from episteme_pipeline.events import (
+    EventEmitter,
+    NoOpEventEmitter,
+    SimpleEventEmitter,
+    UsageTelemetryObserver,
+)
 from episteme_pipeline.llm.cache import DiskCachedStructuredLLM, default_cache_dir
 from episteme_pipeline.llm.structured import (
     ensure_structured_llm,
@@ -136,6 +141,7 @@ class ResolvedPipelineComponents:
     entity_linker: Any | None = None
     ner_extractor: Any | None = None
     arc_classifier: Any | None = None
+    usage_observer: UsageTelemetryObserver | None = None
     extensions: dict[str, Any] = field(default_factory=dict)
 
 
@@ -512,7 +518,32 @@ class PipelineFactory(Fingerprintable):
         refinement_coordinator = ref.refinement_coordinator
         enrichment_runner: PhaseRunner[Any] | None = None
 
-        emitter = event_emitter or NoOpEventEmitter()
+        emitter: EventEmitter
+        usage_observer: UsageTelemetryObserver | None = None
+        if event_emitter is None:
+            emitter = SimpleEventEmitter()
+            usage_observer = UsageTelemetryObserver()
+            emitter.register_observer(usage_observer)
+        else:
+            emitter = event_emitter
+            if not isinstance(emitter, NoOpEventEmitter):
+                if isinstance(emitter, SimpleEventEmitter):
+                    existing_usage = next(
+                        (
+                            obs
+                            for obs in emitter._observers
+                            if isinstance(obs, UsageTelemetryObserver)
+                        ),
+                        None,
+                    )
+                    if existing_usage is not None:
+                        usage_observer = existing_usage
+                    else:
+                        usage_observer = UsageTelemetryObserver()
+                        emitter.register_observer(usage_observer)
+                else:
+                    usage_observer = UsageTelemetryObserver()
+                    emitter.register_observer(usage_observer)
         normalized_embedding = ensure_embedding_model(embedding_model)
 
         resolved_checkpoint_store: PhaseCheckpointStore = (
@@ -791,6 +822,7 @@ class PipelineFactory(Fingerprintable):
             entity_linker=resolved_entity_linker,
             ner_extractor=resolved_ner,
             arc_classifier=resolved_arc_classifier,
+            usage_observer=usage_observer,
             extensions=dict(extensions or {}),
         )
 
@@ -1089,6 +1121,9 @@ class PipelineFactory(Fingerprintable):
             quality_gates=components.quality_gates,
             workflow=workflow,
             post_forward_stages=post_forward_stages,
+            manifest_store=stor.manifest_store,
+            artifact_store=stor.artifact_store,
+            usage_observer=components.usage_observer,
             extensions=components.extensions,
             **extra_pipeline_kwargs,
         )

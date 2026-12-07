@@ -20,8 +20,8 @@ from episteme_pipeline.artifacts.execution import (
 from episteme_pipeline.runtime.manifest_tracker import artifact_kind_str
 
 if TYPE_CHECKING:
-    from episteme_pipeline.artifacts.store import JsonArtifactStore
-    from episteme_pipeline.runs.persistence import JsonRunManifestStore
+    from episteme_pipeline.protocols.artifact_store import ArtifactStoreProtocol
+    from episteme_pipeline.protocols.manifest_store import ManifestStoreProtocol
     from episteme_pipeline.runtime.workflow_dag import WorkflowDAG, WorkflowNode
 
 
@@ -32,9 +32,9 @@ class RunHydrationService:
     ----------
     workflow : WorkflowDAG
         Declarative forward workflow DAG.
-    manifest_store : JsonRunManifestStore
+    manifest_store : ManifestStoreProtocol
         Run manifest persistence store.
-    artifact_store : JsonArtifactStore
+    artifact_store : ArtifactStoreProtocol
         Artifact persistence store.
     """
 
@@ -42,8 +42,8 @@ class RunHydrationService:
         self,
         *,
         workflow: WorkflowDAG,
-        manifest_store: JsonRunManifestStore,
-        artifact_store: JsonArtifactStore,
+        manifest_store: ManifestStoreProtocol,
+        artifact_store: ArtifactStoreProtocol,
     ) -> None:
         self.workflow = workflow
         self.manifest_store = manifest_store

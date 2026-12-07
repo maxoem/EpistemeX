@@ -13,6 +13,7 @@ PACKAGE_SRC_ROOTS = (
     PACKAGES_DIR / "episteme-contracts" / "src",
     PACKAGES_DIR / "episteme-pipeline" / "src",
     PACKAGES_DIR / "epistemetrics" / "src",
+    PACKAGES_DIR / "episteme-eval" / "src",
     PACKAGES_DIR / "episteme-studio" / "src",
 )
 

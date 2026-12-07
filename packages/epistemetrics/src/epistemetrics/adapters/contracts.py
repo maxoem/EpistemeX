@@ -8,6 +8,7 @@ isolated environments with zero workspace sibling dependencies.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Any, Literal
 
 from episteme_contracts.domain import TheoryAtom, TheoryNet, TheoryRelation
@@ -19,6 +20,10 @@ from epistemetrics.core.models import (
     RelationType,
     TheoryEdge,
     TheoryNode,
+)
+from epistemetrics.epistemic.grounding import (
+    Z1GroundingResult,
+    compute_z1_grounding_from_partitions,
 )
 from epistemetrics.graph.theory_graph import TheoryGraph
 
@@ -315,3 +320,71 @@ def theory_net_from_theory_graph(graph: TheoryGraph) -> TheoryNet:
         )
 
     return TheoryNet(atoms=atoms, relations=relations)
+
+
+def compute_z1_grounding(
+    atoms: Sequence[TheoryAtom],
+    relations: Sequence[TheoryRelation],
+    schema: SchemaConfig,
+    *,
+    require_admissible: bool = True,
+    non_negative_only: bool = True,
+) -> Z1GroundingResult:
+    """Compute theoretical-to-empirical :math:`Z_1` reachability over domain contracts.
+
+    Partitions ``atoms`` via ``schema.resolve_component_partition`` into
+    theoretical (``A``) and empirical (``B``) sets, resolves relation polarities
+    via ``schema.resolve_edge_polarity``, and delegates the BFS reachability
+    kernel to :func:`epistemetrics.epistemic.grounding.compute_z1_grounding_from_partitions`.
+
+    Parameters
+    ----------
+    atoms : Sequence of TheoryAtom
+        Active theory atoms in the graph or subnetwork.
+    relations : Sequence of TheoryRelation
+        Active theory hyperedges connecting atoms.
+    schema : SchemaConfig
+        Single source of truth for component partitions and relation polarities.
+    require_admissible : bool, default True
+        When ``True``, ignores inadmissible, zero-weight, or undercut relations.
+    non_negative_only : bool, default True
+        When ``True``, excludes negative-polarity attack relations from :math:`Z_1`
+        grounding paths.
+
+    Returns
+    -------
+    Z1GroundingResult
+        Frozen summary of ``A``/``B`` partitions, grounded ``A`` atoms, incoming
+        support counts, and empirical content ratio.
+    """
+    a_atoms: list[str] = []
+    b_atoms: list[str] = []
+    for atom in atoms:
+        part = schema.resolve_component_partition(atom.component_type)
+        if part == "A":
+            a_atoms.append(atom.id)
+        elif part == "B":
+            b_atoms.append(atom.id)
+
+    links: list[tuple[tuple[str, ...], str, int]] = []
+    for rel in relations:
+        if require_admissible and (
+            not rel.is_admissible
+            or rel.active_weight <= 0.0
+            or rel.undercuts_relation_id is not None
+        ):
+            continue
+        pol = schema.resolve_edge_polarity(
+            rel.relation_type,
+            weight_support=rel.weight_support,
+            weight_attack=rel.weight_attack,
+            weight=rel.weight,
+        )
+        links.append((rel.effective_premise_ids, rel.target_id, pol))
+
+    return compute_z1_grounding_from_partitions(
+        a_atoms,
+        b_atoms,
+        links,
+        non_negative_only=non_negative_only,
+    )

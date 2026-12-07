@@ -3,7 +3,7 @@ from __future__ import annotations
 from enum import Enum, StrEnum
 from typing import Literal, cast
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_serializer
 
 
 class StructuralRelationType(StrEnum):
@@ -118,6 +118,17 @@ COMPONENT_PARTITIONS: dict[str, str] = {
     "TheoreticalHypothesis": "A",
     "CoreExpansion": "A",
 }
+
+SYMMETRIC_RELATIONS: frozenset[str] = frozenset(
+    {"RELATED_TO", "CONTRADICTS", "COHERES_WITH"}
+)
+
+INVERSE_RELATIONS: dict[str, str] = {
+    "PART_OF": "HAS_PART",
+    "HAS_PART": "PART_OF",
+}
+
+FUNCTIONAL_RELATIONS: frozenset[str] = frozenset()
 
 # Explicit aliases for external argument-mining schemas and custom extensions.
 COMPONENT_PARTITION_ALIASES: dict[str, str] = {
@@ -351,6 +362,20 @@ class SchemaConfig(BaseModel):
     epistemic_statuses: list[str] = Field(
         default_factory=lambda: list(EPISTEMIC_STATUSES)
     )
+    symmetric_relations: frozenset[str] = Field(
+        default_factory=lambda: frozenset(SYMMETRIC_RELATIONS)
+    )
+    inverse_relations: dict[str, str] = Field(
+        default_factory=lambda: dict(INVERSE_RELATIONS)
+    )
+    functional_relations: frozenset[str] = Field(
+        default_factory=lambda: frozenset(FUNCTIONAL_RELATIONS)
+    )
+
+    @field_serializer("symmetric_relations", "functional_relations", when_used="json")
+    def _serialize_relation_set(self, value: frozenset[str]) -> list[str]:
+        """Serialize relation sets deterministically in sorted order for JSON fingerprints."""
+        return sorted(value)
 
     def node_types_str(self) -> str:
         return ", ".join(self.node_types)
@@ -828,6 +853,71 @@ class SchemaConfig(BaseModel):
             else self.default_attack_relation()
         )
         return default_l3, sign
+
+    def is_symmetric_relation(self, relation_type: str) -> bool:
+        """Check whether ``relation_type`` is declared symmetric in this schema.
+
+        Parameters
+        ----------
+        relation_type : str
+            Relation or triple predicate label.
+
+        Returns
+        -------
+        bool
+            ``True`` when ``relation_type`` is in ``symmetric_relations``.
+        """
+        if not relation_type:
+            return False
+        if relation_type in self.symmetric_relations:
+            return True
+        upper = relation_type.strip().upper()
+        return any(rel.upper() == upper for rel in self.symmetric_relations)
+
+    def get_inverse_relation(self, relation_type: str) -> str | None:
+        """Return the declared inverse relation label for ``relation_type``, if any.
+
+        Parameters
+        ----------
+        relation_type : str
+            Relation or triple predicate label.
+
+        Returns
+        -------
+        str or None
+            Declared inverse predicate label, or ``None`` if no inverse exists.
+        """
+        if not relation_type:
+            return None
+        if relation_type in self.inverse_relations:
+            return self.inverse_relations[relation_type]
+        upper = relation_type.strip().upper()
+        for forward, inverse in self.inverse_relations.items():
+            if forward.upper() == upper:
+                return inverse
+            if inverse.upper() == upper:
+                return forward
+        return None
+
+    def is_functional_relation(self, relation_type: str) -> bool:
+        """Check whether ``relation_type`` is declared functional in this schema.
+
+        Parameters
+        ----------
+        relation_type : str
+            Relation or triple predicate label.
+
+        Returns
+        -------
+        bool
+            ``True`` when ``relation_type`` is in ``functional_relations``.
+        """
+        if not relation_type:
+            return False
+        if relation_type in self.functional_relations:
+            return True
+        upper = relation_type.strip().upper()
+        return any(rel.upper() == upper for rel in self.functional_relations)
 
 
 DEFAULT_SCHEMA = SchemaConfig()

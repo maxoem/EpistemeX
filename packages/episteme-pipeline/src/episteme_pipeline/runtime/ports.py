@@ -18,6 +18,8 @@ if TYPE_CHECKING:
     from episteme_contracts.protocols.quality_gate import EpistemicQualityGate
 
     from episteme_pipeline.events.bus import EventEmitter
+    from episteme_pipeline.protocols.artifact_store import ArtifactStoreProtocol
+    from episteme_pipeline.protocols.manifest_store import ManifestStoreProtocol
     from episteme_pipeline.protocols.refinement import (
         EpistemicDeficitDetector,
         HermeneuticRefinementCoordinator,
@@ -130,9 +132,15 @@ class StoragePorts:
         Optional within-phase checkpoint store.
     event_emitter : EventEmitter or None, default None
         Optional domain event emitter.
+    manifest_store : ManifestStoreProtocol or None, default None
+        Optional run manifest persistence store.
+    artifact_store : ArtifactStoreProtocol or None, default None
+        Optional run artifact persistence store.
     """
 
     graph_reader: Any | None = None
     projection_graph: Any | None = None
     checkpoint_store: Any | None = None
     event_emitter: EventEmitter | None = None
+    manifest_store: ManifestStoreProtocol | None = None
+    artifact_store: ArtifactStoreProtocol | None = None

@@ -15,6 +15,7 @@ import json
 import time
 from typing import Any
 
+from episteme_contracts.evaluation import ConformalDecisionRecord
 from episteme_contracts.events import (
     DecisionEvaluationCompleted,
     DecisionEvaluationStarted,
@@ -82,6 +83,63 @@ class ObservableDecisionEngine:
         self.active_phase_key: str | None = None
         self.recorded_prediction_sets: list[list[str]] = []
         self.prediction_sets_by_phase: dict[str, list[list[str]]] = {}
+        self.recorded_decision_records: list[ConformalDecisionRecord] = []
+
+    def reset_decision_records(self) -> None:
+        """Clear accumulated per-item conformal decision records."""
+        self.recorded_decision_records.clear()
+
+    def consume_decision_records(self) -> list[ConformalDecisionRecord]:
+        """Return and clear accumulated per-item conformal decision records.
+
+        Returns
+        -------
+        list of ConformalDecisionRecord
+            Persisted-ready conformal triage records in evaluation order.
+        """
+        records = list(self.recorded_decision_records)
+        self.recorded_decision_records.clear()
+        return records
+
+    def _record_decision(
+        self,
+        *,
+        task_id: str,
+        language: str | None,
+        item_id: str,
+        prediction_set: list[str] | None,
+        selected_value: str | None,
+        class_probability: float,
+        empirical_accuracy: float,
+        audited: bool,
+    ) -> None:
+        """Append a :class:`ConformalDecisionRecord` for offline ``CascadeView`` hydration."""
+        pred_tuple = tuple(str(v) for v in (prediction_set or ()))
+        is_fast_exit = len(pred_tuple) == 1 and not audited
+        escalated = len(pred_tuple) != 1 or audited
+        propensity = (
+            float(self.stochastic_audit_rate)
+            if (audited and self.stochastic_audit_rate > 0.0)
+            else 1.0
+        )
+        phase_key = self.active_phase_key or task_id
+        self.recorded_decision_records.append(
+            ConformalDecisionRecord(
+                record_id=f"{phase_key}:{task_id}:{len(self.recorded_decision_records) + 1}",
+                phase_key=phase_key,
+                task_id=task_id,
+                language=language,
+                item_id=item_id,
+                prediction_set=pred_tuple,
+                selected_value=selected_value,
+                class_probability=float(class_probability),
+                empirical_accuracy=float(empirical_accuracy),
+                fast_exit=is_fast_exit,
+                audited=bool(audited),
+                propensity_score=propensity,
+                escalated_to_system2=escalated,
+            )
+        )
 
     def _resolve_task_id(self, task_id: str | None = None) -> str | None:
         """Resolve effective Mondrian task/stage identifier."""
@@ -289,6 +347,16 @@ class ObservableDecisionEngine:
         )
         if not tokens_saved:
             tokens_saved = (char_count // 4) + (len(question) // 4) + 30
+        self._record_decision(
+            task_id=self._resolve_task_id("noul") or "noul",
+            language=self.language,
+            item_id=state_hash,
+            prediction_set=["true" if result.passed else "false"],
+            selected_value=str(result.passed),
+            class_probability=result.probability,
+            empirical_accuracy=result.empirical_accuracy,
+            audited=is_audit,
+        )
 
         try:
             emitter.emit(
@@ -400,6 +468,20 @@ class ObservableDecisionEngine:
         tokens_saved = result.tokens_saved_estimate or (
             (char_count // 4) + (len(question) // 4) + (len(options) * 8) + 50
         )
+        self._record_decision(
+            task_id=effective_task_id or "choice",
+            language=effective_language,
+            item_id=state_hash,
+            prediction_set=result.prediction_set,
+            selected_value=(
+                str(result.selected_option)
+                if result.selected_option is not None
+                else None
+            ),
+            class_probability=result.class_probability,
+            empirical_accuracy=result.empirical_accuracy,
+            audited=is_audit,
+        )
 
         try:
             emitter.emit(
@@ -504,6 +586,20 @@ class ObservableDecisionEngine:
         is_audit = self._should_audit(state_hash, effective_task_id or "score")
         tokens_saved = result.tokens_saved_estimate or (
             (char_count // 4) + (len(question) // 4) + (len(levels) * 4) + 40
+        )
+        self._record_decision(
+            task_id=effective_task_id or "score",
+            language=effective_language,
+            item_id=state_hash,
+            prediction_set=result.prediction_set,
+            selected_value=(
+                str(result.selected_option)
+                if result.selected_option is not None
+                else None
+            ),
+            class_probability=result.class_probability,
+            empirical_accuracy=result.empirical_accuracy,
+            audited=is_audit,
         )
 
         try:

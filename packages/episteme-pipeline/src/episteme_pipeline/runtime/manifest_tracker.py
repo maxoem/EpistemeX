@@ -46,8 +46,8 @@ from episteme_pipeline.runs.fingerprints import (
 
 if TYPE_CHECKING:
     from episteme_pipeline.artifacts.execution import ArtifactCollection
-    from episteme_pipeline.artifacts.store import JsonArtifactStore
-    from episteme_pipeline.runs.persistence import JsonRunManifestStore
+    from episteme_pipeline.protocols.artifact_store import ArtifactStoreProtocol
+    from episteme_pipeline.protocols.manifest_store import ManifestStoreProtocol
     from episteme_pipeline.runtime.hydration_service import RunHydrationService
     from episteme_pipeline.runtime.workflow_dag import WorkflowDAG, WorkflowNode
 
@@ -94,9 +94,9 @@ class ManifestTracker:
         Declarative forward workflow DAG.
     config : PipelineConfig
         Pipeline configuration.
-    manifest_store : JsonRunManifestStore
+    manifest_store : ManifestStoreProtocol
         Run manifest persistence store.
-    artifact_store : JsonArtifactStore
+    artifact_store : ArtifactStoreProtocol
         Artifact persistence store.
     decision_engine : Any, optional
         Optional System 1 decision engine whose fingerprints affect phase invalidation.
@@ -111,8 +111,8 @@ class ManifestTracker:
         *,
         workflow: WorkflowDAG,
         config: PipelineConfig,
-        manifest_store: JsonRunManifestStore,
-        artifact_store: JsonArtifactStore,
+        manifest_store: ManifestStoreProtocol,
+        artifact_store: ArtifactStoreProtocol,
         decision_engine: Any = None,
         post_forward_stages: Sequence[PostForwardStage] = (),
         extensions: dict[str, Any] | None = None,

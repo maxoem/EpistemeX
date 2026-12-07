@@ -36,6 +36,7 @@ COPY pyproject.toml uv.lock README.md ./
 COPY packages/episteme-contracts packages/episteme-contracts
 COPY packages/epistemetrics packages/epistemetrics
 COPY packages/episteme-pipeline packages/episteme-pipeline
+COPY packages/episteme-eval packages/episteme-eval
 COPY packages/episteme-studio packages/episteme-studio
 
 # Copy pre-compiled frontend assets from Stage 1 into studio static dir

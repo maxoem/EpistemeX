@@ -282,6 +282,7 @@ paths = [
     "packages/episteme-contracts/src",
     "packages/episteme-pipeline/src",
     "packages/epistemetrics/src",
+    "packages/episteme-eval/src",
     "packages/episteme-studio/src",
 ]
 options = { show_source = true, show_root_heading = true }

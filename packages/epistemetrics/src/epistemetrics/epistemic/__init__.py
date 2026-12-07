@@ -11,6 +11,13 @@ from epistemetrics.epistemic.dynamics import (
     evaluate_diachronic_dynamics,
     verify_hard_core_invariance,
 )
+from epistemetrics.epistemic.grounding import (
+    DEFAULT_EMPIRICAL_NODE_TYPES,
+    DEFAULT_THEORETICAL_NODE_TYPES,
+    Z1GroundingResult,
+    compute_theory_graph_z1_grounding,
+    compute_z1_grounding_from_partitions,
+)
 from epistemetrics.epistemic.model_evaluation import (
     ModelComponentEvaluationResult,
     calculate_anchor_iou,
@@ -38,6 +45,8 @@ from epistemetrics.epistemic.reduction_evaluation import (
 )
 
 __all__ = [
+    "DEFAULT_EMPIRICAL_NODE_TYPES",
+    "DEFAULT_THEORETICAL_NODE_TYPES",
     # Diachronic dynamics & degeneration
     "DynamicsEvaluationResult",
     # QBAF Gradual Semantics
@@ -54,8 +63,12 @@ __all__ = [
     "ReductionEvaluationResult",
     "WeightNormalizationMode",
     "WeightedQuadraticEnergySolver",
+    # Z1 empirical grounding
+    "Z1GroundingResult",
     "calculate_anchor_iou",
     "compare_qbaf_weight_modes",
+    "compute_theory_graph_z1_grounding",
+    "compute_z1_grounding_from_partitions",
     "evaluate_diachronic_dynamics",
     "evaluate_intertheoretical_links",
     "evaluate_model_components",
