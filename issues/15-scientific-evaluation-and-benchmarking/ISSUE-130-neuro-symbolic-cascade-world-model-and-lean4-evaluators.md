@@ -33,7 +33,7 @@ All evaluators implement `Evaluator[CascadeView, ...]` (or `UnsupervisedEvaluato
 
 Evaluates split and Mondrian conformal prediction guarantees across all currently active pipeline cascades (Stages 2–7):
 
-- **Uncensored Holdout Evaluation Mode:** Supports pairing a cascade run against a **100%-Oracle / 100%-System-2 Reference Split** (`UncensoredCascadeReference`) so false-accept errors inside fast-exited singletons ($|C(X)| = 1, \hat{Y} \ne Y^*$) are measured directly without censoring bias.
+- **Uncensored Holdout & Topic-Disjoint Calibration Mode:** Requires **document/topic-disjoint calibration-vs-test splits** (to preserve exchangeability and prevent optimistic coverage bounds) and supports pairing a cascade run against a **100%-Oracle / 100%-System-2 Reference Split** (`UncensoredCascadeReference`) so false-accept errors inside fast-exited singletons ($|C(X)| = 1, \hat{Y} \ne Y^*$) are measured directly without censoring bias.
 - **Metrics Computed:**
   - **Empirical Miscoverage Rate ($\hat{R}$)** vs. allocated Bonferroni/stage target $\alpha_k$, with exact finite-sample **Clopper-Pearson 95% binomial bounds** verifying $\hat{R} \le \alpha_k + \epsilon_n$ (Vovk et al., 2005; Angelopoulos & Bates, 2023).
   - **Worst-Stratum Mondrian Coverage Gap:** $\max_{g \in \mathcal{G}} \max(0, \hat{R}_g - \alpha_g)$ across language (`DE` vs. `EN`) and task/relation strata.
@@ -70,7 +70,7 @@ Evaluates Suite 12 Type-A counterfactuals (`ISSUE-112`) and Type-B declarative e
 ## 4. Acceptance Criteria
 
 ### Phase A (Horizon 1 — Active Stage 2–7 Cascades)
-- [ ] `ConformalCascadeEvaluator` computes exact marginal and Mondrian stratum miscoverage $\hat{R}$, Clopper-Pearson confidence intervals, singleton efficiency, and IPW-vs-uncensored bias on existing Stage 2–7 conformal cascades offline, with optional Suite 12 sidecar fields safely defaulting to empty/None.
+- [ ] `ConformalCascadeEvaluator` computes exact marginal and Mondrian stratum miscoverage $\hat{R}$, Clopper-Pearson confidence intervals, singleton efficiency, and IPW-vs-uncensored bias on existing Stage 2–7 conformal cascades offline over document/topic-disjoint calibration-vs-test splits, with optional Suite 12 sidecar fields safely defaulting to empty/None.
 
 ### Phase B (Horizon 2 — Suite 12 Lean 4 & World-Model Gate)
 - [ ] `FormalVerificationEvaluator` deterministically rejects vacuous `opaque P : Prop; P -> Q` formalizations in its Non-Triviality metric even when `kernel_accepted = True`, emits `ConfusionMatrixResult` + `ReasoningFaithfulnessMatrix` for `EpistemicNodeRouter`, and reports Blind Read-Back drift and `comparator` TCB pass rates.

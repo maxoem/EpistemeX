@@ -5,7 +5,7 @@
 | **Issue ID** | `ISSUE-147` |
 | **Domain / Category** | `15-Scientific Evaluation & Benchmarking` (`Phase B / Horizon 2` — Reference-Free Profiling, Conciseness, `RIDE` & `ABECTO`) |
 | **Target Package(s)** | `packages/episteme-eval/` (`evaluators/`), `packages/episteme-contracts/` (`evaluation.py`) |
-| **Priority** | **Medium** *(Deferred to Phase B / Horizon 2; lightweight attribute null/default-collapse check included in Phase A [`ISSUE-129`](ISSUE-129-domain-evaluators-kg-argumentation-theorynet-and-calibration.md))* |
+| **Priority** | **Medium** *(Deferred to Phase B / Horizon 2; lightweight `GraphHealthCheck` structural metrics & `SchemaDefaultCollapseCheck` attribute null/default-collapse checks ship in Phase A [`ISSUE-129`](ISSUE-129-domain-evaluators-kg-argumentation-theorynet-and-calibration.md))* |
 | **Status** | `Deferred (Phase B)` |
 | **Roadmap Horizon** | Phase B (Horizon 2) |
 | **Prerequisites** | Suite 15 Phase A ([ISSUE-127](ISSUE-127-evaluation-contracts-typed-scopes-and-package-extraction.md), [ISSUE-128](ISSUE-128-run-scope-hydration-bipartite-alignment-ledger-and-caching.md), [ISSUE-129](ISSUE-129-domain-evaluators-kg-argumentation-theorynet-and-calibration.md)) & Suite 17 ([`ISSUE-136`](../17-kg-quality-ingestion-and-self-repair/ISSUE-136-factored-epistemic-priors-source-credibility-and-timeliness-contracts.md), [`ISSUE-137`](../17-kg-quality-ingestion-and-self-repair/ISSUE-137-dual-regime-objective-verifier-self-repair-and-offline-constraint-engine.md)) |
@@ -14,7 +14,7 @@
 ---
 
 > [!NOTE]
-> **Phase B Deferral Rationale:** Basic per-field null rates and $\ge 95\%$ default-value collapse checks ship in Phase A via `SchemaDefaultCollapseCheck` ([`ISSUE-129`](ISSUE-129-domain-evaluators-kg-argumentation-theorynet-and-calibration.md)). Full property-graph profiling, conciseness, 7-subtype completeness (requiring `ISSUE-136` `external_ids` & `ISSUE-137` conflict rules), `RIDE`, `ABECTO`, and version-evolution evaluators execute in **Phase B (Horizon 2)** once Suite 15 Phase A and Suite 17 contracts stabilize.
+> **Phase B Deferral Rationale:** Lightweight pure-`networkx` structural health metrics (`connected_components`, `largest_component_ratio`, `isolated_node_rate`, `self_loop_rate`, `distinct_predicate_count`, `generic_relation_rate`, and conclusion/query reachability `S_used`) plus per-field null rates and $\ge 95\%$ default-value collapse checks ship in **Phase A** via `GraphHealthCheck` & `SchemaDefaultCollapseCheck` ([`ISSUE-129`](ISSUE-129-domain-evaluators-kg-argumentation-theorynet-and-calibration.md)). Full Seo et al. schema utilization, conciseness, 7-subtype completeness (requiring `ISSUE-136` `external_ids` & `ISSUE-137` conflict rules), `RIDE`, `ABECTO`, and version-evolution evaluators execute in **Phase B (Horizon 2)** once Suite 15 Phase A and Suite 17 contracts stabilize.
 
 ## 1. Scientific & Architectural Problem Statement
 

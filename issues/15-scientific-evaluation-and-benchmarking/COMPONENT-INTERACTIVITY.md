@@ -9,9 +9,9 @@
 
 ## 1. Workspace Package Topology & Downward Dependency Inversion
 
-Extracting pure evaluation contracts, read-only artifact payload DTOs/`ArtifactStateProjector`, `RunUsageSummary`, and read-only persistence ports (`RunManifestReader`, `ArtifactReader`, `ContextRetriever`) into `packages/episteme-contracts/` and concrete aligners, evaluators, baselines, Graph-QA retrievers, statistical inference, and orchestration into `packages/episteme-eval/` creates a **strictly acyclic downward DAG**:
+Extracting pure evaluation contracts, read-only artifact payload DTOs/`ArtifactStateProjector`, `RunUsageSummary`, and read-only persistence/NLI ports (`RunManifestReader`, `ArtifactReader`, `NLIVerifier`, `ContextRetriever`) into `packages/episteme-contracts/` and concrete hydration disk readers, 3-pass aligners, evaluators, baselines, Graph-QA retrievers, statistical inference, and orchestration into `packages/episteme-eval/` creates a **strictly acyclic downward DAG**:
 
-- `episteme-eval` core scores any persisted run directory or external JSON/JSON-LD prediction **without** installing `episteme-pipeline`, `neo4j`, or LLM SDKs; live ablations, same-backbone baselines, `[bertscore]` G-BS, and Horizon-2 Phase B Suite 12/measurement benchmarks activate via optional extras (`[pipeline]`, `[bertscore]`, `[formal]`, `[worldmodel]`, `[perf]`, `[measurements]`).
+- `episteme-eval` core scores any persisted run directory or external JSON/JSON-LD prediction **without** installing `episteme-pipeline`, `neo4j`, or LLM SDKs; live ablations, same-backbone baselines, frozen 3-class `NLIVerifier`, `[bertscore]` G-BS, and Horizon-2 Phase B Suite 12/measurement benchmarks activate via optional extras (`[pipeline]`, `[nli]`, `[bertscore]`, `[formal]`, `[worldmodel]`, `[perf]`, `[measurements]`).
 - `episteme-studio` read-plane decoupling (`ISSUE-133`) is deferred to [Suite 16](../16-episteme-studio-deferred/index.md) while `ISSUE-127` keeps Studio tests green via a minimal mechanical import repoint.
 
 ```mermaid
@@ -19,9 +19,9 @@ flowchart TD
     subgraph Contracts ["packages/episteme-contracts (Pure Pydantic v2 + Stdlib + Narrow Protocols)"]
         C_Dom["domain.py, schema.py, fingerprint.py, curation.py, signatures.py"]
         C_Run["runs.py (RunManifest + RunUsageSummary), artifacts.py, events.py"]
-        C_Art["artifact_payloads.py (Read-Only DTOs), artifact_projection.py (ArtifactStateProjector + Stdlib JSON Readers)"]
-        C_Eval["evaluation.py (EvaluationReport, GraphAlignment, ConfusionMatrixResult, CostLatencyProfile)"]
-        C_EvalPorts["protocols/evaluation.py (RunManifestReader, ArtifactReader, Role Views x7, Evaluator, UnsupervisedEvaluator, GraphAligner, ContextRetriever)"]
+        C_Art["artifact_payloads.py (Read-Only DTOs), artifact_projection.py (Stateless ArtifactStateProjector - Zero I/O)"]
+        C_Eval["evaluation.py (EvaluationReport, Higher-Order GraphAlignment, ConfusionMatrixResult, CostLatencyProfile)"]
+        C_EvalPorts["protocols/evaluation.py (RunManifestReader, ArtifactReader, NLIVerifier, Role Views x7, Evaluator, GraphAligner, ContextRetriever)"]
     end
 
     subgraph Metrics ["packages/epistemetrics (Standalone Formal Graph Math & D-QBAF)"]
@@ -41,13 +41,13 @@ flowchart TD
     end
 
     subgraph Eval ["packages/episteme-eval (Sovereign Evaluation & Benchmarking Engine)"]
-        EV_Hyd["hydration/ (Zero-Pipeline RunSnapshotLoader + InMemoryEmbeddingGraphReader -> RunSnapshot)"]
-        EV_Align["alignment/ (Dual-Mode OptimalBipartiteAligner -> cached GraphAlignment)"]
-        EV_Score["evaluators/ (Phase A: StrictExact, SemanticTripleAlign, GraphEditRate+ExtNLI, Grounding, Argument, TheoryNet, Calibration, SubgraphIR, GraphQA, Conformal | Phase B: BertScore/Suite12/ISSUE-147)"]
-        EV_Ret["retrievers/ (ContextRetriever: ClosedBook, DenseChunk, L2 KG, L3/L4 TheoryGraph)"]
+        EV_Hyd["hydration/ (Disk JSON Readers + Zero-Pipeline RunSnapshotLoader + InMemoryEmbeddingGraphReader)"]
+        EV_Align["alignment/ (Dual-Mode 3-Pass OptimalBipartiteAligner -> cached GraphAlignment)"]
+        EV_Score["evaluators/ (Phase A: StrictExact, TokenOverlap, SemanticTripleAlign, GraphEditRate+NLIVerifier, GraphHealth, Grounding, Argument+tau*, TheoryNet, Calibration, SubgraphIR, GraphQA+S_con, Conformal | Phase B: BertScore/Suite12/ISSUE-147)"]
+        EV_Ret["retrievers/ (ContextRetriever x5: ClosedBook, DenseChunk, L2 KG, L3/L4 TheoryGraph, GoldGraphOrOracle)"]
         EV_Stats["statistics/ (Cluster Paired Bootstrap CI + N<20 Guard, Permutation Tests, Krippendorff alpha, Pareto)"]
-        EV_Orch["orchestration/ (EvaluationSuiteBuilder.from_json_dirs, StageAblationOrchestrator, CrossSchemaTransfer, EndToEndRobustnessRunner)"]
-        EV_Base["baselines/ (Tier-0 Heuristic Floors + Tier-1 Same-Backbone LLM/RAG Baselines)"]
+        EV_Orch["orchestration/ (EvaluationSuiteBuilder.from_json_dirs, StageAblationOrchestrator, IncrementalIngestion, CrossSchemaTransfer, EndToEndRobustnessRunner)"]
+        EV_Base["baselines/ (Tier-0 Heuristic Floors + Tier-1 Same-Backbone LLM/RAG + External Predictions)"]
     end
 
     subgraph StudioDeferred ["packages/episteme-studio (Full Decoupling Deferred to Suite 16 / ISSUE-133)"]
@@ -104,7 +104,7 @@ flowchart LR
     Loader --> Snapshot
 
     Gold["BenchmarkDatasetAdapter<br/>(Gold Reference + Anchor Map + QA Queries)"]
-    Aligner["OptimalBipartiteAligner<br/>(Dual-Mode 1-to-1 linear_sum_assignment + Deterministic SPLIT_PARTITION + Curation Overrides)"]
+    Aligner["OptimalBipartiteAligner<br/>(3-Pass Surplus-Weighted linear_sum_assignment + SPLIT_PARTITION + Curation Overrides)"]
     Align["GraphAlignment<br/>(Cached by Fingerprint; NodeAlignment & EdgeAlignment)"]
 
     V2 --> Aligner
@@ -172,7 +172,7 @@ sequenceDiagram
     Stats-->>Researcher: EvaluationComparison (Mean +/- SD, Cluster 95% Bootstrap CI, Permutation p-value, Pareto Delta)
 ```
 
-### 3.2 Controlled 4-Condition Schema-Agnostic Graph-QA Reasoning Lift (`ISSUE-134`, Unmemorized Corpora)
+### 3.2 Controlled 5-Condition Schema-Agnostic Graph-QA Reasoning Lift (`ISSUE-134`, `ClosedBook`-Stratified + Post-Cutoff Corpora)
 
 ```mermaid
 sequenceDiagram
@@ -182,22 +182,25 @@ sequenceDiagram
     participant R1 as DenseChunkContextRetriever
     participant R2 as KnowledgeGraphSubgraphRetriever
     participant R3 as TheoryGraphSubgraphRetriever
+    participant R4 as GoldGraphOrOracleRetriever
     participant Reader as "Frozen Reader LLM (temperature=0, DiskCached)"
     participant Stats as StatisticalComparisonEngine
 
-    loop For each multi-hop query q in External Unmemorized QA Benchmark (e.g. QASPER/MuSiQue/Post-Cutoff)
+    loop For each multi-hop query q in ClosedBook-Stratified QASPER/MuSiQue or Post-Cutoff Corpus
         Suite->>R0: retrieve_context(q, max_tokens=B_ctx)
-        R0-->>Suite: Empty context (0 tokens - quantifies parametric memorization ceiling)
+        R0-->>Suite: Empty context (0 tokens - empirical memorization stratification)
         Suite->>R1: retrieve_context(q, max_tokens=B_ctx)
         R1-->>Suite: Top-k L1Chunks (<= B_ctx tiktoken tokens)
         Suite->>R2: retrieve_context(q, max_tokens=B_ctx)
         R2-->>Suite: Linearized L2 Entity/Triple subgraph (<= B_ctx tiktoken tokens)
         Suite->>R3: retrieve_context(q, max_tokens=B_ctx)
         R3-->>Suite: Existing L3/L4 TheorySubgraphQuery cone + IntensionalMode + perspective + D-QBAF tau* (<= B_ctx tokens)
-        Suite->>Reader: answer_and_justify(q, ctx_k) for k in [0, 1, 2, 3]
+        Suite->>R4: retrieve_context(q, max_tokens=B_ctx)
+        R4-->>Suite: Clean G_ref or gold supporting passages (<= B_ctx tokens - upper bound)
+        Suite->>Reader: answer_and_justify(q, ctx_k) for k in [0, 1, 2, 3, 4]
         Reader-->>Suite: Verdict + Answer + Cited Supporting Facts
-        Suite->>Suite: Score EM/F1, Verdict ConfusionMatrix, 2x2 Faithfulness & RAG Triad
+        Suite->>Suite: Score EM/F1, NLIVerifier Entailment, S_con, Verdict ConfusionMatrix, 2x2 Faithfulness & RAG Triad
     end
-    Suite->>Stats: compute cluster-paired Delta_mem, Delta_RAG, Delta_L3_L2 + 95% Bootstrap CIs
-    Stats-->>Suite: Graph-QA Reasoning Lift Report
+    Suite->>Stats: compute cluster-paired Delta_mem, Delta_RAG, Delta_L3_L2, Delta_extract_loss + 95% Bootstrap CIs
+    Stats-->>Suite: Graph-QA Reasoning Lift & Extraction-Loss Report
 ```
