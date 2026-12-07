@@ -9,29 +9,29 @@
 
 ## 1. Workspace Package Topology & Downward Dependency Inversion
 
-Extracting pure evaluation contracts, read-only artifact payload DTOs/`ArtifactStateProjector`, `RunUsageSummary`, and read-only persistence/NLI ports (`RunManifestReader`, `ArtifactReader`, `NLIVerifier`, `ContextRetriever`) into `packages/episteme-contracts/` and concrete hydration disk readers, 3-pass aligners, evaluators, baselines, Graph-QA retrievers, statistical inference, and orchestration into `packages/episteme-eval/` creates a **strictly acyclic downward DAG**:
+Extracting pure evaluation contracts, read-only artifact payload DTOs/`*Codec`s/`ArtifactStateProjector`/`TheorySubgraphQuery`, `EventEmitter`/`contextvars` bus, `StructuredLLM` protocol, `RunUsageSummary`/`ConformalDecisionRecord`, and read-only persistence/NLI ports (`RunManifestReader`, `ArtifactReader`, `NLIVerifier`, `ContextRetriever`) into `packages/episteme-contracts/` (with shared numpy similarity and pure `TheoryGraph` $Z_1$ grounding in `packages/epistemetrics/`), and concrete hydration disk readers, 3-pass aligners, evaluators, baselines, Graph-QA retrievers, statistical inference, and orchestration into `packages/episteme-eval/` creates a **strictly acyclic downward DAG**:
 
 - `episteme-eval` core scores any persisted run directory or external JSON/JSON-LD prediction **without** installing `episteme-pipeline`, `neo4j`, or LLM SDKs; live ablations, same-backbone baselines, frozen 3-class `NLIVerifier`, `[bertscore]` G-BS, and Horizon-2 Phase B Suite 12/measurement benchmarks activate via optional extras (`[pipeline]`, `[nli]`, `[bertscore]`, `[formal]`, `[worldmodel]`, `[perf]`, `[measurements]`).
-- `episteme-studio` read-plane decoupling (`ISSUE-133`) is deferred to [Suite 16](../16-episteme-studio-deferred/index.md) while `ISSUE-127` keeps Studio tests green via a minimal mechanical import repoint.
+- `episteme-studio` read-plane decoupling (`ISSUE-133`) is deferred to [Suite 16](../16-episteme-studio-deferred/index.md); final deletion of `episteme_pipeline/evaluation/` is paired with Studio's adapter cutover at the end of `WP-6` rather than breaking Studio in `WP-1`.
 
 ```mermaid
 flowchart TD
     subgraph Contracts ["packages/episteme-contracts (Pure Pydantic v2 + Stdlib + Narrow Protocols)"]
-        C_Dom["domain.py, schema.py, fingerprint.py, curation.py, signatures.py"]
-        C_Run["runs.py (RunManifest + RunUsageSummary), artifacts.py, events.py"]
-        C_Art["artifact_payloads.py (Read-Only DTOs), artifact_projection.py (Stateless ArtifactStateProjector - Zero I/O)"]
-        C_Eval["evaluation.py (EvaluationReport, Higher-Order GraphAlignment, ConfusionMatrixResult, CostLatencyProfile)"]
-        C_EvalPorts["protocols/evaluation.py (RunManifestReader, ArtifactReader, NLIVerifier, Role Views x7, Evaluator, GraphAligner, ContextRetriever)"]
+        C_Dom["domain.py, schema.py (+symmetric/inverse/functional), fingerprint.py, curation.py, signatures.py"]
+        C_Run["runs.py (RunManifest + RunUsageSummary), artifacts.py, events.py, events_bus.py (contextvars)"]
+        C_Art["artifact_payloads.py, artifact_codecs.py, artifact_projection.py (ArtifactStateProjector + TheorySubgraphQuery)"]
+        C_Eval["evaluation.py (EvaluationReport, Higher-Order GraphAlignment, ConformalDecisionRecord, ConfusionMatrixResult, CostLatencyProfile)"]
+        C_EvalPorts["protocols/evaluation.py + models.py (RunManifestReader, ArtifactReader, NLIVerifier, StructuredLLM, Role Views x7, Evaluator, GraphAligner, ContextRetriever)"]
     end
 
     subgraph Metrics ["packages/epistemetrics (Standalone Formal Graph Math & D-QBAF)"]
-        M_Core["Model Subsumption (component_completeness, AOR, PFS), Poset, Dynamics, D-QBAF tau*, Z1"]
+        M_Core["Model Subsumption, Poset, Dynamics, D-QBAF tau*, core/similarity.py, epistemic/grounding.py (Z1)"]
         M_Bridge["adapters/contracts.py (epistemetrics[contracts])"]
     end
 
     subgraph Pipeline ["packages/episteme-pipeline (8-Stage Runtime & Extraction Engine)"]
-        P_Build["PipelineBuilder + StoragePorts (manifest_store, artifact_store) + UsageTelemetryObserver"]
-        P_Views["EpistemicStateView (delegating projection to contracts) + ArtifactSubgraphReader"]
+        P_Build["PipelineBuilder + StoragePorts (manifest_store, artifact_store) + UsageTelemetryObserver + ConformalDecision Persistence"]
+        P_Views["EpistemicStateView (delegating projection/query to contracts) + ArtifactSubgraphReader"]
         P_Stores["ManifestStoreProtocol (Json / InMemory) + ArtifactStoreProtocol (Json / InMemory)"]
     end
 
@@ -51,7 +51,7 @@ flowchart TD
     end
 
     subgraph StudioDeferred ["packages/episteme-studio (Full Decoupling Deferred to Suite 16 / ISSUE-133)"]
-        ST_Note["Mechanical import repoint in ISSUE-127; full Read/Worker split deferred in Suite 16"]
+        ST_Note["Adapts to episteme-eval at WP-6 cutover; full Read/Worker split deferred in Suite 16"]
     end
 
     Metrics -.->|"Optional [contracts]"| Contracts
@@ -104,7 +104,7 @@ flowchart LR
     Loader --> Snapshot
 
     Gold["BenchmarkDatasetAdapter<br/>(Gold Reference + Anchor Map + QA Queries)"]
-    Aligner["OptimalBipartiteAligner<br/>(3-Pass Surplus-Weighted linear_sum_assignment + SPLIT_PARTITION + Curation Overrides)"]
+    Aligner["OptimalBipartiteAligner<br/>(3-Pass Cardinality-Weighted linear_sum_assignment + SPLIT_PARTITION + Curation Overrides)"]
     Align["GraphAlignment<br/>(Cached by Fingerprint; NodeAlignment & EdgeAlignment)"]
 
     V2 --> Aligner
@@ -201,6 +201,6 @@ sequenceDiagram
         Reader-->>Suite: Verdict + Answer + Cited Supporting Facts
         Suite->>Suite: Score EM/F1, NLIVerifier Entailment, S_con, Verdict ConfusionMatrix, 2x2 Faithfulness & RAG Triad
     end
-    Suite->>Stats: compute cluster-paired Delta_mem, Delta_RAG, Delta_L3_L2, Delta_extract_loss + 95% Bootstrap CIs
-    Stats-->>Suite: Graph-QA Reasoning Lift & Extraction-Loss Report
+    Suite->>Stats: compute cluster-paired Delta_mem, Delta_RAG, Delta_L3_L2, graph_extraction_loss / oracle_passage_gap + 95% Bootstrap CIs
+    Stats-->>Suite: Graph-QA Reasoning Lift & Upper-Bound Gap Report
 ```

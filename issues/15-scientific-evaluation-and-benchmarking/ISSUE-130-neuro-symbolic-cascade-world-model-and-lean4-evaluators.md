@@ -27,7 +27,7 @@ Currently, **zero evaluation infrastructure exists** for these subsystems, creat
 
 ## 2. Evaluator Design, Role Views & Concrete Deliverables
 
-All evaluators implement `Evaluator[CascadeView, ...]` (or `UnsupervisedEvaluator`) consuming **`CascadeView`** (hydrated by `RunSnapshotLoader` from `RunManifest.decision_metrics`, `ObservableDecisionEngine` prediction-set logs, and optional Phase B Suite 12 sidecar `VERIFICATION_VERDICT` / `OPERATIONALIZED_SCENARIO` summaries defined in `episteme-contracts`—so `episteme-eval` core scores verdicts without requiring `elan`/Lean 4 or PyTorch to be installed!).
+All evaluators implement `Evaluator[CascadeView, ...]` (or `UnsupervisedEvaluator`) consuming **`CascadeView`** (hydrated by `RunSnapshotLoader` from `RunManifest.decision_metrics`, persisted `ConformalDecisionRecord` logs produced by `ISSUE-127`, and optional Phase B Suite 12 sidecar `VERIFICATION_VERDICT` / `OPERATIONALIZED_SCENARIO` summaries defined in `episteme-contracts`—so `episteme-eval` core scores verdicts without requiring `elan`/Lean 4 or PyTorch to be installed!).
 
 ### 2.1 Phase A (Horizon 1 — Active Pipeline Cascades): `ConformalCascadeEvaluator` (`CascadeView`)
 
@@ -35,8 +35,8 @@ Evaluates split and Mondrian conformal prediction guarantees across all currentl
 
 - **Uncensored Holdout & Topic-Disjoint Calibration Mode:** Requires **document/topic-disjoint calibration-vs-test splits** (to preserve exchangeability and prevent optimistic coverage bounds) and supports pairing a cascade run against a **100%-Oracle / 100%-System-2 Reference Split** (`UncensoredCascadeReference`) so false-accept errors inside fast-exited singletons ($|C(X)| = 1, \hat{Y} \ne Y^*$) are measured directly without censoring bias.
 - **Metrics Computed:**
-  - **Empirical Miscoverage Rate ($\hat{R}$)** vs. allocated Bonferroni/stage target $\alpha_k$, with exact finite-sample **Clopper-Pearson 95% binomial bounds** verifying $\hat{R} \le \alpha_k + \epsilon_n$ (Vovk et al., 2005; Angelopoulos & Bates, 2023).
-  - **Worst-Stratum Mondrian Coverage Gap:** $\max_{g \in \mathcal{G}} \max(0, \hat{R}_g - \alpha_g)$ across language (`DE` vs. `EN`) and task/relation strata.
+  - **Empirical Miscoverage Rate ($\hat{R}$)** vs. allocated Bonferroni/stage target $\alpha_k$, paired with **document-cluster block bootstrap 95% bounds** for correlated item-level decisions within documents (reserving exact finite-sample **Clopper-Pearson binomial bounds** strictly for independent 1-item-per-document subsamples or document-level miscoverage rates). Explicitly reports conditional-on-$D_{\text{cal}}$ scope (noting calibration-set variance $\text{Beta}(n_{\text{cal}}+1-\ell, \ell)$; Vovk, 2012; Angelopoulos & Bates, 2023).
+  - **Worst-Stratum Mondrian Coverage Gap:** $\max_{g \in \mathcal{G}_{\text{min}}} \max(0, \hat{R}_g - \alpha_g)$ across language (`DE` vs. `EN`) and task/relation strata having sufficient support $n_g \ge n_{\min}$ (flagging underpowered strata with `low_power = True` so tiny-sample noise does not dominate the max).
   - **Cascade Efficiency Profile:** Singleton Fast-Exit Rate ($\Pr[|C(X)| = 1 \land \text{fast\_exit}]$), Ambiguous Escalation Rate ($\Pr[|C(X)| > 1]$), OOD Empty-Set Rate ($\Pr[|C(X)| = 0]$), and **IPW vs. Uncensored Estimation Bias** $|\hat{R}_{\text{IPW}} - \hat{R}_{\text{uncensored}}|$.
 
 ### 2.2 Phase B (Horizon 2 — Deferred Pending Suite 12 Contracts): `FormalVerificationEvaluator` (`CascadeView`)
@@ -70,7 +70,7 @@ Evaluates Suite 12 Type-A counterfactuals (`ISSUE-112`) and Type-B declarative e
 ## 4. Acceptance Criteria
 
 ### Phase A (Horizon 1 — Active Stage 2–7 Cascades)
-- [ ] `ConformalCascadeEvaluator` computes exact marginal and Mondrian stratum miscoverage $\hat{R}$, Clopper-Pearson confidence intervals, singleton efficiency, and IPW-vs-uncensored bias on existing Stage 2–7 conformal cascades offline over document/topic-disjoint calibration-vs-test splits, with optional Suite 12 sidecar fields safely defaulting to empty/None.
+- [ ] `ConformalCascadeEvaluator` hydrates persisted `ConformalDecisionRecord` logs + `RunManifest.decision_metrics` into `CascadeView` and computes marginal and Mondrian stratum miscoverage $\hat{R}$, document-cluster bounds (plus exact Clopper-Pearson on independent 1-per-doc subsamples, with `low_power` / $n_g \ge n_{\min}$ stratum support guards), singleton efficiency, and IPW-vs-uncensored bias on existing Stage 2–7 conformal cascades offline over document/topic-disjoint calibration-vs-test splits, with optional Suite 12 sidecar fields safely defaulting to empty/None.
 
 ### Phase B (Horizon 2 — Suite 12 Lean 4 & World-Model Gate)
 - [ ] `FormalVerificationEvaluator` deterministically rejects vacuous `opaque P : Prop; P -> Q` formalizations in its Non-Triviality metric even when `kernel_accepted = True`, emits `ConfusionMatrixResult` + `ReasoningFaithfulnessMatrix` for `EpistemicNodeRouter`, and reports Blind Read-Back drift and `comparator` TCB pass rates.
