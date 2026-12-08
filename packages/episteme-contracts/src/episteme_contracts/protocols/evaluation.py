@@ -149,7 +149,7 @@ class NLIVerifier(Fingerprintable, Protocol):
 class ContextRetriever(Fingerprintable, Protocol):
     """Schema-agnostic retrieval port emitting token-budgeted serialized context."""
 
-    def retrieve_context(
+    async def retrieve_context(
         self,
         query: str,
         *,
@@ -309,7 +309,7 @@ class GraphAligner(Fingerprintable, Protocol[ViewT_contra, RefT_contra]):
 
     domain: EvaluationDomain
 
-    def align(
+    async def align(
         self,
         predicted: ViewT_contra,
         reference: RefT_contra,
@@ -345,7 +345,7 @@ class Evaluator(Fingerprintable, Protocol[ViewT_contra, RefT_contra]):
     name: str
     domain: EvaluationDomain
 
-    def evaluate(
+    async def evaluate(
         self,
         predicted: ViewT_contra,
         reference: RefT_contra,

@@ -82,6 +82,8 @@ from episteme_contracts.domain import (
 from episteme_contracts.evaluation import (
     AlignmentStatus,
     AnchoredAssertion,
+    AttributeAgreementMatrix,
+    AttributeFieldAgreement,
     ConfidenceInterval,
     ConformalDecisionRecord,
     ConfusionMatrixResult,
@@ -284,6 +286,8 @@ __all__ = [
     "ArtifactRef",
     "ArtifactReportEntry",
     "ArtifactStateProjector",
+    "AttributeAgreementMatrix",
+    "AttributeFieldAgreement",
     "BaseEvent",
     "CandidatePair",
     "CandidateRejectedByThreshold",

@@ -216,6 +216,55 @@ _MATCHED_STATUSES = frozenset(
 )
 
 
+class AttributeFieldAgreement(BaseModel):
+    """Per-attribute Pass-3 agreement and residual breakdown across aligned items.
+
+    Attributes
+    ----------
+    field_name : str
+        Canonical node or edge attribute name (e.g., ``"intensional_mode"``).
+    exact_agreement_rate : float, default 0.0
+        Fraction of compared aligned pairs matching exactly on ``field_name``.
+    matched_count : int, default 0
+        Number of aligned pairs with matching attribute values.
+    total_compared : int, default 0
+        Total number of aligned pairs compared on ``field_name``.
+    residual_counts : dict of str to int, optional
+        Frequency counts of observed mismatch pairs (e.g., ``"asserted->attributed"``).
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    field_name: str
+    exact_agreement_rate: float = 0.0
+    matched_count: int = 0
+    total_compared: int = 0
+    residual_counts: dict[str, int] = Field(default_factory=dict)
+
+
+class AttributeAgreementMatrix(BaseModel):
+    """Pass-3 property-graph attribute fidelity matrix with aligned coverage recall.
+
+    Attributes
+    ----------
+    aligned_coverage_recall : float, default 0.0
+        Fraction of reference items covered by the underlying bipartite alignment.
+    node_fields : dict of str to AttributeFieldAgreement, optional
+        Per-attribute agreement breakdown across aligned node pairs.
+    edge_fields : dict of str to AttributeFieldAgreement, optional
+        Per-attribute agreement breakdown across aligned edge pairs.
+    overall_agreement : float, default 0.0
+        Aggregate attribute agreement across all compared node and edge fields.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    aligned_coverage_recall: float = 0.0
+    node_fields: dict[str, AttributeFieldAgreement] = Field(default_factory=dict)
+    edge_fields: dict[str, AttributeFieldAgreement] = Field(default_factory=dict)
+    overall_agreement: float = 0.0
+
+
 class GraphAlignment(BaseModel):
     """Canonical 1-to-1 bipartite correspondence shared across all evaluators and Studio.
 
@@ -239,8 +288,12 @@ class GraphAlignment(BaseModel):
         Pass-2a/2b graph-consistent edge and hyperedge correspondence entries.
     standalone_edge_alignments : tuple of EdgeAlignment, optional
         Standalone contextualized triple alignment entries (decoupled from node linking).
-    attribute_agreement : dict of str to float, optional
-        Pass-3 property-graph attribute agreement summary scores.
+    unthresholded_edge_alignments : tuple of EdgeAlignment, optional
+        Threshold-free optimal bipartite edge assignment for continuous Soft F1.
+    unthresholded_standalone_edge_alignments : tuple of EdgeAlignment, optional
+        Threshold-free standalone contextualized triple assignment for continuous Soft F1.
+    attribute_agreement : AttributeAgreementMatrix or None, optional
+        Pass-3 property-graph attribute agreement matrix with residuals and coverage recall.
     directionality_inversion_rate : float, default 0.0
         Fraction of predicted asymmetric edges matching a reversed reference edge.
     """
@@ -256,7 +309,9 @@ class GraphAlignment(BaseModel):
     node_alignments: tuple[NodeAlignment, ...] = ()
     edge_alignments: tuple[EdgeAlignment, ...] = ()
     standalone_edge_alignments: tuple[EdgeAlignment, ...] = ()
-    attribute_agreement: dict[str, float] = Field(default_factory=dict)
+    unthresholded_edge_alignments: tuple[EdgeAlignment, ...] = ()
+    unthresholded_standalone_edge_alignments: tuple[EdgeAlignment, ...] = ()
+    attribute_agreement: AttributeAgreementMatrix | None = None
     directionality_inversion_rate: float = 0.0
 
     def ref_id_for_pred(self, pred_id: str) -> str | None:
@@ -348,6 +403,42 @@ class GraphAlignment(BaseModel):
             and entry.status in _MATCHED_STATUSES
             for entry in self.edge_alignments
         )
+
+    def node_status_for_pred(self, pred_id: str) -> AlignmentStatus | None:
+        """Return the :class:`AlignmentStatus` recorded for ``pred_id``, if present.
+
+        Parameters
+        ----------
+        pred_id : str
+            Predicted node identifier.
+
+        Returns
+        -------
+        AlignmentStatus or None
+            Alignment classification status for ``pred_id``, or ``None`` if absent.
+        """
+        for entry in self.node_alignments:
+            if entry.pred_id == pred_id:
+                return entry.status
+        return None
+
+    def edge_status_for_pred(self, pred_edge_key: str) -> AlignmentStatus | None:
+        """Return the :class:`AlignmentStatus` recorded for ``pred_edge_key``, if present.
+
+        Parameters
+        ----------
+        pred_edge_key : str
+            Predicted edge or hyperedge key.
+
+        Returns
+        -------
+        AlignmentStatus or None
+            Alignment classification status for ``pred_edge_key``, or ``None`` if absent.
+        """
+        for entry in self.edge_alignments:
+            if entry.pred_edge_key == pred_edge_key:
+                return entry.status
+        return None
 
 
 class CostLatencyProfile(BaseModel):
@@ -466,6 +557,9 @@ class ConformalDecisionRecord(BaseModel):
         Canonical machine key of the pipeline stage emitting the decision.
     task_id : str
         Mondrian task identifier (e.g., ``"p2_linking"``, ``"p4_arc"``).
+    document_id : str or None, optional
+        Originating document/cluster identifier for document-cluster bootstrap
+        and 1-per-document Clopper-Pearson bounds.
     language : str or None, optional
         Mondrian language stratum code (e.g., ``"de"``, ``"en"``).
     item_id : str
@@ -493,6 +587,7 @@ class ConformalDecisionRecord(BaseModel):
     record_id: str
     phase_key: str
     task_id: str
+    document_id: str | None = None
     language: str | None = None
     item_id: str
     prediction_set: tuple[str, ...] = ()
@@ -1091,6 +1186,8 @@ class ScenarioSummary(BaseModel):
 __all__ = [
     "AlignmentStatus",
     "AnchoredAssertion",
+    "AttributeAgreementMatrix",
+    "AttributeFieldAgreement",
     "ConfidenceInterval",
     "ConformalDecisionRecord",
     "ConfusionMatrixResult",

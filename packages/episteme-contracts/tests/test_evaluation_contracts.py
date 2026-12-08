@@ -12,6 +12,8 @@ from episteme_contracts import (
     AnchoredAssertion,
     ArgumentGraphView,
     ArtifactReader,
+    AttributeAgreementMatrix,
+    AttributeFieldAgreement,
     CascadeView,
     ConfidenceInterval,
     ConformalDecisionRecord,
@@ -29,8 +31,10 @@ from episteme_contracts import (
     EvaluationStarted,
     Evaluator,
     EvaluatorSliceCompleted,
+    FormalSignatureLedger,
     GraphAligner,
     GraphAlignment,
+    GraphReader,
     GroundingView,
     KnowledgeGraphView,
     L1Chunk,
@@ -42,7 +46,9 @@ from episteme_contracts import (
     NodeAlignment,
     NoOpEventEmitter,
     PairedMetricDelta,
+    ProjectedTheorySubgraphQuery,
     ProvenanceBinding,
+    ReadOnlyArtifactEnvelope,
     ReasoningFaithfulnessMatrix,
     ReifiedInferenceView,
     RetrievalView,
@@ -63,6 +69,7 @@ from episteme_contracts import (
     TheoryNet,
     TheoryNetView,
     TheoryRelation,
+    TheorySubgraphQuery,
     UnsupervisedEvaluator,
     VerificationVerdictSummary,
     get_event_emitter,
@@ -95,6 +102,29 @@ def test_evaluation_models_are_frozen_and_support_higher_order_alignment() -> No
         polarity_concordant=True,
         status=AlignmentStatus.SOFT_MATCH,
     )
+    attr_matrix = AttributeAgreementMatrix(
+        aligned_coverage_recall=0.92,
+        node_fields={
+            "intensional_mode": AttributeFieldAgreement(
+                field_name="intensional_mode",
+                exact_agreement_rate=0.9,
+                matched_count=9,
+                total_compared=10,
+                residual_counts={"asserted->attributed": 1},
+            )
+        },
+        overall_agreement=0.9,
+    )
+    unthresholded_edge = EdgeAlignment(
+        pred_edge_key="e_soft",
+        ref_edge_key="ref_soft",
+        pred_premise_ids=("p_n1",),
+        pred_target_id="p_n2",
+        ref_premise_ids=("r_n1",),
+        ref_target_id="r_n2",
+        similarity=0.42,
+        status=AlignmentStatus.SOFT_MATCH,
+    )
     alignment = GraphAlignment(
         alignment_id="align-1",
         run_id="run-1",
@@ -103,15 +133,31 @@ def test_evaluation_models_are_frozen_and_support_higher_order_alignment() -> No
         aligner_fingerprint="fp-align",
         node_alignments=(node_align,),
         edge_alignments=(edge_align,),
+        unthresholded_edge_alignments=(unthresholded_edge,),
+        unthresholded_standalone_edge_alignments=(unthresholded_edge,),
+        attribute_agreement=attr_matrix,
     )
     assert alignment.ref_id_for_pred("p_n1") == "r_n1"
     assert alignment.pred_id_for_ref("r_n1") == "p_n1"
     assert alignment.is_matched_pred_node("p_n1") is True
     assert alignment.is_matched_pred_edge("e_undercut") is True
     assert alignment.is_matched_pred_edge("missing") is False
+    assert alignment.node_status_for_pred("p_n1") == AlignmentStatus.EXACT
+    assert alignment.node_status_for_pred("missing") is None
+    assert alignment.edge_status_for_pred("e_undercut") == AlignmentStatus.SOFT_MATCH
+    assert alignment.edge_status_for_pred("missing") is None
+    assert len(alignment.unthresholded_edge_alignments) == 1
+    assert len(alignment.unthresholded_standalone_edge_alignments) == 1
+    assert alignment.attribute_agreement is not None
+    assert alignment.attribute_agreement.aligned_coverage_recall == pytest.approx(0.92)
+
+    reloaded_align = GraphAlignment.model_validate_json(alignment.model_dump_json())
+    assert reloaded_align == alignment
 
     with pytest.raises(ValidationError):
         alignment.run_id = "mutated"  # type: ignore[misc]
+    with pytest.raises(ValidationError):
+        attr_matrix.overall_agreement = 0.0  # type: ignore[misc]
 
 
 def test_cost_latency_profile_from_usage_summary_separates_billed_and_cached() -> None:
@@ -246,6 +292,7 @@ def test_report_comparison_confusion_rubric_and_conformal_contracts() -> None:
         record_id="rec-1",
         phase_key="argument_mining",
         task_id="p4_arc",
+        document_id="doc-42",
         language="en",
         item_id="item-1",
         prediction_set=("SUPPORTS_ARG",),
@@ -254,6 +301,11 @@ def test_report_comparison_confusion_rubric_and_conformal_contracts() -> None:
         empirical_accuracy=0.95,
         fast_exit=True,
     )
+    reloaded_rec = ConformalDecisionRecord.model_validate_json(rec.model_dump_json())
+    assert reloaded_rec == rec
+    assert reloaded_rec.document_id == "doc-42"
+    with pytest.raises(ValidationError):
+        rec.document_id = "mutated"  # type: ignore[misc]
     ctx = RetrievedContext(
         query="What causes X?",
         serialized_context="A supports B.",
@@ -394,7 +446,9 @@ def test_role_view_and_eval_protocols_structural_subtyping() -> None:
         def fingerprint(self) -> str:
             return "ret-fp"
 
-        def retrieve_context(self, query: str, *, max_tokens: int) -> RetrievedContext:
+        async def retrieve_context(
+            self, query: str, *, max_tokens: int
+        ) -> RetrievedContext:
             return RetrievedContext(
                 query=query,
                 serialized_context="",
@@ -422,37 +476,180 @@ def test_role_view_and_eval_protocols_structural_subtyping() -> None:
         ) -> str:
             return "ok"
 
+    class _DummyManifestReader:
+        def read_manifest(self, run_id: str) -> RunManifest | None:
+            return None
+
+        def list_manifests(self) -> list[RunManifest]:
+            return []
+
+    class _DummyArtifactReader:
+        async def get_artifact(
+            self, artifact_id: str
+        ) -> ReadOnlyArtifactEnvelope | None:
+            return None
+
+        async def list_run_artifacts(
+            self, run_id: str
+        ) -> Sequence[ReadOnlyArtifactEnvelope]:
+            return []
+
+        async def list_conformal_decisions(
+            self, run_id: str
+        ) -> Sequence[ConformalDecisionRecord]:
+            return []
+
+    class _DummyGroundingView:
+        def documents(self) -> Sequence[L1Document]:
+            return ()
+
+        def chunks(self) -> Sequence[L1Chunk]:
+            return ()
+
+        def anchored_spans(self) -> Sequence[AnchoredAssertion]:
+            return ()
+
+    class _DummyKGView:
+        def entities(self) -> Sequence[L2Entity]:
+            return ()
+
+        def conceptions(self) -> Sequence[object]:
+            return ()
+
+        def triples(
+            self, scope: Literal["local", "global", "all"] = "all"
+        ) -> Sequence[L2Triple]:
+            return ()
+
+        def equivalence_clusters(self) -> Mapping[str, frozenset[str]]:
+            return {}
+
+    class _DummyArgView:
+        def atoms(self) -> Sequence[TheoryAtom]:
+            return ()
+
+        def relations(self) -> Sequence[TheoryRelation]:
+            return ()
+
+        def reified_inferences(self) -> Sequence[ReifiedInferenceView]:
+            return ()
+
+        def atoms_by_perspective(self, perspective: str) -> Sequence[TheoryAtom]:
+            return ()
+
+        def fusion_clusters(self) -> Mapping[str, frozenset[str]]:
+            return {}
+
+    class _DummyTheoryNetView:
+        def theory_net(self) -> TheoryNet:
+            return TheoryNet()
+
+        def subgraph_query(self) -> TheorySubgraphQuery:
+            return ProjectedTheorySubgraphQuery()
+
+        def enrichments(self) -> Sequence[TenabilitySummary]:
+            return ()
+
+    class _DummyCascadeView:
+        def conformal_records(
+            self, stage_key: str | None = None
+        ) -> Sequence[ConformalDecisionRecord]:
+            return ()
+
+        def verification_verdicts(self) -> Sequence[VerificationVerdictSummary]:
+            return ()
+
+        def signature_ledger(self) -> FormalSignatureLedger | None:
+            return None
+
+        def operationalized_scenarios(self) -> Sequence[ScenarioSummary]:
+            return ()
+
+    class _DummyRetrievalView:
+        def graph_reader(self) -> GraphReader:
+            raise NotImplementedError
+
+        def cost_profile(self) -> CostLatencyProfile:
+            return CostLatencyProfile()
+
+    class _DummyTrajectoryView:
+        def epoch_snapshots(self) -> Sequence[TheoryNetView]:
+            return ()
+
+        def cost_profile(self) -> CostLatencyProfile:
+            return CostLatencyProfile()
+
+    class _DummyAligner:
+        domain = EvaluationDomain.KNOWLEDGE_GRAPH
+
+        def fingerprint(self) -> str:
+            return "al-fp"
+
+        async def align(
+            self,
+            predicted: KnowledgeGraphView,
+            reference: KnowledgeGraphView,
+            *,
+            run_id: str = "",
+            dataset_id: str = "",
+        ) -> GraphAlignment:
+            return GraphAlignment(
+                alignment_id="a1",
+                run_id=run_id,
+                dataset_id=dataset_id,
+                domain=self.domain,
+                aligner_fingerprint=self.fingerprint(),
+            )
+
+    class _DummyEvaluator:
+        name = "dummy_eval"
+        domain = EvaluationDomain.KNOWLEDGE_GRAPH
+
+        def fingerprint(self) -> str:
+            return "ev-fp"
+
+        async def evaluate(
+            self,
+            predicted: KnowledgeGraphView,
+            reference: KnowledgeGraphView,
+            *,
+            alignment: GraphAlignment | None = None,
+        ) -> EvaluationSliceResult:
+            return EvaluationSliceResult(
+                evaluator_name=self.name,
+                evaluator_fingerprint=self.fingerprint(),
+                domain=self.domain,
+            )
+
+    class _DummyUnsupEvaluator:
+        name = "dummy_unsup"
+        domain = EvaluationDomain.THEORY_NET
+
+        def fingerprint(self) -> str:
+            return "un-fp"
+
+        def evaluate_unsupervised(
+            self, predicted: TheoryNetView
+        ) -> EvaluationSliceResult:
+            return EvaluationSliceResult(
+                evaluator_name=self.name,
+                evaluator_fingerprint=self.fingerprint(),
+                domain=self.domain,
+            )
+
     assert isinstance(_DummyNLI(), NLIVerifier)
     assert isinstance(_DummyRetriever(), ContextRetriever)
     assert isinstance(_DummyLLM(), StructuredPredictable)
     assert isinstance(_DummyLLM(), StructuredLLM)
-
-    for proto in (
-        RunManifestReader,
-        ArtifactReader,
-        GroundingView,
-        KnowledgeGraphView,
-        ArgumentGraphView,
-        TheoryNetView,
-        CascadeView,
-        RetrievalView,
-        TemporalTrajectoryView,
-        GraphAligner,
-        Evaluator,
-        UnsupervisedEvaluator,
-        AnchoredAssertion,
-        ReifiedInferenceView,
-        TenabilitySummary,
-        VerificationVerdictSummary,
-        ScenarioSummary,
-        L1Document,
-        L1Chunk,
-        L2Entity,
-        L2Triple,
-        TheoryAtom,
-        TheoryRelation,
-        TheoryNet,
-        Mapping,
-        Literal,
-    ):
-        assert proto is not None
+    assert isinstance(_DummyManifestReader(), RunManifestReader)
+    assert isinstance(_DummyArtifactReader(), ArtifactReader)
+    assert isinstance(_DummyGroundingView(), GroundingView)
+    assert isinstance(_DummyKGView(), KnowledgeGraphView)
+    assert isinstance(_DummyArgView(), ArgumentGraphView)
+    assert isinstance(_DummyTheoryNetView(), TheoryNetView)
+    assert isinstance(_DummyCascadeView(), CascadeView)
+    assert isinstance(_DummyRetrievalView(), RetrievalView)
+    assert isinstance(_DummyTrajectoryView(), TemporalTrajectoryView)
+    assert isinstance(_DummyAligner(), GraphAligner)
+    assert isinstance(_DummyEvaluator(), Evaluator)
+    assert isinstance(_DummyUnsupEvaluator(), UnsupervisedEvaluator)

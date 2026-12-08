@@ -11,6 +11,7 @@ from typing import Any, TypeVar
 from episteme_contracts.fingerprint import Fingerprintable, stable_fingerprint
 from pydantic import BaseModel
 
+from episteme_pipeline.llm.metadata import LLMResponseMetadataExtractor
 from episteme_pipeline.llm.structured import StructuredLLM
 from episteme_pipeline.prompts.models import StructuredPromptBundle
 from episteme_pipeline.runs.fingerprints import fingerprint_method
@@ -55,6 +56,10 @@ class DiskCachedStructuredLLM(StructuredLLM):
         except AttributeError:
             self._llm_method = base_llm
         self._method_fp = fingerprint_method(self._llm_method) or "unknown_llm"
+        resolved_name = LLMResponseMetadataExtractor.extract_model_name(
+            self._llm_method, default=""
+        )
+        self._model_name: str = resolved_name or self._method_fp
 
     def fingerprint(self) -> dict[str, Any]:
         """Return deterministic disk-cached structured LLM configuration.
@@ -145,7 +150,7 @@ class DiskCachedStructuredLLM(StructuredLLM):
                 rendered_prompt = self._render_prompt_text(prompt, prompt_args)
                 get_event_emitter().emit(
                     LLMGenerationCompleted(
-                        model_name=self._method_fp,
+                        model_name=self._model_name,
                         prompt=rendered_prompt,
                         output_text=text_result,
                         output_json=None,
@@ -254,7 +259,7 @@ class DiskCachedStructuredLLM(StructuredLLM):
                 rendered_prompt = self._render_prompt_text(prompt, prompt_args)
                 get_event_emitter().emit(
                     LLMGenerationCompleted(
-                        model_name=self._method_fp,
+                        model_name=self._model_name,
                         prompt=rendered_prompt,
                         output_text=json.dumps(data, ensure_ascii=False),
                         output_json=data,

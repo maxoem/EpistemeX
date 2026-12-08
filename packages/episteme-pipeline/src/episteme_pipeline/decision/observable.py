@@ -105,6 +105,7 @@ class ObservableDecisionEngine:
         self,
         *,
         task_id: str,
+        document_id: str | None = None,
         language: str | None,
         item_id: str,
         prediction_set: list[str] | None,
@@ -115,11 +116,13 @@ class ObservableDecisionEngine:
     ) -> None:
         """Append a :class:`ConformalDecisionRecord` for offline ``CascadeView`` hydration."""
         pred_tuple = tuple(str(v) for v in (prediction_set or ()))
-        is_fast_exit = len(pred_tuple) == 1 and not audited
-        escalated = len(pred_tuple) != 1 or audited
+        is_singleton = len(pred_tuple) == 1
+        effective_audited = bool(audited) and is_singleton
+        is_fast_exit = is_singleton and not effective_audited
+        escalated = (not is_singleton) or effective_audited
         propensity = (
             float(self.stochastic_audit_rate)
-            if (audited and self.stochastic_audit_rate > 0.0)
+            if (effective_audited and self.stochastic_audit_rate > 0.0)
             else 1.0
         )
         phase_key = self.active_phase_key or task_id
@@ -128,6 +131,7 @@ class ObservableDecisionEngine:
                 record_id=f"{phase_key}:{task_id}:{len(self.recorded_decision_records) + 1}",
                 phase_key=phase_key,
                 task_id=task_id,
+                document_id=document_id,
                 language=language,
                 item_id=item_id,
                 prediction_set=pred_tuple,
@@ -135,7 +139,7 @@ class ObservableDecisionEngine:
                 class_probability=float(class_probability),
                 empirical_accuracy=float(empirical_accuracy),
                 fast_exit=is_fast_exit,
-                audited=bool(audited),
+                audited=effective_audited,
                 propensity_score=propensity,
                 escalated_to_system2=escalated,
             )
@@ -305,6 +309,8 @@ class ObservableDecisionEngine:
         self,
         state: str | dict[str, Any] | list[Any],
         question: str,
+        *,
+        document_id: str | None = None,
     ) -> DecisionNoulResult:
         """Evaluate a binary yes/no statement with latency and event tracking.
 
@@ -314,6 +320,8 @@ class ObservableDecisionEngine:
             Structured state payload.
         question : str
             Binary proposition or decision question to evaluate.
+        document_id : str or None, optional
+            Originating document/cluster identifier for conformal clustering.
 
         Returns
         -------
@@ -347,11 +355,13 @@ class ObservableDecisionEngine:
         )
         if not tokens_saved:
             tokens_saved = (char_count // 4) + (len(question) // 4) + 30
+        noul_pred_set = ["true" if result.passed else "false"]
         self._record_decision(
             task_id=self._resolve_task_id("noul") or "noul",
+            document_id=document_id,
             language=self.language,
             item_id=state_hash,
-            prediction_set=["true" if result.passed else "false"],
+            prediction_set=noul_pred_set,
             selected_value=str(result.passed),
             class_probability=result.probability,
             empirical_accuracy=result.empirical_accuracy,
@@ -378,7 +388,7 @@ class ObservableDecisionEngine:
                         "true": result.probability,
                         "false": max(0.0, 1.0 - result.probability),
                     },
-                    prediction_set=None,
+                    prediction_set=noul_pred_set,
                     is_stochastic_audit=is_audit,
                     duration_seconds=duration,
                     tokens_saved_estimate=tokens_saved,
@@ -398,6 +408,7 @@ class ObservableDecisionEngine:
         *,
         task_id: str | None = None,
         language: str | None = None,
+        document_id: str | None = None,
     ) -> DecisionScore:
         """Evaluate a categorical choice with latency and event tracking.
 
@@ -415,6 +426,8 @@ class ObservableDecisionEngine:
             Optional Mondrian task identifier override.
         language : str or None, optional
             Optional Mondrian language code override ('de', 'en').
+        document_id : str or None, optional
+            Originating document/cluster identifier for conformal clustering.
 
         Returns
         -------
@@ -464,12 +477,20 @@ class ObservableDecisionEngine:
         if result.prediction_set is not None:
             self._record_prediction_set(result.prediction_set)
 
-        is_audit = self._should_audit(state_hash, effective_task_id or "choice")
+        is_singleton = (
+            result.prediction_set is not None and len(result.prediction_set) == 1
+        )
+        is_audit = (
+            self._should_audit(state_hash, effective_task_id or "choice")
+            if is_singleton
+            else False
+        )
         tokens_saved = result.tokens_saved_estimate or (
             (char_count // 4) + (len(question) // 4) + (len(options) * 8) + 50
         )
         self._record_decision(
             task_id=effective_task_id or "choice",
+            document_id=document_id,
             language=effective_language,
             item_id=state_hash,
             prediction_set=result.prediction_set,
@@ -520,6 +541,7 @@ class ObservableDecisionEngine:
         *,
         task_id: str | None = None,
         language: str | None = None,
+        document_id: str | None = None,
     ) -> DecisionScore:
         """Evaluate an ordered scale or score with latency and event tracking.
 
@@ -537,6 +559,8 @@ class ObservableDecisionEngine:
             Optional Mondrian task identifier override.
         language : str or None, optional
             Optional Mondrian language code override ('de', 'en').
+        document_id : str or None, optional
+            Originating document/cluster identifier for conformal clustering.
 
         Returns
         -------
@@ -583,12 +607,20 @@ class ObservableDecisionEngine:
         if result.prediction_set is not None:
             self._record_prediction_set(result.prediction_set)
 
-        is_audit = self._should_audit(state_hash, effective_task_id or "score")
+        is_singleton = (
+            result.prediction_set is not None and len(result.prediction_set) == 1
+        )
+        is_audit = (
+            self._should_audit(state_hash, effective_task_id or "score")
+            if is_singleton
+            else False
+        )
         tokens_saved = result.tokens_saved_estimate or (
             (char_count // 4) + (len(question) // 4) + (len(levels) * 4) + 40
         )
         self._record_decision(
             task_id=effective_task_id or "score",
+            document_id=document_id,
             language=effective_language,
             item_id=state_hash,
             prediction_set=result.prediction_set,

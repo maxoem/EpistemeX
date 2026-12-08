@@ -512,12 +512,15 @@ class UsageTelemetryObserver(FingerprintExcluded, EventObserver):
             self.total_decisions += 1
             self.tokens_saved_estimate += int(event.tokens_saved_estimate)
             pred_set = tuple(str(v) for v in (event.prediction_set or ()))
-            is_fast_exit = len(pred_set) == 1 and not event.is_stochastic_audit
+            is_singleton = len(pred_set) == 1
+            effective_audited = bool(event.is_stochastic_audit) and is_singleton
+            is_fast_exit = is_singleton and not effective_audited
+            is_escalated = (not is_singleton) or effective_audited
             if is_fast_exit:
                 self.fast_exit_count += 1
-            if event.is_stochastic_audit:
+            if effective_audited:
                 self.audited_count += 1
-            if len(pred_set) > 1 or event.is_stochastic_audit:
+            if is_escalated:
                 self.escalated_count += 1
             phase_key = event.phase or "unknown"
             self._decision_records.append(
@@ -535,10 +538,8 @@ class UsageTelemetryObserver(FingerprintExcluded, EventObserver):
                     class_probability=float(event.class_probability),
                     empirical_accuracy=float(event.empirical_accuracy),
                     fast_exit=is_fast_exit,
-                    audited=bool(event.is_stochastic_audit),
-                    escalated_to_system2=(
-                        len(pred_set) > 1 or bool(event.is_stochastic_audit)
-                    ),
+                    audited=effective_audited,
+                    escalated_to_system2=is_escalated,
                 )
             )
 

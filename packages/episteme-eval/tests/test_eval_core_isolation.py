@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import builtins
 import importlib
+import subprocess
 import sys
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -48,3 +50,56 @@ def test_episteme_eval_core_imports_without_episteme_pipeline(
     assert hasattr(contracts_proj, "ArtifactStateProjector")
     assert callable(metrics_sim.l2_normalize)
     assert callable(metrics_grounding.compute_theory_graph_z1_grounding)
+
+
+def test_episteme_eval_core_subprocess_isolation() -> None:
+    """Verify episteme-eval core imports cleanly in a fresh subprocess with pipeline/DB/LLM blocked."""
+    eval_pkg = importlib.import_module("episteme_eval")
+    eval_src = Path(eval_pkg.__file__).resolve().parents[1]
+    script = f"""
+import importlib.abc
+import sys
+
+FORBIDDEN = {{
+    "episteme_pipeline",
+    "episteme_studio",
+    "neo4j",
+    "langfuse",
+    "llama_index",
+    "torch",
+    "transformers",
+}}
+
+class _Blocker(importlib.abc.MetaPathFinder):
+    def find_spec(self, fullname, path=None, target=None):
+        root = fullname.split(".")[0]
+        if root in FORBIDDEN:
+            raise ImportError(f"Blocked forbidden import: {{fullname}}")
+        return None
+
+sys.meta_path.insert(0, _Blocker())
+sys.path.insert(0, {str(eval_src)!r})
+
+import episteme_eval
+import episteme_eval.cli
+import episteme_contracts.evaluation
+import episteme_contracts.protocols.evaluation
+import episteme_contracts.events_bus
+import episteme_contracts.artifact_projection
+import epistemetrics.core.similarity
+import epistemetrics.epistemic.grounding
+
+assert episteme_eval.__version__ == "0.1.0"
+assert episteme_eval.cli.main([]) == 0
+leaked = FORBIDDEN.intersection({{m.split(".")[0] for m in sys.modules}})
+assert not leaked, f"Forbidden modules loaded: {{leaked}}"
+"""
+    proc = subprocess.run(
+        [sys.executable, "-c", script],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 0, (
+        f"Subprocess isolation failed:\nSTDOUT:{proc.stdout}\nSTDERR:{proc.stderr}"
+    )

@@ -27,6 +27,7 @@ from episteme_pipeline.events import (
     use_event_emitter,
 )
 from episteme_pipeline.llm.cache import DiskCachedStructuredLLM
+from episteme_pipeline.pipeline import Pipeline
 from episteme_pipeline.protocols.phase_runner import PhaseRunner
 from episteme_pipeline.runs.persistence import InMemoryRunManifestStore
 from episteme_pipeline.runtime.execution_engine import ArtifactExecutionEngine
@@ -41,6 +42,8 @@ class _DummyStructuredOut(BaseModel):
 
 
 class _StubBaseLLM:
+    model_name = "gpt-4o-mini"
+
     def __init__(self) -> None:
         self.calls = 0
 
@@ -342,3 +345,182 @@ async def test_in_memory_stores_and_conformal_decision_persistence(
     await json_store.write_conformal_decisions("run-disk-1", [rec])
     loaded = await json_store.list_conformal_decisions("run-disk-1")
     assert loaded == [rec]
+
+
+@pytest.mark.asyncio
+async def test_hundred_percent_cached_run_computes_cost_and_model_pricing(
+    tmp_path: Path,
+) -> None:
+    """Verify a fresh UsageTelemetryObserver on a 100%-cached run still prices tokens using model_name."""
+    stub = _StubBaseLLM()
+    cached_llm = DiskCachedStructuredLLM(stub, cache_dir=tmp_path / "llm_cache")
+    await cached_llm.predict_structured(_DummyStructuredOut, "Prompt: {x}", x="cached")
+    assert stub.calls == 1
+
+    fresh_obs = UsageTelemetryObserver()
+    emitter = SimpleEventEmitter()
+    emitter.register_observer(fresh_obs)
+
+    with use_event_emitter(emitter):
+        await cached_llm.predict_structured(
+            _DummyStructuredOut, "Prompt: {x}", x="cached"
+        )
+
+    assert stub.calls == 1
+    summary = fresh_obs.build_usage_summary()
+    assert summary.cached_llm_hits == 1
+    assert summary.billed_prompt_tokens == 0
+    assert summary.cached_prompt_tokens > 0
+    assert summary.estimated_billed_cost_usd == 0.0
+    assert summary.estimated_total_cost_usd > 0.0
+    assert "gpt-4o-mini" in summary.model_pricing_metadata
+    assert all(len(k) < 64 for k in summary.model_pricing_metadata)
+
+
+@pytest.mark.asyncio
+async def test_conformal_propensity_non_singleton_empty_set_and_document_id(
+    tmp_path: Path,
+) -> None:
+    """Verify non-singleton propensity=1.0, empty-set escalation, and document_id propagation."""
+
+    class _MixedSetEngine:
+        name = "mixed_jev"
+
+        async def evaluate_noul(
+            self, state: str | dict[str, Any] | list[Any], question: str
+        ) -> DecisionNoulResult:
+            return DecisionNoulResult(
+                passed=True, probability=0.9, empirical_accuracy=0.9
+            )
+
+        async def evaluate_choice(
+            self,
+            state: str | dict[str, Any] | list[Any],
+            question: str,
+            options: list[str] | dict[str, str],
+            alpha: float | None = None,
+        ) -> DecisionScore:
+            return DecisionScore(
+                selected_option="A",
+                class_probability=0.5,
+                empirical_accuracy=0.5,
+                probabilities={"A": 0.5, "B": 0.5},
+                prediction_set=["A", "B"],
+            )
+
+        async def evaluate_score(
+            self,
+            state: str | dict[str, Any] | list[Any],
+            question: str,
+            levels: list[int | str],
+        ) -> DecisionScore:
+            return DecisionScore(
+                selected_option="1",
+                class_probability=0.1,
+                empirical_accuracy=0.1,
+                probabilities={"1": 0.1},
+                prediction_set=[],
+            )
+
+    obs = UsageTelemetryObserver()
+    emitter = SimpleEventEmitter()
+    emitter.register_observer(obs)
+
+    engine = ObservableDecisionEngine(
+        inner=_MixedSetEngine(),
+        stochastic_audit_rate=0.5,
+        seed=42,
+        task_id="p4_arc",
+        language="en",
+    )
+
+    with use_event_emitter(emitter):
+        for idx in range(6):
+            await engine.evaluate_choice(
+                {"idx": idx},
+                "Select stance",
+                ["A", "B"],
+                document_id=f"doc-{idx}",
+            )
+        await engine.evaluate_score(
+            {"ood": True},
+            "Rate",
+            [1, 2],
+            document_id="doc-ood",
+        )
+
+    records = engine.consume_decision_records()
+    ambiguous_recs = [r for r in records if len(r.prediction_set) == 2]
+    assert len(ambiguous_recs) == 6
+    for idx, rec in enumerate(ambiguous_recs):
+        assert rec.audited is False
+        assert rec.fast_exit is False
+        assert rec.escalated_to_system2 is True
+        assert rec.propensity_score == pytest.approx(1.0)
+        assert rec.document_id == f"doc-{idx}"
+
+    empty_rec = records[-1]
+    assert empty_rec.prediction_set == ()
+    assert empty_rec.audited is False
+    assert empty_rec.fast_exit is False
+    assert empty_rec.escalated_to_system2 is True
+    assert empty_rec.propensity_score == pytest.approx(1.0)
+    assert empty_rec.document_id == "doc-ood"
+
+    obs_records = obs.get_conformal_decision_records()
+    assert len(obs_records) == 7
+    assert obs_records[-1].prediction_set == ()
+    assert obs_records[-1].escalated_to_system2 is True
+
+    json_store = JsonArtifactStore(tmp_path / "doc_id_artifacts")
+    await json_store.write_conformal_decisions("run-doc-id", records)
+    reloaded = await json_store.list_conformal_decisions("run-doc-id")
+    assert reloaded == records
+
+
+def test_pipeline_builder_with_storage_injects_stores_and_usage_observer(
+    tmp_path: Path,
+) -> None:
+    """Verify Pipeline.builder().with_storage(...) wires manifest/artifact stores and UsageTelemetryObserver."""
+    config = PipelineConfig(quality_gates=QualityGatesConfig(enabled=False))
+    config.execution.runs_dir = str(tmp_path / "runs")
+    config.execution.artifacts_dir = str(tmp_path / "artifacts")
+
+    class _DummyEmbedder:
+        async def aget_text_embedding(self, text: str) -> list[float]:
+            return [1.0, 0.0]
+
+        async def aget_text_embedding_batch(
+            self, texts: list[str]
+        ) -> list[list[float]]:
+            return [[1.0, 0.0] for _ in texts]
+
+    class _DummyReranker:
+        def fingerprint(self) -> str:
+            return "reranker-fp"
+
+        async def score_relation(self, *args: Any, **kwargs: Any) -> float:
+            return 0.5
+
+    manifest_store = InMemoryRunManifestStore()
+    artifact_store = InMemoryArtifactStore()
+    pipeline = (
+        Pipeline.builder(
+            config=config,
+            models=ModelPorts(
+                llm=_StubBaseLLM(),
+                embedding_model=_DummyEmbedder(),
+                relation_reranker=_DummyReranker(),
+            ),
+        )
+        .with_storage(
+            StoragePorts(
+                manifest_store=manifest_store,
+                artifact_store=artifact_store,
+            )
+        )
+        .build()
+    )
+    assert pipeline.manifest_store is manifest_store
+    assert pipeline.artifact_store is artifact_store
+    assert isinstance(pipeline.engine.usage_observer, UsageTelemetryObserver)

@@ -31,6 +31,7 @@ from episteme_contracts.domain import (
     L1Document,
     L2Entity,
     L2Triple,
+    TextAnchor,
     TheoryAtom,
     TheoryRelation,
 )
@@ -65,7 +66,7 @@ def test_bidirectional_codecs_round_trip_losslessly() -> None:
         chapter_count=3,
         chunk_count=10,
     )
-    assert DocumentCodec.to_domain(DocumentCodec.to_payload(doc)).id == "d1"
+    assert DocumentCodec.to_domain(DocumentCodec.to_payload(doc)) == doc
 
     chunk = L1Chunk(
         id="c1",
@@ -73,6 +74,12 @@ def test_bidirectional_codecs_round_trip_losslessly() -> None:
         source_doc_id="d1",
         sequence_index=0,
         token_count=7,
+        text_anchor=TextAnchor(
+            source_doc_id="d1",
+            table_id="tbl-1",
+            table_row=2,
+            table_col=3,
+        ),
     )
     assert ChunkCodec.to_domain(ChunkCodec.to_payload(chunk)) == chunk
 
@@ -125,10 +132,14 @@ def test_bidirectional_codecs_round_trip_losslessly() -> None:
         source_chunk_id="c1",
         entity_ids=["e1"],
         modal_prior=0.85,
+        text_anchor=TextAnchor(
+            source_doc_id="d1",
+            table_id="tbl-1",
+            table_row=1,
+            table_col=0,
+        ),
     )
-    assert (
-        TheoryAtomCodec.to_domain(TheoryAtomCodec.to_payload(atom)).modal_prior == 0.85
-    )
+    assert TheoryAtomCodec.to_domain(TheoryAtomCodec.to_payload(atom)) == atom
 
     rel = TheoryRelation(
         id="r1",
@@ -139,7 +150,7 @@ def test_bidirectional_codecs_round_trip_losslessly() -> None:
         confidence=0.9,
         scope="global",
     )
-    assert TheoryRelationCodec.to_domain(TheoryRelationCodec.to_payload(rel)).id == "r1"
+    assert TheoryRelationCodec.to_domain(TheoryRelationCodec.to_payload(rel)) == rel
 
     deficit = EpistemicDeficit(
         deficit_id="def-1",
