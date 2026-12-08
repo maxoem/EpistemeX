@@ -10,6 +10,7 @@ import logging
 from typing import Any
 
 from episteme_contracts.events import (
+    AlignmentCompleted,
     ChunksGenerated,
     ComponentCompleted,
     ComponentStarted,
@@ -23,6 +24,8 @@ from episteme_contracts.events import (
     EpistemicDeficitDetected,
     EvaluationCompleted,
     EvaluationScoreLogged,
+    EvaluationStarted,
+    EvaluatorSliceCompleted,
     FusionDecisionMade,
     LLMDurationMeasured,
     LLMGenerationCompleted,
@@ -119,7 +122,16 @@ class LangfuseObserver(EventObserver):
                 event, (DecisionEvaluationCompleted, DecisionGatingTriggered)
             ):
                 self._handle_decision_event(event, trace_context_arg)
-            elif isinstance(event, (EvaluationCompleted, EvaluationScoreLogged)):
+            elif isinstance(
+                event,
+                (
+                    EvaluationStarted,
+                    AlignmentCompleted,
+                    EvaluatorSliceCompleted,
+                    EvaluationCompleted,
+                    EvaluationScoreLogged,
+                ),
+            ):
                 self._handle_evaluation_event(event, trace_id, trace_context_arg)
             elif isinstance(event, LLMDurationMeasured):
                 # Handled via LLMGenerationCompleted with full token and prompt metadata
@@ -480,12 +492,83 @@ class LangfuseObserver(EventObserver):
 
     def _handle_evaluation_event(
         self,
-        event: EvaluationCompleted | EvaluationScoreLogged,
+        event: (
+            EvaluationStarted
+            | AlignmentCompleted
+            | EvaluatorSliceCompleted
+            | EvaluationCompleted
+            | EvaluationScoreLogged
+        ),
         trace_id: str | None,
         trace_context: dict[str, str] | None,
     ) -> None:
-        """Handle evaluation metrics and score publishing."""
-        if isinstance(event, EvaluationScoreLogged):
+        """Handle evaluation lifecycle events and score publishing."""
+        if isinstance(event, EvaluationStarted):
+            observation = self.client.start_observation(
+                as_type="span",
+                name=f"evaluation.{event.evaluation_id}.start",
+                trace_context=trace_context,
+                input={
+                    "evaluation_id": event.evaluation_id,
+                    "run_id": event.run_id,
+                    "dataset_id": event.dataset_id,
+                    "domains": event.domains,
+                    "evaluator_names": event.evaluator_names,
+                },
+            )
+            observation.end()
+
+        elif isinstance(event, AlignmentCompleted):
+            observation = self.client.start_observation(
+                as_type="span",
+                name=f"eval.alignment.{event.domain}",
+                trace_context=trace_context,
+                input={
+                    "alignment_id": event.alignment_id,
+                    "run_id": event.run_id,
+                    "dataset_id": event.dataset_id,
+                    "aligner_fingerprint": event.aligner_fingerprint,
+                },
+                output={
+                    "matched_nodes": event.matched_nodes,
+                    "matched_edges": event.matched_edges,
+                    "duration_seconds": event.duration_seconds,
+                    "cache_hit": event.cache_hit,
+                },
+            )
+            observation.end()
+
+        elif isinstance(event, EvaluatorSliceCompleted):
+            try:
+                create_score = self.client.create_score
+            except AttributeError:
+                create_score = None
+            if callable(create_score) and trace_id:
+                for metric_name, score_val in event.metrics.items():
+                    create_score(
+                        trace_id=trace_id,
+                        name=f"{event.domain}.{event.slice_name}.{metric_name}",
+                        value=float(score_val),
+                        comment=f"Evaluator: {event.evaluator_name}",
+                    )
+            observation = self.client.start_observation(
+                as_type="span",
+                name=f"eval.slice.{event.evaluator_name}.{event.slice_name}",
+                trace_context=trace_context,
+                input={
+                    "evaluation_id": event.evaluation_id,
+                    "domain": event.domain,
+                    "slice_name": event.slice_name,
+                    "evaluator_fingerprint": event.evaluator_fingerprint,
+                },
+                output={
+                    "metrics": event.metrics,
+                    "duration_seconds": event.duration_seconds,
+                },
+            )
+            observation.end()
+
+        elif isinstance(event, EvaluationScoreLogged):
             try:
                 create_score = self.client.create_score
             except AttributeError:

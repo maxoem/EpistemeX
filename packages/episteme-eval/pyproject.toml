@@ -7,7 +7,7 @@ where = ["src"]
 include = ["episteme_eval*"]
 
 [tool.setuptools.package-data]
-episteme_eval = ["py.typed"]
+episteme_eval = ["py.typed", "alignment/fixtures/*.json"]
 
 [project]
 name = "episteme-eval"

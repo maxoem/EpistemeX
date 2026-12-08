@@ -13,7 +13,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from episteme_contracts.domain import TextAnchor
+from episteme_contracts.domain import L2Triple, TextAnchor
 from episteme_contracts.runs import RunUsageSummary
 
 
@@ -153,6 +153,25 @@ class NodeAlignment(BaseModel):
     component_breakdown: dict[str, float] = Field(default_factory=dict)
 
 
+def l2_triple_edge_key(triple: L2Triple) -> str:
+    """Return canonical deterministic edge key for an :class:`L2Triple`.
+
+    Parameters
+    ----------
+    triple : L2Triple
+        Layer-2 triple whose scope, endpoints, and predicate identify the edge.
+
+    Returns
+    -------
+    str
+        Canonical edge key string ``l2::<scope>::<subject>::<PREDICATE>::<object>``.
+    """
+    return (
+        f"l2::{triple.scope}::{triple.subject_id}::"
+        f"{triple.predicate.strip().upper()}::{triple.object_id}"
+    )
+
+
 class EdgeAlignment(BaseModel):
     """Higher-order predicted-to-reference edge or hyperedge correspondence entry.
 
@@ -184,6 +203,8 @@ class EdgeAlignment(BaseModel):
         Pairwise similarity score in ``[0.0, 1.0]``.
     polarity_concordant : bool or None, optional
         Whether predicted and reference epistemic polarities agree.
+    scope : {"local", "global"} or None, optional
+        Optional Layer-2/Layer-3 triple scope (``"local"`` or ``"global"``).
     status : AlignmentStatus
         Alignment classification status.
     grounding_status : {"grounded", "ungrounded", "unchecked"}, default "unchecked"
@@ -203,6 +224,7 @@ class EdgeAlignment(BaseModel):
     ref_relation: str | None = None
     similarity: float = 0.0
     polarity_concordant: bool | None = None
+    scope: Literal["local", "global"] | None = None
     status: AlignmentStatus
     grounding_status: Literal["grounded", "ungrounded", "unchecked"] = "unchecked"
 
@@ -296,6 +318,9 @@ class GraphAlignment(BaseModel):
         Pass-3 property-graph attribute agreement matrix with residuals and coverage recall.
     directionality_inversion_rate : float, default 0.0
         Fraction of predicted asymmetric edges matching a reversed reference edge.
+    edge_key_aliases : dict of str to str, optional
+        Mapping from deduplicated mirror or 2-hop constituent edge keys to
+        their canonical ``pred_edge_key`` in ``edge_alignments``.
     """
 
     model_config = ConfigDict(frozen=True)
@@ -313,6 +338,7 @@ class GraphAlignment(BaseModel):
     unthresholded_standalone_edge_alignments: tuple[EdgeAlignment, ...] = ()
     attribute_agreement: AttributeAgreementMatrix | None = None
     directionality_inversion_rate: float = 0.0
+    edge_key_aliases: dict[str, str] = Field(default_factory=dict)
 
     def ref_id_for_pred(self, pred_id: str) -> str | None:
         """Return the matched reference node ID for ``pred_id``, if matched.
@@ -390,15 +416,16 @@ class GraphAlignment(BaseModel):
         Parameters
         ----------
         pred_edge_key : str
-            Predicted edge or hyperedge key.
+            Predicted edge or hyperedge key (or deduplicated/2-hop alias key).
 
         Returns
         -------
         bool
-            ``True`` when ``pred_edge_key`` has a matched alignment status.
+            ``True`` when ``pred_edge_key`` (or its canonical alias) has a matched alignment status.
         """
+        resolved_key = self.edge_key_aliases.get(pred_edge_key, pred_edge_key)
         return any(
-            entry.pred_edge_key == pred_edge_key
+            entry.pred_edge_key == resolved_key
             and entry.ref_edge_key is not None
             and entry.status in _MATCHED_STATUSES
             for entry in self.edge_alignments
@@ -428,15 +455,16 @@ class GraphAlignment(BaseModel):
         Parameters
         ----------
         pred_edge_key : str
-            Predicted edge or hyperedge key.
+            Predicted edge or hyperedge key (or deduplicated/2-hop alias key).
 
         Returns
         -------
         AlignmentStatus or None
             Alignment classification status for ``pred_edge_key``, or ``None`` if absent.
         """
+        resolved_key = self.edge_key_aliases.get(pred_edge_key, pred_edge_key)
         for entry in self.edge_alignments:
-            if entry.pred_edge_key == pred_edge_key:
+            if entry.pred_edge_key == resolved_key:
                 return entry.status
         return None
 
@@ -1215,4 +1243,5 @@ __all__ = [
     "ScenarioSummary",
     "TenabilitySummary",
     "VerificationVerdictSummary",
+    "l2_triple_edge_key",
 ]

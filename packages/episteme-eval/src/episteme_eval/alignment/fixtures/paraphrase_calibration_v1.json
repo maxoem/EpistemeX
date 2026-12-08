@@ -1,0 +1,350 @@
+{
+  "version": "1.0.0",
+  "description": "Topic-disjoint paraphrase vs. non-paraphrase calibration fixture for ROC-AUC threshold tuning (Haurel et al., 2026). Domains are disjoint from physics, philosophy, and SciERC/Re-DocRED test benchmarks.",
+  "topics": [
+    "molecular_biology",
+    "macroeconomics",
+    "geomorphology",
+    "constitutional_law"
+  ],
+  "node_pairs": [
+    {
+      "topic": "molecular_biology",
+      "a": "RNA polymerase II",
+      "b": "RNA polymerase II holoenzyme",
+      "label": 1,
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "molecular_biology",
+      "a": "messenger RNA splicing",
+      "b": "pre-mRNA intron excision splicing",
+      "label": 1,
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "molecular_biology",
+      "a": "ribosomal translation",
+      "b": "ribosome polypeptide translation",
+      "label": 1,
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "molecular_biology",
+      "a": "RNA polymerase II",
+      "b": "DNA helicase complex",
+      "label": 0,
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "molecular_biology",
+      "a": "ubiquitin proteasome pathway",
+      "b": "photosynthetic electron chain",
+      "label": 0,
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "molecular_biology",
+      "a": "histone acetylation",
+      "b": "mitochondrial pyruvate carrier",
+      "label": 0,
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "macroeconomics",
+      "a": "central bank policy rate",
+      "b": "central bank benchmark interest rate",
+      "label": 1,
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "macroeconomics",
+      "a": "sovereign bond yield curve",
+      "b": "government debt yield curve",
+      "label": 1,
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "macroeconomics",
+      "a": "inflation expectations anchor",
+      "b": "anchored inflation expectations",
+      "label": 1,
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "macroeconomics",
+      "a": "central bank policy rate",
+      "b": "agricultural tariff quota",
+      "label": 0,
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "macroeconomics",
+      "a": "quantitative tightening program",
+      "b": "minimum wage legislation",
+      "label": 0,
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "macroeconomics",
+      "a": "fiscal deficit multiplier",
+      "b": "exchange rate peg stability",
+      "label": 0,
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "geomorphology",
+      "a": "alluvial fan deposition",
+      "b": "alluvial fan sediment deposition",
+      "label": 1,
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "geomorphology",
+      "a": "glacial moraine ridge",
+      "b": "terminal glacial moraine ridge",
+      "label": 1,
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "geomorphology",
+      "a": "karst limestone dissolution",
+      "b": "limestone karst chemical dissolution",
+      "label": 1,
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "geomorphology",
+      "a": "alluvial fan deposition",
+      "b": "subduction trench volcanism",
+      "label": 0,
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "geomorphology",
+      "a": "permafrost thermokarst slump",
+      "b": "coral reef atoll lagoon",
+      "label": 0,
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "geomorphology",
+      "a": "aeolian sand dune migration",
+      "b": "basalt lava tube formation",
+      "label": 0,
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "constitutional_law",
+      "a": "judicial review doctrine",
+      "b": "doctrine of judicial review",
+      "label": 1,
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "constitutional_law",
+      "a": "separation of legislative powers",
+      "b": "legislative separation of powers",
+      "label": 1,
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "constitutional_law",
+      "a": "procedural due process",
+      "b": "constitutional procedural due process",
+      "label": 1,
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "constitutional_law",
+      "a": "judicial review doctrine",
+      "b": "maritime admiralty salvage lien",
+      "label": 0,
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "constitutional_law",
+      "a": "federal preemption clause",
+      "b": "patent novelty examination",
+      "label": 0,
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "constitutional_law",
+      "a": "habeas corpus writ",
+      "b": "corporate bankruptcy restructuring",
+      "label": 0,
+      "type_a": "Concept",
+      "type_b": "Concept"
+    }
+  ],
+  "edge_pairs": [
+    {
+      "topic": "molecular_biology",
+      "a": "RNA polymerase II --IMPLIES--> pre-mRNA transcription",
+      "b": "RNA polymerase II holoenzyme --IMPLIES--> pre-mRNA transcription",
+      "label": 1
+    },
+    {
+      "topic": "molecular_biology",
+      "a": "spliceosome complex --IMPLIES--> intron excision",
+      "b": "spliceosome machinery --IMPLIES--> intron excision",
+      "label": 1
+    },
+    {
+      "topic": "molecular_biology",
+      "a": "protease inhibitor --REFUTES--> viral capsid maturation",
+      "b": "protease inhibitor drug --REFUTES--> viral capsid maturation",
+      "label": 1
+    },
+    {
+      "topic": "molecular_biology",
+      "a": "RNA polymerase II --IMPLIES--> pre-mRNA transcription",
+      "b": "DNA helicase --IMPLIES--> replication fork unwinding",
+      "label": 0
+    },
+    {
+      "topic": "molecular_biology",
+      "a": "ubiquitin ligase --IMPLIES--> protein degradation",
+      "b": "chlorophyll antenna --IMPLIES--> photon absorption",
+      "label": 0
+    },
+    {
+      "topic": "molecular_biology",
+      "a": "insulin signaling --SUPPORTS--> glucose uptake",
+      "b": "glucagon signaling --REFUTES--> glycogen synthesis",
+      "label": 0
+    },
+    {
+      "topic": "macroeconomics",
+      "a": "central bank rate hike --IMPLIES--> lower credit demand",
+      "b": "central bank interest rate hike --IMPLIES--> reduced credit demand",
+      "label": 1
+    },
+    {
+      "topic": "macroeconomics",
+      "a": "fiscal stimulus --SUPPORTS--> aggregate demand",
+      "b": "fiscal stimulus package --SUPPORTS--> aggregate demand",
+      "label": 1
+    },
+    {
+      "topic": "macroeconomics",
+      "a": "yield curve inversion --IMPLIES--> recession risk",
+      "b": "inverted bond yield curve --IMPLIES--> recession risk",
+      "label": 1
+    },
+    {
+      "topic": "macroeconomics",
+      "a": "central bank rate hike --IMPLIES--> lower credit demand",
+      "b": "import tariff hike --IMPLIES--> higher port congestion",
+      "label": 0
+    },
+    {
+      "topic": "macroeconomics",
+      "a": "sovereign default --REFUTES--> bondholder confidence",
+      "b": "currency depreciation --SUPPORTS--> export competitiveness",
+      "label": 0
+    },
+    {
+      "topic": "macroeconomics",
+      "a": "wage indexation --IMPLIES--> inflation persistence",
+      "b": "patent expiration --IMPLIES--> generic competition",
+      "label": 0
+    },
+    {
+      "topic": "geomorphology",
+      "a": "river gradient drop --IMPLIES--> alluvial fan deposition",
+      "b": "stream gradient decrease --IMPLIES--> alluvial fan deposition",
+      "label": 1
+    },
+    {
+      "topic": "geomorphology",
+      "a": "acidic groundwater --IMPLIES--> karst limestone dissolution",
+      "b": "acidic groundwater flow --IMPLIES--> limestone karst dissolution",
+      "label": 1
+    },
+    {
+      "topic": "geomorphology",
+      "a": "glacial retreat --IMPLIES--> terminal moraine ridge",
+      "b": "glacier retreat --IMPLIES--> terminal glacial moraine ridge",
+      "label": 1
+    },
+    {
+      "topic": "geomorphology",
+      "a": "river gradient drop --IMPLIES--> alluvial fan deposition",
+      "b": "tectonic uplift --IMPLIES--> subduction earthquake rupture",
+      "label": 0
+    },
+    {
+      "topic": "geomorphology",
+      "a": "permafrost thaw --IMPLIES--> thermokarst subsidence",
+      "b": "tidal resonance --IMPLIES--> estuarine bore wave",
+      "label": 0
+    },
+    {
+      "topic": "geomorphology",
+      "a": "coastal longshore drift --SUPPORTS--> barrier spit growth",
+      "b": "magma viscosity --REFUTES--> effusive basalt flow",
+      "label": 0
+    },
+    {
+      "topic": "constitutional_law",
+      "a": "supremacy clause --IMPLIES--> federal preemption",
+      "b": "constitutional supremacy clause --IMPLIES--> federal law preemption",
+      "label": 1
+    },
+    {
+      "topic": "constitutional_law",
+      "a": "judicial review --SUPPORTS--> constitutional limits",
+      "b": "doctrine of judicial review --SUPPORTS--> constitutional limits",
+      "label": 1
+    },
+    {
+      "topic": "constitutional_law",
+      "a": "prior restraint --CONTRADICTS--> press freedom",
+      "b": "government prior restraint --CONTRADICTS--> press freedom",
+      "label": 1
+    },
+    {
+      "topic": "constitutional_law",
+      "a": "supremacy clause --IMPLIES--> federal preemption",
+      "b": "admiralty jurisdiction --IMPLIES--> maritime salvage award",
+      "label": 0
+    },
+    {
+      "topic": "constitutional_law",
+      "a": "due process hearing --SUPPORTS--> procedural fairness",
+      "b": "antitrust divestiture --REFUTES--> market concentration",
+      "label": 0
+    },
+    {
+      "topic": "constitutional_law",
+      "a": "executive privilege --CONTRADICTS--> legislative subpoena",
+      "b": "trademark dilution --IMPLIES--> brand distinctiveness loss",
+      "label": 0
+    }
+  ]
+}

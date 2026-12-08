@@ -270,3 +270,37 @@ class TestModelComponentEvaluation:
         assert res.mcc == 1.0
         assert res.aor == 0.0
         assert res.is_subsumed is True
+
+    def test_exact_bipartite_matching_beats_greedy_on_conflicting_weights(self):
+        # Gold has two actual_model nodes:
+        #   g1: "alpha beta gamma"
+        #   g2: "alpha delta"
+        # Pred has two actual_model nodes:
+        #   p1: "alpha beta" (high match to g1, zero/low to g2? Let's construct carefully!)
+        # Actually, with type_sim=1.0 (w=0.30) + status_sim=1.0 (w=0.20), base is 0.50 + 0.50*name_sim:
+        #   sim(g1="alpha beta gamma delta", p1="alpha beta gamma") = 0.50 + 0.50*(3/4) = 0.875
+        #   sim(g1="alpha beta gamma delta", p2="alpha delta epsilon zeta theta") = 0.50 + 0.50*(2/7) = 0.643
+        #   sim(g2="alpha beta gamma", p1="alpha beta gamma") = 1.000
+        #   sim(g2="alpha beta gamma", p2="epsilon zeta theta") = 0.500 (below sim_threshold=0.60!)
+        # Greedy sorts highest first: picks (g2, p1)=1.0, leaving g1 vs p2 (0.643 >= 0.60 -> |M|=2).
+        # Wait: to break greedy, we need the highest pair to steal p1 when p1 is the ONLY partner for g2!
+        # Set g1="alpha beta gamma", g2="alpha", p1="alpha beta gamma", p2="gamma" with sim_threshold=0.65:
+        #   sim(g1, p1) = 1.000  (greedy picks this!)
+        #   sim(g1, p2) = 0.50 + 0.50*(1/3) = 0.667 >= 0.65
+        #   sim(g2, p1) = 0.50 + 0.50*(1/3) = 0.667 >= 0.65
+        #   sim(g2, p2) = 0.50 + 0.50*(0/2) = 0.500 < 0.65 (invalid!)
+        # Greedy picks (g1, p1)=1.0 -> left with (g2, p2)=0.50 < 0.65 -> |M|=1!
+        # Exact Kuhn-Munkres picks {(g1, p2), (g2, p1)} -> |M|=2 -> mcc=1.0, aor=0.0!
+        gold = em.TheoryGraph(name="GoldGreedyTrap")
+        gold.add_node("g1", name="alpha beta gamma", node_type=em.NodeType.ACTUAL_MODEL)
+        gold.add_node("g2", name="alpha", node_type=em.NodeType.ACTUAL_MODEL)
+
+        pred = em.TheoryGraph(name="PredGreedyTrap")
+        pred.add_node("p1", name="alpha beta gamma", node_type=em.NodeType.ACTUAL_MODEL)
+        pred.add_node("p2", name="gamma", node_type=em.NodeType.ACTUAL_MODEL)
+
+        res = evaluate_model_components(pred, gold, sim_threshold=0.65)
+        assert res.mcc == 1.0
+        assert res.aor == 0.0
+        assert len(res.matched_node_pairs) == 2
+        assert set(res.matched_node_pairs) == {("g1", "p2"), ("g2", "p1")}

@@ -39,6 +39,10 @@ def test_episteme_eval_core_imports_without_episteme_pipeline(
 
     eval_pkg = importlib.import_module("episteme_eval")
     eval_cli = importlib.import_module("episteme_eval.cli")
+    eval_hyd = importlib.import_module("episteme_eval.hydration")
+    eval_align = importlib.import_module("episteme_eval.alignment")
+    eval_obs = importlib.import_module("episteme_eval.observability")
+    eval_orch = importlib.import_module("episteme_eval.orchestration")
     contracts_eval = importlib.import_module("episteme_contracts.evaluation")
     contracts_proj = importlib.import_module("episteme_contracts.artifact_projection")
     metrics_sim = importlib.import_module("epistemetrics.core.similarity")
@@ -46,17 +50,73 @@ def test_episteme_eval_core_imports_without_episteme_pipeline(
 
     assert eval_pkg.__version__ == "0.1.0"
     assert eval_cli.main([]) == 0
+    assert hasattr(eval_hyd, "RunSnapshotLoader")
+    assert hasattr(eval_align, "OptimalBipartiteTripleAligner")
+    assert hasattr(eval_obs, "ensure_observable_evaluator")
+    assert hasattr(eval_orch, "EvaluationSuiteBuilder")
     assert contracts_eval.EvaluationDomain.THEORY_NET.value == "theory_net"
     assert hasattr(contracts_proj, "ArtifactStateProjector")
     assert callable(metrics_sim.l2_normalize)
     assert callable(metrics_grounding.compute_theory_graph_z1_grounding)
 
 
-def test_episteme_eval_core_subprocess_isolation() -> None:
-    """Verify episteme-eval core imports cleanly in a fresh subprocess with pipeline/DB/LLM blocked."""
+def test_episteme_eval_core_subprocess_isolation(tmp_path: Path) -> None:
+    """Verify episteme-eval core imports and hydrates persisted runs with pipeline/DB/LLM blocked."""
     eval_pkg = importlib.import_module("episteme_eval")
     eval_src = Path(eval_pkg.__file__).resolve().parents[1]
+    runs_dir = tmp_path / "runs"
+    artifacts_dir = tmp_path / "artifacts"
+    runs_dir.mkdir()
+    (artifacts_dir / "iso-run-1").mkdir(parents=True)
+
+    import json
+
+    (runs_dir / "iso-run-1.json").write_text(
+        json.dumps(
+            {
+                "run_id": "iso-run-1",
+                "status": "completed",
+                "phase_records": [
+                    {
+                        "phase_name": "Stage 1: Span-Grounded Ingestion",
+                        "ordinal": 1,
+                        "phase_key": "ingestion",
+                        "status": "completed",
+                        "output_artifact_ids": ["doc-art-1"],
+                    }
+                ],
+                "usage_summary": {
+                    "billed_prompt_tokens": 50,
+                    "billed_completion_tokens": 10,
+                    "prompt_tokens": 50,
+                    "completion_tokens": 10,
+                    "estimated_billed_cost_usd": 0.001,
+                    "estimated_total_cost_usd": 0.001,
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    (artifacts_dir / "iso-run-1" / "doc-art-1.json").write_text(
+        json.dumps(
+            {
+                "artifact_id": "doc-art-1",
+                "kind": "document",
+                "run_id": "iso-run-1",
+                "phase_name": "Stage 1: Span-Grounded Ingestion",
+                "method": "test_ingester",
+                "payload": {
+                    "document_id": "doc-1",
+                    "title": "Principia",
+                    "source_path": "principia.md",
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+
     script = f"""
+import asyncio
 import importlib.abc
 import sys
 
@@ -82,6 +142,10 @@ sys.path.insert(0, {str(eval_src)!r})
 
 import episteme_eval
 import episteme_eval.cli
+import episteme_eval.hydration
+import episteme_eval.alignment
+import episteme_eval.observability
+import episteme_eval.orchestration
 import episteme_contracts.evaluation
 import episteme_contracts.protocols.evaluation
 import episteme_contracts.events_bus
@@ -91,6 +155,14 @@ import epistemetrics.epistemic.grounding
 
 assert episteme_eval.__version__ == "0.1.0"
 assert episteme_eval.cli.main([]) == 0
+suite = episteme_eval.EvaluationSuiteBuilder.from_json_dirs(
+    runs_dir={str(runs_dir)!r},
+    artifacts_dir={str(artifacts_dir)!r},
+).build()
+snap = asyncio.run(suite.snapshot_loader.load_snapshot("iso-run-1"))
+assert snap.provenance.authoritative is True
+assert snap.cost_profile.billed_prompt_tokens == 50
+assert len(snap.grounding.documents()) == 1
 leaked = FORBIDDEN.intersection({{m.split(".")[0] for m in sys.modules}})
 assert not leaked, f"Forbidden modules loaded: {{leaked}}"
 """
