@@ -50,6 +50,7 @@ def test_episteme_eval_core_imports_without_episteme_pipeline(
     eval_hyd = importlib.import_module("episteme_eval.hydration")
     eval_align = importlib.import_module("episteme_eval.alignment")
     eval_evaluators = importlib.import_module("episteme_eval.evaluators")
+    eval_retrievers = importlib.import_module("episteme_eval.retrievers")
     eval_obs = importlib.import_module("episteme_eval.observability")
     eval_orch = importlib.import_module("episteme_eval.orchestration")
     contracts_eval = importlib.import_module("episteme_contracts.evaluation")
@@ -64,6 +65,12 @@ def test_episteme_eval_core_imports_without_episteme_pipeline(
     assert hasattr(eval_evaluators, "SemanticTripleAlignScorer")
     assert hasattr(eval_evaluators, "ClassificationConfusionEvaluator")
     assert hasattr(eval_evaluators, "ConformalCascadeEvaluator")
+    assert hasattr(eval_evaluators, "GraphQAReasoningEvaluator")
+    assert hasattr(eval_retrievers, "ClosedBookZeroContextRetriever")
+    assert hasattr(eval_retrievers, "DenseChunkContextRetriever")
+    assert hasattr(eval_retrievers, "KnowledgeGraphSubgraphRetriever")
+    assert hasattr(eval_retrievers, "TheoryGraphSubgraphRetriever")
+    assert hasattr(eval_retrievers, "GoldGraphOrOracleRetriever")
     assert hasattr(eval_obs, "ensure_observable_evaluator")
     assert hasattr(eval_orch, "EvaluationSuiteBuilder")
     assert contracts_eval.EvaluationDomain.THEORY_NET.value == "theory_net"
@@ -158,6 +165,7 @@ import episteme_eval.cli
 import episteme_eval.hydration
 import episteme_eval.alignment
 import episteme_eval.evaluators
+import episteme_eval.retrievers
 import episteme_eval.observability
 import episteme_eval.orchestration
 import episteme_contracts.evaluation
@@ -168,6 +176,8 @@ import epistemetrics.core.similarity
 import epistemetrics.epistemic.grounding
 
 assert hasattr(episteme_eval, "ConformalCascadeEvaluator")
+assert hasattr(episteme_eval, "GraphQAReasoningEvaluator")
+assert hasattr(episteme_eval.retrievers, "TheoryGraphSubgraphRetriever")
 assert episteme_eval.__version__ == "0.1.0"
 assert episteme_eval.cli.main([]) == 0
 suite = episteme_eval.EvaluationSuiteBuilder.from_json_dirs(

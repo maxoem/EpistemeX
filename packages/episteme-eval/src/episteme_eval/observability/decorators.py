@@ -261,6 +261,21 @@ class ObservableEvaluatorDecorator:
         return result
 
 
+@runtime_checkable
+class PerspectiveAwareRetriever(ContextRetriever, Protocol):
+    """Structural protocol for retrievers supporting per-query intensional perspectives."""
+
+    async def retrieve_context_for_perspective(
+        self,
+        query: str,
+        *,
+        max_tokens: int,
+        perspective: str,
+    ) -> RetrievedContext:
+        """Retrieve context scoped to ``perspective`` within ``max_tokens``."""
+        ...
+
+
 class ObservableRetrieverDecorator:
     """Decorates a :class:`ContextRetriever` with timing logs and fingerprinting.
 
@@ -278,13 +293,10 @@ class ObservableRetrieverDecorator:
         """Delegate deterministic fingerprinting to ``self.inner``."""
         return self.inner.fingerprint()
 
-    async def retrieve_context(
-        self, query: str, *, max_tokens: int
-    ) -> RetrievedContext:
-        """Retrieve context and log timing/token-budget metrics."""
-        t0 = time.perf_counter()
-        ctx = await self.inner.retrieve_context(query, max_tokens=max_tokens)
-        duration = time.perf_counter() - t0
+    def _log_retrieval(
+        self, ctx: RetrievedContext, *, max_tokens: int, duration: float
+    ) -> None:
+        """Emit structured retrieval telemetry log."""
         logger.info(
             "Retriever completed: retriever=%s kind=%s tokens=%d/%d duration=%.4fs",
             type(self.inner).__name__,
@@ -292,6 +304,36 @@ class ObservableRetrieverDecorator:
             ctx.token_count,
             max_tokens,
             duration,
+        )
+
+    async def retrieve_context(
+        self, query: str, *, max_tokens: int
+    ) -> RetrievedContext:
+        """Retrieve context and log timing/token-budget metrics."""
+        t0 = time.perf_counter()
+        ctx = await self.inner.retrieve_context(query, max_tokens=max_tokens)
+        self._log_retrieval(
+            ctx, max_tokens=max_tokens, duration=time.perf_counter() - t0
+        )
+        return ctx
+
+    async def retrieve_context_for_perspective(
+        self,
+        query: str,
+        *,
+        max_tokens: int,
+        perspective: str,
+    ) -> RetrievedContext:
+        """Forward ``perspective`` when ``self.inner`` supports perspective scoping."""
+        t0 = time.perf_counter()
+        if isinstance(self.inner, PerspectiveAwareRetriever):
+            ctx = await self.inner.retrieve_context_for_perspective(
+                query, max_tokens=max_tokens, perspective=perspective
+            )
+        else:
+            ctx = await self.inner.retrieve_context(query, max_tokens=max_tokens)
+        self._log_retrieval(
+            ctx, max_tokens=max_tokens, duration=time.perf_counter() - t0
         )
         return ctx
 
@@ -411,6 +453,7 @@ __all__ = [
     "ObservableAlignerDecorator",
     "ObservableEvaluatorDecorator",
     "ObservableRetrieverDecorator",
+    "PerspectiveAwareRetriever",
     "ensure_observable_aligner",
     "ensure_observable_evaluator",
     "use_evaluation_context",

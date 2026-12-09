@@ -11,7 +11,7 @@ from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from episteme_contracts.domain import L2Triple, TextAnchor
 from episteme_contracts.runs import RunUsageSummary
@@ -963,6 +963,9 @@ class RetrievedContext(BaseModel):
         Raw evidence spans included in ``serialized_context``.
     retriever_kind : str
         Identifier of the retriever condition (e.g., ``"closed_book"``, ``"theory_graph"``).
+    metadata : dict of str to Any, optional
+        Optional structured telemetry (e.g., ``atom_tau_stars``, ``atom_texts``,
+        ``upper_bound_kind``, ``excluded_suppositional_ids``, ``tokenizer_mode``).
     """
 
     model_config = ConfigDict(frozen=True)
@@ -973,6 +976,185 @@ class RetrievedContext(BaseModel):
     retrieved_item_ids: tuple[str, ...] = ()
     retrieved_text_spans: tuple[str, ...] = ()
     retriever_kind: str
+    metadata: dict[str, Any] = Field(default_factory=dict)
+
+
+GraphQAVerdict = Literal["Supported", "Refuted", "Insufficient Evidence"]
+GRAPH_QA_VERDICTS: tuple[str, ...] = ("Supported", "Refuted", "Insufficient Evidence")
+GraphQACorpusRegime = Literal[
+    "closed_book_stratified",
+    "post_cutoff",
+    "counterfactual",
+    "stnb_qualitative",
+]
+
+_GRAPH_QA_VERDICT_MAP: dict[str, GraphQAVerdict] = {
+    "supported": "Supported",
+    "support": "Supported",
+    "refuted": "Refuted",
+    "refute": "Refuted",
+    "insufficient evidence": "Insufficient Evidence",
+    "insufficient_evidence": "Insufficient Evidence",
+    "insufficient": "Insufficient Evidence",
+    "nei": "Insufficient Evidence",
+    "not enough info": "Insufficient Evidence",
+    "not_enough_info": "Insufficient Evidence",
+}
+
+
+def _normalize_graph_qa_verdict(value: Any) -> GraphQAVerdict | None:
+    """Normalize raw Graph-QA verdict strings into canonical :data:`GraphQAVerdict`.
+
+    Parameters
+    ----------
+    value : Any
+        Raw verdict value (or ``None`` / empty string).
+
+    Returns
+    -------
+    GraphQAVerdict or None
+        Canonical verdict label, or ``None`` when ``value`` is ``None`` or blank.
+
+    Raises
+    ------
+    TypeError
+        When ``value`` is not a ``str`` or ``None``.
+    ValueError
+        When ``value`` is not a recognized Graph-QA verdict label.
+    """
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        raise TypeError(
+            f"Graph-QA verdict must be a string or None, got {type(value).__name__}."
+        )
+    norm = " ".join(value.strip().lower().replace("_", " ").split())
+    if not norm:
+        return None
+    canonical = _GRAPH_QA_VERDICT_MAP.get(norm)
+    if canonical is None:
+        raise ValueError(
+            f"Unsupported Graph-QA verdict {value!r}; expected one of {GRAPH_QA_VERDICTS}."
+        )
+    return canonical
+
+
+class GraphQAItem(BaseModel):
+    """Single multi-hop competency or claim-verdict query for Graph-QA evaluation.
+
+    Attributes
+    ----------
+    query_id : str
+        Unique query identifier.
+    query : str
+        Natural-language multi-hop or claim-verdict question.
+    gold_answer : str
+        Reference answer text.
+    supporting_facts : tuple of str, optional
+        Gold supporting evidence facts or sentences for RAG Triad recall.
+    reasoning_hop_count : int, default 1
+        Number of reasoning hops required to answer the query.
+    expected_conclusion_polarity : GraphQAVerdict or None, optional
+        Optional discrete verdict label for verdict QA and :math:`S_{\\text{con}}`.
+    document_id : str or None, optional
+        Document/cluster identifier for document-cluster bootstrap CIs.
+    target_atom_id : str or None, optional
+        Optional target claim atom identifier scoping :math:`S_{\\text{con}}`.
+    target_claim_text : str or None, optional
+        Optional target claim proposition aiding query-to-atom alignment.
+    gold_passages : tuple of str, optional
+        Optional gold passages used by Condition 5 ``GoldGraphOrOracleRetriever``.
+    slice_tags : tuple of str, optional
+        Diagnostic slice labels (e.g., ``"dialectical_conflict"``, ``"multi_hop"``,
+        ``"suppositional"``, ``"post_cutoff"``, ``"counterfactual"``).
+    perspective : str, default "all"
+        Intensional perspective requested for this query.
+    metadata : dict of str to Any, optional
+        Auxiliary benchmark metadata.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    query_id: str
+    query: str
+    gold_answer: str
+    supporting_facts: tuple[str, ...] = ()
+    reasoning_hop_count: int = Field(default=1, ge=1)
+    expected_conclusion_polarity: GraphQAVerdict | None = None
+    document_id: str | None = None
+    target_atom_id: str | None = None
+    target_claim_text: str | None = None
+    gold_passages: tuple[str, ...] = ()
+    slice_tags: tuple[str, ...] = ()
+    perspective: str = "all"
+    metadata: dict[str, Any] = Field(default_factory=dict)
+
+    @field_validator("expected_conclusion_polarity", mode="before")
+    @classmethod
+    def _validate_expected_polarity(cls, value: Any) -> GraphQAVerdict | None:
+        """Normalize ``expected_conclusion_polarity`` into canonical verdict literal."""
+        return _normalize_graph_qa_verdict(value)
+
+
+class GraphQABenchmarkReference(BaseModel):
+    """Benchmark suite wrapper for schema-agnostic 5-condition Graph-QA evaluation.
+
+    Attributes
+    ----------
+    dataset_id : str, default "graph_qa"
+        Evaluated QA dataset identifier (e.g., ``"qasper"``, ``"musique"``, ``"stnb"``).
+    corpus_regime : GraphQACorpusRegime, default "closed_book_stratified"
+        Memorization-control corpus regime classifying zero-memorization eligibility.
+    items : tuple of GraphQAItem, optional
+        Ordered benchmark queries.
+    canonical_closed_book_mask : dict of str to bool or None, optional
+        Optional pinned ``{query_id: is_memorized}`` mask derived from a canonical
+        fixed-reader ``ClosedBookZeroContextRetriever`` run.
+    canonical_mask_reader_fingerprint : str or None, optional
+        Fingerprint of the canonical reader LLM that produced
+        ``canonical_closed_book_mask``.
+    upper_bound_kind : {"gold_graph", "gold_passages"} or None, optional
+        Explicit Condition 5 upper-bound classification preventing conflation of
+        ``graph_extraction_loss`` and ``oracle_passage_gap``.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    dataset_id: str = "graph_qa"
+    corpus_regime: GraphQACorpusRegime = "closed_book_stratified"
+    items: tuple[GraphQAItem, ...] = ()
+    canonical_closed_book_mask: dict[str, bool] | None = None
+    canonical_mask_reader_fingerprint: str | None = None
+    upper_bound_kind: Literal["gold_graph", "gold_passages"] | None = None
+
+
+class GraphQAReaderAnswer(BaseModel):
+    """Structured answer payload returned by a frozen Reader ``StructuredLLM``.
+
+    Attributes
+    ----------
+    answer : str
+        Direct textual answer to the query.
+    verdict : GraphQAVerdict or None, optional
+        Optional discrete verdict for claim/verdict queries.
+    reasoning_trace : str, default ""
+        Justification trace grounded in the provided context.
+    cited_supporting_facts : tuple of str, optional
+        Supporting facts or item IDs cited by the Reader LLM.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    answer: str
+    verdict: GraphQAVerdict | None = None
+    reasoning_trace: str = ""
+    cited_supporting_facts: tuple[str, ...] = ()
+
+    @field_validator("verdict", mode="before")
+    @classmethod
+    def _validate_verdict(cls, value: Any) -> GraphQAVerdict | None:
+        """Normalize ``verdict`` into canonical verdict literal."""
+        return _normalize_graph_qa_verdict(value)
 
 
 class EvaluationErrorBucket(BaseModel):
@@ -1381,6 +1563,7 @@ class ScenarioSummary(BaseModel):
 
 
 __all__ = [
+    "GRAPH_QA_VERDICTS",
     "AlignmentStatus",
     "AnchoredAssertion",
     "AttributeAgreementMatrix",
@@ -1400,6 +1583,11 @@ __all__ = [
     "EvaluationRubric",
     "EvaluationSliceResult",
     "GraphAlignment",
+    "GraphQABenchmarkReference",
+    "GraphQACorpusRegime",
+    "GraphQAItem",
+    "GraphQAReaderAnswer",
+    "GraphQAVerdict",
     "MetricValue",
     "MondrianStratumCoverage",
     "NodeAlignment",
