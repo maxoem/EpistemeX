@@ -53,6 +53,8 @@ def test_episteme_eval_core_imports_without_episteme_pipeline(
     eval_retrievers = importlib.import_module("episteme_eval.retrievers")
     eval_obs = importlib.import_module("episteme_eval.observability")
     eval_orch = importlib.import_module("episteme_eval.orchestration")
+    eval_base = importlib.import_module("episteme_eval.baselines")
+    eval_bench = importlib.import_module("episteme_eval.benchmarks")
     contracts_eval = importlib.import_module("episteme_contracts.evaluation")
     contracts_proj = importlib.import_module("episteme_contracts.artifact_projection")
     metrics_sim = importlib.import_module("epistemetrics.core.similarity")
@@ -73,6 +75,17 @@ def test_episteme_eval_core_imports_without_episteme_pipeline(
     assert hasattr(eval_retrievers, "GoldGraphOrOracleRetriever")
     assert hasattr(eval_obs, "ensure_observable_evaluator")
     assert hasattr(eval_orch, "EvaluationSuiteBuilder")
+    assert hasattr(eval_orch, "EvaluationComparator")
+    assert hasattr(eval_orch, "StageAblationOrchestrator")
+    assert hasattr(eval_orch, "IncrementalIngestionRunner")
+    assert hasattr(eval_orch, "CrossSchemaTransferRunner")
+    assert hasattr(eval_orch, "EndToEndRobustnessRunner")
+    assert hasattr(eval_base, "SinglePassStructuredLLMBaseline")
+    assert hasattr(eval_base, "FlatLLMOpenIEBaseline")
+    assert hasattr(eval_base, "DenseChunkRAGBaseline")
+    assert hasattr(eval_base, "ingest_external_baseline")
+    assert hasattr(eval_bench, "export_tdgbench_graph")
+    assert "episteme_eval.pipelines" not in sys.modules
     assert contracts_eval.EvaluationDomain.THEORY_NET.value == "theory_net"
     assert hasattr(contracts_proj, "ArtifactStateProjector")
     assert callable(metrics_sim.l2_normalize)
@@ -168,6 +181,8 @@ import episteme_eval.evaluators
 import episteme_eval.retrievers
 import episteme_eval.observability
 import episteme_eval.orchestration
+import episteme_eval.baselines
+import episteme_eval.benchmarks
 import episteme_contracts.evaluation
 import episteme_contracts.protocols.evaluation
 import episteme_contracts.events_bus
@@ -177,6 +192,10 @@ import epistemetrics.epistemic.grounding
 
 assert hasattr(episteme_eval, "ConformalCascadeEvaluator")
 assert hasattr(episteme_eval, "GraphQAReasoningEvaluator")
+assert hasattr(episteme_eval, "StageAblationOrchestrator")
+assert hasattr(episteme_eval, "SinglePassStructuredLLMBaseline")
+assert hasattr(episteme_eval, "export_tdgbench_graph")
+assert "episteme_eval.pipelines" not in sys.modules
 assert hasattr(episteme_eval.retrievers, "TheoryGraphSubgraphRetriever")
 assert episteme_eval.__version__ == "0.1.0"
 assert episteme_eval.cli.main([]) == 0

@@ -272,10 +272,21 @@ def test_episteme_eval_core_isolation() -> None:
     py_files = sorted(eval_src.rglob("*.py"))
     assert py_files, "Expected Python modules under episteme_eval"
 
+    pipeline_extra_modules = frozenset({"pipelines.py"})
     violations: list[str] = []
     for py_file in py_files:
+        rel_path = py_file.relative_to(eval_src).as_posix()
+        is_pipeline_extra = rel_path in pipeline_extra_modules
         for lineno, full_mod, root in _iter_imported_roots(py_file):
-            if root in {"episteme_pipeline", "episteme_studio", "neo4j", "langfuse"}:
+            if (
+                root in {"episteme_studio", "neo4j", "langfuse"}
+                or not is_pipeline_extra
+                and (
+                    root == "episteme_pipeline"
+                    or full_mod == "episteme_eval.pipelines"
+                    or full_mod.startswith("episteme_eval.pipelines.")
+                )
+            ):
                 violations.append(
                     f"{py_file.relative_to(WORKSPACE_ROOT)}:{lineno} imports '{full_mod}'"
                 )

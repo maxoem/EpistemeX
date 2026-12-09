@@ -375,9 +375,17 @@ class ArtifactExecutionEngine:
             phase_cfg_fps=resolved_phase_cfg_fps,
         )
 
-    async def choose_reuse_source(self, current: RunManifest) -> InvalidationDecision:
+    async def choose_reuse_source(
+        self,
+        current: RunManifest,
+        *,
+        ignore_decision_engine_before_ordinal: int | None = None,
+    ) -> InvalidationDecision:
         """Select a prior run for reuse and compute per-phase invalidation decisions."""
-        return await self.manifest_tracker.choose_reuse_source(current)
+        return await self.manifest_tracker.choose_reuse_source(
+            current,
+            ignore_decision_engine_before_ordinal=ignore_decision_engine_before_ordinal,
+        )
 
     async def hydrate_previous_collection(
         self,
@@ -751,7 +759,10 @@ class ArtifactExecutionEngine:
             manifest = self.build_manifest(run_id=resolved_run_id, pipeline_input=input)
             if parent_run_id:
                 manifest.parent_run_id = parent_run_id
-            decision = await self.choose_reuse_source(manifest)
+            decision = await self.choose_reuse_source(
+                manifest,
+                ignore_decision_engine_before_ordinal=target_ordinal,
+            )
             effective_start = target_ordinal
             if (
                 target_ordinal in decision.reused_phase_ordinals

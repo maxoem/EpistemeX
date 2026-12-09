@@ -490,13 +490,23 @@ class ManifestTracker:
             ],
         )
 
-    async def choose_reuse_source(self, current: RunManifest) -> InvalidationDecision:
+    async def choose_reuse_source(
+        self,
+        current: RunManifest,
+        *,
+        ignore_decision_engine_before_ordinal: int | None = None,
+    ) -> InvalidationDecision:
         """Select a prior run for reuse and compute per-phase invalidation decisions.
 
         Parameters
         ----------
         current : RunManifest
             Current run manifest containing fingerprints for this run.
+        ignore_decision_engine_before_ordinal : int or None, optional
+            When provided (e.g., via ``run_from_stage``), suppresses
+            pipeline-wide ``decision_engine`` invalidation for phases with
+            ordinal strictly less than this boundary so upstream stages remain
+            reusable during conformal-alpha ablations.
 
         Returns
         -------
@@ -573,7 +583,10 @@ class ManifestTracker:
         for entry in self.workflow.topological_order():
             key = entry.phase_key
 
-            if pipeline_wide_invalidation:
+            if pipeline_wide_invalidation and (
+                ignore_decision_engine_before_ordinal is None
+                or entry.index >= ignore_decision_engine_before_ordinal
+            ):
                 invalidated_keys.add(key)
                 invalidation_reasons[key] = pipeline_wide_invalidation
                 continue

@@ -1,0 +1,609 @@
+"""Controlled stage ablation orchestrator built on ``pipeline.run_from_stage()``.
+
+Reuses upstream Stages ``1 .. (k - 1)`` from a shared ``base_run_id``, verifies
+byte-identical upstream phase reuse via ``reused_phase_ordinals`` and
+``output_fingerprint`` parity, hydrates variants via
+:class:`~episteme_eval.hydration.loader.RunSnapshotLoader`, and reports
+marginal accuracy vs. :class:`~episteme_contracts.evaluation.CostLatencyProfile`
+deltas along with paired Oracle-Upstream vs. End-to-End Compounded comparisons
+(Al-Khatib et al., 2020).
+"""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, field
+from enum import StrEnum
+from typing import Any, Protocol, runtime_checkable
+
+from episteme_contracts.evaluation import (
+    CostLatencyProfile,
+    EvaluationComparison,
+    EvaluationDomain,
+    EvaluationReport,
+)
+from episteme_contracts.fingerprint import stable_fingerprint
+from episteme_contracts.protocols.phase import PipelineInput
+from episteme_contracts.runs import ExecutionResult
+from pydantic import BaseModel, ConfigDict, Field
+
+from episteme_eval.hydration.loader import RunSnapshotLoader
+from episteme_eval.hydration.snapshot import RunSnapshot
+from episteme_eval.orchestration.comparison import EvaluationComparator
+from episteme_eval.orchestration.suite_builder import EvaluationSuite
+
+
+@runtime_checkable
+class RunnablePipeline(Protocol):
+    """Minimal structural protocol satisfied by ``episteme_pipeline.Pipeline``."""
+
+    async def run(
+        self,
+        input: PipelineInput,
+        run_id: str | None = None,
+        parent_run_id: str | None = None,
+    ) -> ExecutionResult:
+        """Execute the full pipeline workflow."""
+        ...
+
+    async def run_from_stage(
+        self,
+        stage_key: str,
+        input: PipelineInput | None = None,
+        run_id: str | None = None,
+        parent_run_id: str | None = None,
+    ) -> ExecutionResult:
+        """Execute or resume the workflow starting from ``stage_key``."""
+        ...
+
+
+class ComparisonAxis(StrEnum):
+    """Canonical experimental axes varied in stage ablation studies."""
+
+    CSLS = "csls"
+    CONSOLIDATION = "consolidation"
+    CONFORMAL_ALPHA = "conformal_alpha"
+    REFINEMENT = "refinement"
+    PROMPT = "prompt"
+    MODEL = "model"
+    SCHEMA = "schema"
+    STAGE_METHOD = "stage_method"
+    OTHER = "other"
+
+
+@dataclass(frozen=True, slots=True)
+class AblationVariantSpec:
+    """Specification of a single experimental ablation variant.
+
+    Parameters
+    ----------
+    name : str
+        Unique variant label (e.g., ``"csls_disabled"``, ``"alpha_0.05"``).
+    axis : ComparisonAxis
+        Experimental axis this variant probes.
+    pipeline_factory : Callable[[int], RunnablePipeline]
+        Factory receiving a deterministic integer seed and returning a configured
+        :class:`RunnablePipeline` sharing the orchestrator's manifest/artifact stores.
+    description : str, default ""
+        Optional human-readable description of the variant change.
+    is_baseline : bool, default False
+        Marks this variant as the reference baseline for paired deltas.
+    expected_reused_ordinals : tuple of int or None, optional
+        Optional explicit check for ``ExecutionResult.report.reused_phase_ordinals``.
+    is_post_forward : bool, default False
+        When ``True``, executes via ``run(..., parent_run_id=base_run_id)`` so
+        all forward stages are reused before executing post-forward changes
+        (e.g., ``refinement`` cycle sweeps).
+    metadata : dict of str to Any, optional
+        Auxiliary variant parameters (e.g., ``{"alpha": 0.05}``).
+    """
+
+    name: str
+    axis: ComparisonAxis
+    pipeline_factory: Callable[[int], RunnablePipeline]
+    description: str = ""
+    is_baseline: bool = False
+    expected_reused_ordinals: tuple[int, ...] | None = None
+    is_post_forward: bool = False
+    metadata: dict[str, Any] = field(default_factory=dict)
+
+
+class AblationVariantResult(BaseModel):
+    """Single-seed execution, hydration, and evaluation summary for one variant."""
+
+    model_config = ConfigDict(frozen=True)
+
+    variant_name: str
+    axis: ComparisonAxis
+    seed: int
+    run_id: str
+    parent_run_id: str
+    reused_phase_ordinals: tuple[int, ...] = ()
+    invalidated_phase_ordinals: tuple[int, ...] = ()
+    upstream_artifacts_verified: bool = True
+    empty_prediction_rate: float = 0.0
+    schema_parse_failure_rate: float = 0.0
+    cost_profile: CostLatencyProfile = Field(default_factory=CostLatencyProfile)
+    report: EvaluationReport
+
+
+class AblationTableRow(BaseModel):
+    """Multi-seed aggregated summary row for one variant in an ablation study."""
+
+    model_config = ConfigDict(frozen=True)
+
+    variant_name: str
+    axis: ComparisonAxis
+    is_baseline: bool = False
+    num_seeds: int
+    mean_metrics: dict[str, float] = Field(default_factory=dict)
+    std_metrics: dict[str, float] = Field(default_factory=dict)
+    marginal_deltas_vs_baseline: dict[str, float] = Field(default_factory=dict)
+    mean_wall_clock_seconds: float = 0.0
+    mean_billed_cost_usd: float = 0.0
+    mean_total_cost_usd: float = 0.0
+    mean_prompt_tokens: float = 0.0
+    mean_completion_tokens: float = 0.0
+    marginal_cost_usd_delta: float = 0.0
+    marginal_wall_clock_delta: float = 0.0
+    empty_prediction_rate: float = 0.0
+    schema_parse_failure_rate: float = 0.0
+    reused_phase_ordinals: tuple[int, ...] = ()
+
+
+class AblationStudyResult(BaseModel):
+    """Complete stage ablation study report with reuse verification and deltas."""
+
+    model_config = ConfigDict(frozen=True)
+
+    stage_key: str
+    dataset_id: str
+    seeds: tuple[int, ...]
+    base_run_ids_by_seed: dict[int, str] = Field(default_factory=dict)
+    variant_runs: tuple[AblationVariantResult, ...] = ()
+    table: tuple[AblationTableRow, ...] = ()
+    comparisons_vs_baseline: tuple[EvaluationComparison, ...] = ()
+
+
+class OracleVsCompoundedResult(BaseModel):
+    """Paired Oracle-Upstream vs. End-to-End Compounded error propagation report."""
+
+    model_config = ConfigDict(frozen=True)
+
+    stage_key: str
+    dataset_id: str
+    oracle_run_id: str
+    compounded_run_id: str
+    oracle_report: EvaluationReport
+    compounded_report: EvaluationReport
+    comparison: EvaluationComparison
+    propagation_loss_by_metric: dict[str, float] = Field(default_factory=dict)
+
+
+def _extract_guardrail_rates(
+    snapshot: RunSnapshot, report: EvaluationReport
+) -> tuple[float, float]:
+    """Extract ``(empty_prediction_rate, schema_parse_failure_rate)`` from report or snapshot."""
+    empty_metric = report.metric_by_name("empty_prediction_rate")
+    parse_metric = report.metric_by_name("schema_parse_failure_rate")
+    if empty_metric is not None:
+        empty_rate = float(empty_metric.value)
+    else:
+        has_content = bool(
+            snapshot.knowledge_graph.entities()
+            or snapshot.knowledge_graph.triples("all")
+            or snapshot.argument_graph.atoms()
+            or snapshot.theory_net.theory_net().atoms
+        )
+        empty_rate = 0.0 if has_content else 1.0
+    parse_rate = float(parse_metric.value) if parse_metric is not None else 0.0
+    return empty_rate, parse_rate
+
+
+def _verify_upstream_reuse(
+    *,
+    base_exec: ExecutionResult,
+    variant_exec: ExecutionResult,
+    stage_key: str,
+    is_post_forward: bool,
+    expected_reused_ordinals: tuple[int, ...] | None,
+) -> tuple[int, ...]:
+    """Verify reused phase ordinals and byte-identical upstream ``output_fingerprint``s."""
+    reused = tuple(sorted(variant_exec.report.reused_phase_ordinals))
+    if expected_reused_ordinals is not None and reused != tuple(
+        sorted(expected_reused_ordinals)
+    ):
+        raise AssertionError(
+            f"Ablation stage '{stage_key}' expected reused_phase_ordinals="
+            f"{tuple(sorted(expected_reused_ordinals))}, got {reused}."
+        )
+    if (stage_key != "ingestion" or is_post_forward) and not reused:
+        raise AssertionError(
+            f"Ablation from stage '{stage_key}' produced empty reused_phase_ordinals; "
+            "upstream stages were not reused."
+        )
+
+    base_by_ordinal = {
+        rec.phase_ordinal: rec
+        for rec in base_exec.manifest.phase_records
+        if rec.refinement_pass == 0
+    }
+    var_by_ordinal = {
+        rec.phase_ordinal: rec
+        for rec in variant_exec.manifest.phase_records
+        if rec.refinement_pass == 0
+    }
+    for ordinal in reused:
+        base_rec = base_by_ordinal.get(ordinal)
+        var_rec = var_by_ordinal.get(ordinal)
+        if base_rec is None or var_rec is None:
+            raise AssertionError(
+                f"Reused phase ordinal {ordinal} missing from manifest phase_records."
+            )
+        if not var_rec.reused:
+            raise AssertionError(
+                f"Phase ordinal {ordinal} listed in reused_phase_ordinals but "
+                "manifest phase_record.reused is False."
+            )
+        if (
+            base_rec.output_fingerprint is not None
+            and var_rec.output_fingerprint is not None
+            and base_rec.output_fingerprint != var_rec.output_fingerprint
+        ):
+            raise AssertionError(
+                f"Upstream phase ordinal {ordinal} output_fingerprint drifted: "
+                f"base={base_rec.output_fingerprint} vs variant={var_rec.output_fingerprint}."
+            )
+    return reused
+
+
+def _mean_and_std(values: Sequence[float]) -> tuple[float, float]:
+    """Compute sample mean and population/sample standard deviation."""
+    if not values:
+        return 0.0, 0.0
+    mean_v = sum(values) / float(len(values))
+    if len(values) < 2:
+        return mean_v, 0.0
+    var = sum((v - mean_v) ** 2 for v in values) / float(len(values) - 1)
+    return mean_v, math.sqrt(max(0.0, var))
+
+
+class StageAblationOrchestrator:
+    """Orchestrates controlled ``run_from_stage()`` ablations and Oracle-vs-Compounded runs.
+
+    Executes upstream stages once per seed under ``base_run_id``, invokes
+    ``run_from_stage(stage_key, parent_run_id=base_run_id)`` per variant,
+    verifies byte-identical upstream phase reuse, hydrates each run via
+    :class:`RunSnapshotLoader`, and computes strict domain-commensurable
+    accuracy and cost deltas.
+
+    Parameters
+    ----------
+    snapshot_loader : RunSnapshotLoader
+        Port-injected snapshot loader reading from the shared manifest/artifact stores.
+    suite : EvaluationSuite
+        Configured observable evaluation suite.
+    comparator : EvaluationComparator or None, optional
+        Strict commensurability comparator; defaults to a fresh instance.
+    verify_upstream_reuse : bool, default True
+        When ``True``, asserts non-empty ``reused_phase_ordinals`` and identical
+        upstream ``output_fingerprint``s when ``stage_key != "ingestion"``.
+    """
+
+    def __init__(
+        self,
+        *,
+        snapshot_loader: RunSnapshotLoader,
+        suite: EvaluationSuite,
+        comparator: EvaluationComparator | None = None,
+        verify_upstream_reuse: bool = True,
+    ) -> None:
+        """Initialize the stage ablation orchestrator."""
+        self.snapshot_loader = snapshot_loader
+        self.suite = suite
+        self.comparator = comparator or EvaluationComparator()
+        self.verify_upstream_reuse = bool(verify_upstream_reuse)
+
+    def fingerprint(self) -> dict[str, Any]:
+        """Return deterministic JSON-serializable orchestrator fingerprint."""
+        return {
+            "class": type(self).__name__,
+            "verify_upstream_reuse": self.verify_upstream_reuse,
+            "suite_components": self.suite.component_fingerprints(),
+        }
+
+    async def run_ablation(
+        self,
+        *,
+        stage_key: str,
+        pipeline_input: PipelineInput,
+        base_pipeline_factory: Callable[[int], RunnablePipeline],
+        variants: Sequence[AblationVariantSpec],
+        references: Mapping[EvaluationDomain, Any],
+        dataset_id: str,
+        seeds: Sequence[int] = (42,),
+        study_id: str | None = None,
+    ) -> AblationStudyResult:
+        """Execute a controlled multi-seed stage ablation study.
+
+        Parameters
+        ----------
+        stage_key : str
+            Canonical stage machine key where variant divergence begins
+            (e.g., ``"global_relations"``, ``"entity_consolidation"``,
+            ``"argument_mining"``, ``"refinement"``).
+        pipeline_input : PipelineInput
+            Shared source input passed to base and variant runs.
+        base_pipeline_factory : Callable[[int], RunnablePipeline]
+            Factory building the base pipeline whose upstream Stages
+            ``1 .. (k - 1)`` are computed once per seed.
+        variants : Sequence of AblationVariantSpec
+            Experimental variants to evaluate from ``stage_key``.
+        references : Mapping of EvaluationDomain to Any
+            Gold reference views keyed by :class:`EvaluationDomain`.
+        dataset_id : str
+            Evaluated dataset identifier.
+        seeds : Sequence of int, default (42,)
+            Deterministic seeds evaluated per variant.
+        study_id : str or None, optional
+            Optional prefix for generated ``base_run_id`` and variant ``run_id``s.
+
+        Returns
+        -------
+        AblationStudyResult
+            Structured ablation table, variant reports, and paired comparisons.
+        """
+        if not variants:
+            raise ValueError(
+                "run_ablation() requires at least one AblationVariantSpec."
+            )
+        prefix = (
+            study_id
+            or f"ablation-{stage_key}-{stable_fingerprint({'dataset_id': dataset_id})[:6]}"
+        )
+
+        base_run_ids: dict[int, str] = {}
+        variant_runs: list[AblationVariantResult] = []
+        runs_by_variant: dict[str, list[AblationVariantResult]] = {
+            v.name: [] for v in variants
+        }
+
+        for seed in seeds:
+            base_run_id = f"{prefix}-base-s{seed}"
+            base_pipeline = base_pipeline_factory(seed)
+            base_exec = await base_pipeline.run(pipeline_input, run_id=base_run_id)
+            base_run_ids[seed] = base_run_id
+
+            for variant in variants:
+                var_run_id = f"{prefix}-{variant.name}-s{seed}"
+                var_pipeline = variant.pipeline_factory(seed)
+                if variant.is_post_forward:
+                    var_exec = await var_pipeline.run(
+                        pipeline_input,
+                        run_id=var_run_id,
+                        parent_run_id=base_run_id,
+                    )
+                else:
+                    var_exec = await var_pipeline.run_from_stage(
+                        stage_key,
+                        input=pipeline_input,
+                        run_id=var_run_id,
+                        parent_run_id=base_run_id,
+                    )
+
+                if self.verify_upstream_reuse:
+                    reused = _verify_upstream_reuse(
+                        base_exec=base_exec,
+                        variant_exec=var_exec,
+                        stage_key=stage_key,
+                        is_post_forward=variant.is_post_forward,
+                        expected_reused_ordinals=variant.expected_reused_ordinals,
+                    )
+                else:
+                    reused = tuple(sorted(var_exec.report.reused_phase_ordinals))
+
+                snapshot = await self.snapshot_loader.load_snapshot(
+                    var_run_id, execution_result=var_exec
+                )
+                report = await self.suite.evaluate_snapshot(
+                    snapshot,
+                    references=references,
+                    dataset_id=dataset_id,
+                    evaluation_id=f"eval-{var_run_id}",
+                )
+                empty_rate, parse_rate = _extract_guardrail_rates(snapshot, report)
+                var_res = AblationVariantResult(
+                    variant_name=variant.name,
+                    axis=variant.axis,
+                    seed=seed,
+                    run_id=var_run_id,
+                    parent_run_id=base_run_id,
+                    reused_phase_ordinals=reused,
+                    invalidated_phase_ordinals=tuple(
+                        sorted(var_exec.report.invalidated_phase_ordinals)
+                    ),
+                    upstream_artifacts_verified=self.verify_upstream_reuse,
+                    empty_prediction_rate=empty_rate,
+                    schema_parse_failure_rate=parse_rate,
+                    cost_profile=snapshot.cost_profile,
+                    report=report,
+                )
+                variant_runs.append(var_res)
+                runs_by_variant[variant.name].append(var_res)
+
+        baseline_spec = next((v for v in variants if v.is_baseline), variants[0])
+        baseline_runs = runs_by_variant[baseline_spec.name]
+
+        comparisons: list[EvaluationComparison] = []
+        for variant in variants:
+            if variant.name == baseline_spec.name:
+                continue
+            for base_res, cand_res in zip(
+                baseline_runs, runs_by_variant[variant.name], strict=True
+            ):
+                comparisons.append(
+                    self.comparator.compare_reports(
+                        base_res.report,
+                        cand_res.report,
+                        axis=variant.axis.value,
+                    )
+                )
+
+        # Aggregate multi-seed metrics per variant.
+        raw_means: dict[str, dict[str, float]] = {}
+        raw_stds: dict[str, dict[str, float]] = {}
+        cost_means: dict[str, tuple[float, float, float, float, float]] = {}
+
+        for variant in variants:
+            v_runs = runs_by_variant[variant.name]
+            metric_buckets: dict[str, list[float]] = {}
+            for r in v_runs:
+                for sl in r.report.slices:
+                    for m in sl.metrics:
+                        key = f"{m.domain.value}.{m.name}"
+                        metric_buckets.setdefault(key, []).append(float(m.value))
+            v_means: dict[str, float] = {}
+            v_stds: dict[str, float] = {}
+            for key, vals in sorted(metric_buckets.items()):
+                mu, sd = _mean_and_std(vals)
+                v_means[key] = round(mu, 6)
+                v_stds[key] = round(sd, 6)
+            raw_means[variant.name] = v_means
+            raw_stds[variant.name] = v_stds
+            n = float(len(v_runs))
+            cost_means[variant.name] = (
+                sum(r.cost_profile.wall_clock_seconds for r in v_runs) / n,
+                sum(r.cost_profile.estimated_billed_cost_usd for r in v_runs) / n,
+                sum(r.cost_profile.estimated_total_cost_usd for r in v_runs) / n,
+                sum(float(r.cost_profile.prompt_tokens) for r in v_runs) / n,
+                sum(float(r.cost_profile.completion_tokens) for r in v_runs) / n,
+            )
+
+        base_means = raw_means[baseline_spec.name]
+        base_wall, _, base_total_cost, _, _ = cost_means[baseline_spec.name]
+        table_rows: list[AblationTableRow] = []
+        for variant in variants:
+            v_runs = runs_by_variant[variant.name]
+            v_means = raw_means[variant.name]
+            wall, billed, total_c, p_tok, c_tok = cost_means[variant.name]
+            deltas = {
+                k: round(v_means[k] - base_means[k], 6)
+                for k in sorted(v_means.keys() & base_means.keys())
+            }
+            n = float(len(v_runs))
+            table_rows.append(
+                AblationTableRow(
+                    variant_name=variant.name,
+                    axis=variant.axis,
+                    is_baseline=(variant.name == baseline_spec.name),
+                    num_seeds=len(v_runs),
+                    mean_metrics=v_means,
+                    std_metrics=raw_stds[variant.name],
+                    marginal_deltas_vs_baseline=deltas,
+                    mean_wall_clock_seconds=round(wall, 6),
+                    mean_billed_cost_usd=round(billed, 8),
+                    mean_total_cost_usd=round(total_c, 8),
+                    mean_prompt_tokens=round(p_tok, 2),
+                    mean_completion_tokens=round(c_tok, 2),
+                    marginal_cost_usd_delta=round(total_c - base_total_cost, 8),
+                    marginal_wall_clock_delta=round(wall - base_wall, 6),
+                    empty_prediction_rate=round(
+                        sum(r.empty_prediction_rate for r in v_runs) / n, 6
+                    ),
+                    schema_parse_failure_rate=round(
+                        sum(r.schema_parse_failure_rate for r in v_runs) / n, 6
+                    ),
+                    reused_phase_ordinals=v_runs[0].reused_phase_ordinals,
+                )
+            )
+
+        return AblationStudyResult(
+            stage_key=stage_key,
+            dataset_id=dataset_id,
+            seeds=tuple(seeds),
+            base_run_ids_by_seed=base_run_ids,
+            variant_runs=tuple(variant_runs),
+            table=tuple(table_rows),
+            comparisons_vs_baseline=tuple(comparisons),
+        )
+
+    async def run_oracle_vs_compounded(
+        self,
+        *,
+        stage_key: str,
+        oracle_pipeline: RunnablePipeline,
+        compounded_pipeline: RunnablePipeline,
+        oracle_input: PipelineInput,
+        compounded_input: PipelineInput,
+        references: Mapping[EvaluationDomain, Any],
+        dataset_id: str,
+        oracle_run_id: str = "ablation-oracle-upstream",
+        compounded_run_id: str = "ablation-compounded-e2e",
+    ) -> OracleVsCompoundedResult:
+        """Compare isolated Oracle-Upstream execution against full Compounded execution.
+
+        Explicitly quantifies multi-stage upstream error propagation loss
+        (Al-Khatib et al., 2020) as ``oracle_score - compounded_score`` (or
+        ``compounded_score - oracle_score`` for ``higher_is_better=False`` error
+        metrics).
+        """
+        oracle_exec = await oracle_pipeline.run(oracle_input, run_id=oracle_run_id)
+        compounded_exec = await compounded_pipeline.run(
+            compounded_input, run_id=compounded_run_id
+        )
+        oracle_snap = await self.snapshot_loader.load_snapshot(
+            oracle_run_id, execution_result=oracle_exec
+        )
+        compounded_snap = await self.snapshot_loader.load_snapshot(
+            compounded_run_id, execution_result=compounded_exec
+        )
+        oracle_report = await self.suite.evaluate_snapshot(
+            oracle_snap,
+            references=references,
+            dataset_id=dataset_id,
+            evaluation_id=f"eval-{oracle_run_id}",
+        )
+        compounded_report = await self.suite.evaluate_snapshot(
+            compounded_snap,
+            references=references,
+            dataset_id=dataset_id,
+            evaluation_id=f"eval-{compounded_run_id}",
+        )
+        comparison = self.comparator.compare_reports(
+            oracle_report,
+            compounded_report,
+            axis="oracle_vs_compounded",
+        )
+        propagation_loss: dict[str, float] = {}
+        for delta in comparison.deltas:
+            key = f"{delta.domain.value}.{delta.metric_name}"
+            loss = (
+                delta.baseline_value - delta.candidate_value
+                if delta.higher_is_better
+                else delta.candidate_value - delta.baseline_value
+            )
+            propagation_loss[key] = round(loss, 6)
+
+        return OracleVsCompoundedResult(
+            stage_key=stage_key,
+            dataset_id=dataset_id,
+            oracle_run_id=oracle_run_id,
+            compounded_run_id=compounded_run_id,
+            oracle_report=oracle_report,
+            compounded_report=compounded_report,
+            comparison=comparison,
+            propagation_loss_by_metric=propagation_loss,
+        )
+
+
+__all__ = [
+    "AblationStudyResult",
+    "AblationTableRow",
+    "AblationVariantResult",
+    "AblationVariantSpec",
+    "ComparisonAxis",
+    "OracleVsCompoundedResult",
+    "RunnablePipeline",
+    "StageAblationOrchestrator",
+]

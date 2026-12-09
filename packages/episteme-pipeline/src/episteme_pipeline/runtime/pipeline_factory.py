@@ -847,6 +847,7 @@ class PipelineFactory(Fingerprintable):
         extraction: ExtractionPorts | None = None,
         argument_mining: ArgumentMiningPorts | None = None,
         dag_stages: Sequence[PhaseRunner[Any]] = (),
+        until_stage: str | None = None,
     ) -> list[PhaseRunner[Any]]:
         """Assemble the ordered list of phase runners for ``task``.
 
@@ -864,6 +865,9 @@ class PipelineFactory(Fingerprintable):
             Optional Phase 4 classifier overrides.
         dag_stages : Sequence of PhaseRunner, optional
             Optional acyclic DAG stages appended to the forward workflow.
+        until_stage : str or None, optional
+            Optional canonical ``phase_key`` at which to truncate the forward
+            stage list (inclusive) before appending ``dag_stages``.
 
         Returns
         -------
@@ -986,6 +990,18 @@ class PipelineFactory(Fingerprintable):
                     )
                 )
 
+        if until_stage is not None:
+            match_idx = next(
+                (i for i, phase in enumerate(phases) if phase.phase_key == until_stage),
+                None,
+            )
+            if match_idx is None:
+                valid_keys = [phase.phase_key for phase in phases]
+                raise ValueError(
+                    f"Unknown until_stage {until_stage!r}. Valid stage keys: {valid_keys}."
+                )
+            phases = phases[: match_idx + 1]
+
         if dag_stages:
             phases.extend(dag_stages)
 
@@ -1037,6 +1053,7 @@ class PipelineFactory(Fingerprintable):
         post_forward_stages: Sequence[PostForwardStage] = (),
         extensions: dict[str, Any] | None = None,
         task: str = "knowledge_graph",
+        until_stage: str | None = None,
     ) -> Pipeline:
         """Create a fully wired :class:`Pipeline` from typed port bundles.
 
@@ -1066,6 +1083,9 @@ class PipelineFactory(Fingerprintable):
             Optional extension capability bundles (e.g., ``'verification'``).
         task : str, default "knowledge_graph"
             Workflow task identifier.
+        until_stage : str or None, optional
+            Optional canonical ``phase_key`` at which to truncate the forward
+            stage list (inclusive) before appending ``dag_stages``.
 
         Returns
         -------
@@ -1095,6 +1115,7 @@ class PipelineFactory(Fingerprintable):
             extraction=ext,
             argument_mining=arg,
             dag_stages=dag_stages,
+            until_stage=until_stage,
         )
         workflow = cls.build_workflow(
             task=task,
