@@ -653,6 +653,7 @@ def compute_token_overlap_soft_f1(
     reference: KnowledgeGraphView | ArgumentGraphView,
     *,
     schema: SchemaConfig | None = None,
+    triple_scope: Literal["local", "global", "all"] = "all",
 ) -> TokenOverlapAnchorResult:
     """Compute zero-embedding Token-Overlap Soft F1 anchors via 1-to-1 assignment.
 
@@ -669,6 +670,8 @@ def compute_token_overlap_soft_f1(
         Reference gold graph role view.
     schema : SchemaConfig or None, optional
         Schema governing symmetric/inverse relation normalization.
+    triple_scope : {"local", "global", "all"}, default "all"
+        Optional scope filter applied when extracting triples/relations.
 
     Returns
     -------
@@ -677,10 +680,18 @@ def compute_token_overlap_soft_f1(
     """
     active_schema = schema or DEFAULT_SCHEMA
     _, pred_edges, _, _ = _extract_view_nodes_and_edges(
-        predicted, active_schema, deduplicate_mirrors=True, deduplicate_exact=False
+        predicted,
+        active_schema,
+        triple_scope=triple_scope,
+        deduplicate_mirrors=True,
+        deduplicate_exact=False,
     )
     _, ref_edges, _, _ = _extract_view_nodes_and_edges(
-        reference, active_schema, deduplicate_mirrors=True, deduplicate_exact=True
+        reference,
+        active_schema,
+        triple_scope=triple_scope,
+        deduplicate_mirrors=True,
+        deduplicate_exact=True,
     )
 
     n_pred = len(pred_edges)

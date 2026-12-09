@@ -17,7 +17,15 @@ def test_episteme_eval_core_imports_without_episteme_pipeline(
 ) -> None:
     """Verify episteme-eval, contracts projection, and epistemetrics import cleanly if pipeline is absent."""
     real_import = builtins.__import__
-    blocked_roots = {"episteme_pipeline", "neo4j", "langfuse", "llama_index"}
+    blocked_roots = {
+        "episteme_pipeline",
+        "neo4j",
+        "langfuse",
+        "llama_index",
+        "torch",
+        "transformers",
+        "bert_score",
+    }
 
     def _guarded_import(
         name: str,
@@ -41,6 +49,7 @@ def test_episteme_eval_core_imports_without_episteme_pipeline(
     eval_cli = importlib.import_module("episteme_eval.cli")
     eval_hyd = importlib.import_module("episteme_eval.hydration")
     eval_align = importlib.import_module("episteme_eval.alignment")
+    eval_evaluators = importlib.import_module("episteme_eval.evaluators")
     eval_obs = importlib.import_module("episteme_eval.observability")
     eval_orch = importlib.import_module("episteme_eval.orchestration")
     contracts_eval = importlib.import_module("episteme_contracts.evaluation")
@@ -52,6 +61,8 @@ def test_episteme_eval_core_imports_without_episteme_pipeline(
     assert eval_cli.main([]) == 0
     assert hasattr(eval_hyd, "RunSnapshotLoader")
     assert hasattr(eval_align, "OptimalBipartiteTripleAligner")
+    assert hasattr(eval_evaluators, "SemanticTripleAlignScorer")
+    assert hasattr(eval_evaluators, "ClassificationConfusionEvaluator")
     assert hasattr(eval_obs, "ensure_observable_evaluator")
     assert hasattr(eval_orch, "EvaluationSuiteBuilder")
     assert contracts_eval.EvaluationDomain.THEORY_NET.value == "theory_net"
@@ -128,6 +139,7 @@ FORBIDDEN = {{
     "llama_index",
     "torch",
     "transformers",
+    "bert_score",
 }}
 
 class _Blocker(importlib.abc.MetaPathFinder):
@@ -144,6 +156,7 @@ import episteme_eval
 import episteme_eval.cli
 import episteme_eval.hydration
 import episteme_eval.alignment
+import episteme_eval.evaluators
 import episteme_eval.observability
 import episteme_eval.orchestration
 import episteme_contracts.evaluation

@@ -51,8 +51,12 @@ def theory_node_from_atom(
     solver_mode : bool, default False
         When ``True``, sets ``name=atom.id`` and preserves solver-ready prior
         fields without generating extra visualization attributes. When ``False``,
-        populates ``name`` from ``atom.text[:80]`` and enriches ``attributes``
-        with ``formalAxiom``, ``plausibility``, ``layer``, and ``text_anchor``.
+        populates ``name`` from ``atom.text[:80]``, enriches ``attributes``
+        with ``plausibility``, ``layer``, and ``text_anchor``, propagates
+        explicit Bourbaki model-class attributes from ``atom.parameters``, and
+        populates ``formalAxiom`` only when explicitly provided in
+        ``atom.parameters`` or when ``node_type`` is ``ACTUAL_MODEL`` or
+        ``AXIOM``.
 
     Returns
     -------
@@ -97,8 +101,6 @@ def theory_node_from_atom(
         else (atom.parameters.get("anchor") or atom.parameters.get("text_anchor"))
     )
     attrs: dict[str, Any] = {
-        "formalAxiom": atom.text,
-        "formal_axiom": atom.text,
         "plausibility": (
             atom.equilibrium_strength
             if atom.equilibrium_strength is not None
@@ -106,6 +108,30 @@ def theory_node_from_atom(
         ),
         "layer": "L4",
     }
+    explicit_axiom = (
+        atom.parameters.get("formalAxiom")
+        or atom.parameters.get("formal_axiom")
+        or atom.parameters.get("str:formalAxiom")
+    )
+    if explicit_axiom:
+        attrs["formalAxiom"] = explicit_axiom
+        attrs["formal_axiom"] = explicit_axiom
+    elif node_type in {NodeType.ACTUAL_MODEL, NodeType.AXIOM}:
+        attrs["formalAxiom"] = atom.text
+        attrs["formal_axiom"] = atom.text
+
+    for bourbaki_key in (
+        "base_sets",
+        "signatures",
+        "observational_base",
+        "non_theoretical_terms",
+        "invariant_property",
+        "cross_model_rule",
+        "exemplar_system",
+    ):
+        if bourbaki_key in atom.parameters:
+            attrs[bourbaki_key] = atom.parameters[bourbaki_key]
+
     if anchor_dict:
         attrs["anchor"] = anchor_dict
         attrs["text_anchor"] = anchor_dict
@@ -232,6 +258,10 @@ def theory_graph_from_theory_net(
             description=node.description,
             provenance=node.provenance,
             attributes=node.attributes,
+            base_score=node.base_score,
+            modal_strength=node.modal_strength,
+            intensional_mode=node.intensional_mode,
+            attributed_to=node.attributed_to,
         )
 
     for rel in net.relations:

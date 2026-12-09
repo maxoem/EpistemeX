@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import copy
 from collections.abc import Iterator, Sequence
-from typing import Any
+from typing import Any, Literal
 
 import networkx as nx
 
@@ -150,6 +150,14 @@ class TheoryGraph:
         description: str | None = None,
         provenance: list[str] | None = None,
         attributes: dict[str, Any] | None = None,
+        *,
+        base_score: float | None = None,
+        modal_strength: float | None = None,
+        intensional_mode: Literal[
+            "asserted", "attributed", "suppositional", "historical"
+        ]
+        | None = None,
+        attributed_to: str | None = None,
         **kwargs: Any,
     ) -> TheoryNode:
         """Add a typed node to the TheoryGraph and underlying NetworkX graph.
@@ -172,6 +180,14 @@ class TheoryGraph:
             List of chunk identifiers or source citations.
         attributes : dict[str, Any] | None, optional
             Dictionary of arbitrary extra domain attributes.
+        base_score : float | None, optional
+            Explicit prior plausibility ``tau_0`` for QBAF solvers.
+        modal_strength : float | None, optional
+            Author propositional modal certainty ``M(phi)``.
+        intensional_mode : Literal["asserted", "attributed", "suppositional", "historical"] | None, optional
+            Intensional context mode for QBAF scoping.
+        attributed_to : str | None, optional
+            Optional agent, author, or school to whom the proposition is attributed.
         **kwargs : Any
             Additional arbitrary attributes merged into node attributes.
 
@@ -187,16 +203,26 @@ class TheoryGraph:
         merged_attrs = dict(attributes or {})
         merged_attrs.update(kwargs)
 
-        node = TheoryNode(
-            id=node_id,
-            name=resolved_name,
-            node_type=resolved_type,
-            epistemic_status=resolved_status,
-            confidence=confidence,
-            description=description,
-            provenance=resolved_prov,
-            attributes=merged_attrs,
-        )
+        node_kwargs: dict[str, Any] = {
+            "id": node_id,
+            "name": resolved_name,
+            "node_type": resolved_type,
+            "epistemic_status": resolved_status,
+            "confidence": confidence,
+            "description": description,
+            "provenance": resolved_prov,
+            "attributes": merged_attrs,
+        }
+        if base_score is not None:
+            node_kwargs["base_score"] = base_score
+        if modal_strength is not None:
+            node_kwargs["modal_strength"] = modal_strength
+        if intensional_mode is not None:
+            node_kwargs["intensional_mode"] = intensional_mode
+        if attributed_to is not None:
+            node_kwargs["attributed_to"] = attributed_to
+
+        node = TheoryNode(**node_kwargs)
 
         nx_attrs = {
             k: v
@@ -208,10 +234,23 @@ class TheoryGraph:
                 "node_type",
                 "epistemic_status",
                 "confidence",
+                "base_score",
+                "modal_strength",
+                "intensional_mode",
+                "attributed_to",
                 "description",
                 "provenance",
             }
         }
+        if base_score is not None:
+            nx_attrs["base_score"] = node.base_score
+        if modal_strength is not None:
+            nx_attrs["modal_strength"] = node.modal_strength
+        if intensional_mode is not None:
+            nx_attrs["intensional_mode"] = node.intensional_mode
+        if attributed_to is not None:
+            nx_attrs["attributed_to"] = node.attributed_to
+
         self._nodes[node_id] = node
         self._nx_graph.add_node(
             node_id,
