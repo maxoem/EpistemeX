@@ -8,6 +8,16 @@ from episteme_eval.evaluators.calibration import (
     CalibrationReference,
     compute_calibration_metrics,
 )
+from episteme_eval.evaluators.conformal import (
+    CalibrationLeakageError,
+    ConformalCascadeEvaluator,
+    EvaluatedCascadePair,
+    compute_calibration_beta_summary,
+    compute_clopper_pearson_ci,
+    compute_document_cluster_bootstrap_ci,
+    compute_ipw_miscoverage,
+    select_one_per_document_subsample,
+)
 from episteme_eval.evaluators.confusion import (
     ClassificationConfusionEvaluator,
     ClassificationRecord,
@@ -43,11 +53,14 @@ from episteme_eval.evaluators.theory_net import (
 __all__ = [
     "ArgumentHypergraphEvaluator",
     "CalibrationEvaluator",
+    "CalibrationLeakageError",
     "CalibrationReference",
     "ClassificationConfusionEvaluator",
     "ClassificationRecord",
+    "ConformalCascadeEvaluator",
     "ConfusionTask",
     "ConsolidationClusterEvaluator",
+    "EvaluatedCascadePair",
     "GraphEditRateScorer",
     "GraphHealthCheck",
     "LiteratureGBSEvaluator",
@@ -63,9 +76,14 @@ __all__ = [
     "StructuralistSubsumptionEvaluator",
     "SubgraphRetrievalEvaluator",
     "TokenOverlapTripleScorer",
+    "compute_calibration_beta_summary",
     "compute_calibration_metrics",
+    "compute_clopper_pearson_ci",
     "compute_cohens_kappa",
     "compute_confusion_matrix_result",
+    "compute_document_cluster_bootstrap_ci",
     "compute_gorodkin_mcc",
+    "compute_ipw_miscoverage",
     "compute_reasoning_faithfulness_matrix",
+    "select_one_per_document_subsample",
 ]

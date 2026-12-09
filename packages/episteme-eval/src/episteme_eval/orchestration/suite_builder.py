@@ -309,12 +309,7 @@ class EvaluationSuite:
                 pred_view = snapshot.view_for_domain(ev.domain)
                 if ev.is_unsupervised:
                     slices.append(ev.evaluate_unsupervised(pred_view))
-                else:
-                    if ev.domain not in refs:
-                        raise ValueError(
-                            f"Evaluator '{ev.name}' ({ev.domain.value}) requires a gold "
-                            "reference in 'references'."
-                        )
+                elif ev.domain in refs:
                     slices.append(
                         await ev.evaluate(
                             pred_view,
@@ -322,12 +317,25 @@ class EvaluationSuite:
                             alignment=_resolve_alignment(ev),
                         )
                     )
+                elif ev.supports_unsupervised:
+                    slices.append(ev.evaluate_unsupervised(pred_view))
+                else:
+                    raise ValueError(
+                        f"Evaluator '{ev.name}' ({ev.domain.value}) requires a gold "
+                        "reference in 'references'."
+                    )
 
             total_duration = time.perf_counter() - t0
             all_metrics = [m for sl in slices for m in sl.metrics]
             thresholded = [m for m in all_metrics if m.passes_threshold is not None]
+            has_only_empty_slices = bool(slices) and all(
+                any(b.bucket == "empty_cascade_slice" for b in sl.error_buckets)
+                for sl in slices
+            )
             if any(m.passes_threshold is False for m in thresholded):
                 outcome: str = "fail"
+            elif has_only_empty_slices:
+                outcome = "inconclusive"
             elif thresholded or slices:
                 outcome = "pass"
             else:

@@ -258,6 +258,11 @@ class TheoryNetView(Protocol):
 class CascadeView(Protocol):
     """SRP role view exposing System-1 conformal cascades and Phase B formal/IR sidecars."""
 
+    @property
+    def decision_metrics(self) -> Mapping[str, object]:
+        """Return read-only aggregated decision metrics from ``RunManifest``."""
+        ...
+
     def conformal_records(
         self, stage_key: str | None = None
     ) -> Sequence[ConformalDecisionRecord]:

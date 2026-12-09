@@ -11,7 +11,7 @@ from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from episteme_contracts.domain import L2Triple, TextAnchor
 from episteme_contracts.runs import RunUsageSummary
@@ -46,10 +46,10 @@ class ConfidenceInterval(BaseModel):
         Upper confidence bound.
     confidence_level : float, default 0.95
         Nominal coverage probability in ``(0, 1)``.
-    method : {"paired_bootstrap", "bca_bootstrap", "multi_seed_t"}, default "paired_bootstrap"
-        Resampling or parametric estimation method.
+    method : {"paired_bootstrap", "bca_bootstrap", "multi_seed_t", "cluster_bootstrap", "clopper_pearson"}, default "paired_bootstrap"
+        Resampling or exact parametric estimation method.
     resamples : int, default 10000
-        Number of bootstrap resamples when applicable.
+        Number of bootstrap resamples when applicable (``0`` for exact methods).
     low_power : bool, default False
         ``True`` when cluster sample size falls below the statistical power threshold
         (e.g., ``N < 20``).
@@ -60,9 +60,13 @@ class ConfidenceInterval(BaseModel):
     lower: float
     upper: float
     confidence_level: float = 0.95
-    method: Literal["paired_bootstrap", "bca_bootstrap", "multi_seed_t"] = (
-        "paired_bootstrap"
-    )
+    method: Literal[
+        "paired_bootstrap",
+        "bca_bootstrap",
+        "multi_seed_t",
+        "cluster_bootstrap",
+        "clopper_pearson",
+    ] = "paired_bootstrap"
     resamples: int = 10_000
     low_power: bool = False
 
@@ -624,8 +628,173 @@ class ConformalDecisionRecord(BaseModel):
     empirical_accuracy: float = 0.0
     fast_exit: bool = False
     audited: bool = False
-    propensity_score: float = 1.0
+    propensity_score: float = Field(default=1.0, gt=0.0, le=1.0)
     escalated_to_system2: bool = False
+
+
+class UncensoredCascadeItem(BaseModel):
+    """Single 100%-Oracle or 100%-System-2 ground-truth observation for cascade scoring.
+
+    Pairs with a persisted :class:`ConformalDecisionRecord` so false-accept errors
+    inside fast-exited singletons (:math:`|C(X)| = 1, \\hat{Y} \\ne Y^*`) are measured
+    directly without production censoring bias.
+
+    Attributes
+    ----------
+    item_id : str
+        Deterministic item identifier matching ``ConformalDecisionRecord.item_id``.
+    true_label : str
+        Oracle or System-2 ground-truth class label :math:`Y^*`.
+    document_id : str or None, optional
+        Document/cluster identifier for document-cluster bootstrap, 1-per-doc
+        Clopper-Pearson bounds, and document-disjoint split checks.
+    topic_id : str or None, optional
+        Topic or corpus-cluster identifier for topic-disjoint split enforcement.
+    phase_key : str or None, optional
+        Optional canonical stage key disambiguating item IDs across stages.
+    task_id : str or None, optional
+        Optional Mondrian task identifier (e.g., ``"p2_linking"``, ``"p4_arc"``).
+    language : str or None, optional
+        Optional Mondrian language stratum code (e.g., ``"de"``, ``"en"``).
+    expected_route : str or None, optional
+        Optional gold triage or ``EpistemicNodeRouter`` class label (e.g.,
+        ``"fast_exit"``, ``"escalate_to_system2"``, ``"FORMAL_CASCADE"``).
+    evidence_grounded : bool or None, optional
+        Optional grounding flag enabling 2x2 :class:`ReasoningFaithfulnessMatrix`
+        diagnostics on triage/router decisions.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    item_id: str
+    true_label: str
+    document_id: str | None = None
+    topic_id: str | None = None
+    phase_key: str | None = None
+    task_id: str | None = None
+    language: str | None = None
+    expected_route: str | None = None
+    evidence_grounded: bool | None = None
+
+
+class UncensoredCascadeReference(BaseModel):
+    """100%-Oracle / 100%-System-2 holdout reference split for conformal cascades.
+
+    Enforces document- and topic-disjointness between calibration (:math:`D_{\\text{cal}}`)
+    and test (:math:`D_{\\text{test}}`) splits while supplying stage/stratum significance
+    allocations and calibration split sizes for conditional-on-:math:`D_{\\text{cal}}`
+    Beta variance reporting (Vovk, 2012; Angelopoulos & Bates, 2023).
+
+    Attributes
+    ----------
+    items : tuple of UncensoredCascadeItem, optional
+        Uncensored ground-truth oracle observations covering the test split.
+    calibration_document_ids : frozenset of str, optional
+        Document identifiers used in :math:`D_{\\text{cal}}` (must be disjoint from test).
+    calibration_topic_ids : frozenset of str, optional
+        Topic identifiers used in :math:`D_{\\text{cal}}` (must be disjoint from test).
+    calibration_size : int or None, optional
+        Global calibration split size :math:`n_{\\text{cal}}` for Beta calibration-variance
+        reporting.
+    stratum_calibration_sizes : dict of str to int, optional
+        Optional per-stratum calibration sizes keyed by stratum identifier.
+    target_alpha : float, default 0.05
+        Default significance target :math:`\\alpha \\in (0, 1)`.
+    stage_alphas : dict of str to float, optional
+        Optional Bonferroni/risk-budget allocated per-stage or per-task :math:`\\alpha_k`.
+    stratum_alphas : dict of str to float, optional
+        Optional explicit per-stratum significance targets :math:`\\alpha_g`.
+    calibration_dataset_sha256 : str or None, optional
+        Optional SHA-256 fingerprint of :math:`D_{\\text{cal}}` for provenance.
+    router_labels : tuple of str, optional
+        Optional ordered vocabulary for ``EpistemicNodeRouter`` / triage confusion matrices.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    items: tuple[UncensoredCascadeItem, ...] = ()
+    calibration_document_ids: frozenset[str] = Field(default_factory=frozenset)
+    calibration_topic_ids: frozenset[str] = Field(default_factory=frozenset)
+    calibration_size: int | None = Field(default=None, ge=0)
+    stratum_calibration_sizes: dict[str, int] = Field(default_factory=dict)
+    target_alpha: float = Field(default=0.05, gt=0.0, lt=1.0)
+    stage_alphas: dict[str, float] = Field(default_factory=dict)
+    stratum_alphas: dict[str, float] = Field(default_factory=dict)
+    calibration_dataset_sha256: str | None = None
+    router_labels: tuple[str, ...] = ()
+
+    @model_validator(mode="after")
+    def _validate_alpha_and_calibration_bounds(self) -> UncensoredCascadeReference:
+        """Verify per-stage/stratum alphas lie strictly in ``(0, 1)`` and sizes are non-negative."""
+        for key, alpha_val in self.stage_alphas.items():
+            if not (0.0 < float(alpha_val) < 1.0):
+                raise ValueError(
+                    f"stage_alphas[{key!r}] must lie strictly in (0, 1), got {alpha_val}"
+                )
+        for key, alpha_val in self.stratum_alphas.items():
+            if not (0.0 < float(alpha_val) < 1.0):
+                raise ValueError(
+                    f"stratum_alphas[{key!r}] must lie strictly in (0, 1), got {alpha_val}"
+                )
+        for key, n_cal in self.stratum_calibration_sizes.items():
+            if int(n_cal) < 0:
+                raise ValueError(
+                    f"stratum_calibration_sizes[{key!r}] must be >= 0, got {n_cal}"
+                )
+        return self
+
+
+class MondrianStratumCoverage(BaseModel):
+    """Per-stratum Mondrian conformal coverage summary with support and cluster guards.
+
+    Attributes
+    ----------
+    stratum_key : str
+        Canonical stratum key (e.g., ``"lang=de"``, ``"task=p4_arc"``,
+        ``"task=p4_arc|lang=de"``).
+    axis : {"language", "task", "task_language", "phase"}
+        Stratification axis represented by this stratum.
+    sample_size : int
+        Number of evaluated test items :math:`n_g` in this stratum.
+    document_count : int
+        Number of distinct document clusters :math:`N_{\\text{doc}, g}` in this stratum.
+    target_alpha : float
+        Allocated target miscoverage level :math:`\\alpha_g`.
+    empirical_miscoverage : float
+        Observed uncensored miscoverage rate :math:`\\hat{R}_g`.
+    coverage_gap : float
+        Non-negative coverage shortfall :math:`\\max(0, \\hat{R}_g - \\alpha_g)`.
+    singleton_fast_exit_rate : float, default 0.0
+        Fraction of stratum items fast-exiting as singletons.
+    false_accept_rate : float, default 0.0
+        Conditional error rate among fast-exited singletons in this stratum.
+    cluster_ci : ConfidenceInterval or None, optional
+        Document-cluster block bootstrap CI on :math:`\\hat{R}_g`.
+    clopper_pearson_ci : ConfidenceInterval or None, optional
+        Exact Clopper-Pearson binomial CI on the independent 1-item-per-document subsample.
+    low_power : bool, default False
+        ``True`` when :math:`n_g < n_{\\min}` so underpowered strata are excluded from
+        the worst-stratum Mondrian coverage gap.
+    calibration_variance : dict of str to (float or int) or None, optional
+        Optional conditional-on-:math:`D_{\\text{cal}}` Beta calibration variance
+        summary when ``stratum_calibration_sizes`` supplies :math:`n_{\\text{cal}, g}`.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    stratum_key: str
+    axis: Literal["language", "task", "task_language", "phase"]
+    sample_size: int
+    document_count: int
+    target_alpha: float
+    empirical_miscoverage: float
+    coverage_gap: float
+    singleton_fast_exit_rate: float = 0.0
+    false_accept_rate: float = 0.0
+    cluster_ci: ConfidenceInterval | None = None
+    clopper_pearson_ci: ConfidenceInterval | None = None
+    low_power: bool = False
+    calibration_variance: dict[str, float | int] | None = None
 
 
 class ProvenanceBinding(BaseModel):
@@ -1232,6 +1401,7 @@ __all__ = [
     "EvaluationSliceResult",
     "GraphAlignment",
     "MetricValue",
+    "MondrianStratumCoverage",
     "NodeAlignment",
     "PairedMetricDelta",
     "ProvenanceBinding",
@@ -1242,6 +1412,8 @@ __all__ = [
     "RubricRatingLevel",
     "ScenarioSummary",
     "TenabilitySummary",
+    "UncensoredCascadeItem",
+    "UncensoredCascadeReference",
     "VerificationVerdictSummary",
     "l2_triple_edge_key",
 ]

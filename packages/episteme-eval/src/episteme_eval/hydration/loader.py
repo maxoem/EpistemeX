@@ -139,6 +139,7 @@ def _snapshot_from_projected_state(
     provenance: ProvenanceBinding,
     cost_profile: CostLatencyProfile,
     conformal_records: Sequence[ConformalDecisionRecord],
+    decision_metrics: Mapping[str, Any] | None = None,
     artifact_counts_by_kind: dict[str, int],
     loaded_artifact_ids: tuple[str, ...],
     embedding_model: EmbeddingModel | None = None,
@@ -149,9 +150,14 @@ def _snapshot_from_projected_state(
     kg_view = SnapshotKnowledgeGraphView.from_projected_state(state)
     arg_view = SnapshotArgumentGraphView.from_projected_state(state, schema=schema)
     theory_view = SnapshotTheoryNetView.from_projected_state(state, schema=schema)
+    resolved_decision_metrics = (
+        decision_metrics
+        if decision_metrics is not None
+        else (manifest.decision_metrics if manifest else None)
+    )
     cascade_view = SnapshotCascadeView(
         conformal_records=conformal_records,
-        decision_metrics=(manifest.decision_metrics if manifest else None),
+        decision_metrics=resolved_decision_metrics,
     )
 
     if graph_reader_factory is not None:
@@ -479,6 +485,19 @@ def load_external_prediction(
         completeness_regime=completeness_regime,
         authoritative=has_manifest_hashes,
     )
+    ext_conformal_records = [
+        ConformalDecisionRecord.model_validate(item)
+        for item in (
+            data.get("conformal_records") or data.get("conformal_decisions") or ()
+        )
+    ]
+    raw_decision_metrics = data.get("decision_metrics")
+    ext_decision_metrics = (
+        dict(raw_decision_metrics)
+        if isinstance(raw_decision_metrics, Mapping)
+        else None
+    )
+
     return _snapshot_from_projected_state(
         run_id=resolved_run_id,
         manifest=None,
@@ -486,7 +505,8 @@ def load_external_prediction(
         schema=active_schema,
         provenance=provenance,
         cost_profile=CostLatencyProfile(),
-        conformal_records=(),
+        conformal_records=ext_conformal_records,
+        decision_metrics=ext_decision_metrics,
         artifact_counts_by_kind={},
         loaded_artifact_ids=(),
         embedding_model=embedding_model,

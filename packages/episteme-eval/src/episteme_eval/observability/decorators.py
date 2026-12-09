@@ -179,9 +179,10 @@ class ObservableEvaluatorDecorator:
         self.inner = inner
         self.name: str = inner.name
         self.domain: EvaluationDomain = inner.domain
-        self.is_unsupervised: bool = isinstance(
-            inner, UnsupervisedEvaluator
-        ) and not isinstance(inner, Evaluator)
+        self.supports_unsupervised: bool = isinstance(inner, UnsupervisedEvaluator)
+        self.is_unsupervised: bool = self.supports_unsupervised and not isinstance(
+            inner, Evaluator
+        )
 
     def fingerprint(self) -> Any:
         """Delegate deterministic fingerprinting to ``self.inner``."""

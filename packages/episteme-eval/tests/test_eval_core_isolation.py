@@ -63,6 +63,7 @@ def test_episteme_eval_core_imports_without_episteme_pipeline(
     assert hasattr(eval_align, "OptimalBipartiteTripleAligner")
     assert hasattr(eval_evaluators, "SemanticTripleAlignScorer")
     assert hasattr(eval_evaluators, "ClassificationConfusionEvaluator")
+    assert hasattr(eval_evaluators, "ConformalCascadeEvaluator")
     assert hasattr(eval_obs, "ensure_observable_evaluator")
     assert hasattr(eval_orch, "EvaluationSuiteBuilder")
     assert contracts_eval.EvaluationDomain.THEORY_NET.value == "theory_net"
@@ -166,6 +167,7 @@ import episteme_contracts.artifact_projection
 import epistemetrics.core.similarity
 import epistemetrics.epistemic.grounding
 
+assert hasattr(episteme_eval, "ConformalCascadeEvaluator")
 assert episteme_eval.__version__ == "0.1.0"
 assert episteme_eval.cli.main([]) == 0
 suite = episteme_eval.EvaluationSuiteBuilder.from_json_dirs(

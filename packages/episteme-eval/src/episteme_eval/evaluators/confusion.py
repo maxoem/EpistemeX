@@ -9,6 +9,7 @@ from typing import Any, Literal
 from episteme_contracts.domain import L1Chunk
 from episteme_contracts.evaluation import (
     AlignmentStatus,
+    ConformalDecisionRecord,
     ConfusionMatrixResult,
     EvaluationDomain,
     EvaluationErrorBucket,
@@ -16,11 +17,14 @@ from episteme_contracts.evaluation import (
     GraphAlignment,
     MetricValue,
     ReasoningFaithfulnessMatrix,
+    UncensoredCascadeItem,
+    UncensoredCascadeReference,
     l2_triple_edge_key,
 )
 from episteme_contracts.fingerprint import stable_fingerprint
 from episteme_contracts.protocols.evaluation import (
     ArgumentGraphView,
+    CascadeView,
     KnowledgeGraphView,
     TheoryNetView,
 )
@@ -37,6 +41,7 @@ from episteme_eval.evaluators._metrics import (
     evaluator_fp,
     is_anchor_verbatim_grounded,
     make_metric,
+    match_cascade_records,
 )
 
 ConfusionTask = Literal[
@@ -46,8 +51,22 @@ ConfusionTask = Literal[
     "arc",
     "intensional_mode",
     "bourbaki_model_class",
+    "cascade_triage",
+    "epistemic_router",
     "records",
 ]
+
+_CASCADE_TRIAGE_LABELS: tuple[str, ...] = (
+    "fast_exit",
+    "escalate_to_system2",
+)
+
+_EPISTEMIC_ROUTER_LABELS: tuple[str, ...] = (
+    "FORMAL_CASCADE",
+    "EMPIRICAL_WORLD",
+    "BRIDGE_SYNTHESIS",
+    "DQBAF_ONLY",
+)
 
 _BOURBAKI_LABELS: tuple[str, ...] = (
     "potential_models",
@@ -65,6 +84,8 @@ _DEFAULT_TASK_DOMAINS: dict[ConfusionTask, EvaluationDomain] = {
     "arc": EvaluationDomain.ARGUMENT_HYPERGRAPH,
     "intensional_mode": EvaluationDomain.ARGUMENT_HYPERGRAPH,
     "bourbaki_model_class": EvaluationDomain.THEORY_NET,
+    "cascade_triage": EvaluationDomain.VERIFICATION_CASCADE,
+    "epistemic_router": EvaluationDomain.VERIFICATION_CASCADE,
     "records": EvaluationDomain.KNOWLEDGE_GRAPH,
 }
 
@@ -343,6 +364,7 @@ class ClassificationConfusionEvaluator:
         schema: SchemaConfig | None = None,
         labels: Sequence[str] | None = None,
         source_chunks: Sequence[L1Chunk] = (),
+        stage_key: str | None = None,
         name: str | None = None,
     ) -> None:
         """Initialize the multiclass confusion and faithfulness evaluator."""
@@ -353,6 +375,7 @@ class ClassificationConfusionEvaluator:
             tuple(labels) if labels is not None else None
         )
         self.source_chunks = tuple(source_chunks)
+        self.stage_key = stage_key
         self.name = name or f"classification_confusion_{task}"
 
     def fingerprint(self) -> dict[str, Any]:
@@ -365,6 +388,7 @@ class ClassificationConfusionEvaluator:
             "schema_version": self.schema.version,
             "schema_fp": stable_fingerprint(self.schema.model_dump(mode="json")),
             "labels": list(self.labels) if self.labels is not None else None,
+            "stage_key": self.stage_key,
         }
 
     def _default_labels(self) -> list[str]:
@@ -383,16 +407,126 @@ class ClassificationConfusionEvaluator:
             return list(INTENSIONAL_MODES)
         if self.task == "bourbaki_model_class":
             return list(_BOURBAKI_LABELS)
+        if self.task == "cascade_triage":
+            return list(_CASCADE_TRIAGE_LABELS)
+        if self.task == "epistemic_router":
+            return list(_EPISTEMIC_ROUTER_LABELS)
         return []
+
+    def _extract_cascade_records(
+        self,
+        predicted: CascadeView,
+        reference: UncensoredCascadeReference,
+    ) -> list[ClassificationRecord]:
+        """Build cascade triage or ``EpistemicNodeRouter`` classification records."""
+        pred_records = list(predicted.conformal_records(stage_key=self.stage_key))
+        matched, unmatched_recs, unmatched_refs = match_cascade_records(
+            pred_records, reference, stage_key=self.stage_key
+        )
+
+        def _pred_route(rec: ConformalDecisionRecord) -> str | None:
+            """Resolve predicted triage or router label from ``rec``."""
+            if self.task == "epistemic_router":
+                if rec.selected_value is not None:
+                    return rec.selected_value
+                if len(rec.prediction_set) == 1:
+                    return rec.prediction_set[0]
+                return None
+            return "fast_exit" if rec.fast_exit else "escalate_to_system2"
+
+        def _gold_route(
+            rec: ConformalDecisionRecord, ref_item: UncensoredCascadeItem
+        ) -> str:
+            """Resolve gold triage or router label for ``(rec, ref_item)``."""
+            if self.task == "epistemic_router":
+                return (
+                    ref_item.expected_route
+                    if ref_item.expected_route is not None
+                    else ref_item.true_label
+                )
+            if ref_item.expected_route in _CASCADE_TRIAGE_LABELS:
+                return str(ref_item.expected_route)
+            pred_val = (
+                rec.selected_value
+                if rec.selected_value is not None
+                else (rec.prediction_set[0] if len(rec.prediction_set) == 1 else None)
+            )
+            return (
+                "fast_exit"
+                if (pred_val is not None and pred_val == ref_item.true_label)
+                else "escalate_to_system2"
+            )
+
+        out: list[ClassificationRecord] = []
+        for rec, ref_item in matched:
+            p_lbl = _pred_route(rec)
+            out.append(
+                ClassificationRecord(
+                    item_id=rec.item_id,
+                    gold_label=_gold_route(rec, ref_item),
+                    pred_label=p_lbl,
+                    evidence_grounded=ref_item.evidence_grounded,
+                    alignment_status=(
+                        AlignmentStatus.EXACT
+                        if p_lbl is not None
+                        else AlignmentStatus.OMITTED
+                    ),
+                )
+            )
+        for rec in unmatched_recs:
+            out.append(
+                ClassificationRecord(
+                    item_id=rec.item_id,
+                    gold_label=None,
+                    pred_label=_pred_route(rec),
+                    alignment_status=AlignmentStatus.SPURIOUS,
+                )
+            )
+        for ref_item in unmatched_refs:
+            g_lbl = (
+                ref_item.expected_route
+                if ref_item.expected_route is not None
+                else (
+                    ref_item.true_label
+                    if self.task == "epistemic_router"
+                    else "escalate_to_system2"
+                )
+            )
+            out.append(
+                ClassificationRecord(
+                    item_id=ref_item.item_id,
+                    gold_label=g_lbl,
+                    pred_label=None,
+                    evidence_grounded=ref_item.evidence_grounded,
+                    alignment_status=AlignmentStatus.OMITTED,
+                )
+            )
+        return out
 
     def _build_records_from_views(
         self,
-        predicted: KnowledgeGraphView | ArgumentGraphView | TheoryNetView,
-        reference: KnowledgeGraphView | ArgumentGraphView | TheoryNetView,
+        predicted: (
+            KnowledgeGraphView | ArgumentGraphView | TheoryNetView | CascadeView
+        ),
+        reference: (
+            KnowledgeGraphView
+            | ArgumentGraphView
+            | TheoryNetView
+            | UncensoredCascadeReference
+        ),
         alignment: GraphAlignment | None,
     ) -> list[ClassificationRecord]:
         """Extract aligned, omitted, and spurious classification records via ``alignment``."""
         records: list[ClassificationRecord] = []
+
+        if self.task in {"cascade_triage", "epistemic_router"}:
+            if not isinstance(predicted, CascadeView) or not isinstance(
+                reference, UncensoredCascadeReference
+            ):
+                raise TypeError(
+                    f"task='{self.task}' requires CascadeView and UncensoredCascadeReference inputs."
+                )
+            return self._extract_cascade_records(predicted, reference)
 
         if self.task == "entity_type":
             if not isinstance(predicted, KnowledgeGraphView) or not isinstance(
@@ -670,6 +804,7 @@ class ClassificationConfusionEvaluator:
             KnowledgeGraphView
             | ArgumentGraphView
             | TheoryNetView
+            | CascadeView
             | Sequence[ClassificationRecord]
         ),
         reference: Any = None,
@@ -678,7 +813,8 @@ class ClassificationConfusionEvaluator:
     ) -> EvaluationSliceResult:
         """Compute conditioned & unconditioned confusion matrices and faithfulness."""
         if isinstance(
-            predicted, (KnowledgeGraphView, ArgumentGraphView, TheoryNetView)
+            predicted,
+            (KnowledgeGraphView, ArgumentGraphView, TheoryNetView, CascadeView),
         ):
             if reference is None:
                 raise ValueError(
@@ -688,8 +824,17 @@ class ClassificationConfusionEvaluator:
         else:
             records = list(predicted)
 
+        effective_labels = self._default_labels()
+        if (
+            self.labels is None
+            and isinstance(reference, UncensoredCascadeReference)
+            and reference.router_labels
+            and self.task == "epistemic_router"
+        ):
+            effective_labels = list(reference.router_labels)
+
         cm_result = compute_confusion_matrix_result(
-            self.task, records, self._default_labels()
+            self.task, records, effective_labels
         )
         uncond_mcc = compute_gorodkin_mcc(cm_result.unconditioned_matrix)
 

@@ -100,6 +100,7 @@ from episteme_contracts.evaluation import (
     EvaluationSliceResult,
     GraphAlignment,
     MetricValue,
+    MondrianStratumCoverage,
     NodeAlignment,
     PairedMetricDelta,
     ProvenanceBinding,
@@ -110,6 +111,8 @@ from episteme_contracts.evaluation import (
     RubricRatingLevel,
     ScenarioSummary,
     TenabilitySummary,
+    UncensoredCascadeItem,
+    UncensoredCascadeReference,
     VerificationVerdictSummary,
 )
 from episteme_contracts.events import (
@@ -387,6 +390,7 @@ __all__ = [
     "MetricValue",
     "ModalStrengthResolved",
     "ModalStrengthResolver",
+    "MondrianStratumCoverage",
     "NLIVerifier",
     "NoOpEventEmitter",
     "NodeAlignment",
@@ -465,6 +469,8 @@ __all__ = [
     "TheorySubgraphQuery",
     "TripleCodec",
     "TripleCommitted",
+    "UncensoredCascadeItem",
+    "UncensoredCascadeReference",
     "UnlinkableMentionError",
     "UnsupervisedEvaluator",
     "ValidationViolationDetected",

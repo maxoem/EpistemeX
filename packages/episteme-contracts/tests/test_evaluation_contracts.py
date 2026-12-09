@@ -42,6 +42,7 @@ from episteme_contracts import (
     L2Entity,
     L2Triple,
     MetricValue,
+    MondrianStratumCoverage,
     NLIVerifier,
     NodeAlignment,
     NoOpEventEmitter,
@@ -70,6 +71,8 @@ from episteme_contracts import (
     TheoryNetView,
     TheoryRelation,
     TheorySubgraphQuery,
+    UncensoredCascadeItem,
+    UncensoredCascadeReference,
     UnsupervisedEvaluator,
     VerificationVerdictSummary,
     get_event_emitter,
@@ -551,6 +554,10 @@ def test_role_view_and_eval_protocols_structural_subtyping() -> None:
             return ()
 
     class _DummyCascadeView:
+        @property
+        def decision_metrics(self) -> dict[str, object]:
+            return {}
+
         def conformal_records(
             self, stage_key: str | None = None
         ) -> Sequence[ConformalDecisionRecord]:
@@ -653,3 +660,81 @@ def test_role_view_and_eval_protocols_structural_subtyping() -> None:
     assert isinstance(_DummyAligner(), GraphAligner)
     assert isinstance(_DummyEvaluator(), Evaluator)
     assert isinstance(_DummyUnsupEvaluator(), UnsupervisedEvaluator)
+
+
+def test_uncensored_cascade_and_mondrian_contracts_validation_and_round_trip() -> None:
+    """Verify WP-4A cascade reference contracts enforce bounds, immutability, and JSON round-trip."""
+    ci_cluster = ConfidenceInterval(
+        lower=0.02,
+        upper=0.14,
+        method="cluster_bootstrap",
+        resamples=10_000,
+        low_power=False,
+    )
+    ci_cp = ConfidenceInterval(
+        lower=0.01,
+        upper=0.18,
+        method="clopper_pearson",
+        resamples=0,
+        low_power=True,
+    )
+    stratum = MondrianStratumCoverage(
+        stratum_key="task=p4_arc|lang=de",
+        axis="task_language",
+        sample_size=25,
+        document_count=12,
+        target_alpha=0.05,
+        empirical_miscoverage=0.08,
+        coverage_gap=0.03,
+        singleton_fast_exit_rate=0.8,
+        false_accept_rate=0.05,
+        cluster_ci=ci_cluster,
+        clopper_pearson_ci=ci_cp,
+        low_power=True,
+        calibration_variance={"n_cal": 100, "beta_a": 96, "beta_b": 5},
+    )
+    reloaded_stratum = MondrianStratumCoverage.model_validate_json(
+        stratum.model_dump_json()
+    )
+    assert reloaded_stratum == stratum
+
+    item = UncensoredCascadeItem(
+        item_id="item-1",
+        true_label="SUPPORTS_ARG",
+        document_id="doc-1",
+        topic_id="mechanics",
+        phase_key="argument_mining",
+        task_id="p4_arc",
+        language="de",
+        expected_route="fast_exit",
+        evidence_grounded=True,
+    )
+    ref = UncensoredCascadeReference(
+        items=(item,),
+        calibration_document_ids=frozenset({"cal-1"}),
+        calibration_topic_ids=frozenset({"optics"}),
+        calibration_size=200,
+        stratum_calibration_sizes={"lang=de": 100},
+        target_alpha=0.05,
+        stage_alphas={"argument_mining": 0.04},
+        stratum_alphas={"lang=de": 0.05},
+        router_labels=("FORMAL_CASCADE", "DQBAF_ONLY"),
+    )
+    reloaded_ref = UncensoredCascadeReference.model_validate_json(ref.model_dump_json())
+    assert reloaded_ref == ref
+    with pytest.raises(ValidationError):
+        ref.target_alpha = 0.1  # type: ignore[misc]
+    with pytest.raises(ValidationError):
+        UncensoredCascadeReference(target_alpha=1.0)
+    with pytest.raises(ValidationError):
+        UncensoredCascadeReference(stage_alphas={"p4_arc": 0.0})
+    with pytest.raises(ValidationError):
+        UncensoredCascadeReference(stratum_calibration_sizes={"lang=de": -1})
+    with pytest.raises(ValidationError):
+        ConformalDecisionRecord(
+            record_id="r-0",
+            phase_key="argument_mining",
+            task_id="p4_arc",
+            item_id="i-0",
+            propensity_score=0.0,
+        )

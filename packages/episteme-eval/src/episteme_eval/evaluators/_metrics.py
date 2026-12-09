@@ -7,13 +7,18 @@ containment, and verbatim faithfulness verification without reflection dispatch.
 
 from __future__ import annotations
 
+from collections import defaultdict
 from collections.abc import Sequence
 
 from episteme_contracts.domain import L1Chunk, TextAnchor
 from episteme_contracts.evaluation import (
     AlignmentStatus,
+    ConfidenceInterval,
+    ConformalDecisionRecord,
     EvaluationDomain,
     MetricValue,
+    UncensoredCascadeItem,
+    UncensoredCascadeReference,
 )
 from episteme_contracts.fingerprint import Fingerprintable, stable_fingerprint
 
@@ -103,6 +108,8 @@ def make_metric(
     *,
     higher_is_better: bool = True,
     unit: str = "ratio",
+    std_dev: float | None = None,
+    ci: ConfidenceInterval | None = None,
     threshold: float | None = None,
     sample_size: int | None = None,
     low_power: bool = False,
@@ -121,6 +128,10 @@ def make_metric(
         Directional preference for threshold comparison.
     unit : str, default "ratio"
         Measurement unit string.
+    std_dev : float or None, optional
+        Optional multi-seed or cluster standard deviation.
+    ci : ConfidenceInterval or None, optional
+        Optional confidence interval bound around ``value``.
     threshold : float or None, optional
         Optional quality-gate threshold.
     sample_size : int or None, optional
@@ -142,6 +153,8 @@ def make_metric(
         value=round(float(value), 6),
         higher_is_better=higher_is_better,
         unit=unit,
+        std_dev=(round(float(std_dev), 6) if std_dev is not None else None),
+        ci=ci,
         threshold=threshold,
         passes_threshold=passes,
         sample_size=sample_size,
@@ -581,15 +594,134 @@ def is_anchor_verbatim_grounded(
     )
 
 
+def cascade_item_matches_stage(
+    item: UncensoredCascadeItem, stage_key: str | None
+) -> bool:
+    """Return ``True`` when an uncensored reference item belongs to ``stage_key``.
+
+    Parameters
+    ----------
+    item : UncensoredCascadeItem
+        Reference oracle observation.
+    stage_key : str or None
+        Optional pipeline phase or task filter.
+
+    Returns
+    -------
+    bool
+        ``True`` if ``stage_key`` is ``None``, the item carries no stage tags,
+        or ``item.phase_key``/``item.task_id`` matches ``stage_key``.
+    """
+    if stage_key is None:
+        return True
+    if item.phase_key is None and item.task_id is None:
+        return True
+    return item.phase_key == stage_key or item.task_id == stage_key
+
+
+def _cascade_stage_compatible(
+    rec: ConformalDecisionRecord, item: UncensoredCascadeItem
+) -> bool:
+    """Return ``True`` when ``rec`` and ``item`` do not conflict on phase or task."""
+    if item.phase_key is not None and item.phase_key != rec.phase_key:
+        return False
+    return not (item.task_id is not None and item.task_id != rec.task_id)
+
+
+def match_cascade_records(
+    records: Sequence[ConformalDecisionRecord],
+    reference: UncensoredCascadeReference,
+    *,
+    stage_key: str | None = None,
+) -> tuple[
+    list[tuple[ConformalDecisionRecord, UncensoredCascadeItem]],
+    list[ConformalDecisionRecord],
+    list[UncensoredCascadeItem],
+]:
+    """Deterministically pair persisted cascade records with stage-compatible references.
+
+    Parameters
+    ----------
+    records : Sequence of ConformalDecisionRecord
+        Persisted conformal triage records (optionally already filtered by stage).
+    reference : UncensoredCascadeReference
+        Uncensored oracle ground-truth split.
+    stage_key : str or None, optional
+        Optional stage filter applied to ``reference.items`` so unrelated stages
+        do not emit spurious ``unmatched_reference_items`` buckets.
+
+    Returns
+    -------
+    tuple
+        ``(matched_pairs, unmatched_records, unmatched_refs)``.
+    """
+    scoped_refs = [
+        item for item in reference.items if cascade_item_matches_stage(item, stage_key)
+    ]
+    ref_by_full: dict[tuple[str, str, str], list[UncensoredCascadeItem]] = defaultdict(
+        list
+    )
+    ref_by_task: dict[tuple[str, str], list[UncensoredCascadeItem]] = defaultdict(list)
+    ref_by_item: dict[str, list[UncensoredCascadeItem]] = defaultdict(list)
+
+    for item in scoped_refs:
+        if item.phase_key is not None and item.task_id is not None:
+            ref_by_full[(item.phase_key, item.task_id, item.item_id)].append(item)
+        if item.task_id is not None:
+            ref_by_task[(item.task_id, item.item_id)].append(item)
+        ref_by_item[item.item_id].append(item)
+
+    matched: list[tuple[ConformalDecisionRecord, UncensoredCascadeItem]] = []
+    unmatched_records: list[ConformalDecisionRecord] = []
+    matched_ref_ids: set[int] = set()
+
+    for rec in records:
+        ref_item: UncensoredCascadeItem | None = None
+        for candidate in ref_by_full.get((rec.phase_key, rec.task_id, rec.item_id), ()):
+            if id(candidate) not in matched_ref_ids:
+                ref_item = candidate
+                break
+        if ref_item is None:
+            for candidate in ref_by_task.get((rec.task_id, rec.item_id), ()):
+                if id(candidate) not in matched_ref_ids and _cascade_stage_compatible(
+                    rec, candidate
+                ):
+                    ref_item = candidate
+                    break
+        if ref_item is None:
+            for key in (rec.item_id, rec.record_id):
+                for candidate in ref_by_item.get(key, ()):
+                    if id(
+                        candidate
+                    ) not in matched_ref_ids and _cascade_stage_compatible(
+                        rec, candidate
+                    ):
+                        ref_item = candidate
+                        break
+                if ref_item is not None:
+                    break
+
+        if ref_item is None:
+            unmatched_records.append(rec)
+            continue
+        matched_ref_ids.add(id(ref_item))
+        matched.append((rec, ref_item))
+
+    unmatched_refs = [item for item in scoped_refs if id(item) not in matched_ref_ids]
+    return matched, unmatched_records, unmatched_refs
+
+
 __all__ = [
     "MATCHED_ALIGNMENT_STATUSES",
     "bbox_iou",
+    "cascade_item_matches_stage",
     "character_span_containment",
     "character_span_iou",
     "evaluator_fp",
     "formula_anchor_iou",
     "is_anchor_verbatim_grounded",
     "make_metric",
+    "match_cascade_records",
     "multimodal_anchor_iou",
     "prf_from_counts",
     "prf_from_weights",
