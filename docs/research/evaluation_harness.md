@@ -1,274 +1,122 @@
-# Technical Specification: Evaluation Harness
+# Technical Specification: Evaluation Harness (`episteme-eval`)
 
-This document provides the technical specification and architectural blueprint for the **Episteme Evaluation Harness**.
-The harness operates as an orchestration and verification layer wrapped around the core pipeline, automating
-observability logging, intrinsic graph structural scoring, extrinsic retrieval evaluation, and reproducible markdown
-report generation.
+This document specifies the **contract-driven hexagonal evaluation harness** implemented in `packages/episteme-eval/` over pure schemas and role-view protocols in `episteme-contracts` and formal math in `epistemetrics`.
+
+> **Transition Note:** Legacy `packages/episteme-pipeline/src/episteme_pipeline/evaluation/` remains temporarily in place until final `WP-6` Studio adapter cutover (`ISSUE-133`), while all active scientific evaluation, alignment, benchmark loading, and statistical comparison live in `packages/episteme-eval/`.
 
 ---
 
-## Architecture & Execution Lifecycle
+## Architecture & Package Isolation
 
-The evaluation harness coordinates pipeline runs under controlled, deterministic conditions specified by an immutable
-manifest.
+* **Core `episteme-eval` (Zero Pipeline / LLM / Neo4j Imports):** Depends solely on `episteme-contracts`, `epistemetrics[contracts]`, `networkx`, `numpy`, `scipy`, `pyyaml`, and `tiktoken`. Any persisted run directory or external prediction JSON/JSON-LD can be hydrated and scored offline in milliseconds.
+* **Optional Extras:** `[pipeline]` (live `PipelineBuilder` execution, `StageAblationOrchestrator`, `IncrementalIngestionRunner`, `CrossSchemaTransferRunner`, `EndToEndRobustnessRunner`, and same-backbone LLM/RAG baselines), `[nli]` (frozen 3-class `NLIVerifier`), `[bertscore]` (`LiteratureGBSEvaluator`), `[perf]` (`pytest-benchmark`), and Horizon-2 `[formal]` / `[worldmodel]` / `[measurements]`.
 
 ```mermaid
 flowchart TD
-    subgraph Input ["1. Configuration & Ingestion"]
-        M["Run Manifest (run_manifest.schema.yaml)"]
-        CORPUS["Evaluation Corpus / Split"]
-        GOLD["Gold Standard Graph"]
+    subgraph Hydration ["1. Zero-Pipeline Hydration (episteme_eval/hydration/)"]
+        MR["RunManifestReader (JsonRunManifestReader / InMemory)"]
+        AR["ArtifactReader (JsonArtifactReader / InMemory)"]
+        PROJ["ArtifactStateProjector (episteme_contracts)"]
+        SNAP["RunSnapshot (7 SRP Role Views + CostLatencyProfile)"]
+        MR --> SNAP
+        AR --> PROJ --> SNAP
     end
 
-    subgraph Execution ["2. Pipeline Execution"]
-        ORCH["Evaluation Orchestrator (run_eval.py)"]
-        PIPE["Core Pipeline (PipelineBuilder)"]
-        BUS["Contextual Event Bus (EventEmitter)"]
+    subgraph Alignment ["2. 3-Pass Bipartite Alignment (episteme_eval/alignment/)"]
+        ALIGNER["OptimalBipartiteTripleAligner / OptimalStructuralistAligner"]
+        CACHE["GraphAlignmentCache (SHA-256 keyed)"]
+        GA["GraphAlignment (Pass 1, Pass 2a, Pass 2b, Pass 3, Standalone)"]
+        SNAP --> ALIGNER --> GA
+        ALIGNER <--> CACHE
     end
 
-    subgraph Observability ["3. Observability & Storage"]
-        LF["Langfuse Observer (Async Traces & Token Cost)"]
-        NEO["Neo4j Graph Store (Dual Graph Backend)"]
-        ART["JSON Artifact Store (Phase Intermediates)"]
+    subgraph Scoring ["3. Observable Evaluators & Retrievers (episteme_eval/evaluators/)"]
+        OBS["ensure_observable_evaluator() (contextvars EventEmitter)"]
+        EVALS["KG, Argument, TheoryNet, Calibration, Conformal, Retrieval, 5-Condition Graph-QA"]
+        GA --> EVALS
+        OBS --> EVALS
     end
 
-    subgraph Scoring ["4. Two-Phase Scoring"]
-        subgraph Intrinsic ["Intrinsic Structural Scorers"]
-            GBS["GM-GBS Scorer (Graph BERTScore)"]
-            OEP["OEP Scorer (Hallucination / Omission)"]
-        end
-        subgraph Extrinsic ["Extrinsic Retrieval Scorers"]
-            IR["Retrieval Scorer (MRR, Hits@k, nDCG)"]
-        end
-        VAL["Neo4j Schema & Provenance Validator"]
+    subgraph Stats ["4. Cluster Statistics & Pareto (episteme_eval/statistics/)"]
+        STAT["StatisticalComparisonEngine (Cluster Bootstrap, Yeh 2000, Holm-Bonferroni, N<20 Guard)"]
+        IAA["InterAnnotatorAgreement (Krippendorff alpha & alpha_U)"]
+        PARETO["ParetoEfficiencyEvaluator"]
+        EVALS --> STAT --> REP["EvaluationReport / EvaluationComparison"]
+        EVALS --> PARETO
     end
-
-    subgraph Output ["5. Reporting"]
-        REP["Markdown Evaluation Report (report_template.md)"]
-    end
-
-    M --> ORCH
-    CORPUS --> ORCH
-    ORCH --> PIPE
-    PIPE --> BUS
-    BUS --> LF
-    PIPE --> NEO
-    PIPE --> ART
-    NEO --> GBS
-    GOLD --> GBS
-    GBS --> OEP
-    NEO --> IR
-    NEO --> VAL
-    OEP --> REP
-    IR --> REP
-    LF --> REP
-    VAL --> REP
 ```
 
-### Execution Lifecycle
+---
 
-1. **Manifest Parsing:** The orchestrator reads [
-   `run_manifest.schema.yaml`](packages/episteme-pipeline/episteme_pipeline/evaluation/run_manifest.schema.yaml) to lock
-   random seeds, dataset splits, language codes, prompt versions, and embedding models.
-2. **Pipeline Execution:** The core pipeline is invoked in evaluation mode with decoupled phase runners or pure
-   in-memory stores (`InMemoryGraphStore`).
-3. **Event-Driven Observability:** Pipeline execution publishes lifecycle events (`ComponentStarted`,
-   `ComponentCompleted`, `PhaseCompleted`) to an event emitter, streaming traces to Langfuse asynchronously.
-4. **Two-Phase Scoring:**
-    - **Phase 1: Intrinsic (NetworkX & Structuralist Scorers):** Extracted triples, gold standard graphs, and formal
-      TheoryNets are evaluated via `ModelScorer` (Bourbaki structuralist decomposition, capability
-      subsumption $G_{\text{pred}} \succeq_{\text{cap}} G_{\text{ref}}$) and NetworkX scorers (GM-GBS and OEP error
-      rates).
-    - **Phase 2: Extrinsic (Retrieval Scorers):** Benchmark search queries are executed against the graph store using
-      the `GraphReader` protocol to compute IR metrics (MRR, Hits@k, nDCG).
-5. **Validation & Reporting:** The harness verifies graph schema integrity and provenance coverage, injecting all scalar
-   metrics and error analyses into a final Markdown and JSON report.
+## Core Subsystems (`packages/episteme-eval/src/episteme_eval/`)
+
+### 1. Port-Injected Run Hydration (`hydration/`)
+
+* `RunSnapshotLoader(manifest_reader=..., artifact_reader=...)` projects persisted `RunManifest` (including `usage_summary` and `decision_metrics`) and artifact envelopes through `episteme_contracts.artifact_projection.ArtifactStateProjector` into an immutable `RunSnapshot`.
+* Disk JSON readers (`JsonRunManifestReader`, `JsonArtifactReader`) are instantiated strictly at the composition root (`EvaluationSuiteBuilder.from_json_dirs(...)`).
+* `InMemoryEmbeddingGraphReader` serves `RetrievalView` offline without Neo4j.
+
+### 2. Dual-Mode 3-Pass Bipartite Aligner (`alignment/`)
+
+* `OptimalBipartiteTripleAligner` computes cardinality-prioritized `scipy.optimize.linear_sum_assignment` across nodes ($\pi_V$), first-order edges/hyperedges ($\pi_E$), and higher-order undercutters/backers ($\pi_{E^{(2)}}$), emitting both graph-consistent and standalone contextualized triple alignments plus unthresholded assignments and Pass-3 `AttributeAgreementMatrix`.
+* `OptimalStructuralistAligner` performs class-stratified Kuhn-Munkres alignment across Bourbaki classes ($\mathcal{M}_p, \mathcal{M}, \mathcal{M}_{pp}, GC, I_0, T$).
+* `GraphAlignmentCache` caches immutable `GraphAlignment` artifacts by deterministic SHA-256 fingerprints (`view_fp`, `gold_fp`, `aligner_fp`, `curation_ledger_fp`).
+
+### 3. Controlled Orchestration & Baselines (`orchestration/`, `baselines/`, `retrievers/`)
+
+* `EvaluationSuiteBuilder`: Composes `RunSnapshotLoader`, observable aligners (`ensure_observable_aligner`), observable evaluators (`ensure_observable_evaluator`), and `EvaluationReport` provenance assembly (`ProvenanceBinding` + `CostLatencyProfile`).
+* `EvaluationComparator` & `StatisticalComparisonEngine`: Enforces strict domain commensurability (`ComparisonCommensurabilityError`) and runs cluster-level paired bootstrap CIs, randomization tests, and Holm-Bonferroni correction.
+* `StageAblationOrchestrator`: Executes paired `run_from_stage()` ablations via `PipelineBuilder` (reporting Oracle-Upstream vs. End-to-End Compounded scores).
+* `IncrementalIngestionRunner`, `CrossSchemaTransferRunner`, & `EndToEndRobustnessRunner`: Test stream-vs-batch stability, frozen-prompt zero-tuning schema transfer, and pre-Stage-1 text perturbations.
+* `baselines/`: Separates Tier-0 floors (`HeuristicClauseTripleFloor`, `LexicalBM25RetrievalFloor`) from Tier-1 same-`ModelPorts` baselines (`SinglePassStructuredLLMBaseline`, `FlatLLMOpenIEBaseline`, `DenseChunkRAGBaseline`) and external adapters (`ingest_external_baseline` for `KGGen`/`GT2KG`).
+* `retrievers/`: Five equal-budget `ContextRetriever` conditions (`ClosedBookZeroContextRetriever`, `DenseChunkContextRetriever`, `KnowledgeGraphSubgraphRetriever`, `TheoryGraphSubgraphRetriever`, `GoldGraphOrOracleRetriever`).
 
 ---
 
-## Component 1: Event-Driven Observability (Langfuse Integration)
+## Programmatic & CLI Execution
 
-**Objective:** Abstract away manual tracking of token consumption, model latencies, prompt versions, and execution costs
-without polluting pipeline business logic.
-
-### Implementation Architecture (`pipeline/events/langfuse_observer.py`)
-
-In accordance
-with [ADR 0012: Phase Config Redesign & Langfuse Integration](../adr/0012-phase-config-redesign-and-langfuse-integration.md),
-observability is decoupled from phase runners using an event bus observer pattern:
-
-* **Event Bus Subscription:** The `LangfuseObserver` subscribes to domain events published by `ContextualEventEmitter`.
-* **Trace Metadata:** Traces are automatically tagged with execution metadata derived from the run manifest:
-    - `run_id`: The immutable run identifier.
-    - `corpus_id` & `language`: The dataset and language split (EN/DE).
-    - `prompt_id` & `prompt_version`: The exact prompt template and checksum executed.
-    - `phase_name`: The active pipeline phase (`phase1_foundation`, `phase2_entity_discovery`, etc.).
-* **Cost & Latency Aggregation:** Upon `EvaluationCompleted`, the orchestrator queries the Langfuse API to aggregate
-  prompt tokens, completion tokens, and dollar costs for inclusion in the final report.
-
----
-
-## Component 2: Structural & Model Decomposition Scorers (Intrinsic Evaluation)
-
-**Objective:** Compute exact topological, model-theoretic, and semantic differences between the predicted graph and the
-Gold Standard.
-
-### Model Component Decomposition Scorer ([
-`model_scorer.py`](packages/episteme-pipeline/episteme_pipeline/evaluation/scorers/model_scorer.py))
-
-Bridges sovereign structuralist evaluation in `epistemetrics` to pipeline `ArtifactCollection` and `TheoryNet`:
-
-* **Bourbaki Model Component Decomposition:** Quantifies completeness across all five formal model classes:
-  $\mathcal{M}_p$ (Potential Models), $\mathcal{M}$ (Actual Models), $\mathcal{M}_{pp}$ (Partial Potential Models), $GC$
-  (Global Constraints), and $I_0$ (Paradigmatic Applications).
-* **Capability Subsumption ($G_{\text{pred}} \succeq_{\text{cap}} G_{\text{ref}}$):** Verifies that predicted theories
-  subsume reference capabilities with:
-    - **Axiomatic Omission Rate ($AOR = 0.0$):** Mandatory zero-omission of core substantive laws.
-    - **Model Component Completeness ($MCC \ge 1.0$):** Full coverage of reference model components.
-    - **Property Fidelity Score ($PFS \ge 0.8$):** High relational and attribute fidelity.
-    - **Text Anchor Grounding IoU ($AG_{\text{IoU}}$):** Character span Intersection over Union against primary source
-      text.
-
-### Graph Construction ([
-`networkx_builder.py`](packages/episteme-pipeline/episteme_pipeline/evaluation/scorers/networkx_builder.py))
-
-* Converts raw predicted triples and gold-standard annotations into directed `nx.DiGraph` objects.
-* Nodes represent entities with normalized identifiers; directed edges represent relationships with attribute
-  dictionaries:
-  `G.add_edge(subject_id, object_id, label=predicate_label)`.
-
-### Graph BERTScore Evaluator ([`gm_gbs.py`](packages/episteme-pipeline/episteme_pipeline/evaluation/scorers/gm_gbs.py))
-
-* **Configurable Embeddings:** Evaluates predicate labels using contextual sentence embeddings (e.g.,
-  `sentence-transformers/all-MiniLM-L6-v2`).
-* **Soft Matching Algorithm:**
-    1. Extract edge label lists $L_{\text{pred}}$ and $L_{\text{gold}}$.
-    2. Compute pairwise cosine similarity matrix $S_{ij} = \cos (\mathbf{e}_i, \mathbf{e}_j)$.
-    3. Apply greedy maximum-weight matching with a similarity threshold (default $\tau = 0.95$).
-    4. Yields soft-precision, soft-recall, and overall GM-GBS alignment score.
-
-### Optimal Edit Path Evaluator ([`oep.py`](packages/episteme-pipeline/episteme_pipeline/evaluation/scorers/oep.py))
-
-* Analyzes the edge correspondence established by GM-GBS:
-    - **Hallucination Rate ($HR$):** Fraction of predicted edges that have no semantic match in the gold graph:
-      $\frac{|E_{\text{pred}}| - |E_{\text{matched, pred}}|}{|E_{\text{pred}}|}$.
-    - **Omission Rate ($OR$):** Fraction of gold edges omitted by the model:
-      $\frac{|E_{\text{gold}}| - |E_{\text{matched, gold}}|}{|E_{\text{gold}}|}$.
-
----
-
-## Component 3: Extrinsic Retrieval Evaluator
-
-**Objective:** Validate the practical utility of the constructed Knowledge Graph in downstream information retrieval and
-question-answering scenarios.
-
-### Implementation Details ([
-`retrieval.py`](packages/episteme-pipeline/episteme_pipeline/evaluation/scorers/retrieval.py))
-
-* **Protocol Integration:** Utilizes the `GraphReader` protocol ([
-  `pipeline/protocols/graph_store.py`](packages/episteme-pipeline/episteme_pipeline/protocols/graph_store.py))
-  to execute vector search and hybrid graph traversal over the graph backend.
-* **Evaluation Query Flow:**
-    1. Ingests benchmark queries paired with sets of gold-standard node IDs ($\{v^*_1, v^*_2, \dots\}$).
-    2. Generates query embeddings and retrieves top-$k$ candidate nodes.
-    3. Computes standard Information Retrieval (IR) metrics:
-        - **MRR (Mean Reciprocal Rank):** Rank position of the first relevant node.
-        - **Hits@k:** Proportion of queries where a relevant node is found within the top $k$ results.
-        - **nDCG@k:** Normalized discounted cumulative gain accounting for position-discounted relevance.
-        - **Average Precision (AP):** Area under the precision-recall curve for the query.
-
----
-
-## Component 4: Sovereign Evaluation Harness
-
-**Objective:** Provide a unified, dependency-injected evaluation entry point for both in-memory testing and
-manifest-driven batch evaluation.
-
-### Implementation Architecture ([`harness.py`](packages/episteme-pipeline/episteme_pipeline/evaluation/harness.py))
-
-The `EvaluationHarness` implements `EvaluationHarnessProtocol` and supports pure in-memory execution requiring zero
-Neo4j database or network connectivity:
+### In-Memory Benchmark Verification
 
 ```python
 import asyncio
-from episteme_pipeline.evaluation.harness import EvaluationHarness
-from episteme_contracts.domain import TheoryNet
-
-harness = EvaluationHarness()
-
-# Evaluate pipeline output directly in memory
-report = asyncio.run(
-    harness.evaluate_in_memory(
-        predicted=theory_net,
-        gold="packages/episteme-pipeline/episteme_pipeline/evaluation/data/stnb_cpm_pilot.jsonld",
-        run_id="cpm_evaluation_run",
-    )
+from episteme_eval import (
+    EvaluationSuiteBuilder,
+    OptimalStructuralistAligner,
+    StructuralistSubsumptionEvaluator,
+    load_structuralist_benchmark,
 )
-print(report.summary)
+
+gold_bundle = load_structuralist_benchmark(
+    "datasets/stnb_freud_unbewusste_1915_de.jsonld",
+    regime="full_document_haystack",
+)
+gold_view = gold_bundle.to_theory_net_view()
+evaluator = StructuralistSubsumptionEvaluator(
+    schema=gold_bundle.schema_config,
+    aligner=OptimalStructuralistAligner(schema=gold_bundle.schema_config),
+)
+slice_result = asyncio.run(evaluator.evaluate(gold_view, gold_view))
 ```
 
-### CLI Execution
+### CLI & Performance Commands
 
 ```bash
-# Execute evaluation run using a manifest
-rtk uv run python -m episteme_pipeline.evaluation.harness --manifest packages/episteme-pipeline/episteme_pipeline/evaluation/manifests/eval_stnb.yaml
+# Inspect CLI options and verify an STNB benchmark & primary text offsets
+rtk uv run episteme-eval --version
+rtk uv run episteme-eval verify-stnb datasets/stnb_freud_unbewusste_1915_de.jsonld
+
+# Verify STNB corpus SHA-256 digests and character anchors
+rtk uv run python scripts/fetch_stnb_corpora.py --verify --corpus freud_unbewusste_1915_de
+
+# Run offline asymptotic scaling & memory benchmarks
+rtk uv run pytest -m benchmark
 ```
-
----
-
-## Component 5: Pluggable Evaluation Strategies (`strategies.py`)
-
-**Objective:** Decouple dataset- and task-specific metric calculation from pipeline orchestration through a Sovereign
-Strategy pattern.
-
-* **Sovereign Interface (`EvaluationStrategy`):** Defines
-  `evaluate(self, predicted, gold, context=None) -> EvaluationResult`.
-* **Pluggable Registry (`StrategyRegistry`):** Maps task identifiers (`extraction`, `argumentation`, `structuralist`,
-  `multi_task`) directly to registered strategies without hardcoded conditional branches.
-* **Registered Strategies:**
-    - `ExtractionStrategy`: Evaluates entity and relation extraction ($P/R/F_1$, GM-GBS alignment,
-      hallucination/omission rates) along with schema-driven polarity concordance.
-    - `ArgumentationStrategy`: Evaluates argument mining, premise-conclusion structures, and argument relation polarity.
-    - `StructuralistStrategy`: Evaluates Bourbaki structuralist quintuples ($M_p, M, M_{pp}, GC, GL$), specialization
-      posets ($\alpha$), and Lakatosian diachronic dynamics ($DI$).
-    - `MultiTaskStrategy`: Orchestrates composite evaluations across multiple sub-tasks.
-
----
-
-## Component 6: Schema-Driven Polarity Concordance & Comparative Baselines
-
-**Objective:** Eliminate hardcoded heuristics and verify epistemic orientation (supporting vs. refuting / contradictory
-claims), alongside benchmarking against standard baseline architectures.
-
-* **Schema-Driven Polarity Concordance:**
-    - Rather than relying on rigid regexes or manual relation mappings, evaluation strategies rely directly on
-      `SchemaConfig` (specifically `relation_polarities` mapping predicates to `+1`, `-1`, or `0`).
-    - Computes `polarity_accuracy` (proportion of matching edge polarities among true positive relations) and
-      `polarity_conflict_rate` (epistemic inversion errors where predicted and gold hold opposing polarities, e.g.,
-      predicting `SUPPORTS` when reference is `REFUTES`).
-* **Comparative Baselines (`baselines/`):**
-    - **`BaselineZeroShotLLM`**: Standard prompting extracting flat relational triples directly from raw text without
-      multi-phase graph construction.
-    - **`BaselineNaiveKG`**: Heuristic noun-phrase and token-based extraction adhering dynamically to injected
-      `SchemaConfig` predicates and polarities.
-    - **`BaselineTextRAG`**: Chunk-level vector embedding and similarity retrieval baseline for extrinsic query
-      benchmarking.
-* **Baseline CLI & Execution:**
-  ```bash
-  # Run a comparative baseline evaluation
-  rtk uv run python -m episteme_pipeline.evaluation.harness \
-      --manifest packages/episteme-pipeline/episteme_pipeline/evaluation/manifests/eval_stnb.yaml \
-      --baseline naive_kg
-  ```
 
 ---
 
 ## Related Documentation
 
-* **Evaluation Methodology & Scaffolding**: [Evaluation Methodology](evaluation_methodology.md)
-* **Dataset Portfolio & Adapter Strategy**: [Datasets Strategy](datasets.md)
+* **Evaluation Methodology & Statistical Rigor**: [Evaluation Methodology](evaluation_methodology.md)
+* **Dataset Portfolio & Strategies**: [Datasets Strategy](datasets.md)
 * **Empirical Construction Metrics**: [Empirical Metrics & Validation](metrics.md)
-* **Observability & Langfuse
-  Design**: [ADR 0012: Langfuse Integration](../adr/0012-phase-config-redesign-and-langfuse-integration.md)
-* **Graph Store
-  Protocols**: [Graph Store Protocols](packages/episteme-pipeline/episteme_pipeline/protocols/graph_store.py)
+* **Reproducibility Practices**: [Reproducibility Practices](reproducibility.md)

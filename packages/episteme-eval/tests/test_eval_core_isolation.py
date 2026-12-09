@@ -55,6 +55,7 @@ def test_episteme_eval_core_imports_without_episteme_pipeline(
     eval_orch = importlib.import_module("episteme_eval.orchestration")
     eval_base = importlib.import_module("episteme_eval.baselines")
     eval_bench = importlib.import_module("episteme_eval.benchmarks")
+    eval_stats = importlib.import_module("episteme_eval.statistics")
     contracts_eval = importlib.import_module("episteme_contracts.evaluation")
     contracts_proj = importlib.import_module("episteme_contracts.artifact_projection")
     metrics_sim = importlib.import_module("epistemetrics.core.similarity")
@@ -85,6 +86,18 @@ def test_episteme_eval_core_imports_without_episteme_pipeline(
     assert hasattr(eval_base, "DenseChunkRAGBaseline")
     assert hasattr(eval_base, "ingest_external_baseline")
     assert hasattr(eval_bench, "export_tdgbench_graph")
+    assert hasattr(eval_bench, "load_scierc")
+    assert hasattr(eval_bench, "load_redocred")
+    assert hasattr(eval_bench, "load_text2kgbench")
+    assert hasattr(eval_bench, "load_arg_microtexts")
+    assert hasattr(eval_bench, "load_abstrct")
+    assert hasattr(eval_bench, "load_scifact")
+    assert hasattr(eval_bench, "load_qasper")
+    assert hasattr(eval_bench, "load_musique")
+    assert hasattr(eval_bench, "load_structuralist_benchmark")
+    assert hasattr(eval_stats, "StatisticalComparisonEngine")
+    assert hasattr(eval_stats, "InterAnnotatorAgreement")
+    assert hasattr(eval_stats, "ParetoEfficiencyEvaluator")
     assert "episteme_eval.pipelines" not in sys.modules
     assert contracts_eval.EvaluationDomain.THEORY_NET.value == "theory_net"
     assert hasattr(contracts_proj, "ArtifactStateProjector")
@@ -183,6 +196,7 @@ import episteme_eval.observability
 import episteme_eval.orchestration
 import episteme_eval.baselines
 import episteme_eval.benchmarks
+import episteme_eval.statistics
 import episteme_contracts.evaluation
 import episteme_contracts.protocols.evaluation
 import episteme_contracts.events_bus
@@ -195,6 +209,10 @@ assert hasattr(episteme_eval, "GraphQAReasoningEvaluator")
 assert hasattr(episteme_eval, "StageAblationOrchestrator")
 assert hasattr(episteme_eval, "SinglePassStructuredLLMBaseline")
 assert hasattr(episteme_eval, "export_tdgbench_graph")
+assert hasattr(episteme_eval, "StatisticalComparisonEngine")
+assert hasattr(episteme_eval, "InterAnnotatorAgreement")
+assert hasattr(episteme_eval, "ParetoEfficiencyEvaluator")
+assert hasattr(episteme_eval, "load_structuralist_benchmark")
 assert "episteme_eval.pipelines" not in sys.modules
 assert hasattr(episteme_eval.retrievers, "TheoryGraphSubgraphRetriever")
 assert episteme_eval.__version__ == "0.1.0"

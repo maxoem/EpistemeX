@@ -1324,8 +1324,8 @@ class PairedMetricDelta(BaseModel):
         Whether baseline and candidate metrics share the exact same domain.
     low_power : bool, default False
         ``True`` when cluster sample size falls below ``20``.
-    winner : {"baseline", "candidate", "tie"}, default "tie"
-        Outcome label respecting ``higher_is_better``.
+    winner : {"baseline", "candidate", "tie", "inconclusive (n.s.)", "inconclusive (low_power)"}, default "tie"
+        Outcome label respecting ``higher_is_better`` and statistical significance guards.
     """
 
     model_config = ConfigDict(frozen=True)
@@ -1342,7 +1342,13 @@ class PairedMetricDelta(BaseModel):
     effect_size: float | None = None
     commensurable_domain: bool = True
     low_power: bool = False
-    winner: Literal["baseline", "candidate", "tie"] = "tie"
+    winner: Literal[
+        "baseline",
+        "candidate",
+        "tie",
+        "inconclusive (n.s.)",
+        "inconclusive (low_power)",
+    ] = "tie"
 
 
 class EvaluationComparison(BaseModel):

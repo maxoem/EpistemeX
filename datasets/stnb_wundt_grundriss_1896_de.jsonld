@@ -1,0 +1,195 @@
+{
+  "@context": {
+    "str": "https://structuralism.org/ontology#",
+    "Episteme": "https://grund.ai/schema#",
+    "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+    "specializes": {
+      "@id": "str:specializes",
+      "@type": "@id"
+    },
+    "hasPotentialModel": {
+      "@id": "str:hasPotentialModel",
+      "@type": "@id"
+    },
+    "hasActualModel": {
+      "@id": "str:hasActualModel",
+      "@type": "@id"
+    },
+    "hasPartialPotentialModel": {
+      "@id": "str:hasPartialPotentialModel",
+      "@type": "@id"
+    },
+    "hasConstraint": {
+      "@id": "str:hasConstraint",
+      "@type": "@id"
+    },
+    "hasParadigm": {
+      "@id": "str:hasParadigm",
+      "@type": "@id"
+    },
+    "hasIntendedApplication": {
+      "@id": "str:hasIntendedApplication",
+      "@type": "@id"
+    },
+    "presupposes": {
+      "@id": "str:presupposes",
+      "@type": "@id"
+    },
+    "textAnchor": "Episteme:textAnchor"
+  },
+  "datasetId": "stnb_wundt_grundriss_1896_de",
+  "title": "Wundt (1896): Grundriss der Psychologie - Structuralist Theory-Net (DE)",
+  "language": "de",
+  "sourceDocId": "wundt_grundriss_1896_de",
+  "sourceTextPath": "wundt_grundriss_1896_de.txt",
+  "humanCeiling": {
+    "adjudicationStatus": "pending_external_scholar_adjudication",
+    "annotatorCount": 0,
+    "notes": "Primary German Westmeyer (1989) reconstruction; awaiting double-blind scholar IAA."
+  },
+  "@graph": [
+    {
+      "@id": "str:TE_Wundt_Base",
+      "@type": "TheoryElement",
+      "rdfs:label": "T(Wundt) - Elementare Bewußtseinspsychologie",
+      "str:hasPotentialModel": "str:MP_Wundt",
+      "str:hasActualModel": "str:M_Wundt_Elemente",
+      "str:hasPartialPotentialModel": "str:MPP_Wundt",
+      "str:hasConstraint": "str:GC_Wundt_Aktualitaet",
+      "str:hasParadigm": "str:I0_Wundt_Komplikation"
+    },
+    {
+      "@id": "str:TE_Wundt_Synth",
+      "@type": "TheoryElement",
+      "rdfs:label": "T(Wundt-Synth) - Apperzeption und Schöpferische Synthese",
+      "str:specializes": "str:TE_Wundt_Base",
+      "str:hasActualModel": [
+        "str:M_Wundt_Resultanten",
+        "str:M_Wundt_Relationen"
+      ],
+      "str:hasParadigm": "str:I0_Wundt_Takt"
+    },
+    {
+      "@id": "str:TE_Wundt_Parall",
+      "@type": "TheoryElement",
+      "rdfs:label": "T(Wundt-Parall) - Psychophysischer Parallelismus",
+      "str:specializes": "str:TE_Wundt_Synth",
+      "str:hasActualModel": "str:M_Wundt_Parallelismus"
+    },
+    {
+      "@id": "str:MP_Wundt",
+      "@type": "PotentialModel",
+      "rdfs:label": "M_p(Wundt) - Elementare Empfindungs- und Gefühlsräume",
+      "str:formalTypification": "M_p(Wundt) = <B_verlauf, E_empf, G_gefuehl, I_intensitaet>",
+      "Episteme:textAnchor": {
+        "sourceDocId": "wundt_grundriss_1896_de",
+        "chunkId": "chunk_wundt_mp",
+        "charStart": 28531,
+        "charEnd": 28764,
+        "verbatimQuote": "Alle diese Wissenschaften, Philologie, Geschichte, Staats- und Gesellschaftslehre, haben zu ihrem Inhalt die unmittelbare Erfahrung, wie sie durch die Wechselwirkung der Objecte mit erkennenden und handelnden Subjecten bestimmt wird."
+      }
+    },
+    {
+      "@id": "str:M_Wundt_Elemente",
+      "@type": "ActualModel",
+      "rdfs:label": "M(Wundt) - Reduktion auf Empfindungen und Gefühle",
+      "str:formalAxiom": "forall b in B_verlauf: b = synth(E_empf, G_gefuehl)",
+      "Episteme:textAnchor": {
+        "sourceDocId": "wundt_grundriss_1896_de",
+        "chunkId": "chunk_wundt_m_elem",
+        "charStart": 85428,
+        "charEnd": 85785,
+        "verbatimQuote": "Die Elemente des objectiven Erfahrungsinhaltes bezeichnen wir als Empfindungselemente oder schlechthin als Empfindungen: so z. B. einen Ton, eine bestimmte Wärme-, Kälte-, Lichtempfindung u. s. w., wobei jedesmal von allen Verbindungen dieser Empfindungen mit anderen, sowie nicht minder von jeder räumlichen und zeitlichen Ordnung derselben abgesehen wird."
+      }
+    },
+    {
+      "@id": "str:M_Wundt_Resultanten",
+      "@type": "ActualModel",
+      "rdfs:label": "M(Wundt-Synth) - Grundgesetz der psychischen Resultanten",
+      "str:formalAxiom": "qual(synth(e_1..e_k)) != sum_i qual(e_i) (creative synthesis)",
+      "Episteme:textAnchor": {
+        "sourceDocId": "wundt_grundriss_1896_de",
+        "chunkId": "chunk_wundt_m_res",
+        "charStart": 739858,
+        "charEnd": 740185,
+        "verbatimQuote": "Das Gesetz der psychischen Resultanten findet seinen Ausdruck in der Thatsache, dass jedes psychische Gebilde Eigenschaften zeigt, die zwar, nachdem sie gegeben sind, aus den Eigenschaften seiner Elemente begriffen werden können, die aber gleichwohl keineswegs als die bloße Summe der Eigenschaften der Elemente anzusehen sind."
+      }
+    },
+    {
+      "@id": "str:M_Wundt_Relationen",
+      "@type": "ActualModel",
+      "rdfs:label": "M(Wundt-Synth) - Gesetz der psychischen Relationen und Kontraste",
+      "str:formalAxiom": "meaning(c_i) = f_rel(c_i, {c_j}) and contrast(e_+, e_-) amplifies intensity",
+      "Episteme:textAnchor": {
+        "sourceDocId": "wundt_grundriss_1896_de",
+        "chunkId": "chunk_wundt_m_rel",
+        "charStart": 745751,
+        "charEnd": 746062,
+        "verbatimQuote": "Das Gesetz der psychischen Relationen bildet eine Ergänzung zu dem Gesetz der Resultanten, indem es sich nicht auf das Verhältniss der Bestandtheile eines psychischen Zusammenhangs zu dem in diesem zum Ausdruck kommenden Werthinhalte, sondern auf das Verhältniss der einzelnen Bestandtheile zu einander bezieht."
+      }
+    },
+    {
+      "@id": "str:M_Wundt_Parallelismus",
+      "@type": "ActualModel",
+      "rdfs:label": "M(Wundt-Parall) - Prinzip des psychophysischen Parallelismus",
+      "str:formalAxiom": "exists bijection_corr: delta(phys_nerve) <-> delta(psych_process) without causal reduction",
+      "Episteme:textAnchor": {
+        "sourceDocId": "wundt_grundriss_1896_de",
+        "chunkId": "chunk_wundt_m_parall",
+        "charStart": 738097,
+        "charEnd": 738392,
+        "verbatimQuote": "Auf diese Weise führt das Princip des psychophysischen Parallelismus in der ihm unbestreitbar zukommenden empirisch -psychologischen Bedeutung mit Nothwendigkeit zugleich zur Anerkennung einer selbständigen psychischen Causalität, die zwar überall Beziehungen zur physischen Causalität darbietet"
+      }
+    },
+    {
+      "@id": "str:MPP_Wundt",
+      "@type": "PartialPotentialModel",
+      "rdfs:label": "M_pp(Wundt) - Experimentelle Reiz- und Reaktionsprotokolle",
+      "str:formalStructure": "M_pp(Wundt) = <Reizstaerke, Zeitabstand, Gleichheitsurteil>",
+      "Episteme:textAnchor": {
+        "sourceDocId": "wundt_grundriss_1896_de",
+        "chunkId": "chunk_wundt_mpp",
+        "charStart": 43240,
+        "charEnd": 43558,
+        "verbatimQuote": "Weiterhin aber macht diese Richtung geltend, dass die einzelnen Geisteswissenschaften, die sich mit den concreten geistigen Vorgängen und Schöpfungen beschäftigen, überall auf dem nämlichen Boden einer wissenschaftlichen Betrachtung unmittelbarer Erfahrungsinhalte und ihrer Beziehungen zu handelnden Subjecten stehen."
+      }
+    },
+    {
+      "@id": "str:GC_Wundt_Aktualitaet",
+      "@type": "Constraint",
+      "rdfs:label": "GC(Wundt) - Invarianzbedingung der Aktualitätstheorie",
+      "str:formalConstraint": "forall x, y in I: identical_elements(x, y) -> identical_composite(x, y)",
+      "Episteme:textAnchor": {
+        "sourceDocId": "wundt_grundriss_1896_de",
+        "chunkId": "chunk_wundt_gc",
+        "charStart": 726968,
+        "charEnd": 727146,
+        "verbatimQuote": "sondern er schließt im Gegentheil solche hypothetische Elemente von vornherein aus, indem er als das Wesen der Seele die unmittelbare Wirklichkeit der Vorgänge selbst bezeichnet."
+      }
+    },
+    {
+      "@id": "str:I0_Wundt_Komplikation",
+      "@type": "Paradigm",
+      "rdfs:label": "I_0(Wundt) - Komplikationsexperiment",
+      "Episteme:textAnchor": {
+        "sourceDocId": "wundt_grundriss_1896_de",
+        "chunkId": "chunk_wundt_i0_komp",
+        "charStart": 535841,
+        "charEnd": 536112,
+        "verbatimQuote": "Beide können, gemäß der oben für den Begriff der Association eingeführten Beschränkung, nur zwischen solchen Gebilden Vorkommen, die selbst schon simultane Verbindungen sind, also zwischen intensiven und räumlichen Vorstellungen sowie zwischen zusammengesetzten Gefühlen."
+      }
+    },
+    {
+      "@id": "str:I0_Wundt_Takt",
+      "@type": "Paradigm",
+      "rdfs:label": "I_0(Wundt-Synth) - Rhythmischer Taktversuch",
+      "Episteme:textAnchor": {
+        "sourceDocId": "wundt_grundriss_1896_de",
+        "chunkId": "chunk_wundt_i0_takt",
+        "charStart": 495468,
+        "charEnd": 495665,
+        "verbatimQuote": "rhythmische Gehörseindrücke, Taktschläge) benutzt werden können, um die Menge der in einem gegebenen Momente im Bewusstsein überhaupt vereinigten Inhalte oder den Umfang des Bewusstseins zu messen."
+      }
+    }
+  ]
+}

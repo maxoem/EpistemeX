@@ -53,6 +53,9 @@ pythonpath = [
     "packages/episteme-studio/src",
 ]
 norecursedirs = ["src", "frontend", "node_modules"]
+markers = [
+    "benchmark: Empirical asymptotic scaling and memory performance benchmarks",
+]
 
 [tool.ruff]
 target-version = "py313"
