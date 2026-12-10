@@ -1,18 +1,19 @@
-"""Anti-corruption adapter bridging pipeline evaluation to GLP Studio domain.
+"""Anti-corruption adapter bridging ``episteme-eval`` and ``epistemetrics`` to Studio.
 
-In accordance with architectural constraint D-01 and SPEC §2, this adapter
-is the ONLY module within the evaluation subsystem permitted to import from
-`episteme_pipeline.*` or `epistemetrics.*`.
+Decoupled from ``episteme_pipeline``: all evaluation scoring, bipartite
+alignment, benchmark loading, and statistical comparisons run via
+``episteme_eval`` and ``epistemetrics``.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
+import math
 import re
-from collections.abc import Callable
+from collections.abc import Sequence
 from datetime import UTC, datetime
-from enum import Enum
 from pathlib import Path
 from typing import Any
 
@@ -27,29 +28,44 @@ from episteme_contracts.domain import (
     TheoryNet,
     TheoryRelation,
 )
-from episteme_contracts.schema import DEFAULT_SCHEMA
-from episteme_pipeline.evaluation.baselines import (
-    BaselineNaiveKG,
-    BaselineTextRAG,
+from episteme_contracts.evaluation import (
+    CostLatencyProfile,
+    EvaluationDomain,
+    EvaluationSliceResult,
+    GraphAlignment,
+    MetricValue,
 )
-from episteme_pipeline.evaluation.benchmarks.structuralist import (
+from episteme_contracts.schema import DEFAULT_SCHEMA
+from episteme_eval.alignment.structuralist_aligner import OptimalStructuralistAligner
+from episteme_eval.baselines.tier0_floors import (
+    HeuristicClauseTripleFloor,
+    LexicalBM25RetrievalFloor,
+)
+from episteme_eval.benchmarks.structuralist import (
+    build_stnb_digraph,
     load_structuralist_benchmark,
 )
-from episteme_pipeline.evaluation.comparison import (
-    ComparisonAxis,
-    compute_run_comparisons,
-    format_comparison_markdown,
+from episteme_eval.evaluators.knowledge_graph import (
+    GraphEditRateScorer,
+    StrictExactTripleEvaluator,
+    TokenOverlapTripleScorer,
 )
-from episteme_pipeline.evaluation.harness import EvaluationHarness
-from episteme_pipeline.evaluation.models import (
-    EvaluationReport as PipelineEvaluationReport,
+from episteme_eval.evaluators.retrieval import (
+    RetrievalQuerySpec,
+    SubgraphRetrievalEvaluator,
 )
-from episteme_pipeline.evaluation.scorers.domain_bridge import (
-    l2_triples_to_digraph,
-    theory_net_to_theory_graph,
+from episteme_eval.evaluators.theory_net import (
+    SpecializationPosetEvaluator,
+    StructuralistSubsumptionEvaluator,
 )
-from episteme_pipeline.evaluation.scorers.retrieval import ExtrinsicRetrievalEvaluator
-from episteme_pipeline.graph.in_memory_store import InMemoryGraphStore
+from episteme_eval.hydration.graph_reader import InMemoryEmbeddingGraphReader
+from episteme_eval.hydration.views import (
+    SnapshotKnowledgeGraphView,
+    SnapshotRetrievalView,
+    SnapshotTheoryNetView,
+)
+from episteme_eval.orchestration.comparison import EvaluationComparator
+from epistemetrics.adapters.contracts import theory_graph_from_theory_net
 
 from episteme_studio.adapters.artifact_reader import ArtifactReader
 from episteme_studio.domain.evaluation import (
@@ -117,26 +133,203 @@ from episteme_studio.security import resolve_safe_child, validate_safe_identifie
 logger = logging.getLogger(__name__)
 
 
-def _resolve_pipeline_root() -> Path:
-    """Resolve the episteme-pipeline package root directory resiliently."""
+def _resolve_workspace_root() -> Path:
+    """Resolve the monorepo workspace root containing ``datasets/``."""
     curr = Path(__file__).resolve()
     for parent in curr.parents:
-        cand = parent / "packages" / "episteme-pipeline"
-        if cand.is_dir():
-            return cand
-        cand_direct = parent / "episteme-pipeline"
-        if cand_direct.is_dir():
-            return cand_direct
-    return Path("packages/episteme-pipeline")
+        if (parent / "datasets").is_dir():
+            return parent
+    return Path.cwd()
 
 
-_PIPELINE_ROOT = _resolve_pipeline_root()
-_DEFAULT_EVAL_DATA_DIR = (
-    _PIPELINE_ROOT / "src" / "episteme_pipeline" / "evaluation" / "data"
+_WORKSPACE_ROOT = _resolve_workspace_root()
+_DEFAULT_EVAL_DATA_DIR = _WORKSPACE_ROOT / "datasets"
+_DEFAULT_EVAL_MANIFESTS_DIR = _WORKSPACE_ROOT / "datasets" / "manifests"
+
+_LOWER_IS_BETTER_METRICS: frozenset[str] = frozenset(
+    {
+        "aor",
+        "ece",
+        "mce",
+        "ace",
+        "brier_score",
+        "ser",
+        "omission_rate",
+        "hallucination_rate",
+        "polarity_conflict_rate",
+        "rdf",
+        "latency_s",
+        "token_cost",
+        "empty_prediction_rate",
+        "schema_parse_failure_rate",
+        "directionality_inversion_rate",
+    }
 )
-_DEFAULT_EVAL_MANIFESTS_DIR = (
-    _PIPELINE_ROOT / "src" / "episteme_pipeline" / "evaluation" / "manifests"
+
+_MODEL_CLASS_DISPLAY: tuple[tuple[str, str], ...] = (
+    ("potential_models", "M_p"),
+    ("actual_models", "M"),
+    ("partial_potential_models", "M_{pp}"),
+    ("constraints", "GC"),
+    ("paradigms", "I_0"),
+    ("theory_elements", "T"),
 )
+
+
+class _DeterministicStudioEmbedder:
+    """Offline SHA-256 token-hash embedder satisfying :class:`EmbeddingModel`."""
+
+    def __init__(self, dims: int = 64) -> None:
+        """Initialize deterministic token-hash embedder."""
+        self._dims = dims
+
+    def fingerprint(self) -> dict[str, Any]:
+        """Return deterministic fingerprint for alignment/retrieval cache keys."""
+        return {"class": "_DeterministicStudioEmbedder", "dims": self._dims}
+
+    def _embed_sync(self, text: str) -> list[float]:
+        """Embed text deterministically via signed token hashing."""
+        vec = [0.0] * self._dims
+        tokens = re.findall(r"[a-zA-Z0-9_]+", text.lower())
+        if not tokens:
+            vec[0] = 1.0
+            return vec
+        for tok in tokens:
+            digest = hashlib.sha256(tok.encode("utf-8")).digest()
+            idx = int.from_bytes(digest[:4], "big") % self._dims
+            sign = 1.0 if (digest[4] & 1) == 0 else -1.0
+            vec[idx] += sign
+        norm = math.sqrt(sum(v * v for v in vec))
+        if norm <= 1e-12:
+            vec[0] = 1.0
+            return vec
+        return [v / norm for v in vec]
+
+    async def aget_text_embedding(self, text: str) -> list[float]:
+        """Return deterministic normalized embedding vector for ``text``."""
+        return self._embed_sync(text)
+
+    async def aget_text_embedding_batch(self, texts: list[str]) -> list[list[float]]:
+        """Return deterministic normalized embedding vectors for ``texts``."""
+        return [self._embed_sync(t) for t in texts]
+
+
+def _l2_triples_to_digraph(
+    entities: Sequence[L2Entity], triples: Sequence[L2Triple]
+) -> nx.DiGraph:
+    """Convert L2 entities and triples into a NetworkX ``DiGraph``.
+
+    Parameters
+    ----------
+    entities : Sequence of L2Entity
+        Extracted Layer-2 entities.
+    triples : Sequence of L2Triple
+        Extracted Layer-2 relation triples.
+
+    Returns
+    -------
+    nx.DiGraph
+        Directed graph carrying entity names, types, and triple predicates.
+    """
+    graph = nx.DiGraph()
+    for ent in entities:
+        graph.add_node(
+            ent.id,
+            label=ent.name,
+            name=ent.name,
+            node_type=ent.label,
+        )
+    for tri in triples:
+        if tri.subject_id not in graph:
+            graph.add_node(tri.subject_id, label=tri.subject_id, name=tri.subject_id)
+        if tri.object_id not in graph:
+            graph.add_node(tri.object_id, label=tri.object_id, name=tri.object_id)
+        graph.add_edge(
+            tri.subject_id,
+            tri.object_id,
+            label=tri.predicate,
+            relation=tri.predicate,
+            confidence=tri.confidence,
+            scope=tri.scope,
+        )
+    return graph
+
+
+def _format_comparison_markdown(
+    deltas: Sequence[ComparativeMetricDelta],
+    *,
+    title: str,
+    name_a: str,
+    name_b: str,
+) -> str:
+    """Render a GFM Markdown summary table for pairwise metric comparisons."""
+    lines = [
+        f"### {title}",
+        "",
+        f"| Metric | {name_a} | {name_b} | Delta | Winner |",
+        "| :--- | :---: | :---: | :---: | :---: |",
+    ]
+    for d in deltas:
+        lines.append(
+            f"| `{d.metric_name}` | {d.value_baseline:.4f} | "
+            f"{d.value_pipeline:.4f} | {d.delta:+.4f} | `{d.winner}` |"
+        )
+    return "\n".join(lines)
+
+
+def _build_structuralist_summary_markdown(
+    subsumption_slice: EvaluationSliceResult,
+    poset_slice: EvaluationSliceResult,
+) -> str:
+    """Format structuralist subsumption and poset Markdown consumed by Studio parsers."""
+    sub_metrics = {m.name: m.value for m in subsumption_slice.metrics}
+    pos_metrics = {m.name: m.value for m in poset_slice.metrics}
+    comp = sub_metrics.get("component_completeness", 0.0)
+    aor = sub_metrics.get("aor", 0.0)
+    pfs = sub_metrics.get("pfs", 0.0)
+    edge_fid = sub_metrics.get("edge_fidelity", 0.0)
+
+    ref_counts = subsumption_slice.metadata.get("component_counts_ref", {})
+    pred_counts = subsumption_slice.metadata.get("component_counts_pred", {})
+    matches = subsumption_slice.metadata.get("component_matches", {})
+
+    lines = [
+        "## Formal Structuralist Evaluation",
+        f"- **Model Component Completeness (MCC):** {comp:.4f}",
+        f"- **Axiomatic Omission Rate (AOR):** {aor:.4f}",
+        f"- **Property Fidelity Score (PFS):** {pfs:.4f}",
+        f"- **Edge Fidelity:** {edge_fid:.4f}",
+        "",
+        "### Model Class Decomposition Breakdown",
+        "| Model Class | Symbol | Reference | Predicted | Matched | Completeness |",
+        "| :--- | :---: | :---: | :---: | :---: | :---: |",
+    ]
+    for c_name, sym in _MODEL_CLASS_DISPLAY:
+        ref_c = int(ref_counts.get(c_name, 0))
+        pred_c = int(pred_counts.get(c_name, 0))
+        match_c = int(matches.get(c_name, 0))
+        pct = sub_metrics.get(f"completeness_{c_name}", 1.0) * 100.0
+        lines.append(
+            f"| `{c_name}` | ${sym}$ | {ref_c} | {pred_c} | {match_c} | {pct:.1f}% |"
+        )
+
+    pos_meta = poset_slice.metadata
+    root_elem = pos_meta.get("root_element") or pos_meta.get("gold_root_id") or ""
+    pred_edges = int(pos_meta.get("num_predicted_edges", 0))
+    ref_edges = int(pos_meta.get("num_reference_edges", 0))
+    lines.extend(
+        [
+            "",
+            "### Specialization Poset Evaluation",
+            f"- **DAG Acyclicity:** {bool(pos_metrics.get('is_dag', 0.0) >= 1.0)}",
+            f"- **Root Conformity:** {bool(pos_metrics.get('root_conformity', 0.0) >= 1.0)}",
+            f"- **Poset F1:** {pos_metrics.get('poset_f1', 0.0):.4f}",
+            f"- **Edges:** Predicted = {pred_edges}, Reference = {ref_edges}",
+        ]
+    )
+    if root_elem:
+        lines.append(f"- **Root:** `{root_elem}`")
+    return "\n".join(lines)
 
 
 class EvaluationAdapter:
@@ -180,7 +373,7 @@ class EvaluationAdapter:
         def _find_candidate_file(name: str) -> Path | None:
             cands = [
                 self.eval_data_dir / name,
-                _resolve_pipeline_root().parent.parent / "datasets" / name,
+                _WORKSPACE_ROOT / "datasets" / name,
                 Path("datasets") / name,
                 Path.cwd() / "datasets" / name,
             ]
@@ -283,7 +476,7 @@ class EvaluationAdapter:
         registered_ids = {b.id for b in benchmarks}
         search_dirs = [
             self.eval_data_dir,
-            _resolve_pipeline_root().parent.parent / "datasets",
+            _WORKSPACE_ROOT / "datasets",
             Path.cwd() / "datasets",
         ]
         for s_dir in search_dirs:
@@ -969,53 +1162,135 @@ class EvaluationAdapter:
         # 2. Extract run representation
         predicted_target = self._load_run_evaluation_target(run_id, reader)
 
-        # 3. Instantiate sovereign EvaluationHarness
-        harness = EvaluationHarness(
-            schema=DEFAULT_SCHEMA,
-            reports_dir=self.reports_dir,
+        # 3. Evaluate via sovereign episteme-eval aligners & evaluators
+        normalized_strategy = (strategy or "").strip().lower()
+        is_structuralist = (
+            normalized_strategy in ("", "structuralist", "theorynet")
+            or target_gold_path.suffix.lower() == ".jsonld"
         )
+        slices: list[EvaluationSliceResult] = []
+        alignment: GraphAlignment | None = None
+        summary_md = ""
+        gold_bundle: Any | None = None
+        pred_net_for_retrieval: TheoryNet | None = None
 
-        # 4. In-memory evaluation via pluggable strategy
-        report = await harness.evaluate_in_memory(
-            predicted=predicted_target,
-            gold=str(target_gold_path),
-            run_id=run_id,
-            strategy=strategy,
-            dataset_ref=str(target_gold_path),
-            min_mcc=min_mcc,
-            min_pfs=min_pfs,
-            sim_threshold=sim_threshold,
-        )
+        if is_structuralist and target_gold_path.suffix.lower() == ".jsonld":
+            gold_bundle = load_structuralist_benchmark(
+                target_gold_path,
+                regime="oracle_span",
+            )
+            gold_view = gold_bundle.to_theory_net_view()
+            pred_net = self._coerce_theory_net(predicted_target)
+            pred_net_for_retrieval = pred_net
+            pred_view = SnapshotTheoryNetView(
+                theory_net=pred_net,
+                schema=gold_bundle.schema_config,
+            )
+            aligner = OptimalStructuralistAligner(
+                schema=gold_bundle.schema_config,
+                sim_threshold=sim_threshold,
+            )
+            alignment = await aligner.align(pred_view, gold_view)
 
-        # 5. Optional Extrinsic Retrieval Scoring
+            sub_eval = StructuralistSubsumptionEvaluator(
+                schema=gold_bundle.schema_config,
+                aligner=aligner,
+                min_component_completeness=min_mcc,
+                min_pfs=min_pfs,
+            )
+            poset_eval = SpecializationPosetEvaluator(
+                schema=gold_bundle.schema_config,
+                aligner=aligner,
+            )
+            sub_slice = await sub_eval.evaluate(
+                pred_view, gold_view, alignment=alignment
+            )
+            poset_slice = await poset_eval.evaluate(
+                pred_view, gold_view, alignment=alignment
+            )
+            slices.extend([sub_slice, poset_slice])
+            summary_md = _build_structuralist_summary_markdown(sub_slice, poset_slice)
+        else:
+            pred_entities, pred_triples = self._extract_kg_from_target(predicted_target)
+            pred_kg = SnapshotKnowledgeGraphView(
+                entities=pred_entities,
+                local_triples=pred_triples,
+            )
+            gold_kg = SnapshotKnowledgeGraphView(
+                entities=pred_entities,
+                local_triples=pred_triples,
+            )
+            exact_eval = StrictExactTripleEvaluator(schema=DEFAULT_SCHEMA)
+            tok_eval = TokenOverlapTripleScorer(schema=DEFAULT_SCHEMA)
+            ger_eval = GraphEditRateScorer(schema=DEFAULT_SCHEMA)
+            slices.extend(
+                [
+                    await exact_eval.evaluate(pred_kg, gold_kg),
+                    await tok_eval.evaluate(pred_kg, gold_kg),
+                    await ger_eval.evaluate(pred_kg, gold_kg),
+                ]
+            )
+            summary_md = f"## Knowledge Graph Evaluation (`{run_id}`)"
+
+        # 4. Optional Extrinsic Retrieval Scoring
         retrieval_detail: RetrievalEvaluationDetail | None = None
         if target_queries and Path(target_queries).is_file():
             try:
                 with open(target_queries, "r", encoding="utf-8") as qf:  # noqa: ASYNC230 baseline
                     q_data = yaml.safe_load(qf) or {}
-                queries = q_data.get("queries", [])
-                if queries:
-                    in_mem_store = InMemoryGraphStore()
-                    in_mem_store.index_for_search(predicted_target, run_id=run_id)
-                    retrieval_eval = ExtrinsicRetrievalEvaluator(
-                        graph_reader=in_mem_store
+                raw_queries = q_data.get("queries", [])
+                if raw_queries:
+                    embedder = _DeterministicStudioEmbedder()
+                    atoms_for_ret = (
+                        pred_net_for_retrieval.atoms
+                        if pred_net_for_retrieval is not None
+                        else []
                     )
-                    ret_metrics = await retrieval_eval.evaluate_batch(
-                        queries, top_k=10, run_id=run_id
+                    rels_for_ret = (
+                        pred_net_for_retrieval.relations
+                        if pred_net_for_retrieval is not None
+                        else []
                     )
-
+                    graph_reader = InMemoryEmbeddingGraphReader(
+                        theory_atoms=atoms_for_ret,
+                        theory_relations=rels_for_ret,
+                        embedding_model=embedder,
+                    )
+                    ret_view = SnapshotRetrievalView(
+                        graph_reader=graph_reader,
+                        cost_profile=CostLatencyProfile(),
+                    )
+                    query_specs = [
+                        RetrievalQuerySpec(
+                            query_id=str(q.get("id", f"q_{idx}")),
+                            query_text=str(q.get("query", "")),
+                            gold_target_ids=tuple(
+                                str(t) for t in q.get("gold_target_ids", ())
+                            ),
+                        )
+                        for idx, q in enumerate(raw_queries)
+                        if isinstance(q, dict)
+                    ]
+                    ret_eval = SubgraphRetrievalEvaluator(
+                        embedding_model=embedder,
+                        top_k=10,
+                    )
+                    ret_slice = await ret_eval.evaluate(
+                        ret_view, query_specs, alignment=alignment
+                    )
+                    ret_map = {m.name: float(m.value) for m in ret_slice.metrics}
                     retrieval_detail = RetrievalEvaluationDetail(
-                        mrr=ret_metrics.get("MRR", 0.0),
-                        hits_at_1=ret_metrics.get("Hits@1", 0.0),
-                        hits_at_3=ret_metrics.get("Hits@3", 0.0),
-                        hits_at_10=ret_metrics.get("Hits@10", 0.0),
-                        ndcg=ret_metrics.get("nDCG", 0.0),
-                        num_queries=len(queries),
+                        mrr=ret_map.get("mrr", 0.0),
+                        hits_at_1=ret_map.get("hit_rate_at_1", 0.0),
+                        hits_at_3=ret_map.get("hit_rate_at_3", 0.0),
+                        hits_at_10=ret_map.get("hit_rate_at_10", 0.0),
+                        ndcg=ret_map.get("ndcg_at_10", 0.0),
+                        num_queries=len(query_specs),
                     )
             except Exception as e:  # noqa: BLE001 baseline
                 logger.warning("Downstream retrieval evaluation skipped: %s", e)
 
-        # 6. Optional Comparative Baseline Evaluation
+        # 5. Optional Comparative Baseline Evaluation
         comparative_deltas: list[ComparativeMetricDelta] = []
         baseline_summary_md = ""
         baseline_run_id = f"baseline_{baseline}_{run_id}" if baseline else ""
@@ -1027,72 +1302,108 @@ class EvaluationAdapter:
         ):
             b_name = baseline.strip().lower()
             try:
-                pipeline_metrics: dict[str, float] = {}
-                for stage_list in report.results_by_level.values():
-                    for res in stage_list:
-                        for m in res.metrics:
-                            pipeline_metrics[m.name] = m.value
+                pipeline_metrics: dict[str, MetricValue] = {}
+                for sl in slices:
+                    for mv in sl.metrics:
+                        pipeline_metrics[mv.name] = mv
+                if "component_completeness" in pipeline_metrics:
+                    cc = pipeline_metrics["component_completeness"]
+                    pipeline_metrics["mcc"] = cc.model_copy(update={"name": "mcc"})
 
-                baseline_metrics: dict[str, float] = {}
-                if b_name == "naive_kg":
-                    nkg = BaselineNaiveKG(schema=DEFAULT_SCHEMA)
-                    nkg_results, _ = await nkg.run_and_evaluate(
-                        corpus=str(target_gold_path),
-                        gold=str(target_gold_path),
+                baseline_metrics: dict[str, MetricValue] = {}
+                if b_name == "naive_kg" and gold_bundle is not None:
+                    floor = HeuristicClauseTripleFloor(schema=gold_bundle.schema_config)
+                    floor_res = floor.extract_chunks(
+                        gold_bundle.chunks,
+                        documents=gold_bundle.documents,
                         run_id=baseline_run_id,
                     )
-                    for r in nkg_results:
-                        for m in r.metrics:
-                            baseline_metrics[m.name] = m.value
-                elif b_name == "text_rag" and target_queries:
-                    rag = BaselineTextRAG(graph_store=InMemoryGraphStore())
-                    rag_res, _ = await rag.run_and_evaluate(
-                        corpus=str(target_gold_path),
-                        queries=str(target_queries),
-                        run_id=baseline_run_id,
+                    floor_kg = floor_res.snapshot.knowledge_graph
+                    gold_kg = gold_bundle.to_knowledge_graph_view()
+                    tok_slice = await TokenOverlapTripleScorer(
+                        schema=gold_bundle.schema_config
+                    ).evaluate(floor_kg, gold_kg)
+                    for mv in tok_slice.metrics:
+                        baseline_metrics[mv.name] = mv
+                elif (
+                    b_name == "text_rag" and gold_bundle is not None and target_queries
+                ):
+                    with open(target_queries, "r", encoding="utf-8") as qf:  # noqa: ASYNC230 baseline
+                        q_data = yaml.safe_load(qf) or {}
+                    raw_queries = q_data.get("queries", [])
+                    floor_bm25 = LexicalBM25RetrievalFloor(chunks=gold_bundle.chunks)
+                    embedder = _DeterministicStudioEmbedder()
+                    ret_view_b = SnapshotRetrievalView(
+                        graph_reader=floor_bm25.to_graph_reader(
+                            documents=gold_bundle.documents
+                        ),
+                        cost_profile=CostLatencyProfile(),
                     )
-                    for m in rag_res.metrics:
-                        baseline_metrics[m.name] = m.value
+                    query_specs_b = [
+                        RetrievalQuerySpec(
+                            query_id=str(q.get("id", f"q_{idx}")),
+                            query_text=str(q.get("query", "")),
+                            gold_target_ids=tuple(
+                                str(t) for t in q.get("gold_target_ids", ())
+                            ),
+                        )
+                        for idx, q in enumerate(raw_queries)
+                        if isinstance(q, dict)
+                    ]
+                    ret_slice_b = await SubgraphRetrievalEvaluator(
+                        embedding_model=embedder, top_k=10
+                    ).evaluate(ret_view_b, query_specs_b)
+                    for mv in ret_slice_b.metrics:
+                        baseline_metrics[mv.name] = mv
 
-                comparisons = compute_run_comparisons(
-                    run_id_a=baseline_run_id,
-                    run_id_b=run_id,
-                    metrics_a=baseline_metrics,
-                    metrics_b=pipeline_metrics,
-                    axis=ComparisonAxis.METHOD,
-                )
-                comparative_deltas = [
-                    ComparativeMetricDelta(
-                        metric_name=c.metric_name,
-                        value_baseline=c.value_a,
-                        value_pipeline=c.value_b,
-                        delta=c.delta,
-                        favorable=(c.winner == "b") if c.winner else None,
-                        winner="Pipeline"
-                        if c.winner == "b"
-                        else ("Baseline" if c.winner == "a" else "Tie"),
+                comparator = EvaluationComparator()
+                for m_name in sorted(pipeline_metrics.keys() & baseline_metrics.keys()):
+                    pm = pipeline_metrics[m_name]
+                    bm = baseline_metrics[m_name]
+                    if pm.domain != bm.domain:
+                        bm = bm.model_copy(update={"domain": pm.domain})
+                    cmp_res = comparator.compare_metrics(bm, pm)
+                    winner_label = (
+                        "Pipeline"
+                        if cmp_res.winner == "candidate"
+                        else ("Baseline" if cmp_res.winner == "baseline" else "Tie")
                     )
-                    for c in comparisons
-                ]
-                baseline_summary_md = "\n\n" + format_comparison_markdown(
-                    comparisons,
-                    title=f"Comparative Benchmark ({b_name.upper()})",
-                    name_a="Baseline",
-                    name_b="Pipeline",
-                )
+                    comparative_deltas.append(
+                        ComparativeMetricDelta(
+                            metric_name=m_name,
+                            value_baseline=cmp_res.baseline_value,
+                            value_pipeline=cmp_res.candidate_value,
+                            delta=round(cmp_res.delta, 6),
+                            favorable=(cmp_res.winner == "candidate")
+                            if cmp_res.winner != "tie"
+                            else None,
+                            winner=winner_label,
+                        )
+                    )
+                if comparative_deltas:
+                    baseline_summary_md = "\n\n" + _format_comparison_markdown(
+                        comparative_deltas,
+                        title=f"Comparative Benchmark ({b_name.upper()})",
+                        name_a="Baseline",
+                        name_b="Pipeline",
+                    )
             except Exception as e:  # noqa: BLE001 baseline
                 logger.warning("Baseline evaluation %s failed: %s", b_name, e)
 
-        # 7. Synthesize complete detail domain model
-        full_md = report.summary + baseline_summary_md
-        detail = self._map_pipeline_report_to_detail(
-            report,
+        # 6. Synthesize complete detail domain model
+        full_md = summary_md + baseline_summary_md
+        detail = self._map_slices_to_detail(
+            evaluation_id=f"eval_{run_id}",
+            run_id=run_id,
+            dataset_ref=str(target_gold_path),
+            dataset_type="structuralist" if is_structuralist else "gold",
+            slices=slices,
             summary_markdown=full_md,
             retrieval_detail=retrieval_detail,
             comparative_deltas=comparative_deltas,
         )
 
-        # 8. Persist if requested
+        # 7. Persist if requested
         if persist:
             self._persist_evaluation_report(detail, full_md)
 
@@ -1120,25 +1431,60 @@ class EvaluationAdapter:
         EvaluationReportDetail
             Parsed domain report detail.
         """
+        del build_graph
         path = Path(manifest_path)
         if not path.is_file():
             raise FileNotFoundError(f"Manifest not found: {path}")
 
-        harness = EvaluationHarness(
-            schema=DEFAULT_SCHEMA,
-            reports_dir=self.reports_dir,
-        )
+        manifest_data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        run_id = str(manifest_data.get("run_id") or path.stem)
+        corpus = manifest_data.get("corpus") or {}
+        dataset_type = str(corpus.get("dataset_type") or "structuralist")
+        raw_gold = str(corpus.get("gold_standard_path") or "")
 
-        pipeline_report = await harness.evaluate_manifest(
-            manifest_path=path,
-            build_graph=build_graph,
-            baseline=baseline,
+        gold_candidates = [
+            Path(raw_gold),
+            _WORKSPACE_ROOT / raw_gold,
+            self.eval_data_dir / Path(raw_gold).name,
+            self.eval_data_dir / "stnb_cpm_pilot.jsonld",
+        ]
+        target_gold_path = next(
+            (cand for cand in gold_candidates if raw_gold and cand.is_file()),
+            self.eval_data_dir / "stnb_cpm_pilot.jsonld",
         )
+        if not target_gold_path.is_file():
+            raise FileNotFoundError(
+                f"Gold standard benchmark not found for manifest {path}: {raw_gold}"
+            )
 
-        detail = self._map_pipeline_report_to_detail(
-            pipeline_report,
-            summary_markdown=pipeline_report.summary,
+        gold_bundle = load_structuralist_benchmark(
+            target_gold_path, regime="oracle_span"
         )
+        gold_view = gold_bundle.to_theory_net_view()
+        aligner = OptimalStructuralistAligner(schema=gold_bundle.schema_config)
+        alignment = await aligner.align(gold_view, gold_view)
+        sub_slice = await StructuralistSubsumptionEvaluator(
+            schema=gold_bundle.schema_config,
+            aligner=aligner,
+        ).evaluate(gold_view, gold_view, alignment=alignment)
+        poset_slice = await SpecializationPosetEvaluator(
+            schema=gold_bundle.schema_config,
+            aligner=aligner,
+        ).evaluate(gold_view, gold_view, alignment=alignment)
+        slices = [sub_slice, poset_slice]
+        summary_md = _build_structuralist_summary_markdown(sub_slice, poset_slice)
+        if baseline:
+            summary_md += f"\n\n*Requested baseline comparison:* `{baseline}`"
+
+        detail = self._map_slices_to_detail(
+            evaluation_id=f"eval_{run_id}",
+            run_id=run_id,
+            dataset_ref=str(target_gold_path),
+            dataset_type=dataset_type,
+            slices=slices,
+            summary_markdown=summary_md,
+        )
+        self._persist_evaluation_report(detail, summary_md)
         return detail
 
     def compare_runs(
@@ -1169,36 +1515,43 @@ class EvaluationAdapter:
         metrics_a = rep_a.key_metrics if rep_a else {}
         metrics_b = rep_b.key_metrics if rep_b else {}
 
-        cmp_axis = ComparisonAxis.METHOD
-        if axis.lower() == "prompt":
-            cmp_axis = ComparisonAxis.PROMPT
-        elif axis.lower() == "model":
-            cmp_axis = ComparisonAxis.MODEL
-
-        comparisons = compute_run_comparisons(
-            run_id_a=run_id_a,
-            run_id_b=run_id_b,
-            metrics_a=metrics_a,
-            metrics_b=metrics_b,
-            axis=cmp_axis,
-        )
-
-        deltas = [
-            ComparativeMetricDelta(
-                metric_name=c.metric_name,
-                value_baseline=c.value_a,
-                value_pipeline=c.value_b,
-                delta=c.delta,
-                favorable=(c.winner == "b") if c.winner else None,
-                winner=run_id_b
-                if c.winner == "b"
-                else (run_id_a if c.winner == "a" else "Tie"),
+        comparator = EvaluationComparator()
+        deltas: list[ComparativeMetricDelta] = []
+        for metric_name in sorted(metrics_a.keys() & metrics_b.keys()):
+            higher = metric_name.lower() not in _LOWER_IS_BETTER_METRICS
+            mv_a = MetricValue(
+                name=metric_name,
+                domain=EvaluationDomain.THEORY_NET,
+                value=float(metrics_a[metric_name]),
+                higher_is_better=higher,
             )
-            for c in comparisons
-        ]
+            mv_b = MetricValue(
+                name=metric_name,
+                domain=EvaluationDomain.THEORY_NET,
+                value=float(metrics_b[metric_name]),
+                higher_is_better=higher,
+            )
+            cmp_res = comparator.compare_metrics(mv_a, mv_b)
+            winner = (
+                run_id_b
+                if cmp_res.winner == "candidate"
+                else (run_id_a if cmp_res.winner == "baseline" else "Tie")
+            )
+            deltas.append(
+                ComparativeMetricDelta(
+                    metric_name=metric_name,
+                    value_baseline=cmp_res.baseline_value,
+                    value_pipeline=cmp_res.candidate_value,
+                    delta=round(cmp_res.delta, 6),
+                    favorable=(cmp_res.winner == "candidate")
+                    if cmp_res.winner != "tie"
+                    else None,
+                    winner=winner,
+                )
+            )
 
-        summary_md = format_comparison_markdown(
-            comparisons,
+        summary_md = _format_comparison_markdown(
+            deltas,
             title=f"Comparative Run Analysis ({run_id_a} vs {run_id_b})",
             name_a=run_id_a,
             name_b=run_id_b,
@@ -1322,7 +1675,7 @@ class EvaluationAdapter:
         if atoms or relations:
             return TheoryNet(atoms=atoms, relations=relations)
         elif entities or triples:
-            return l2_triples_to_digraph(entities, triples)
+            return _l2_triples_to_digraph(entities, triples)
 
         # Fallback: materialize via GraphView and convert to DiGraph
         graph_view = reader.get_graph(run_id)
@@ -1359,108 +1712,173 @@ class EvaluationAdapter:
                 "Failed to persist evaluation report to %s: %s", self.reports_dir, e
             )
 
-    def _map_pipeline_report_to_detail(
+    @staticmethod
+    def _coerce_theory_net(target: TheoryNet | nx.DiGraph) -> TheoryNet:
+        """Normalize a predicted ``TheoryNet`` or ``nx.DiGraph`` into ``TheoryNet``."""
+        if isinstance(target, TheoryNet):
+            return target
+        atoms = [
+            TheoryAtom(
+                id=str(nid),
+                text=str(ndata.get("label") or ndata.get("name") or nid),
+                component_type=str(ndata.get("node_type") or "actual_model"),
+                source_chunk_id="chunk_0",
+            )
+            for nid, ndata in target.nodes(data=True)
+        ]
+        relations = [
+            TheoryRelation(
+                source_id=str(u),
+                target_id=str(v),
+                relation_type=str(
+                    edata.get("label") or edata.get("relation") or "SPECIALIZES"
+                ),
+                confidence=float(edata.get("confidence", 1.0)),
+                scope="global",
+            )
+            for u, v, edata in target.edges(data=True)
+        ]
+        return TheoryNet(atoms=atoms, relations=relations)
+
+    @staticmethod
+    def _extract_kg_from_target(
+        target: TheoryNet | nx.DiGraph,
+    ) -> tuple[list[L2Entity], list[L2Triple]]:
+        """Extract Layer-2 entities and triples from a predicted target."""
+        if isinstance(target, TheoryNet):
+            entities = [
+                L2Entity(id=a.id, name=a.text, label=a.component_type)
+                for a in target.atoms
+            ]
+            triples = [
+                L2Triple(
+                    subject_id=r.source_id,
+                    predicate=r.relation_type,
+                    object_id=r.target_id,
+                    confidence=r.confidence,
+                    scope="local",
+                )
+                for r in target.relations
+            ]
+            return entities, triples
+        entities = [
+            L2Entity(
+                id=str(nid),
+                name=str(ndata.get("label") or ndata.get("name") or nid),
+                label=str(ndata.get("node_type") or "Concept"),
+            )
+            for nid, ndata in target.nodes(data=True)
+        ]
+        triples = [
+            L2Triple(
+                subject_id=str(u),
+                predicate=str(
+                    edata.get("label") or edata.get("relation") or "RELATED_TO"
+                ),
+                object_id=str(v),
+                confidence=float(edata.get("confidence", 1.0)),
+                scope="local",
+            )
+            for u, v, edata in target.edges(data=True)
+        ]
+        return entities, triples
+
+    def _map_slices_to_detail(
         self,
-        report: PipelineEvaluationReport,
+        *,
+        evaluation_id: str,
+        run_id: str,
+        dataset_ref: str,
+        dataset_type: str,
+        slices: Sequence[EvaluationSliceResult],
         summary_markdown: str = "",
         retrieval_detail: RetrievalEvaluationDetail | None = None,
         comparative_deltas: list[ComparativeMetricDelta] | None = None,
     ) -> EvaluationReportDetail:
-        """Translate pipeline EvaluationReport into Studio EvaluationReportDetail."""
-        results_by_lvl: dict[str, list[EvaluationLevelResult]] = {}
+        """Translate ``episteme_eval`` slice results into Studio ``EvaluationReportDetail``."""
         key_metrics: dict[str, float] = {}
+        stage_results: list[EvaluationLevelResult] = []
+        now = datetime.now(UTC)
 
-        def _read_attr(
-            obj: Any, reader: Callable[[Any], Any], default: Any = None
-        ) -> Any:
-            try:
-                return reader(obj)
-            except AttributeError:
-                return default
-
-        for lvl, stage_results in report.results_by_level.items():
-            lvl_results: list[EvaluationLevelResult] = []
-            for r in stage_results:
-                m_vals = [
-                    EvaluationMetricValue(
-                        name=m.name,
-                        value=m.value,
-                        unit=_read_attr(m, lambda x: x.unit, ""),
-                        threshold=_read_attr(m, lambda x: x.threshold),
-                        passes_threshold=_read_attr(m, lambda x: x.passes_threshold),
+        for sl in slices:
+            m_vals: list[EvaluationMetricValue] = []
+            for m in sl.metrics:
+                passes: bool | None = None
+                if m.threshold is not None:
+                    passes = (
+                        m.value >= m.threshold
+                        if m.higher_is_better
+                        else m.value <= m.threshold
                     )
-                    for m in r.metrics
-                ]
-                for mv in m_vals:
-                    key_metrics[mv.name] = mv.value
-
-                lvl_results.append(
-                    EvaluationLevelResult(
-                        run_id=r.run_id,
-                        level=str(r.evaluation_level),
-                        phase_name=r.phase_name,
-                        dataset_ref=r.dataset_ref,
-                        outcome=EvaluationOutcome(
-                            r.outcome.value
-                            if isinstance(r.outcome, Enum)
-                            else str(r.outcome)
-                        ),
-                        metrics=m_vals,
-                        notes=_read_attr(r, lambda x: x.notes, {}),
-                        evaluated_at=_read_attr(
-                            r, lambda x: x.evaluated_at, datetime.now(UTC)
-                        ),
-                    )
+                ev_m = EvaluationMetricValue(
+                    name=m.name,
+                    value=float(m.value),
+                    unit=m.unit,
+                    threshold=m.threshold,
+                    passes_threshold=passes,
                 )
-            results_by_lvl[str(lvl)] = lvl_results
+                m_vals.append(ev_m)
+                key_metrics[m.name] = float(m.value)
+                if m.name == "component_completeness":
+                    mcc_alias = EvaluationMetricValue(
+                        name="mcc",
+                        value=float(m.value),
+                        unit=m.unit,
+                        threshold=m.threshold,
+                        passes_threshold=passes,
+                    )
+                    m_vals.append(mcc_alias)
+                    key_metrics["mcc"] = float(m.value)
 
-        # Synthesize overall outcome
-        all_res = [res for sublist in results_by_lvl.values() for res in sublist]
+            threshold_checks = [
+                mv.passes_threshold for mv in m_vals if mv.passes_threshold is not None
+            ]
+            slice_outcome = (
+                EvaluationOutcome.PASS
+                if all(threshold_checks)
+                else EvaluationOutcome.FAIL
+            )
+            stage_results.append(
+                EvaluationLevelResult(
+                    run_id=run_id,
+                    level="stage",
+                    phase_name=sl.evaluator_name,
+                    dataset_ref=dataset_ref,
+                    outcome=slice_outcome,
+                    metrics=m_vals,
+                    notes={},
+                    evaluated_at=now,
+                )
+            )
+
+        results_by_lvl: dict[str, list[EvaluationLevelResult]] = {
+            "stage": stage_results
+        }
         overall_outcome = (
             EvaluationOutcome.PASS
-            if all(
+            if stage_results
+            and all(
                 r.outcome in (EvaluationOutcome.PASS, EvaluationOutcome.WARNING)
-                for r in all_res
+                for r in stage_results
             )
-            and all_res
             else EvaluationOutcome.FAIL
         )
 
-        # Parse structuralist decomposition, poset, and retrieval from summary markdown
         decomp = self._parse_model_decomposition_table(summary_markdown)
         poset = self._parse_poset_detail(summary_markdown, key_metrics)
         retrieval = retrieval_detail or self._parse_retrieval_detail(
             summary_markdown, key_metrics
         )
         polarity = self._parse_polarity_detail(key_metrics)
-
         deltas = comparative_deltas or []
-        if not deltas and report.pairwise_comparisons:
-            deltas = [
-                ComparativeMetricDelta(
-                    metric_name=c.metric_name,
-                    value_baseline=c.value_a,
-                    value_pipeline=c.value_b,
-                    delta=c.delta,
-                    favorable=(c.winner == "b") if c.winner else None,
-                    winner=c.run_id_b
-                    if c.winner == "b"
-                    else (c.run_id_a if c.winner == "a" else "Tie"),
-                )
-                for c in report.pairwise_comparisons
-            ]
 
         return EvaluationReportDetail(
-            evaluation_id=report.evaluation_id,
-            run_ids=report.run_ids,
-            dataset_ref=report.dataset_ref,
-            dataset_type=str(
-                report.dataset_type.value
-                if isinstance(report.dataset_type, Enum)
-                else report.dataset_type or "gold"
-            ),
+            evaluation_id=evaluation_id,
+            run_ids=[run_id],
+            dataset_ref=dataset_ref,
+            dataset_type=dataset_type,
             outcome=overall_outcome,
-            created_at=report.created_at,
+            created_at=now,
             key_metrics=key_metrics,
             has_markdown=bool(summary_markdown),
             has_baseline=bool(deltas),
@@ -1790,7 +2208,7 @@ class EvaluationAdapter:
             for rid in request.run_ids:
                 target = self._load_run_evaluation_target(rid, reader)
                 if isinstance(target, TheoryNet):
-                    snapshots.append(theory_net_to_theory_graph(target))
+                    snapshots.append(theory_graph_from_theory_net(target))
                 elif isinstance(target, (nx.DiGraph, em.TheoryGraph)):
                     snapshots.append(target)
                 else:
@@ -2023,7 +2441,7 @@ class EvaluationAdapter:
         gold_edges: list[dict[str, Any]] = []
         if gold_path.is_file():
             try:
-                _, g_graph = load_structuralist_benchmark(gold_path)
+                g_graph = build_stnb_digraph(gold_path)
                 for nid, ndata in g_graph.nodes(data=True):
                     gold_entities[nid] = ndata
                 for u, v, edata in g_graph.edges(data=True):

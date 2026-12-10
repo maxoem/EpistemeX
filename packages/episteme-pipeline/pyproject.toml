@@ -43,14 +43,8 @@ langfuse = [
     "openinference-instrumentation-llama-index==4.4.8",
 ]
 local-rerank = ["sentence-transformers==6.0.1"]
-eval = [
-    "mteb==2.20.5",
-    "ogb>=1.3.6",
-    "pyvis>=0.3.2",
-    "ipykernel>=7.3.0",
-]
 full = [
-    "episteme-pipeline[neo4j,langfuse,local-rerank,eval]",
+    "episteme-pipeline[neo4j,langfuse,local-rerank]",
 ]
 
 [tool.uv.sources]

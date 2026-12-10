@@ -1480,9 +1480,7 @@ class TestEvaluationWorkbenchEndpoints:
             assert reg_resp.status_code == 201
             assert reg_resp.json()["id"] == "quantum_mechanics_pilot"
         finally:
-            bench_path = Path(
-                "packages/episteme-pipeline/src/episteme_pipeline/evaluation/data/quantum_mechanics_pilot.jsonld"
-            )
+            bench_path = Path("datasets/quantum_mechanics_pilot.jsonld")
             if bench_path.is_file():
                 bench_path.unlink()
 

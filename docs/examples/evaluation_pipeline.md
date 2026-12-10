@@ -1,29 +1,28 @@
 # Evaluation Pipeline Example Walkthrough
 
-This guide documents [`pipeline_evaluation_run.py`](../../packages/episteme-pipeline/examples/pipeline_evaluation_run.py), demonstrating how to verify constructed theory graphs across formal model-theoretic, structural, semantic, and extrinsic dimensions.
+This guide documents [`evaluation_run.py`](../../packages/episteme-eval/examples/evaluation_run.py), demonstrating how to verify constructed theory graphs and knowledge graphs offline using the standalone `episteme-eval` engine.
 
 ---
 
 ## 1. Overview & Capabilities
 
-The evaluation script exercises all five core pillars of the **Episteme Evaluation Framework**:
+The evaluation script exercises four core pillars of the **Episteme Evaluation Engine (`episteme-eval`)**:
 
 | Scenario | Focus | Key Metrics |
 | :--- | :--- | :--- |
-| **1. Bourbaki Structuralist Evaluation** | Model component decomposition & Specialization posets ($\alpha$) | $MCC \ge 1.0$, $AOR = 0.0$, $PFS \ge 0.4$, DAG strict partial order |
-| **2. Schema-Driven Polarity Concordance** | Epistemic alignment & topological error tracking | `polarity_accuracy`, `polarity_conflict_rate`, GM-GBS alignment, OEP $HR$ & $OR$ |
-| **3. Extrinsic Downstream Retrieval** | In-memory competency query resolution | MRR, Hits@1, Hits@3, Hits@10, nDCG |
-| **4. Comparative Baseline Benchmarking** | Side-by-side comparative benchmarking | $\Delta F_1$, $\Delta MRR$, token cost, latency deltas |
-| **5. Manifest-Driven Batch Evaluation** | Declarative YAML execution & report persistence | Structured JSON & Markdown reports in `evaluation/reports/` |
+| **1. Bourbaki Structuralist Evaluation** | Model component decomposition & Specialization posets (`TheoryNetView`) | `component_completeness`, `aor`, `pfs`, `edge_fidelity`, `poset_f1`, `is_dag` |
+| **2. Knowledge Graph & Polarity Scoring** | Exact-match, token-overlap, polarity concordance & edit rates (`KnowledgeGraphView`) | `t_f1`, `g_f1`, `continuous_token_overlap_f1`, `polarity_accuracy`, `ser`, `omission_rate` |
+| **3. Extrinsic Downstream Retrieval** | In-memory competency query resolution (`InMemoryEmbeddingGraphReader`) | `mrr`, `ndcg_at_10`, `hit_rate_at_1`, `hit_rate_at_3`, `hit_rate_at_10` |
+| **4. Baseline & Cluster Statistics** | Tier-0 floor comparison & $N < 20$ guarded cluster comparison | `paired_delta`, `low_power` flag, Holm-Bonferroni adjusted $p$-values |
 
 ---
 
 ## 2. Zero-Dependency Offline Execution
 
-In accordance with Dependency Inversion (DIP), the evaluation script operates by default in **pure in-memory mode**:
-- **Zero Database Connectivity**: Uses `InMemoryGraphStore` instead of requiring a live Neo4j instance.
-- **Zero API Tokens / Credentials**: Uses deterministic hash embeddings (`default_deterministic_embedder`) for competency retrieval and GM-GBS matching.
-- **Pure Symbolic Logic**: Formal Bourbaki structuralist decomposition and specialization poset verification rely on `epistemetrics` graph theory algorithms rather than non-deterministic LLM judge calls.
+In accordance with Hexagonal Architecture and Dependency Inversion (DIP), the walkthrough runs in **pure offline in-memory mode** without importing `episteme-pipeline`:
+- **Zero Database Connectivity**: Uses `InMemoryEmbeddingGraphReader` instead of requiring a live Neo4j instance.
+- **Zero API Tokens / Credentials**: Uses `DeterministicHashEmbedder` (explicitly injected into `SubgraphRetrievalEvaluator`) for reproducible offline execution.
+- **Pure Symbolic & Bipartite Logic**: Structuralist decomposition, specialization posets, and Hungarian bipartite matching rely on `epistemetrics` and `scipy.optimize.linear_sum_assignment`.
 
 ---
 
@@ -32,53 +31,50 @@ In accordance with Dependency Inversion (DIP), the evaluation script operates by
 ### Run All Scenarios (Default)
 
 ```bash
-rtk uv run python packages/episteme-pipeline/examples/pipeline_evaluation_run.py
+rtk uv run python packages/episteme-eval/examples/evaluation_run.py
 ```
 
 ### Run Specific Scenarios
 
 ```bash
 # Scenario 1: Formal Bourbaki structuralist decomposition & posets
-rtk uv run python packages/episteme-pipeline/examples/pipeline_evaluation_run.py --mode structuralist
+rtk uv run python packages/episteme-eval/examples/evaluation_run.py --mode structuralist
 
-# Scenario 2: Polarity concordance and OEP hallucination/omission rates
-rtk uv run python packages/episteme-pipeline/examples/pipeline_evaluation_run.py --mode polarity
+# Scenario 2: Knowledge graph exact, token-overlap, polarity, and edit rates
+rtk uv run python packages/episteme-eval/examples/evaluation_run.py --mode kg
 
 # Scenario 3: Extrinsic information retrieval competency benchmarking
-rtk uv run python packages/episteme-pipeline/examples/pipeline_evaluation_run.py --mode retrieval
+rtk uv run python packages/episteme-eval/examples/evaluation_run.py --mode retrieval
 
-# Scenario 4: Comparative baseline evaluation (Pipeline vs BaselineNaiveKG)
-rtk uv run python packages/episteme-pipeline/examples/pipeline_evaluation_run.py --mode baseline --baseline naive_kg
-
-# Scenario 5: Declarative manifest execution & report persistence
-rtk uv run python packages/episteme-pipeline/examples/pipeline_evaluation_run.py --mode manifest --manifest packages/episteme-pipeline/episteme_pipeline/evaluation/manifests/eval_stnb.yaml
+# Scenario 4: Tier-0 floor baseline & cluster comparison
+rtk uv run python packages/episteme-eval/examples/evaluation_run.py --mode baseline
 ```
 
 ---
 
 ## 4. Programmatic In-Memory Evaluation
 
-You can invoke the evaluation harness directly in code or tests:
+You can invoke the sovereign evaluators directly in code or tests:
 
 ```python
 import asyncio
-from episteme_pipeline.evaluation.harness import EvaluationHarness
-from episteme_contracts.domain import TheoryNet
-
-harness = EvaluationHarness()
-
-# Evaluate predicted TheoryNet against gold standard JSON-LD
-report = asyncio.run(
-    harness.evaluate_in_memory(
-        predicted=my_theory_net,
-        gold="packages/episteme-pipeline/episteme_pipeline/evaluation/data/stnb_cpm_pilot.jsonld",
-        run_id="principia_cpm_eval",
-        strategy="structuralist",
-    )
+from episteme_eval import (
+    OptimalStructuralistAligner,
+    StructuralistSubsumptionEvaluator,
+    load_structuralist_benchmark,
 )
 
-print(f"Evaluation outcome: {report.evaluation_id}")
-print(report.summary)
+bundle = load_structuralist_benchmark(
+    "datasets/stnb_freud_unbewusste_1915_de.jsonld",
+    regime="full_document_haystack",
+)
+gold_view = bundle.to_theory_net_view()
+evaluator = StructuralistSubsumptionEvaluator(
+    schema=bundle.schema_config,
+    aligner=OptimalStructuralistAligner(schema=bundle.schema_config),
+)
+slice_result = asyncio.run(evaluator.evaluate(gold_view, gold_view))
+print(slice_result.metrics)
 ```
 
 ---

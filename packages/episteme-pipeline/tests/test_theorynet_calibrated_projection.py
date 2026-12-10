@@ -11,7 +11,7 @@ Verifies that:
 from __future__ import annotations
 
 import pytest
-from episteme_contracts.domain import TheoryAtom, TheoryNet, TheoryRelation
+from episteme_contracts.domain import TheoryAtom, TheoryRelation
 from episteme_contracts.protocols.phase import PipelineInput
 from episteme_contracts.schema import SchemaConfig
 from episteme_pipeline.artifacts.builders import (
@@ -22,7 +22,6 @@ from episteme_pipeline.artifacts.execution import (
     ArtifactExecutionContext,
     Phase4ArtifactsView,
 )
-from episteme_pipeline.evaluation.strategies import ArgumentationStrategy
 from episteme_pipeline.graph.in_memory_store import InMemoryGraphStore
 from episteme_pipeline.phases.phase6_theorynet.runner import Phase6Runner
 from episteme_pipeline.projection.theorynet_projector import (
@@ -434,69 +433,3 @@ class TestPhase6RunnerProjection:
         assert pytest.approx(props["weight_support"], rel=1e-3) == 0.76
         assert props["weight_attack"] == 0.0
         assert props["decision_engine_provider"] == "typesafe_jev"
-
-
-@pytest.mark.asyncio
-class TestEvaluationCalibrationMetrics:
-    """Test suite for calibration metrics integration in evaluation runs."""
-
-    async def test_argumentation_strategy_computes_ece_and_brier(self) -> None:
-        """Verify ArgumentationStrategy reports ECE and Brier Score on predicted relations."""
-        pred_rel1 = TheoryRelation(
-            source_id="c1",
-            target_id="c2",
-            relation_type="SUPPORTS",
-            confidence=0.9,
-            scope="global",
-        )
-        pred_rel2 = TheoryRelation(
-            source_id="c1",
-            target_id="c3",
-            relation_type="ATTACKS",
-            confidence=0.8,
-            scope="global",
-        )
-
-        gold_rel = TheoryRelation(
-            source_id="c1",
-            target_id="c2",
-            relation_type="SUPPORTS",
-            confidence=1.0,
-            scope="global",
-        )
-
-        atom1 = TheoryAtom(
-            id="c1",
-            text="text 1",
-            component_type="ObservationUnit",
-            source_chunk_id="1",
-        )
-        atom2 = TheoryAtom(
-            id="c2",
-            text="text 2",
-            component_type="ObservationUnit",
-            source_chunk_id="1",
-        )
-        atom3 = TheoryAtom(
-            id="c3",
-            text="text 3",
-            component_type="ObservationUnit",
-            source_chunk_id="1",
-        )
-
-        pred_net = TheoryNet(
-            atoms=[atom1, atom2, atom3], relations=[pred_rel1, pred_rel2]
-        )
-        gold_net = TheoryNet(atoms=[atom1, atom2], relations=[gold_rel])
-
-        strategy = ArgumentationStrategy()
-        results = await strategy.evaluate(pred_net, gold_net, run_id="run_eval_test")
-
-        assert len(results) == 1
-        res = results[0]
-        metric_names = {m.name for m in res.metrics}
-
-        assert "ece" in metric_names
-        assert "brier_score" in metric_names
-        assert "mce" in metric_names
-        assert res.reliability_diagram is not None

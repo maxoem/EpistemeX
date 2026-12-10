@@ -95,6 +95,7 @@ nav = [
             { "episteme-contracts (Pure Contracts)" = "reference/contracts.md" },
             { "episteme-pipeline (Orchestrator & Builder)" = "reference/pipeline.md" },
             { "epistemetrics (Graph Math & Solvers)" = "reference/epistemetrics.md" },
+            { "episteme-eval (Evaluation & Benchmarking)" = "reference/eval.md" },
             { "episteme-studio (Workbench API)" = "reference/studio.md" }
         ] },
         { "Subsystem Specifications" = [
@@ -137,7 +138,8 @@ nav = [
             { "ADR 0022: Unified Stratified Epistemic Metamodel" = "adr/0022-unified-stratified-epistemic-metamodel.md" },
             { "ADR 0023: Intensional Scoping & Conception Stratification" = "adr/0023-intensional-perspectival-scoping-and-conception-stratification.md" },
             { "ADR 0024: Closed-Loop Hermeneutic Refinement" = "adr/0024-closed-loop-hermeneutic-refinement.md" },
-            { "ADR 0026: Contract-First Workspace & Modular Runtime" = "adr/0026-contract-first-workspace-modular-runtime-and-systems-first-framing.md" }
+            { "ADR 0026: Contract-First Workspace & Modular Runtime" = "adr/0026-contract-first-workspace-modular-runtime-and-systems-first-framing.md" },
+            { "ADR 0027: Hexagonal Evaluation & Standalone episteme-eval" = "adr/0027-contract-driven-hexagonal-evaluation-and-benchmark-architecture.md" }
         ] }
     ] },
 

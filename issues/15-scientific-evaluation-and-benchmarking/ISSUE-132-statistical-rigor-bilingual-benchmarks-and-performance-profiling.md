@@ -6,10 +6,10 @@
 | **Domain / Category** | `15-Scientific Evaluation & Benchmarking` (`WP-6` — Statistical Rigor, Bilingual Corpora & Performance Profiling) |
 | **Target Package(s)** | `packages/episteme-eval/` (`statistics/`, `benchmarks/`, `tests/performance/`), `datasets/`, `docs/research/` |
 | **Priority** | **High** (Required for Publication-Grade Statistical Claims, GER/ENG Validation & Scaling Verification) |
-| **Status** | `Open` |
+| **Status** | `Implemented (Phase A)` |
 | **Roadmap Horizon** | Horizon 1 & 2 |
 | **Prerequisites** | [ISSUE-129](ISSUE-129-domain-evaluators-kg-argumentation-theorynet-and-calibration.md), [ISSUE-131](ISSUE-131-controlled-baselines-stage-ablation-and-end-to-end-robustness.md) |
-| **Governing ADR & Plan** | [ADR-0027 Proposal](ADR-0027-PROPOSAL-contract-driven-hexagonal-evaluation-and-benchmark-architecture.md) \| [Execution Plan (`WP-6`)](EXECUTION-PLAN.md) |
+| **Governing ADR & Plan** | [ADR-0027 (Accepted)](../../docs/adr/0027-contract-driven-hexagonal-evaluation-and-benchmark-architecture.md) \| [Execution Plan (`WP-6`)](EXECUTION-PLAN.md) |
 
 ---
 

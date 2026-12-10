@@ -2,8 +2,6 @@
 
 This document specifies the **contract-driven hexagonal evaluation harness** implemented in `packages/episteme-eval/` over pure schemas and role-view protocols in `episteme-contracts` and formal math in `epistemetrics`.
 
-> **Transition Note:** Legacy `packages/episteme-pipeline/src/episteme_pipeline/evaluation/` remains temporarily in place until final `WP-6` Studio adapter cutover (`ISSUE-133`), while all active scientific evaluation, alignment, benchmark loading, and statistical comparison live in `packages/episteme-eval/`.
-
 ---
 
 ## Architecture & Package Isolation

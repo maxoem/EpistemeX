@@ -1,0 +1,6 @@
+run_id: "scierc_eval_run_01"
+corpus:
+  dataset_type: "scierc"
+  gold_standard_path: "datasets/scierc/test.json"
+  texts_dir: "datasets/scierc/texts"
+  limit: 3

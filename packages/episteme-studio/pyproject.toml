@@ -23,6 +23,7 @@ dependencies = [
 [project.optional-dependencies]
 worker = [
     "episteme-pipeline",
+    "episteme-eval[pipeline]",
 ]
 
 [project.scripts]
@@ -32,6 +33,7 @@ episteme-studio = "episteme_studio.__main__:main"
 episteme-contracts = { workspace = true }
 epistemetrics = { workspace = true }
 episteme-pipeline = { workspace = true }
+episteme-eval = { workspace = true }
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/episteme_studio"]

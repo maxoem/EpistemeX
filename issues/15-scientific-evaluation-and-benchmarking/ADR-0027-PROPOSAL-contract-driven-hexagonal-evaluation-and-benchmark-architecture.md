@@ -1,8 +1,8 @@
 
 # [ADR-0027 Proposal] Contract-Driven Hexagonal Evaluation Architecture, SRP Role Views & Standalone `episteme-eval` Package
 
-- **Status:** Proposed
-- **Date:** 2026-12-01
+- **Status:** Accepted (Promoted to [`docs/adr/0027-contract-driven-hexagonal-evaluation-and-benchmark-architecture.md`](../../docs/adr/0027-contract-driven-hexagonal-evaluation-and-benchmark-architecture.md))
+- **Date:** 2026-12-09
 - **Extends:** [ADR-0011](../../docs/adr/0011-declarative-graph-metrics-and-qbaf-semantics.md) (Declarative Graph Metrics & QBAF), [ADR-0014](../../docs/adr/0014-deterministic-identity-diffing-and-progression-workbench.md) (Deterministic Identity Diffing), [ADR-0018](../../docs/adr/0018-decision-engine-architecture-and-contracts.md) (Decision Engine & Conformal Cascades), [ADR-0021](../../docs/adr/0021-incremental-corpus-evolution-and-persistent-hitl-constraint-ledger.md) (Curation Ledgers), [ADR-0026](../../docs/adr/0026-contract-first-workspace-modular-runtime-and-systems-first-framing.md) (Contract-First Workspace & Modular Runtime)
 - **Coordinates With:** [ADR-0025 Proposal](../12-neuro-symbolic-world-models-and-lean/ADR-0025-PROPOSAL-epistemic-commit-cascade-and-world-models.md) (Opt-In Lean 4 & World Models), [ISSUE-121](../14-monorepo-cicd-and-governance/ISSUE-121-monorepo-cicd-hardening-and-plugin-isolation.md) (Monorepo CI/CD Leaf Isolation)
 - **Companion Specifications:** [Suite Index](index.md) | [Component Interactivity](COMPONENT-INTERACTIVITY.md) | [Execution Plan](EXECUTION-PLAN.md) | [ISSUE-127](ISSUE-127-evaluation-contracts-typed-scopes-and-package-extraction.md)–[ISSUE-133](../16-episteme-studio-deferred/ISSUE-133-studio-evaluation-read-plane-decoupling-and-curation-loop.md)

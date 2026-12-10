@@ -36,7 +36,7 @@ Evaluators are pure, `Fingerprintable` components implementing `Evaluator[Target
 
 | Artifact / Issue | Category | Title & Scope | Target Package(s) / Paths | Phase / Horizon | Priority | Status |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| [**ADR-0027 Proposal**](ADR-0027-PROPOSAL-contract-driven-hexagonal-evaluation-and-benchmark-architecture.md) | **Architecture Decision** | **Contract-Driven Hexagonal Evaluation Architecture, Read-Model DTOs & Standalone `episteme-eval`** | Workspace-wide | Phase A & B | Critical | `Proposed` |
+| [**ADR-0027**](../../docs/adr/0027-contract-driven-hexagonal-evaluation-and-benchmark-architecture.md) | **Architecture Decision** | **Contract-Driven Hexagonal Evaluation Architecture, Read-Model DTOs & Standalone `episteme-eval`** | Workspace-wide | Phase A & B | Critical | `Accepted` |
 | [**COMPONENT-INTERACTIVITY**](COMPONENT-INTERACTIVITY.md) | **Architecture Diagrams** | **Package DAG, Store-Injected `RunSnapshotLoader`, Dual `GraphAlignment` & Ablation/Graph-QA Flows** | Workspace-wide | Phase A & B | High | `Proposed` |
 | [**EXECUTION-PLAN**](EXECUTION-PLAN.md) | **Implementation Roadmap** | **Phase A (`WP-1`–`WP-6`) & Phase B (`WP-3B`, Suite 12/20) Critical Path, Guardrails & Gates** | Workspace-wide | Phase A & B | High | `Proposed` |
 | [**ISSUE-127**](ISSUE-127-evaluation-contracts-typed-scopes-and-package-extraction.md) | **Contracts & Packaging** | **Pure Evaluation Contracts, Read-Only Artifact DTOs/`Projector`, `RunUsageSummary` & `packages/episteme-eval/`** | `episteme-contracts`, `episteme-eval`, `episteme-pipeline`, `tests/architecture/` | Phase A (H1) | Critical | `Open` |

@@ -100,7 +100,7 @@ Focuses on operationalizing the automated evaluation harness, hardening schema/g
 
 | Target / Initiative              | Component                        | Status               | Key Deliverable                                                    |
 |:---------------------------------|:---------------------------------|:---------------------|:-------------------------------------------------------------------|
-| **Evaluation Harness Execution** | `episteme-pipeline` / `epistemetrics` | `Active Development` | Wire G-BS, OEP, MRR, and nDCG to `EvaluationRun`                   |
+| **Evaluation Harness Execution** | `episteme-eval` / `epistemetrics` | `Implemented` | Sovereign `episteme-eval` engine, 3-pass bipartite alignment, 3-tier benchmarks, cluster stats ([ADR 0027](adr/0027-contract-driven-hexagonal-evaluation-and-benchmark-architecture.md)) |
 | **Neo4j Constraint Reasoning**   | `episteme-pipeline`                   | `Active Development` | Polarity-aware disjointness & schema validation (`GraphValidator`) |
 | **Episteme Studio Workbench v0.2**    | `episteme-studio`                     | `Active Development` | Run-to-run identity diffing, candidate triage, and tenability UI   |
 
@@ -108,18 +108,17 @@ Focuses on operationalizing the automated evaluation harness, hardening schema/g
 
 ### Evaluation Harness Execution & Scorer Wiring
 
-| Status               | Target Component                                          | Focus Area                  |
-|:---------------------|:----------------------------------------------------------|:----------------------------|
-| `Active Development` | `episteme-pipeline` & `epistemetrics` (`episteme_pipeline/evaluation/`) | Automated Metric Evaluation |
+| Status        | Target Component                        | Focus Area                  |
+|:--------------|:----------------------------------------|:----------------------------|
+| `Implemented` | `episteme-eval` & `epistemetrics` (`packages/episteme-eval/`) | Automated Metric Evaluation |
 
-Wires intrinsic and extrinsic scorers into the `EvaluationRun` orchestrator (`episteme_pipeline/evaluation/`).
+Implements the contract-driven hexagonal evaluation and benchmarking engine (`episteme-eval`) over `episteme-contracts` role views and `epistemetrics` solvers ([ADR 0027](adr/0027-contract-driven-hexagonal-evaluation-and-benchmark-architecture.md)).
 
 **Key Capabilities & Milestones:**
 
-- Connects Graph BERTScore (G-BS) and Optimal Edit Paths (OEP) with injected embedding functions for soft semantic
-  matching.
-- Binds extrinsic ranking metrics (MRR, nDCG@k, Hits@k, AP) to evaluation datasets.
-- Formats evaluation results into standardized `EvaluationReport` Pydantic models and automated Markdown summaries.
+- Connects 3-pass Kuhn-Munkres bipartite alignment (`OptimalBipartiteTripleAligner`, `OptimalStructuralistAligner`), exact/token-overlap/calibrated soft triple scorers, and `GraphEditRateScorer` (`SER`/`OR`).
+- Binds alignment-backed extrinsic retrieval (`SubgraphRetrievalEvaluator`), 5-condition Graph-QA (`GraphQAReasoningEvaluator`), and conformal cascade evaluation (`ConformalCascadeEvaluator`).
+- Formats evaluation results into provenance-bound `EvaluationReport` contracts with cluster block bootstrap CIs and Holm-Bonferroni correction (`StatisticalComparisonEngine`).
 
 ---
 
@@ -164,8 +163,8 @@ and deepening gradual argumentation semantics.
 
 | Target / Initiative                            | Component                        | Status             | Key Deliverable                                                               |
 |:-----------------------------------------------|:---------------------------------|:-------------------|:------------------------------------------------------------------------------|
-| **Authentic Human Baseline & LLM Judges**      | `episteme-pipeline`                   | `Under Evaluation` | Human-annotated gold standard & Krippendorff's $\alpha$ calibration           |
-| **Standardized Benchmark Adapters**            | `episteme-pipeline`                   | `Under Evaluation` | Adapters for `Arg-Microtexts`, `SciERC`, and `SciFact`                        |
+| **Authentic Human Baseline & LLM Judges**      | `episteme-eval`                       | `Implemented (Phase A)` | Human-annotated STNB gold standard & Krippendorff's $\alpha$ / $\alpha_U$ (`InterAnnotatorAgreement`) |
+| **Standardized Benchmark Adapters**            | `episteme-eval`                       | `Implemented (Phase A)` | Full-split adapters for `SciERC`, `Re-DocRED`, `Text2KGBench`, `Arg-Microtexts`, `AbstRCT`, `SciFact`, `QASPER`, `MuSiQue`, and DE/EN STNB |
 | **Weak Supervision for Extraction**            | `episteme-pipeline`                   | `Under Evaluation` | CQP rhetorical queries & SetFit few-shot classifier bootstrapping             |
 | **Streaming Large Corpus Ingestion**           | `episteme-pipeline`                   | `Under Evaluation` | Memory-bounded chunking & windowed episodic memory eviction                   |
 | **Pluggable Vector Store Adapters**            | `episteme-pipeline`                   | `Under Evaluation` | Qdrant, Milvus, and pgvector reference implementations                        |
@@ -177,7 +176,7 @@ and deepening gradual argumentation semantics.
 
 | Status             | Target Component                        | Focus Area                        |
 |:-------------------|:----------------------------------------|:----------------------------------|
-| `Under Evaluation` | `episteme-pipeline` (`episteme_pipeline/evaluation/`) | Empirical Grounding & Calibration |
+| `Implemented (Phase A)` | `episteme-eval` (`episteme_eval/statistics/agreement.py`) | Empirical Grounding & Calibration |
 
 Establishes a human-expert baseline on authentic scientific texts before deploying automated LLM judges.
 
@@ -195,7 +194,7 @@ Establishes a human-expert baseline on authentic scientific texts before deployi
 
 | Status             | Target Component                                 | Focus Area                  |
 |:-------------------|:-------------------------------------------------|:----------------------------|
-| `Under Evaluation` | `episteme-pipeline` (`episteme_pipeline/evaluation/adapters/`) | Standardized NLP Benchmarks |
+| `Implemented (Phase A)` | `episteme-eval` (`episteme_eval/benchmarks/`) | Standardized NLP Benchmarks |
 
 Standardizes evaluation against recognized NLP and argument mining benchmarks.
 

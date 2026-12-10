@@ -178,8 +178,12 @@ def test_optional_extras_and_leaf_package_isolation() -> None:
             f"Heavy optional dependency '{heavy_pkg}' leaked into core episteme-pipeline dependencies"
         )
     pipeline_extras = pipeline_data["project"]["optional-dependencies"]
-    assert {"neo4j", "langfuse", "local-rerank", "eval", "full"}.issubset(
-        pipeline_extras
+    assert {"neo4j", "langfuse", "local-rerank", "full"}.issubset(pipeline_extras)
+    assert "eval" not in pipeline_extras
+    assert not (
+        PACKAGES_DIR / "episteme-pipeline" / "src" / "episteme_pipeline" / "evaluation"
+    ).exists(), (
+        "Legacy episteme_pipeline.evaluation directory must stay deleted after WP-6 cutover"
     )
 
     studio_data = tomllib.loads(
@@ -188,9 +192,12 @@ def test_optional_extras_and_leaf_package_isolation() -> None:
         )
     )
     assert "episteme-pipeline" not in studio_data["project"]["dependencies"]
-    assert (
-        "episteme-pipeline" in studio_data["project"]["optional-dependencies"]["worker"]
-    )
+    assert "episteme-eval" not in studio_data["project"]["dependencies"]
+    studio_worker_deps = {
+        d.split(">=")[0].split("==")[0].split("[")[0]
+        for d in studio_data["project"]["optional-dependencies"]["worker"]
+    }
+    assert {"episteme-pipeline", "episteme-eval"}.issubset(studio_worker_deps)
 
     metrics_data = tomllib.loads(
         (PACKAGES_DIR / "epistemetrics" / "pyproject.toml").read_text(encoding="utf-8")

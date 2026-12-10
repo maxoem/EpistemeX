@@ -1,0 +1,6 @@
+run_id: "stnb_cpm_pilot_eval_01"
+corpus:
+  dataset_type: "structuralist"
+  gold_standard_path: "datasets/stnb_cpm_pilot.jsonld"
+  texts_dir: "datasets"
+  limit: 10
