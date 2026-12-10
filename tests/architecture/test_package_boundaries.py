@@ -132,7 +132,7 @@ def test_workspace_pyproject_python_floor_and_plugin_isolation() -> None:
 
 
 def test_episteme_studio_read_plane_never_imports_pipeline() -> None:
-    """Enforce that ``episteme_studio`` read plane and domain never import ``episteme_pipeline``."""
+    """Enforce that ``episteme_studio`` read plane and domain never import worker packages."""
     studio_src = PACKAGES_DIR / "episteme-studio" / "src" / "episteme_studio"
     targets = [
         *sorted((studio_src / "domain").rglob("*.py")),
@@ -141,16 +141,17 @@ def test_episteme_studio_read_plane_never_imports_pipeline() -> None:
     ]
     assert targets, "Expected Python modules in episteme_studio read plane"
 
+    forbidden = {"episteme_pipeline", "episteme_eval"}
     violations: list[str] = []
     for py_file in targets:
         for lineno, full_mod, root in _iter_imported_roots(py_file):
-            if root == "episteme_pipeline":
+            if root in forbidden:
                 violations.append(
                     f"{py_file.relative_to(WORKSPACE_ROOT)}:{lineno} imports '{full_mod}'"
                 )
 
     assert violations == [], (
-        f"Forbidden episteme_pipeline imports in episteme_studio read plane: {violations}"
+        f"Forbidden worker imports in episteme_studio read plane: {violations}"
     )
 
 

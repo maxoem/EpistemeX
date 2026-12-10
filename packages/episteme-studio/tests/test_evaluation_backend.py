@@ -1729,3 +1729,187 @@ class TestStudioDemoModeEvaluation:
         assert len(board["entries"]) >= 2
         assert len(board["pareto_frontier"]) >= 1
         assert "Multi-Run Benchmark Leaderboard" in board["summary_markdown"]
+
+
+class TestEvaluationAdapterCutoverGuards:
+    """Regression tests guarding against tautological self-evaluation and silent fallbacks."""
+
+    @pytest.mark.asyncio
+    async def test_evaluate_run_kg_loads_actual_gold_not_self(self, tmp_path: Path):
+        """Verify non-structuralist evaluate_run scores predictions against gold, not itself."""
+        runs_dir = tmp_path / "runs"
+        artifacts_dir = tmp_path / "artifacts"
+        reports_dir = tmp_path / "reports"
+        run_id = "kg_mismatch_run"
+        run_art_dir = artifacts_dir / run_id
+        runs_dir.mkdir()
+        run_art_dir.mkdir(parents=True)
+
+        (runs_dir / f"{run_id}.json").write_text(
+            json.dumps({"run_id": run_id, "status": "completed"}), encoding="utf-8"
+        )
+        # Seed a single predicted triple (Kant SUPPORTS Hume)
+        for ent in (
+            {"entity_id": "e1", "canonical_name": "Kant", "entity_type": "Concept"},
+            {"entity_id": "e2", "canonical_name": "Hume", "entity_type": "Concept"},
+        ):
+            (run_art_dir / f"art_{ent['entity_id']}.json").write_text(
+                json.dumps(
+                    {
+                        "artifact_id": f"art_{ent['entity_id']}",
+                        "kind": "linked_entity",
+                        "payload": ent,
+                    }
+                ),
+                encoding="utf-8",
+            )
+        (run_art_dir / "art_rel_1.json").write_text(
+            json.dumps(
+                {
+                    "artifact_id": "art_rel_1",
+                    "kind": "local_relation",
+                    "payload": {
+                        "subject_entity_id": "e1",
+                        "predicate": "SUPPORTS",
+                        "object_entity_id": "e2",
+                        "confidence": 0.9,
+                    },
+                }
+            ),
+            encoding="utf-8",
+        )
+
+        # Gold benchmark contains completely disjoint triple (Newton REFUTES Descartes)
+        gold_path = tmp_path / "gold_kg.json"
+        gold_path.write_text(
+            json.dumps(
+                {
+                    "entities": [
+                        {"id": "g1", "name": "Newton", "label": "Concept"},
+                        {"id": "g2", "name": "Descartes", "label": "Concept"},
+                    ],
+                    "triples": [
+                        {
+                            "subject_id": "g1",
+                            "predicate": "REFUTES",
+                            "object_id": "g2",
+                            "scope": "local",
+                        }
+                    ],
+                }
+            ),
+            encoding="utf-8",
+        )
+
+        adapter = EvaluationAdapter(reports_dir=reports_dir, include_fixtures=False)
+        reader = ArtifactReader(runs_dir=runs_dir, artifacts_dir=artifacts_dir)
+        detail = await adapter.evaluate_run(
+            run_id=run_id,
+            reader=reader,
+            gold_standard_path=str(gold_path),
+            strategy="kg",
+            persist=False,
+        )
+        assert detail.key_metrics["t_f1"] == pytest.approx(0.0)
+        assert detail.key_metrics["spurious_error_rate"] == pytest.approx(1.0)
+
+    @pytest.mark.asyncio
+    async def test_evaluate_run_baseline_commensurability_and_zero_shot_guard(
+        self, tmp_path: Path
+    ):
+        """Verify naive_kg yields commensurable KG deltas and zero_shot raises ValueError."""
+        runs_dir = tmp_path / "runs"
+        artifacts_dir = tmp_path / "artifacts"
+        reports_dir = tmp_path / "reports"
+        run_id = "baseline_guard_run"
+        run_art_dir = artifacts_dir / run_id
+        runs_dir.mkdir()
+        run_art_dir.mkdir(parents=True)
+
+        (runs_dir / f"{run_id}.json").write_text(
+            json.dumps({"run_id": run_id, "status": "completed"}), encoding="utf-8"
+        )
+        (run_art_dir / "art_atom.json").write_text(
+            json.dumps(
+                {
+                    "artifact_id": "art_atom",
+                    "kind": "theory_atom",
+                    "payload": {
+                        "id": "str:T_CPM_Base",
+                        "text": "Classical Particle Mechanics Base",
+                        "component_type": "theory_element",
+                    },
+                }
+            ),
+            encoding="utf-8",
+        )
+
+        adapter = EvaluationAdapter(reports_dir=reports_dir, include_fixtures=False)
+        reader = ArtifactReader(runs_dir=runs_dir, artifacts_dir=artifacts_dir)
+
+        detail = await adapter.evaluate_run(
+            run_id=run_id,
+            reader=reader,
+            benchmark_id="stnb_cpm_pilot",
+            baseline="naive_kg",
+            persist=False,
+        )
+        assert detail.comparative_deltas, (
+            "Expected commensurable KG comparative deltas for naive_kg baseline"
+        )
+        assert any(
+            d.metric_name == "continuous_token_overlap_f1"
+            for d in detail.comparative_deltas
+        )
+
+        with pytest.raises(ValueError, match="zero_shot"):
+            await adapter.evaluate_run(
+                run_id=run_id,
+                reader=reader,
+                benchmark_id="stnb_cpm_pilot",
+                baseline="zero_shot",
+                persist=False,
+            )
+
+    @pytest.mark.asyncio
+    async def test_evaluate_manifest_rejects_build_graph_missing_gold_and_self_eval(
+        self, tmp_path: Path
+    ):
+        """Verify evaluate_manifest never silently falls back or self-evaluates gold."""
+        reports_dir = tmp_path / "reports"
+        adapter = EvaluationAdapter(reports_dir=reports_dir, include_fixtures=False)
+
+        missing_gold_manifest = tmp_path / "missing_gold.yaml"
+        missing_gold_manifest.write_text(
+            'run_id: "missing_gold_run"\n'
+            "corpus:\n"
+            '  dataset_type: "scierc"\n'
+            '  gold_standard_path: "datasets/does_not_exist/test.json"\n',
+            encoding="utf-8",
+        )
+
+        with pytest.raises(NotImplementedError, match="build_graph=True"):
+            await adapter.evaluate_manifest(
+                manifest_path=missing_gold_manifest,
+                build_graph=True,
+            )
+
+        with pytest.raises(FileNotFoundError, match="Gold standard benchmark"):
+            await adapter.evaluate_manifest(
+                manifest_path=missing_gold_manifest,
+                build_graph=False,
+            )
+
+        valid_manifest = tmp_path / "valid_stnb.yaml"
+        valid_manifest.write_text(
+            'run_id: "unpersisted_stnb_run"\n'
+            "corpus:\n"
+            '  dataset_type: "structuralist"\n'
+            '  gold_standard_path: "datasets/stnb_cpm_pilot.jsonld"\n',
+            encoding="utf-8",
+        )
+        with pytest.raises(ValueError, match="No persisted artifacts"):
+            await adapter.evaluate_manifest(
+                manifest_path=valid_manifest,
+                build_graph=False,
+            )

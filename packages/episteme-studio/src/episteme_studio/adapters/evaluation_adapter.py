@@ -37,9 +37,19 @@ from episteme_contracts.evaluation import (
 )
 from episteme_contracts.schema import DEFAULT_SCHEMA
 from episteme_eval.alignment.structuralist_aligner import OptimalStructuralistAligner
+from episteme_eval.alignment.triple_aligner import OptimalBipartiteTripleAligner
 from episteme_eval.baselines.tier0_floors import (
     HeuristicClauseTripleFloor,
     LexicalBM25RetrievalFloor,
+)
+from episteme_eval.benchmarks import (
+    BenchmarkBundle,
+    load_abstrct,
+    load_arg_microtexts,
+    load_redocred,
+    load_scierc,
+    load_scifact,
+    load_text2kgbench,
 )
 from episteme_eval.benchmarks.structuralist import (
     build_stnb_digraph,
@@ -174,6 +184,167 @@ _MODEL_CLASS_DISPLAY: tuple[tuple[str, str], ...] = (
     ("paradigms", "I_0"),
     ("theory_elements", "T"),
 )
+
+_METRIC_DOMAIN_HINTS: dict[str, EvaluationDomain] = {
+    "component_completeness": EvaluationDomain.THEORY_NET,
+    "mcc": EvaluationDomain.THEORY_NET,
+    "aor": EvaluationDomain.THEORY_NET,
+    "pfs": EvaluationDomain.THEORY_NET,
+    "edge_fidelity": EvaluationDomain.THEORY_NET,
+    "poset_f1": EvaluationDomain.THEORY_NET,
+    "is_dag": EvaluationDomain.THEORY_NET,
+    "t_f1": EvaluationDomain.KNOWLEDGE_GRAPH,
+    "g_f1": EvaluationDomain.KNOWLEDGE_GRAPH,
+    "continuous_token_overlap_f1": EvaluationDomain.KNOWLEDGE_GRAPH,
+    "token_overlap_f1_50": EvaluationDomain.KNOWLEDGE_GRAPH,
+    "ser": EvaluationDomain.KNOWLEDGE_GRAPH,
+    "spurious_error_rate": EvaluationDomain.KNOWLEDGE_GRAPH,
+    "omission_rate": EvaluationDomain.KNOWLEDGE_GRAPH,
+    "empty_prediction_rate": EvaluationDomain.KNOWLEDGE_GRAPH,
+    "directionality_inversion_rate": EvaluationDomain.KNOWLEDGE_GRAPH,
+    "polarity_accuracy": EvaluationDomain.KNOWLEDGE_GRAPH,
+    "polarity_conflict_rate": EvaluationDomain.KNOWLEDGE_GRAPH,
+    "mrr": EvaluationDomain.EXTRINSIC_RETRIEVAL,
+    "ndcg": EvaluationDomain.EXTRINSIC_RETRIEVAL,
+    "ndcg_at_10": EvaluationDomain.EXTRINSIC_RETRIEVAL,
+    "hit_rate_at_1": EvaluationDomain.EXTRINSIC_RETRIEVAL,
+    "hit_rate_at_3": EvaluationDomain.EXTRINSIC_RETRIEVAL,
+    "hit_rate_at_10": EvaluationDomain.EXTRINSIC_RETRIEVAL,
+    "hits_at_1": EvaluationDomain.EXTRINSIC_RETRIEVAL,
+    "hits_at_3": EvaluationDomain.EXTRINSIC_RETRIEVAL,
+    "hits_at_10": EvaluationDomain.EXTRINSIC_RETRIEVAL,
+    "ag_iou": EvaluationDomain.SPAN_GROUNDING,
+    "ece": EvaluationDomain.VERIFICATION_CASCADE,
+    "mce": EvaluationDomain.VERIFICATION_CASCADE,
+    "brier_score": EvaluationDomain.VERIFICATION_CASCADE,
+}
+
+
+def _infer_metric_domain(
+    metric_name: str,
+    report: EvaluationReportDetail | None = None,
+) -> EvaluationDomain:
+    """Resolve the canonical ``EvaluationDomain`` for a metric name.
+
+    Parameters
+    ----------
+    metric_name : str
+        Metric identifier.
+    report : EvaluationReportDetail or None, optional
+        Optional report whose ``results_by_level`` provides stage context.
+
+    Returns
+    -------
+    EvaluationDomain
+        Canonical epistemic evaluation domain for commensurability checks.
+    """
+    normalized = metric_name.strip().lower()
+    if normalized in _METRIC_DOMAIN_HINTS:
+        return _METRIC_DOMAIN_HINTS[normalized]
+    if report is not None:
+        for level, level_results in report.results_by_level.items():
+            for res in level_results:
+                if any(m.name.lower() == normalized for m in res.metrics):
+                    lvl = level.strip().lower()
+                    if lvl in ("knowledge_graph", "l2", "kg"):
+                        return EvaluationDomain.KNOWLEDGE_GRAPH
+                    if lvl in ("extrinsic_retrieval", "retrieval"):
+                        return EvaluationDomain.EXTRINSIC_RETRIEVAL
+                    if lvl in ("argument_hypergraph", "argumentation"):
+                        return EvaluationDomain.ARGUMENT_HYPERGRAPH
+                    if lvl in ("span_grounding", "grounding"):
+                        return EvaluationDomain.SPAN_GROUNDING
+                    if lvl in ("verification_cascade", "calibration"):
+                        return EvaluationDomain.VERIFICATION_CASCADE
+    return EvaluationDomain.THEORY_NET
+
+
+def _load_benchmark_bundle(
+    gold_path: Path,
+    *,
+    dataset_type: str | None = None,
+    limit: int | None = None,
+) -> BenchmarkBundle:
+    """Load a gold benchmark file into a normalized ``BenchmarkBundle``.
+
+    Parameters
+    ----------
+    gold_path : Path
+        Filesystem path to the gold benchmark file or directory.
+    dataset_type : str or None, optional
+        Explicit dataset type hint (e.g. ``'structuralist'``, ``'scierc'``,
+        ``'redocred'``, ``'text2kgbench'``, ``'scifact'``, ``'arg_microtexts'``,
+        ``'abstrct'``).
+    limit : int or None, optional
+        Optional record cap forwarded to loaders that support it.
+
+    Returns
+    -------
+    BenchmarkBundle
+        Normalized gold benchmark bundle.
+
+    Raises
+    ------
+    ValueError
+        If the dataset type or file format is unsupported.
+    """
+    dtype = (dataset_type or "").strip().lower()
+    suffix = gold_path.suffix.lower()
+
+    if dtype in ("structuralist", "stnb", "theorynet") or (
+        not dtype and suffix == ".jsonld"
+    ):
+        return load_structuralist_benchmark(gold_path, regime="oracle_span")
+    if dtype == "scierc":
+        return load_scierc(gold_path, limit=limit)
+    if dtype == "redocred":
+        return load_redocred(gold_path, limit=limit)
+    if dtype == "text2kgbench":
+        return load_text2kgbench(gold_path, limit=limit)
+    if dtype == "scifact":
+        return load_scifact(gold_path, limit=limit)
+    if dtype == "arg_microtexts":
+        return load_arg_microtexts(gold_path, limit=limit)
+    if dtype == "abstrct":
+        return load_abstrct(gold_path, limit=limit)
+
+    if suffix == ".json":
+        raw = json.loads(gold_path.read_text(encoding="utf-8"))
+        if isinstance(raw, dict) and ("entities" in raw or "triples" in raw):
+            gold_entities = [
+                L2Entity(
+                    id=str(e["id"]),
+                    name=str(e.get("name") or e.get("label") or e["id"]),
+                    label=str(e.get("label") or e.get("type") or "Concept"),
+                )
+                for e in raw.get("entities", [])
+                if isinstance(e, dict) and "id" in e
+            ]
+            gold_triples = [
+                L2Triple(
+                    subject_id=str(t["subject_id"]),
+                    predicate=str(t["predicate"]),
+                    object_id=str(t["object_id"]),
+                    confidence=float(t.get("confidence", 1.0)),
+                    scope=str(t.get("scope", "local")),
+                )
+                for t in raw.get("triples", [])
+                if isinstance(t, dict)
+                and {"subject_id", "predicate", "object_id"} <= set(t)
+            ]
+            return BenchmarkBundle(
+                dataset_id=gold_path.stem,
+                tier="tier1_external",
+                task_scope="l2_knowledge_graph",
+                schema_config=DEFAULT_SCHEMA,
+                entities=tuple(gold_entities),
+                triples=tuple(gold_triples),
+            )
+
+    raise ValueError(
+        f"Unsupported gold benchmark format or dataset_type "
+        f"'{dataset_type or suffix}' for {gold_path}"
+    )
 
 
 class _DeterministicStudioEmbedder:
@@ -1211,29 +1382,35 @@ class EvaluationAdapter:
             slices.extend([sub_slice, poset_slice])
             summary_md = _build_structuralist_summary_markdown(sub_slice, poset_slice)
         else:
+            gold_bundle = _load_benchmark_bundle(
+                target_gold_path,
+                dataset_type=normalized_strategy or None,
+            )
             pred_entities, pred_triples = self._extract_kg_from_target(predicted_target)
             pred_kg = SnapshotKnowledgeGraphView(
                 entities=pred_entities,
-                local_triples=pred_triples,
+                local_triples=[t for t in pred_triples if t.scope != "global"],
+                global_triples=[t for t in pred_triples if t.scope == "global"],
             )
-            gold_kg = SnapshotKnowledgeGraphView(
-                entities=pred_entities,
-                local_triples=pred_triples,
-            )
-            exact_eval = StrictExactTripleEvaluator(schema=DEFAULT_SCHEMA)
-            tok_eval = TokenOverlapTripleScorer(schema=DEFAULT_SCHEMA)
-            ger_eval = GraphEditRateScorer(schema=DEFAULT_SCHEMA)
+            gold_kg = gold_bundle.to_knowledge_graph_view()
+            eval_schema = gold_bundle.schema_config
+            kg_aligner = OptimalBipartiteTripleAligner(schema=eval_schema)
+            alignment = await kg_aligner.align(pred_kg, gold_kg)
+            exact_eval = StrictExactTripleEvaluator(schema=eval_schema)
+            tok_eval = TokenOverlapTripleScorer(schema=eval_schema)
+            ger_eval = GraphEditRateScorer(schema=eval_schema, aligner=kg_aligner)
             slices.extend(
                 [
-                    await exact_eval.evaluate(pred_kg, gold_kg),
-                    await tok_eval.evaluate(pred_kg, gold_kg),
-                    await ger_eval.evaluate(pred_kg, gold_kg),
+                    await exact_eval.evaluate(pred_kg, gold_kg, alignment=alignment),
+                    await tok_eval.evaluate(pred_kg, gold_kg, alignment=alignment),
+                    await ger_eval.evaluate(pred_kg, gold_kg, alignment=alignment),
                 ]
             )
             summary_md = f"## Knowledge Graph Evaluation (`{run_id}`)"
 
         # 4. Optional Extrinsic Retrieval Scoring
         retrieval_detail: RetrievalEvaluationDetail | None = None
+        ret_slice: EvaluationSliceResult | None = None
         if target_queries and Path(target_queries).is_file():
             try:
                 with open(target_queries, "r", encoding="utf-8") as qf:  # noqa: ASYNC230 baseline
@@ -1295,20 +1472,26 @@ class EvaluationAdapter:
         baseline_summary_md = ""
         baseline_run_id = f"baseline_{baseline}_{run_id}" if baseline else ""
 
-        if baseline and baseline.strip().lower() in (
-            "naive_kg",
-            "text_rag",
-            "zero_shot",
-        ):
+        if baseline and baseline.strip():
             b_name = baseline.strip().lower()
+            if b_name == "zero_shot":
+                raise ValueError(
+                    "Baseline 'zero_shot' requires a configured StructuredLLM ModelPorts "
+                    "worker; use 'naive_kg' or 'text_rag' for offline Studio comparisons."
+                )
+            if b_name not in ("naive_kg", "text_rag"):
+                raise ValueError(
+                    f"Unsupported baseline '{baseline}'. Supported offline baselines: "
+                    "'naive_kg', 'text_rag'."
+                )
             try:
                 pipeline_metrics: dict[str, MetricValue] = {}
                 for sl in slices:
                     for mv in sl.metrics:
                         pipeline_metrics[mv.name] = mv
-                if "component_completeness" in pipeline_metrics:
-                    cc = pipeline_metrics["component_completeness"]
-                    pipeline_metrics["mcc"] = cc.model_copy(update={"name": "mcc"})
+                if ret_slice is not None:
+                    for mv in ret_slice.metrics:
+                        pipeline_metrics[mv.name] = mv
 
                 baseline_metrics: dict[str, MetricValue] = {}
                 if b_name == "naive_kg" and gold_bundle is not None:
@@ -1320,11 +1503,32 @@ class EvaluationAdapter:
                     )
                     floor_kg = floor_res.snapshot.knowledge_graph
                     gold_kg = gold_bundle.to_knowledge_graph_view()
-                    tok_slice = await TokenOverlapTripleScorer(
+                    tok_scorer = TokenOverlapTripleScorer(
                         schema=gold_bundle.schema_config
-                    ).evaluate(floor_kg, gold_kg)
-                    for mv in tok_slice.metrics:
+                    )
+                    # Compute commensurable KNOWLEDGE_GRAPH metrics for both baseline and pipeline
+                    tok_slice_base = await tok_scorer.evaluate(floor_kg, gold_kg)
+                    for mv in tok_slice_base.metrics:
                         baseline_metrics[mv.name] = mv
+                    if not any(
+                        m.domain == EvaluationDomain.KNOWLEDGE_GRAPH
+                        for m in pipeline_metrics.values()
+                    ):
+                        pred_entities, pred_triples = self._extract_kg_from_target(
+                            predicted_target
+                        )
+                        pred_kg_cmp = SnapshotKnowledgeGraphView(
+                            entities=pred_entities,
+                            local_triples=[
+                                t for t in pred_triples if t.scope != "global"
+                            ],
+                            global_triples=[
+                                t for t in pred_triples if t.scope == "global"
+                            ],
+                        )
+                        tok_slice_pipe = await tok_scorer.evaluate(pred_kg_cmp, gold_kg)
+                        for mv in tok_slice_pipe.metrics:
+                            pipeline_metrics[mv.name] = mv
                 elif (
                     b_name == "text_rag" and gold_bundle is not None and target_queries
                 ):
@@ -1361,7 +1565,7 @@ class EvaluationAdapter:
                     pm = pipeline_metrics[m_name]
                     bm = baseline_metrics[m_name]
                     if pm.domain != bm.domain:
-                        bm = bm.model_copy(update={"domain": pm.domain})
+                        continue
                     cmp_res = comparator.compare_metrics(bm, pm)
                     winner_label = (
                         "Pipeline"
@@ -1414,6 +1618,7 @@ class EvaluationAdapter:
         manifest_path: str | Path,
         baseline: str | None = None,
         build_graph: bool = False,
+        reader: ArtifactReader | None = None,
     ) -> EvaluationReportDetail:
         """Execute a manifest-driven evaluation run and return domain detail.
 
@@ -1422,16 +1627,36 @@ class EvaluationAdapter:
         manifest_path : str or Path
             Path to YAML manifest file.
         baseline : str, optional
-            Baseline override ('naive_kg', 'text_rag', 'zero_shot').
+            Offline baseline override (``'naive_kg'``).
         build_graph : bool, default False
-            Whether to trigger pipeline generation prior to scoring.
+            Whether to trigger live pipeline generation prior to scoring.
+            Requires a configured ``ModelPorts`` worker and raises
+            :class:`NotImplementedError` in offline adapter mode.
+        reader : ArtifactReader or None, optional
+            Artifact reader used to hydrate persisted predictions for the
+            manifest's ``run_id``.
 
         Returns
         -------
         EvaluationReportDetail
             Parsed domain report detail.
+
+        Raises
+        ------
+        NotImplementedError
+            If ``build_graph=True`` is requested without a configured pipeline worker.
+        FileNotFoundError
+            If the manifest or its referenced gold standard file does not exist.
+        ValueError
+            If neither a persisted run (via ``reader``) nor a supported offline
+            ``baseline`` is provided to generate predictions.
         """
-        del build_graph
+        if build_graph:
+            raise NotImplementedError(
+                "evaluate_manifest(build_graph=True) requires a configured "
+                "ModelPorts pipeline worker; run the pipeline first or pass "
+                "build_graph=False with a persisted run."
+            )
         path = Path(manifest_path)
         if not path.is_file():
             raise FileNotFoundError(f"Manifest not found: {path}")
@@ -1441,51 +1666,82 @@ class EvaluationAdapter:
         corpus = manifest_data.get("corpus") or {}
         dataset_type = str(corpus.get("dataset_type") or "structuralist")
         raw_gold = str(corpus.get("gold_standard_path") or "")
+        limit = corpus.get("limit")
+
+        if not raw_gold:
+            raise ValueError(
+                f"Manifest {path} is missing required 'corpus.gold_standard_path'."
+            )
 
         gold_candidates = [
             Path(raw_gold),
+            path.parent / raw_gold,
             _WORKSPACE_ROOT / raw_gold,
             self.eval_data_dir / Path(raw_gold).name,
-            self.eval_data_dir / "stnb_cpm_pilot.jsonld",
         ]
         target_gold_path = next(
-            (cand for cand in gold_candidates if raw_gold and cand.is_file()),
-            self.eval_data_dir / "stnb_cpm_pilot.jsonld",
+            (cand for cand in gold_candidates if cand.is_file()),
+            None,
         )
-        if not target_gold_path.is_file():
+        if target_gold_path is None:
             raise FileNotFoundError(
                 f"Gold standard benchmark not found for manifest {path}: {raw_gold}"
             )
 
-        gold_bundle = load_structuralist_benchmark(
-            target_gold_path, regime="oracle_span"
-        )
-        gold_view = gold_bundle.to_theory_net_view()
-        aligner = OptimalStructuralistAligner(schema=gold_bundle.schema_config)
-        alignment = await aligner.align(gold_view, gold_view)
-        sub_slice = await StructuralistSubsumptionEvaluator(
-            schema=gold_bundle.schema_config,
-            aligner=aligner,
-        ).evaluate(gold_view, gold_view, alignment=alignment)
-        poset_slice = await SpecializationPosetEvaluator(
-            schema=gold_bundle.schema_config,
-            aligner=aligner,
-        ).evaluate(gold_view, gold_view, alignment=alignment)
-        slices = [sub_slice, poset_slice]
-        summary_md = _build_structuralist_summary_markdown(sub_slice, poset_slice)
-        if baseline:
-            summary_md += f"\n\n*Requested baseline comparison:* `{baseline}`"
+        if reader is not None and reader._collect_run_envelopes(run_id):
+            return await self.evaluate_run(
+                run_id=run_id,
+                reader=reader,
+                gold_standard_path=str(target_gold_path),
+                strategy=dataset_type,
+                baseline=baseline,
+                persist=True,
+            )
 
-        detail = self._map_slices_to_detail(
-            evaluation_id=f"eval_{run_id}",
-            run_id=run_id,
-            dataset_ref=str(target_gold_path),
-            dataset_type=dataset_type,
-            slices=slices,
-            summary_markdown=summary_md,
+        if baseline and baseline.strip().lower() == "naive_kg":
+            gold_bundle = _load_benchmark_bundle(
+                target_gold_path,
+                dataset_type=dataset_type,
+                limit=int(limit) if limit is not None else None,
+            )
+            floor = HeuristicClauseTripleFloor(schema=gold_bundle.schema_config)
+            floor_res = floor.extract_chunks(
+                gold_bundle.chunks,
+                documents=gold_bundle.documents,
+                run_id=f"baseline_naive_kg_{run_id}",
+            )
+            floor_kg = floor_res.snapshot.knowledge_graph
+            gold_kg = gold_bundle.to_knowledge_graph_view()
+            eval_schema = gold_bundle.schema_config
+            kg_aligner = OptimalBipartiteTripleAligner(schema=eval_schema)
+            kg_alignment = await kg_aligner.align(floor_kg, gold_kg)
+            slices = [
+                await StrictExactTripleEvaluator(schema=eval_schema).evaluate(
+                    floor_kg, gold_kg, alignment=kg_alignment
+                ),
+                await TokenOverlapTripleScorer(schema=eval_schema).evaluate(
+                    floor_kg, gold_kg, alignment=kg_alignment
+                ),
+                await GraphEditRateScorer(
+                    schema=eval_schema, aligner=kg_aligner
+                ).evaluate(floor_kg, gold_kg, alignment=kg_alignment),
+            ]
+            summary_md = f"## Manifest Baseline Evaluation (`{run_id}`, `naive_kg`)"
+            detail = self._map_slices_to_detail(
+                evaluation_id=f"eval_{run_id}",
+                run_id=run_id,
+                dataset_ref=str(target_gold_path),
+                dataset_type=dataset_type,
+                slices=slices,
+                summary_markdown=summary_md,
+            )
+            self._persist_evaluation_report(detail, summary_md)
+            return detail
+
+        raise ValueError(
+            f"No persisted artifacts found for manifest run_id '{run_id}' and no "
+            "supported offline baseline ('naive_kg') was requested."
         )
-        self._persist_evaluation_report(detail, summary_md)
-        return detail
 
     def compare_runs(
         self,
@@ -1518,16 +1774,20 @@ class EvaluationAdapter:
         comparator = EvaluationComparator()
         deltas: list[ComparativeMetricDelta] = []
         for metric_name in sorted(metrics_a.keys() & metrics_b.keys()):
+            domain_a = _infer_metric_domain(metric_name, rep_a)
+            domain_b = _infer_metric_domain(metric_name, rep_b)
+            if domain_a != domain_b:
+                continue
             higher = metric_name.lower() not in _LOWER_IS_BETTER_METRICS
             mv_a = MetricValue(
                 name=metric_name,
-                domain=EvaluationDomain.THEORY_NET,
+                domain=domain_a,
                 value=float(metrics_a[metric_name]),
                 higher_is_better=higher,
             )
             mv_b = MetricValue(
                 name=metric_name,
-                domain=EvaluationDomain.THEORY_NET,
+                domain=domain_b,
                 value=float(metrics_b[metric_name]),
                 higher_is_better=higher,
             )

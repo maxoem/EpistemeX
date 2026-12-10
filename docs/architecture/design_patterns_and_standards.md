@@ -8,7 +8,7 @@
 - **SOLID & Dependency Inversion**: Swapping an algorithm (e.g., Union-Find vs. clique-constrained clustering, or raw cosine vs. CSLS) requires implementing a single narrow protocol injected at the `PipelineBuilder` composition root.
 - **DRY Shared Primitives**: Mathematical primitives (`utils/similarity.py`, `utils/graph_algorithms.py`), unit-of-work batching (`CheckpointedBatchExecutor`), and conformal cascades (`TriageDecision`) live in single tested modules.
 - **YAGNI & Constructor Hygiene**: Phase runners accept and store only the dependencies they actually invoke—unused constructor parameters pollute `method_fingerprints` and cause false cache invalidations.
-- **Zero-`getattr` Static Typing**: `AGENTS.md §2` forbids `getattr`, `hasattr`, and ad-hoc `isinstance` dispatch across all four workspace `src/` trees, enforced automatically by `tests/architecture/test_no_getattr_dispatch.py`.
+- **Zero-`getattr` Static Typing**: `AGENTS.md §2` forbids `getattr`, `hasattr`, and ad-hoc `isinstance` dispatch across all five workspace `src/` trees, enforced automatically by `tests/architecture/test_no_getattr_dispatch.py`.
 
 ---
 
@@ -158,7 +158,7 @@ logger = logging.getLogger(__name__)
 
 ## 5. Forbidden Anti-Patterns & Automated Fitness Guards
 
-Workspace invariants are enforced continuously by `tests/architecture/test_package_boundaries.py` and `tests/architecture/test_no_getattr_dispatch.py` across all four `packages/*/src/` trees:
+Workspace invariants are enforced continuously by `tests/architecture/test_package_boundaries.py` and `tests/architecture/test_no_getattr_dispatch.py` across all five `packages/*/src/` trees:
 
 1. **No Reflection / Duck-Typing (`getattr`, `hasattr`)**:
 

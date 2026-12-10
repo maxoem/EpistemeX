@@ -63,7 +63,7 @@ class EvaluationService:
     Parameters
     ----------
     adapter : EvaluationAdapter
-        Underlying evaluation adapter bridging to episteme-pipeline.
+        Underlying evaluation adapter bridging to episteme-eval.
     reader : ArtifactReader
         Artifact reader for inspecting run intermediates.
     reports_dir : Path or str, default 'evaluation/reports'
@@ -262,6 +262,7 @@ class EvaluationService:
             manifest_path=request.manifest_path,
             baseline=request.baseline,
             build_graph=request.build_graph,
+            reader=self.reader,
         )
 
     def compare_runs(

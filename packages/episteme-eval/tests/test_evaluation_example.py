@@ -16,7 +16,7 @@ _SPEC.loader.exec_module(_EXAMPLE)
 
 @pytest.mark.asyncio
 async def test_sovereign_structuralist_demo() -> None:
-    """Verify Bourbaki subsumption and poset metrics on full STNB CPM haystack."""
+    """Verify Bourbaki subsumption and poset metrics on full STNB Freud (1915) haystack."""
     sub_slice, poset_slice = await _EXAMPLE.run_structuralist_demo()
     sub_metrics = {m.name: m.value for m in sub_slice.metrics}
     pos_metrics = {m.name: m.value for m in poset_slice.metrics}
