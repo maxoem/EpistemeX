@@ -8,6 +8,10 @@ from typing import Any
 
 import yaml
 
+from episteme_studio.adapters.evaluation.benchmark_formats import (
+    DECLARED_BENCHMARKS,
+    PAIRED_BENCHMARKS,
+)
 from episteme_studio.adapters.evaluation.benchmark_metadata import (
     enrich_benchmark_descriptor,
 )
@@ -16,6 +20,7 @@ from episteme_studio.adapters.evaluation.benchmark_validation import validate_be
 from episteme_studio.domain.evaluation import (
     BenchmarkDescriptor,
     BenchmarkPreviewResponse,
+    BenchmarkSplitResource,
     BenchmarkValidationResult,
     RegisterBenchmarkRequest,
 )
@@ -149,9 +154,10 @@ class BenchmarkCatalogReader:
             ),
         ]
 
+        manifests = self.discover_manifests()
         declared_scierc = [
             Path(row["resolved_gold_path"])
-            for row in self.discover_manifests()
+            for row in manifests
             if row["dataset_type"] == "scierc" and row["resolved_gold_path"]
         ]
         scierc_path = (
@@ -208,7 +214,52 @@ class BenchmarkCatalogReader:
                         )
                     )
 
-        return [enrich_benchmark_descriptor(b) for b in benchmarks]
+        results = [enrich_benchmark_descriptor(b) for b in benchmarks]
+        for manifest in manifests:
+            if (
+                manifest["dataset_type"] in DECLARED_BENCHMARKS
+                and manifest["id"] not in registered_ids
+            ):
+                results.append(self._declared_benchmark(manifest))
+                registered_ids.add(manifest["id"])
+        return results
+
+    @staticmethod
+    def _declared_benchmark(manifest: dict[str, Any]) -> BenchmarkDescriptor:
+        """Describe an explicitly declared gold resource and any required companion."""
+        dataset_type = manifest["dataset_type"]
+        name, companion, task_type = DECLARED_BENCHMARKS[dataset_type]
+        splits: dict[str, BenchmarkSplitResource] = {}
+        for key, value in (
+            ("gold", manifest["resolved_gold_path"]),
+            (companion, manifest.get("resolved_companion_path")),
+        ):
+            if key is None or not value:
+                continue
+            path = Path(value)
+            try:
+                size_bytes = path.stat().st_size
+            except OSError as error:
+                logger.debug("Failed to inspect catalog resource %s: %s", path, error)
+                continue
+            splits[key] = BenchmarkSplitResource(
+                name=key,
+                path=value,
+                format=path.suffix.lstrip(".").lower() or "json",
+                size_bytes=size_bytes,
+            )
+        return BenchmarkDescriptor(
+            id=manifest["id"],
+            name=name,
+            description=f"{name} gold annotations declared in {manifest['id']}.",
+            task_type=task_type,
+            dataset_type=dataset_type,
+            tier="tier1_external",
+            gold_standard_path=manifest["resolved_gold_path"] or "",
+            available="gold" in splits and (companion is None or companion in splits),
+            level=1,
+            splits=splits,
+        )
 
     def discover_manifests(self) -> list[dict[str, Any]]:
         """Discover existing evaluation YAML manifests.
@@ -235,25 +286,36 @@ class BenchmarkCatalogReader:
                     )
                 corpus = data["corpus"]
                 gold_path = corpus.get("gold_standard_path")
-                resolved = self._resolve_manifest_gold(path, gold_path)
-                manifests.append(
-                    {
-                        "id": path.stem,
-                        "path": str(path),
-                        "run_id": data.get("run_id") or path.stem,
-                        "dataset_type": corpus.get("dataset_type") or "structuralist",
-                        "strategy": data.get("strategy") or corpus.get("strategy"),
-                        "gold_path": gold_path,
-                        "resolved_gold_path": str(resolved) if resolved else None,
-                        "gold_available": resolved is not None,
-                    }
-                )
+                resolved = self._resolve_manifest_resource(path, gold_path)
+                dataset_type = corpus.get("dataset_type") or "structuralist"
+                if not isinstance(dataset_type, str):
+                    raise TypeError("Expected corpus.dataset_type to be a string.")
+                row = {
+                    "id": path.stem,
+                    "path": str(path),
+                    "run_id": data.get("run_id") or path.stem,
+                    "dataset_type": dataset_type,
+                    "strategy": data.get("strategy") or corpus.get("strategy"),
+                    "gold_path": gold_path,
+                    "resolved_gold_path": str(resolved) if resolved else None,
+                    "gold_available": resolved is not None,
+                }
+                if dataset_type in PAIRED_BENCHMARKS:
+                    _, companion, _ = PAIRED_BENCHMARKS[dataset_type]
+                    companion_path = corpus.get(f"{companion}_path")
+                    resource = self._resolve_manifest_resource(path, companion_path)
+                    row.update(
+                        companion_path=companion_path,
+                        resolved_companion_path=str(resource) if resource else None,
+                        companion_available=resource is not None,
+                    )
+                manifests.append(row)
             except (OSError, TypeError, ValueError, yaml.YAMLError) as error:
                 logger.debug("Failed to inspect manifest %s: %s", path, error)
         return manifests
 
-    def _resolve_manifest_gold(self, manifest: Path, raw_path: Any) -> Path | None:
-        """Resolve manifest gold within the configured benchmark directory."""
+    def _resolve_manifest_resource(self, manifest: Path, raw_path: Any) -> Path | None:
+        """Resolve a manifest resource within the configured benchmark directory."""
         if not isinstance(raw_path, str) or not raw_path or "\x00" in raw_path:
             return None
         path = Path(raw_path)
@@ -318,6 +380,8 @@ class BenchmarkCatalogReader:
         """Load a bounded preview of the selected benchmark."""
         return get_benchmark_preview(self.discover_benchmarks(), benchmark_id, limit)
 
-    def validate_benchmark(self, raw_content: str) -> BenchmarkValidationResult:
+    def validate_benchmark(
+        self, raw_content: str, companion_content: str | None = None
+    ) -> BenchmarkValidationResult:
         """Validate the supported benchmark dataset formats."""
-        return validate_benchmark(raw_content)
+        return validate_benchmark(raw_content, companion_content)

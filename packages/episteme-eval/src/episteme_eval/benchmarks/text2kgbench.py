@@ -30,6 +30,12 @@ from episteme_contracts.domain import (
     L2Triple,
     TextAnchor,
 )
+from episteme_contracts.kg_benchmark_formats import (
+    read_text2kgbench_rows,
+    text2kgbench_ontology_label,
+    text2kgbench_text,
+    text2kgbench_triple_fields,
+)
 from episteme_contracts.schema import SchemaConfig
 
 from episteme_eval.benchmarks.base import BenchmarkBundle, compute_bundle_fingerprint
@@ -50,23 +56,17 @@ def build_text2kgbench_schema(
 
     if ontology_payload is not None:
         for item in ontology_payload.get("concepts", []):
-            if isinstance(item, Mapping):
-                lbl = str(item.get("label") or item.get("qid") or "").strip()
-                desc = str(item.get("description") or f"Ontology concept '{lbl}'.")
-            else:
-                lbl = str(item).strip()
-                desc = f"Ontology concept '{lbl}'."
+            lbl = text2kgbench_ontology_label(item, "qid")
+            description = item.get("description") if isinstance(item, Mapping) else None
+            desc = str(description or f"Ontology concept '{lbl}'.")
             if lbl and lbl not in node_defs:
                 concepts.append(lbl)
                 node_defs[lbl] = desc
 
         for item in ontology_payload.get("relations", []):
-            if isinstance(item, Mapping):
-                lbl = str(item.get("label") or item.get("pid") or "").strip()
-                desc = str(item.get("description") or f"Ontology relation '{lbl}'.")
-            else:
-                lbl = str(item).strip()
-                desc = f"Ontology relation '{lbl}'."
+            lbl = text2kgbench_ontology_label(item, "pid")
+            description = item.get("description") if isinstance(item, Mapping) else None
+            desc = str(description or f"Ontology relation '{lbl}'.")
             if lbl and lbl not in rel_defs:
                 relations.append(lbl)
                 rel_defs[lbl] = desc
@@ -103,25 +103,11 @@ def _extract_triples(raw_triples: Sequence[Any]) -> list[tuple[str, str, str]]:
     """Normalize dict or list/tuple triple encodings into ``(sub, rel, obj)``."""
     parsed: list[tuple[str, str, str]] = []
     for entry in raw_triples:
-        if isinstance(entry, Mapping):
-            sub = str(
-                entry.get("sub") or entry.get("subject") or entry.get("head") or ""
-            ).strip()
-            rel = str(
-                entry.get("rel")
-                or entry.get("predicate")
-                or entry.get("relation")
-                or ""
-            ).strip()
-            obj = str(
-                entry.get("obj") or entry.get("object") or entry.get("tail") or ""
-            ).strip()
-            if sub and rel and obj:
-                parsed.append((sub, rel, obj))
-        elif isinstance(entry, (list, tuple)) and len(entry) >= 3:
-            sub = str(entry[0]).strip()
-            rel = str(entry[1]).strip()
-            obj = str(entry[2]).strip()
+        fields = text2kgbench_triple_fields(entry)
+        if len(fields) == 3:
+            if isinstance(entry, Mapping):
+                fields = tuple(field or "" for field in fields)
+            sub, rel, obj = (str(field).strip() for field in fields)
             if sub and rel and obj:
                 parsed.append((sub, rel, obj))
     return parsed
@@ -166,11 +152,7 @@ def load_text2kgbench(
             raise FileNotFoundError(f"Ontology file not found: {ont_file}")
         ontology_payload = json.loads(ont_file.read_text(encoding="utf-8"))
 
-    raw_text = file_path.read_text(encoding="utf-8").strip()
-    if raw_text.startswith("["):
-        rows: list[dict[str, Any]] = json.loads(raw_text)
-    else:
-        rows = [json.loads(line) for line in raw_text.splitlines() if line.strip()]
+    rows = read_text2kgbench_rows(file_path.read_text(encoding="utf-8"))
     if limit is not None:
         rows = rows[: max(0, int(limit))]
 
@@ -184,9 +166,7 @@ def load_text2kgbench(
     for idx, row in enumerate(rows):
         doc_id = str(row.get("id") or f"{dataset_id}_item_{idx}")
         doc_ids.append(doc_id)
-        text = str(
-            row.get("sent") or row.get("text") or row.get("sentence") or ""
-        ).strip()
+        text = str(text2kgbench_text(row) or "").strip()
         chunk_id = f"{doc_id}::chunk_0"
 
         documents.append(

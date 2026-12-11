@@ -8,18 +8,28 @@ from typing import Any
 import yaml
 from episteme_contracts.benchmarks import stnb_anchor
 
+from episteme_studio.adapters.evaluation.benchmark_arguments import (
+    inspect_abstrct,
+    inspect_grapat,
+)
 from episteme_studio.adapters.evaluation.benchmark_formats import (
+    DECLARED_BENCHMARKS,
     competency_queries,
     graph_qa_reference,
     parse_benchmark,
     scierc_documents,
     stnb_rows,
 )
+from episteme_studio.adapters.evaluation.benchmark_kg import inspect_kg_split
+from episteme_studio.adapters.evaluation.benchmark_scifact import inspect_scifact
 from episteme_studio.domain.evaluation import (
     BenchmarkDescriptor,
     BenchmarkPreviewRecord,
     BenchmarkPreviewResponse,
 )
+
+
+_MAX_DECLARED_PREVIEW_RECORDS = 100
 
 
 def get_benchmark_preview(
@@ -37,7 +47,16 @@ def get_benchmark_preview(
         "queries" if target.task_type == "retrieval" else "gold"
     )
     fmt = resource.format if resource else ""
-    if resource:
+    if target.dataset_type in DECLARED_BENCHMARKS:
+        try:
+            records, count = _preview_declared(
+                target, min(limit, _MAX_DECLARED_PREVIEW_RECORDS)
+            )
+        except (OSError, ValueError) as error:
+            raise ValueError(
+                f"Benchmark '{benchmark_id}' cannot be previewed: {error}"
+            ) from error
+    elif resource:
         try:
             data = parse_benchmark(Path(resource.path).read_text(encoding="utf-8"))
             records, count = _preview_records(target.task_type, data, limit)
@@ -60,6 +79,48 @@ def get_benchmark_preview(
         records=records,
         format=fmt,
     )
+
+
+def _preview_declared(
+    benchmark: BenchmarkDescriptor, limit: int
+) -> tuple[list[BenchmarkPreviewRecord], int]:
+    """Open declared gold and companion resources and dispatch by wire format."""
+    kind = benchmark.dataset_type
+    _, companion_name, _ = DECLARED_BENCHMARKS[kind]
+    gold = benchmark.splits.get("gold")
+    companion = benchmark.splits.get(companion_name) if companion_name else None
+    if gold is None or (companion_name and companion is None):
+        missing = [
+            f"corpus.{field}_path"
+            for field, resource in (("gold_standard", gold), (companion_name, companion))
+            if field and resource is None
+        ]
+        raise ValueError(f"Declare existing local files for {', '.join(missing)}.")
+
+    gold_path = Path(gold.path)
+    content = gold_path.read_text(encoding="utf-8")
+    # BRAT offsets refer to the source text's original line endings.
+    companion_content = (
+        Path(companion.path).read_bytes().decode("utf-8") if companion else None
+    )
+    match kind:
+        case "arg_microtexts":
+            records, atoms, relations = inspect_grapat(
+                content, preview_limit=limit, source_doc=gold_path.stem
+            )
+            return records, atoms + relations
+        case "abstrct":
+            records, atoms, relations = inspect_abstrct(
+                content, companion_content, preview_limit=limit, source_doc=gold_path.stem
+            )
+            return records, atoms + relations
+        case "scifact":
+            return inspect_scifact(content, companion_content, preview_limit=limit)
+        case _:
+            records, count, _, _ = inspect_kg_split(
+                kind, content, companion_content, preview_limit=limit
+            )
+            return records, count
 
 
 def _preview_records(

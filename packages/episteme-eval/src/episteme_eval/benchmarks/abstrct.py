@@ -16,6 +16,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+from episteme_contracts.argument_benchmark_formats import normalize_abstrct_relation
 from episteme_contracts.domain import (
     L1Chunk,
     L1Document,
@@ -57,14 +58,6 @@ ABSTRCT_SCHEMA: SchemaConfig = SchemaConfig(
     inverse_relations={},
     functional_relations=frozenset(),
 )
-
-
-def _normalize_abstrct_relation(raw_rel: str) -> str:
-    """Normalize AbstRCT relation labels into canonical ``SUPPORTS_ARG`` or ``ATTACKS``."""
-    norm = raw_rel.strip().lower().replace("-", "_")
-    if "attack" in norm:
-        return "ATTACKS"
-    return "SUPPORTS_ARG"
 
 
 def _parse_brat_pair(
@@ -160,7 +153,7 @@ def _parse_brat_pair(
                 id=f"{doc_id}::{ann_id}",
                 source_id=src_id,
                 target_id=trg_id,
-                relation_type=_normalize_abstrct_relation(rel_raw),
+                relation_type=normalize_abstrct_relation(rel_raw),
                 confidence=1.0,
                 scope="local",
             )
@@ -296,7 +289,7 @@ def load_abstrct(
                         id=f"{doc_id}::rel_{r_idx}",
                         source_id=src_id,
                         target_id=trg_id,
-                        relation_type=_normalize_abstrct_relation(
+                        relation_type=normalize_abstrct_relation(
                             str(rel.get("type") or "Support")
                         ),
                         confidence=1.0,

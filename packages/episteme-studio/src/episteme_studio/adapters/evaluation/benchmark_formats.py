@@ -16,6 +16,17 @@ Span = tuple[Index, Index]
 Entity = tuple[Index, Index, NonBlank]
 Relation = tuple[Index, Index, Index, Index, NonBlank]
 
+PAIRED_BENCHMARKS = {
+    "redocred": ("Re-DocRED", "rel_info", "extraction"),
+    "text2kgbench": ("Text2KGBench", "ontology", "extraction"),
+    "scifact": ("SciFact", "corpus", "claim_verification"),
+    "abstrct": ("AbstRCT", "text", "argumentation"),
+}
+DECLARED_BENCHMARKS = {
+    **PAIRED_BENCHMARKS,
+    "arg_microtexts": ("Arg-Microtexts", None, "argumentation"),
+}
+
 
 class SciERCDocument(BaseModel):
     """SciERC document with spans indexed over its concatenated sentence tokens."""
@@ -99,6 +110,13 @@ def benchmark_format(data: Any) -> str | None:
         isinstance(row, dict) and {"sentences", "doc_key"} & row.keys() for row in rows
     ):
         return "scierc"
+    if any(
+        isinstance(row, dict)
+        and "claim" in row
+        and {"evidence", "cited_doc_ids"} & row.keys()
+        for row in rows
+    ):
+        return "scifact"
     if any(isinstance(row, dict) and "query" in row for row in rows):
         return "retrieval"
     if any(
@@ -106,6 +124,17 @@ def benchmark_format(data: Any) -> str | None:
         for row in rows
     ):
         return "stnb"
+    if any(
+        isinstance(row, dict) and {"sents", "vertexSet"} & row.keys() for row in rows
+    ):
+        return "redocred"
+    if any(
+        isinstance(row, dict)
+        and "triples" in row
+        and {"sent", "text", "sentence"} & row.keys()
+        for row in rows
+    ):
+        return "text2kgbench"
     return None
 
 

@@ -1025,20 +1025,26 @@ class EvaluationService:
             )
         return report
 
-    def validate_benchmark(self, raw_content: str) -> BenchmarkValidationResult:
+    def validate_benchmark(
+        self, raw_content: str, companion_content: str | None = None
+    ) -> BenchmarkValidationResult:
         """Pre-flight lint and validate benchmark dataset structure, uniqueness, and DAG acyclicity.
 
         Parameters
         ----------
         raw_content : str
-            JSON-LD or YAML dataset content.
+            Benchmark split content.
+        companion_content : str or None, optional
+            Relation map, ontology, SciFact corpus, or AbstRCT source text.
 
         Returns
         -------
         BenchmarkValidationResult
             Verification results with detected issues and root element conformity.
         """
-        return self.benchmarks.validate_benchmark(raw_content=raw_content)
+        return self.benchmarks.validate_benchmark(
+            raw_content=raw_content, companion_content=companion_content
+        )
 
     def register_benchmark(
         self, request: RegisterBenchmarkRequest

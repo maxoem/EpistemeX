@@ -24,6 +24,7 @@ from episteme_contracts.domain import (
     L2Triple,
     TextAnchor,
 )
+from episteme_contracts.kg_benchmark_formats import redocred_document_identity
 from episteme_contracts.schema import SchemaConfig
 
 from episteme_eval.benchmarks.base import BenchmarkBundle, compute_bundle_fingerprint
@@ -133,8 +134,9 @@ def load_redocred(
     observed_node_types: set[str] = set(REDOCRED_DEFAULT_NODE_DEFINITIONS.keys())
 
     for doc_idx, row in enumerate(raw_docs):
-        title = str(row.get("title") or f"redocred_doc_{doc_idx}")
-        doc_id = f"redocred::{doc_idx}::{title}"
+        doc_id, title = redocred_document_identity(
+            doc_idx, str(row.get("title") or "")
+        )
         doc_ids.append(doc_id)
         sents: list[list[str]] = [list(s) for s in row.get("sents", [])]
 

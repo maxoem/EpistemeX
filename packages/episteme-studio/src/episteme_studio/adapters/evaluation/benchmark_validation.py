@@ -8,7 +8,13 @@ import networkx as nx
 import yaml
 from episteme_contracts.benchmarks import iter_stnb_edges
 
+from episteme_studio.adapters.evaluation.benchmark_arguments import (
+    argument_format,
+    inspect_abstrct,
+    inspect_grapat,
+)
 from episteme_studio.adapters.evaluation.benchmark_formats import (
+    PAIRED_BENCHMARKS,
     benchmark_format,
     competency_queries,
     graph_qa_reference,
@@ -16,22 +22,52 @@ from episteme_studio.adapters.evaluation.benchmark_formats import (
     scierc_documents,
     stnb_rows,
 )
+from episteme_studio.adapters.evaluation.benchmark_kg import inspect_kg_split
+from episteme_studio.adapters.evaluation.benchmark_scifact import inspect_scifact
 from episteme_studio.domain.evaluation import (
     BenchmarkValidationIssue,
     BenchmarkValidationResult,
 )
 
 
-def validate_benchmark(raw_content: str) -> BenchmarkValidationResult:
+def validate_benchmark(
+    raw_content: str, companion_content: str | None = None
+) -> BenchmarkValidationResult:
     """Validate local benchmark structure using the recognized source format."""
-    try:
-        data = parse_benchmark(raw_content)
-    except yaml.YAMLError as error:
-        return _invalid("SYNTAX_ERROR", str(error))
-
-    kind = benchmark_format(data)
+    kind = argument_format(raw_content)
+    data = None
+    if kind is None:
+        try:
+            data = parse_benchmark(raw_content)
+        except yaml.YAMLError as error:
+            return _invalid("SYNTAX_ERROR", str(error))
+        kind = benchmark_format(data)
+    if companion_content is not None and kind not in PAIRED_BENCHMARKS:
+        return _invalid(
+            "UNSUPPORTED_FORMAT",
+            "Companion content requires a format with a separate declared resource.",
+        )
     try:
         match kind:
+            case "redocred" | "text2kgbench":
+                _, _, entities, triples = inspect_kg_split(
+                    kind, raw_content, companion_content
+                )
+                return BenchmarkValidationResult(
+                    is_valid=True,
+                    total_entities=entities,
+                    total_triples=triples,
+                )
+            case "arg_microtexts" | "abstrct":
+                if kind == "arg_microtexts":
+                    _, atoms, relations = inspect_grapat(raw_content)
+                else:
+                    _, atoms, relations = inspect_abstrct(raw_content, companion_content)
+                return BenchmarkValidationResult(
+                    is_valid=True, total_entities=atoms, total_triples=relations
+                )
+            case "scifact":
+                inspect_scifact(raw_content, companion_content)
             case "stnb":
                 return _validate_stnb(stnb_rows(data))
             case "scierc":

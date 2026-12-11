@@ -573,6 +573,8 @@ class BenchmarkDescriptor(BaseModel):
         Methodological and domain description.
     task_type : str
         Target task ('structuralist', 'extraction', 'argumentation', 'retrieval').
+    dataset_type : str or None, optional
+        Explicit source format for a manifest-backed gold split.
     tier : BenchmarkTier or None, optional
         Suite 15 portfolio tier when known.
     gold_standard_path : str
@@ -588,7 +590,7 @@ class BenchmarkDescriptor(BaseModel):
     level : int, default 4
         Episteme evaluation level (1: Intrinsic, 2: Extrinsic, 3: Ref-Free, 4: TheoryNet).
     splits : dict of str to BenchmarkSplitResource
-        Available data splits (e.g. 'gold', 'queries', 'corpus').
+        Available data splits (e.g. 'gold', 'queries', 'rel_info', 'ontology', 'corpus', 'text').
     target_metrics : list of str
         Recommended evaluation metrics for this benchmark.
     license : str, default 'Open Data'
@@ -608,6 +610,7 @@ class BenchmarkDescriptor(BaseModel):
     description: str
     task_type: str
     gold_standard_path: str
+    dataset_type: str | None = None
     tier: BenchmarkTier | None = None
     queries_path: str | None = None
     available: bool = True

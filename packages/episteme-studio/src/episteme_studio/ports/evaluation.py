@@ -129,7 +129,9 @@ class BenchmarkCatalogPort(Protocol):
         """Discover existing evaluation YAML manifests."""
         ...
 
-    def validate_benchmark(self, raw_content: str) -> BenchmarkValidationResult:
+    def validate_benchmark(
+        self, raw_content: str, companion_content: str | None = None
+    ) -> BenchmarkValidationResult:
         """Pre-flight lint and validate benchmark dataset structure, uniqueness, and DAG acyclicity."""
         ...
 

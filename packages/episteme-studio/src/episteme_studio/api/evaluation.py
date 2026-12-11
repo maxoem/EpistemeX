@@ -881,7 +881,8 @@ async def validate_benchmark(
     Parameters
     ----------
     request : dict of str to Any
-        Payload containing 'content' string.
+        Payload containing 'content' and optional 'companion_content' strings.
+        The companion can be a relation map, ontology, SciFact corpus, or AbstRCT source text.
     service : EvaluationService
         Injected evaluation service.
 
@@ -896,7 +897,15 @@ async def validate_benchmark(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="Expected benchmark content as text.",
         )
-    return service.validate_benchmark(raw_content=raw_content)
+    companion_content = request.get("companion_content")
+    if companion_content is not None and not isinstance(companion_content, str):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Expected benchmark companion content as text.",
+        )
+    return service.validate_benchmark(
+        raw_content=raw_content, companion_content=companion_content
+    )
 
 
 @router.post(

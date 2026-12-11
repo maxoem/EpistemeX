@@ -21,6 +21,7 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Literal
 
+from episteme_contracts.argument_benchmark_formats import grapat_edges
 from episteme_contracts.domain import (
     L1Chunk,
     L1Document,
@@ -148,16 +149,7 @@ def _parse_grapat_xml_file(
         if adu_id:
             adu_meta[adu_id] = adu_type
 
-    edges_raw: list[dict[str, str]] = []
-    for edge_el in root.findall("edge"):
-        edges_raw.append(
-            {
-                "id": str(edge_el.attrib.get("id") or ""),
-                "src": str(edge_el.attrib.get("src") or ""),
-                "trg": str(edge_el.attrib.get("trg") or ""),
-                "type": str(edge_el.attrib.get("type") or "").strip().lower(),
-            }
-        )
+    edges_raw = grapat_edges(edge.attrib for edge in root.findall("edge"))
 
     # Map each ADU to its segmented EDUs (GraPat edge type="seg")
     edus_for_adu: dict[str, list[str]] = defaultdict(list)

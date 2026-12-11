@@ -720,6 +720,471 @@ assert not blocked.intersection(sys.modules)
     _run_worker_free(script, tmp_path)
 
 
+def test_external_kg_catalog_without_workers(tmp_path: Path) -> None:
+    """Exercise declared KG resources, preview caps, and annotation errors."""
+    script = (
+        _WORKER_IMPORT_GUARD
+        + r"""
+import json
+
+from fastapi.testclient import TestClient
+from episteme_studio.adapters.evaluation.benchmark_catalog import BenchmarkCatalogReader
+from episteme_studio.app import create_app
+from episteme_studio.settings import StudioSettings
+
+root = Path(sys.argv[1])
+data = root / "catalog"
+manifests = data / "manifests"
+manifests.mkdir(parents=True)
+
+def declare(name, kind, gold, companion_key, companion=None):
+    # JSON is also valid YAML and keeps the temporary manifest fields explicit.
+    corpus = {"dataset_type": kind, "gold_standard_path": gold}
+    if companion is not None:
+        corpus[companion_key] = companion
+    (manifests / f"{name}.yaml").write_text(json.dumps({"corpus": corpus}))
+
+def write(name, payload):
+    content = json.dumps(payload)
+    (data / name).write_text(content)
+    return content
+
+redocred = {
+    "title": "Acme",
+    "sents": [["Alice", "founded", "Acme"], ["Acme", "is", "in", "Berlin"]],
+    "vertexSet": [
+        [{"name": "Alice", "type": "PER", "sent_id": 0, "pos": [0, 1]}],
+        [{"name": "Acme", "type": "ORG", "sent_id": 0, "pos": [2, 3]},
+         {"name": "Acme", "type": "ORG", "sent_id": 1, "pos": [0, 1]}],
+        [{"name": "Berlin", "type": "LOC", "sent_id": 1, "pos": [3, 4]}],
+    ],
+    "labels": [
+        {"h": 1, "t": 2, "r": "P17", "evidence": [1]},
+        {"h": 0, "t": 2, "r": "P571", "evidence": [0, 1]},
+    ],
+}
+gold = write("revised.json", [redocred] * 102)
+relations = write("rel_info.json", {"P17": "country", "P571": "inception"})
+declare("eval_revision", "redocred", "revised.json", "rel_info_path", "rel_info.json")
+declare("eval_no_relations", "redocred", "revised.json", "rel_info_path")
+
+text2kg = {
+    "id": "london",
+    "sent": "Ada Lovelace was born in London.",
+    "triples": [{"sub": "Ada Lovelace", "rel": "bornIn", "obj": "London"}],
+}
+other = {
+    "sentence": "Grace Hopper was born in New York.",
+    "triples": [["Grace Hopper", "P19", "New York"]],
+}
+text_gold = "\n".join(map(json.dumps, [text2kg, other]))
+(data / "samples.jsonl").write_text(text_gold)
+write("unlisted.json", [text2kg])
+ontology = write("ontology.json", {
+    "concepts": [{"qid": "Q5"}, "City"],
+    "relations": [{"label": "bornIn", "pid": "P19"}],
+})
+declare("eval_ontology", "text2kgbench", "samples.jsonl", "ontology_path", "ontology.json")
+declare("eval_missing_ontology", "text2kgbench", "samples.jsonl", "ontology_path", "gone.json")
+(root / "external.json").write_text(ontology)
+(data / "symlink.json").symlink_to(root / "external.json")
+declare("eval_escape", "text2kgbench", "samples.jsonl", "ontology_path", "symlink.json")
+declare("eval_missing_gold", "text2kgbench", "gone.jsonl", "ontology_path", "ontology.json")
+
+with TestClient(create_app(StudioSettings(
+    runs_dir=root / "runs", reports_dir=root / "reports", artifacts_dir=root / "artifacts",
+))) as client:
+    client.app.state.evaluation_service.benchmarks = BenchmarkCatalogReader(data)
+    base = "/api/evaluation"
+
+    def get(path):
+        response = client.get(f"{base}/{path}")
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    def validate(content, companion=None):
+        payload = {"content": content}
+        if companion is not None:
+            payload["companion_content"] = companion
+        response = client.post(f"{base}/benchmarks/validate", json=payload)
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    def invalid(content, companion, message):
+        outcome = validate(content, companion)
+        assert not outcome["is_valid"], outcome
+        assert outcome["issues"][0]["rule_id"] == "INVALID_RECORDS", outcome
+        assert message in outcome["issues"][0]["message"], outcome
+
+    entries = {
+        row["id"]: row for row in get("benchmarks") if row["dataset_type"] is not None
+    }
+    assert set(entries) == {
+        "eval_revision", "eval_ontology", "eval_no_relations",
+        "eval_missing_ontology", "eval_escape", "eval_missing_gold",
+    }
+    for name, companion in (("eval_revision", "rel_info"), ("eval_ontology", "ontology")):
+        entry = entries[name]
+        assert entry["available"] and entry["tier"] == "tier1_external", entry
+        assert entry["task_type"] == "extraction"
+        assert set(entry["splits"]) == {"gold", companion}
+        assert Path(entry["splits"][companion]["path"]).parent == data
+
+    for name, field in (
+        ("eval_no_relations", "rel_info_path"),
+        ("eval_missing_ontology", "ontology_path"),
+        ("eval_escape", "ontology_path"),
+        ("eval_missing_gold", "gold_standard_path"),
+    ):
+        assert not entries[name]["available"], name
+        response = client.get(f"{base}/benchmarks/{name}/preview")
+        assert response.status_code == 404 and field in response.text, response.text
+    manifest_entries = {row["id"]: row for row in get("manifests")}
+    assert manifest_entries["eval_ontology"]["companion_available"]
+    assert not manifest_entries["eval_escape"]["companion_available"]
+
+    revision_path = "benchmarks/eval_revision/preview"
+    result = get(f"{revision_path}?limit=1")
+    assert result["format"] == "json" and result["total_records"] == 102, result
+    assert len(result["records"]) == 1
+    row = result["records"][0]
+    assert row["record_id"] == "redocred::0::Acme"
+    assert row["label_or_text"] == "Alice founded Acme Acme is in Berlin"
+    assert row["extra"]["vertexSet"][1][1]["pos"] == [0, 1]
+    assert row["extra"]["labels"][1]["evidence"] == [0, 1]
+    assert row["extra"]["relation_names"]["P17"] == "country"
+    assert len(get(revision_path)["records"]) == 50
+    assert len(get(f"{revision_path}?limit=10000")["records"]) == 100
+    assert get(f"{revision_path}?limit=0")["total_records"] == 102
+    assert get(f"{revision_path}?limit=-1")["records"] == []
+
+    result = get("benchmarks/eval_ontology/preview?limit=1")
+    assert result["format"] == "jsonl" and result["total_records"] == 2, result
+    assert len(result["records"]) == 1
+    assert result["records"][0]["extra"]["triples"] == [["Ada Lovelace", "bornIn", "London"]]
+    assert get("benchmarks/eval_ontology/preview")["records"][1]["record_id"] == "text2kgbench_item_1"
+
+    outcome = validate(gold, relations)
+    assert outcome["is_valid"] and outcome["total_entities"] == 306
+    assert outcome["total_triples"] == 204
+    outcome = validate(text_gold, ontology)
+    assert outcome["is_valid"] and outcome["total_entities"] == 4
+    assert outcome["total_triples"] == 2
+    assert validate(json.dumps([text2kg, other]), ontology)["is_valid"]
+    assert validate(text_gold)["is_valid"]
+
+    for changes, location in (
+        ({"sent_id": 9}, "vertexSet[0][0].sent_id"),
+        ({"pos": [1, 1]}, "vertexSet[0][0].pos"),
+        ({"pos": [0, 4]}, "vertexSet[0][0].pos"),
+    ):
+        mention = {**redocred["vertexSet"][0][0], **changes}
+        invalid(
+            json.dumps([{**redocred, "vertexSet": [[mention], *redocred["vertexSet"][1:]]}]),
+            relations, location,
+        )
+    for changes, location in (
+        ({"h": 3}, "labels[0].h/t"),
+        ({"evidence": [2]}, "labels[0].evidence"),
+        ({"r": "P999"}, "missing from rel_info"),
+    ):
+        invalid(
+            json.dumps([{**redocred, "labels": [{**redocred["labels"][0], **changes}]}]),
+            relations, location,
+        )
+    invalid(gold, '["P17"]', "Invalid rel_info companion")
+    invalid(text_gold, '{"concepts": [null], "relations": ["bornIn"]}', "ontology.concepts[0]")
+    invalid(text_gold, '{"concepts": ["Person"], "relations": [null]}', "ontology.relations[0]")
+    invalid(
+        json.dumps({**text2kg, "triples": [["Ada Lovelace", "unknown", "London"]]}),
+        ontology, "missing from ontology.relations",
+    )
+    invalid(json.dumps({**text2kg, "triples": [{"sub": "Ada"}]}), ontology, "triples")
+    invalid(json.dumps([text2kg, text2kg]), ontology, "duplicate id")
+
+    (data / "ontology.json").write_text('{"concepts": [], "relations": []}')
+    response = client.get(f"{base}/benchmarks/eval_ontology/preview")
+    assert response.status_code == 404 and "ontology.concepts" in response.text, response.text
+
+assert not blocked.intersection(sys.modules)
+"""
+    )
+    _run_worker_free(script, tmp_path)
+
+
+def test_scifact_catalog_without_workers(tmp_path: Path) -> None:
+    """Verify worker-free SciFact discovery, rationale previews, and validation."""
+    script = (
+        _WORKER_IMPORT_GUARD
+        + r"""
+import json
+
+from fastapi.testclient import TestClient
+from episteme_studio.adapters.evaluation.benchmark_catalog import BenchmarkCatalogReader
+from episteme_studio.app import create_app
+from episteme_studio.settings import StudioSettings
+
+root = Path(sys.argv[1])
+data = root / "catalog"
+manifests = data / "manifests"
+manifests.mkdir(parents=True)
+
+def jsonl(*rows):
+    return "\n".join(map(json.dumps, rows))
+
+doc = {"doc_id": 101, "title": "Cell Study", "abstract": ["Background.", "Gene X drives Y."]}
+support = {
+    "id": 0, "claim": "Gene X drives Y.",
+    "evidence": {"101": [{"sentences": [1], "label": "SUPPORT"}]}, "cited_doc_ids": [101],
+}
+refute = {**support, "id": 1, "evidence": {"101": [{"sentences": [0], "label": "CONTRADICT"}]}}
+nei = {**support, "id": 2, "evidence": {}}
+unlabeled = {key: value for key, value in {**support, "id": 3}.items() if key != "evidence"}
+claims = jsonl(support, refute, nei, unlabeled, *({**nei, "id": n} for n in range(4, 102)))
+(data / "claims_dev.jsonl").write_text(claims)
+(data / "corpus.jsonl").write_text(jsonl(doc))
+(data / "unlisted-claims.jsonl").write_text(claims)
+
+for manifest_id, path in (("eval_scifact_dev", "corpus.jsonl"), ("eval_scifact_missing", "missing.jsonl")):
+    (manifests / f"{manifest_id}.yaml").write_text(json.dumps({"corpus": {
+        "dataset_type": "scifact", "gold_standard_path": "claims_dev.jsonl", "corpus_path": path,
+    }}))
+
+with TestClient(create_app(StudioSettings(
+    runs_dir=root / "runs", reports_dir=root / "reports", artifacts_dir=root / "artifacts",
+))) as client:
+    client.app.state.evaluation_service.benchmarks = BenchmarkCatalogReader(data)
+    base = "/api/evaluation"
+
+    def get(path):
+        response = client.get(f"{base}/{path}")
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    entries = {entry["id"]: entry for entry in get("benchmarks") if entry["dataset_type"] == "scifact"}
+    assert set(entries) == {"eval_scifact_dev", "eval_scifact_missing"}
+    ready = entries["eval_scifact_dev"]
+    assert ready["available"] and ready["tier"] == "tier1_external"
+    assert ready["task_type"] == "claim_verification"
+    assert set(ready["splits"]) == {"gold", "corpus"}
+    assert not entries["eval_scifact_missing"]["available"]
+    missing = client.get(f"{base}/benchmarks/eval_scifact_missing/preview")
+    assert missing.status_code == 404 and "corpus.corpus_path" in missing.text
+
+    path = "benchmarks/eval_scifact_dev/preview"
+    preview = get(f"{path}?limit=4")
+    assert preview["total_records"] == 102 and preview["format"] == "jsonl"
+    assert [row["class_or_category"] for row in preview["records"]] == [
+        "Supported", "Refuted", "Insufficient Evidence", "Unlabeled",
+    ]
+    first = preview["records"][0]
+    assert first["record_id"] == "0" and first["label_or_text"] == "Gene X drives Y."
+    assert first["extra"]["cited_doc_ids"] == [101]
+    assert first["extra"]["evidence"]["101"][0]["sentence_text"] == ["Gene X drives Y."]
+    assert len(get(path)["records"]) == 50
+    assert len(get(f"{path}?limit=1000")["records"]) == 100
+    assert get(f"{path}?limit=0")["records"] == []
+
+    def validate(raw, corpus=None, error=None):
+        payload = {"content": raw}
+        if corpus is not None:
+            payload["companion_content"] = corpus
+        response = client.post(f"{base}/benchmarks/validate", json=payload)
+        assert response.status_code == 200, response.text
+        result = response.json()
+        assert result["is_valid"] == (error is None), result
+        if error is not None:
+            assert result["issues"][0]["rule_id"] == "INVALID_RECORDS", result
+            assert error in result["issues"][0]["message"], result
+
+    validate(claims)
+    validate(claims, jsonl(doc))
+    validate(jsonl(support, support), error="duplicate id 0")
+    validate(claims, jsonl(doc, doc), "duplicate doc_id 101")
+    validate(claims, json.dumps({"doc_id": 9}), "corpus line 1")
+    validate(
+        jsonl({**support, "cited_doc_ids": [999]}), jsonl(doc), "cites missing corpus doc_id 999",
+    )
+    validate(
+        jsonl({**support, "evidence": {"999": support["evidence"]["101"]}}),
+        jsonl(doc), "evidence references missing corpus doc_id 999",
+    )
+    for sentence, label, message in (
+        (2, "SUPPORT", "evidence sentence index 2"),
+        (-1, "SUPPORT", "sentences.0"),
+        (1, "UNKNOWN", "Unknown SciFact evidence label"),
+    ):
+        invalid = {**support, "evidence": {"101": [{"sentences": [sentence], "label": label}]}}
+        validate(jsonl(refute, invalid), jsonl(doc), message)
+
+    # Validation includes claims beyond the displayed preview.
+    (data / "claims_dev.jsonl").write_text(jsonl(support, {**refute, "cited_doc_ids": [999]}))
+    malformed = client.get(f"{base}/{path}?limit=1")
+    assert malformed.status_code == 404 and "cites missing corpus doc_id 999" in malformed.text
+
+assert not blocked.intersection(sys.modules)
+"""
+    )
+    _run_worker_free(script, tmp_path)
+
+
+def test_argument_catalog_with_stubbed_dependencies(tmp_path: Path) -> None:
+    """Exercise both argument formats with external evaluation ports stubbed."""
+    script = (
+        _WORKER_IMPORT_GUARD
+        + r"""
+import json
+from unittest.mock import create_autospec
+
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from episteme_studio.adapters.evaluation.benchmark_catalog import BenchmarkCatalogReader
+from episteme_studio.api.evaluation import router
+from episteme_studio.ports.evaluation import (
+    CurationLedgerPort, EvaluationExecutionPort, EvaluationReadPort,
+)
+from episteme_studio.ports.read import EvaluationArtifactPort
+from episteme_studio.services.evaluation_service import EvaluationService
+
+root = Path(sys.argv[1])
+data = root / "catalog"
+manifests = data / "manifests"
+manifests.mkdir(parents=True)
+
+xml = '''<arggraph id="micro_de">
+  <edu id="e1">Ein Deckel hilft.</edu>
+  <edu id="e2">Mieten steigen stark.</edu>
+  <edu id="e3">Der Bau sinkt jedoch.</edu>
+  <adu id="a1" type="pro"/><adu id="a2" type="pro"/><adu id="a3" type="opp"/>
+  <edge id="c1" src="e1" trg="a1" type="seg"/>
+  <edge id="c2" src="e2" trg="a2" type="seg"/>
+  <edge id="c3" src="e3" trg="a3" type="seg"/>
+  <edge id="r1" src="a2" trg="a1" type="sup"/>
+  <edge id="r2" src="a3" trg="a1" type="reb"/>
+  <edge id="r3" src="a3" trg="r1" type="und"/>
+  <edge id="r4" src="a2" trg="r1" type="add"/>
+</arggraph>'''
+text = "Drug A was effective.\r\nControl mortality declined."
+start = text.index("Control")
+middle = text.index("declined")
+brat = (
+    "T1\tMajorClaim 0 20\tDrug A was effective\n"
+    f"T2\tPremise {start} {start + 7};{middle} {middle + 8}\tControl declined\n"
+    "R1\tPartial-Attack Arg2:T1 Arg1:T2\n"
+)
+(data / "micro_de.xml").write_text(xml, encoding="utf-8")
+(data / "micro_en.xml").write_text(
+    xml.replace("micro_de", "micro_en").replace("Ein Deckel hilft.", "A cap helps."),
+    encoding="utf-8",
+)
+(data / "trial.ann").write_text(brat, encoding="utf-8")
+(data / "trial.txt").write_bytes(text.encode("utf-8"))
+
+def declare(name, kind, gold, companion=None):
+    corpus = {"dataset_type": kind, "gold_standard_path": gold}
+    if companion is not None:
+        corpus["text_path"] = companion
+    (manifests / f"{name}.yaml").write_text(json.dumps({"corpus": corpus}))
+
+declare("micro_de", "arg_microtexts", "micro_de.xml")
+declare("micro_en", "arg_microtexts", "micro_en.xml")
+declare("micro_missing", "arg_microtexts", "missing.xml")
+declare("trial", "abstrct", "trial.ann", "trial.txt")
+declare("trial_missing", "abstrct", "trial.ann", "missing.txt")
+(root / "outside.txt").write_text(text)
+(data / "escape.txt").symlink_to(root / "outside.txt")
+declare("trial_escape", "abstrct", "trial.ann", "escape.txt")
+
+reports = create_autospec(EvaluationReadPort, instance=True, spec_set=True)
+ledger = create_autospec(CurationLedgerPort, instance=True, spec_set=True)
+reader = create_autospec(EvaluationArtifactPort, instance=True, spec_set=True)
+worker = create_autospec(EvaluationExecutionPort, instance=True, spec_set=True)
+app = FastAPI()
+app.include_router(router)
+app.state.evaluation_service = EvaluationService(
+    reports=reports, ledger=ledger, reader=reader, worker=worker,
+    benchmarks=BenchmarkCatalogReader(data), reports_dir=root / "reports",
+)
+
+with TestClient(app) as client:
+    def get(path):
+        response = client.get(f"/api/evaluation/{path}")
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    def validate(content, companion=None, error=None):
+        payload = {"content": content}
+        if companion is not None:
+            payload["companion_content"] = companion
+        response = client.post("/api/evaluation/benchmarks/validate", json=payload)
+        assert response.status_code == 200, response.text
+        outcome = response.json()
+        assert outcome["is_valid"] == (error is None), outcome
+        if error is not None:
+            assert error in outcome["issues"][0]["message"], outcome
+        return outcome
+
+    entries = {
+        entry["id"]: entry for entry in get("benchmarks")
+        if entry["dataset_type"] in {"arg_microtexts", "abstrct"}
+    }
+    for identifier in ("micro_de", "micro_en", "trial"):
+        assert entries[identifier]["available"]
+        assert entries[identifier]["tier"] == "tier1_external"
+        assert entries[identifier]["task_type"] == "argumentation"
+    assert set(entries["micro_de"]["splits"]) == {"gold"}
+    assert set(entries["trial"]["splits"]) == {"gold", "text"}
+    for identifier, field in (
+        ("micro_missing", "gold_standard_path"),
+        ("trial_missing", "text_path"),
+        ("trial_escape", "text_path"),
+    ):
+        assert not entries[identifier]["available"]
+        response = client.get(f"/api/evaluation/benchmarks/{identifier}/preview")
+        assert response.status_code == 404 and field in response.text, response.text
+
+    preview = get("benchmarks/micro_de/preview?limit=4")
+    assert preview["total_records"] == 7 and preview["format"] == "xml"
+    assert len(preview["records"]) == 4
+    assert preview["records"][0]["label_or_text"] == "Ein Deckel hilft."
+    assert preview["records"][0]["extra"]["edu_ids"] == ["e1"]
+    edges = get("benchmarks/micro_de/preview")["records"][3:]
+    assert [(r["class_or_category"], r["extra"]["target"]) for r in edges] == [
+        ("sup", "a1"), ("reb", "a1"), ("und", "r1"), ("add", "r1"),
+    ]
+    assert get("benchmarks/micro_en/preview?limit=1")["records"][0]["label_or_text"] == "A cap helps."
+    assert get("benchmarks/micro_de/preview?limit=0")["records"] == []
+
+    preview = get("benchmarks/trial/preview")
+    assert preview["total_records"] == 3 and preview["format"] == "ann"
+    assert preview["records"][1]["extra"]["spans"] == [[start, start + 7], [middle, middle + 8]]
+    assert preview["records"][2]["class_or_category"] == "ATTACKS"
+    assert preview["records"][2]["extra"]["source"] == "T2"
+    assert len(get("benchmarks/trial/preview?limit=2")["records"]) == 2
+
+    assert validate(xml)["total_entities"] == 3
+    assert validate(xml)["total_triples"] == 4
+    validate(xml.replace('trg="r1" type="add"', 'trg="r4" type="add"'), error="invalid endpoints")
+    validate(xml.replace('src="e1" trg="a1"', 'src="a1" trg="a1"'), error="connect an EDU")
+    validate(xml.replace('id="a3" type="opp"', 'id="a2" type="opp"'), error="duplicate ID")
+    validate(xml.removesuffix("</arggraph>"), error="Invalid GraPat XML")
+
+    assert validate(brat)["total_triples"] == 1
+    assert validate(brat, text)["total_entities"] == 2
+    validate(brat.replace("20\tDrug", "200\tDrug"), text, "out-of-bounds")
+    validate(brat.replace("Control declined", "Control increased"), text, "quote does not match")
+    validate(brat.replace("Arg2:T1", "Arg2:T9"), text, "missing T annotation")
+    validate(brat.replace("Arg1:T2", "Arg2:T2"), text, "must name Arg1 and Arg2")
+    validate(brat.replace("Arg1:T2", "Arg1:T1").replace("R1", "T1"), text, "duplicate ID")
+
+for stub in (reports, ledger, reader, worker):
+    assert stub.mock_calls == [], stub.mock_calls
+assert not blocked.intersection(sys.modules)
+"""
+    )
+    _run_worker_free(script, tmp_path)
+
+
 def test_worker_manifest_exposes_live_schema_and_evaluation_registry(
     tmp_path: Path,
 ) -> None:

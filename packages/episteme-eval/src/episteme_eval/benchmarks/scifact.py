@@ -24,6 +24,7 @@ from episteme_contracts.evaluation import (
     GraphQAVerdict,
 )
 from episteme_contracts.schema import SchemaConfig
+from episteme_contracts.scifact import scifact_verdict
 
 from episteme_eval.benchmarks.base import BenchmarkBundle, compute_bundle_fingerprint
 from episteme_eval.evaluators.retrieval import RetrievalQuerySpec
@@ -47,32 +48,14 @@ SCIFACT_SCHEMA: SchemaConfig = SchemaConfig(
     functional_relations=frozenset(),
 )
 
-_SCIFACT_VERDICT_MAP: dict[str, GraphQAVerdict] = {
-    "SUPPORT": "Supported",
-    "SUPPORTED": "Supported",
-    "CONTRADICT": "Refuted",
-    "REFUTES": "Refuted",
-    "REFUTED": "Refuted",
-    "NOT_ENOUGH_INFO": "Insufficient Evidence",
-    "NEI": "Insufficient Evidence",
-}
-
-
 def _resolve_claim_verdict(evidence_map: dict[str, Any]) -> GraphQAVerdict:
-    """Resolve SciFact document-evidence map into ternary verdict."""
-    labels: set[str] = set()
-    for entries in evidence_map.values():
-        if not isinstance(entries, list):
-            continue
-        for entry in entries:
-            lbl = str(entry.get("label") or "").strip().upper()
-            if lbl:
-                labels.add(lbl)
-    if any(lbl in {"SUPPORT", "SUPPORTED"} for lbl in labels):
-        return "Supported"
-    if any(lbl in {"CONTRADICT", "REFUTES", "REFUTED"} for lbl in labels):
-        return "Refuted"
-    return "Insufficient Evidence"
+    """Resolve SciFact document-evidence map into a ternary verdict."""
+    return scifact_verdict(
+        str(entry.get("label") or "")
+        for entries in evidence_map.values()
+        if isinstance(entries, list)
+        for entry in entries
+    )
 
 
 def load_scifact(
