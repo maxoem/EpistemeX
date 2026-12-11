@@ -53,6 +53,10 @@ class OverlayService:
         }
         self._cache: dict[tuple[str, str, str], Overlay] = {}
 
+    def list_registered_kinds(self) -> list[OverlayKind]:
+        """Return overlay kinds with registered computation handlers."""
+        return list(self._plugins)
+
     def compute_overlay(
         self,
         graph: GraphView,

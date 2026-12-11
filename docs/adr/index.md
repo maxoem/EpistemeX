@@ -30,6 +30,7 @@ approach: [ADR 0008: Diátaxis Documentation Framework](0008-diataxis-documentat
 
 ### Recent Changes
 
+- **0028** - [Studio Read Plane and Contract Discovery](0028-studio-read-plane-and-contract-discovery.md) (2026-12-11)
 - **0027** - [Contract-Driven Hexagonal Evaluation Architecture, SRP Role Views & Standalone `episteme-eval` Package](0027-contract-driven-hexagonal-evaluation-and-benchmark-architecture.md) (2026-12-09)
 - **0026** - [Contract-First Workspace Dependency Inversion, Decomposed Runtime & Systems-First Documentation Framing](0026-contract-first-workspace-modular-runtime-and-systems-first-framing.md) (2026-11-30)
 - **0024** - [Closed-Loop Hermeneutic Refinement: Top-Down Epistemic Deficit Signals and Localized Recovery](0024-closed-loop-hermeneutic-refinement.md) (2026-11-16)

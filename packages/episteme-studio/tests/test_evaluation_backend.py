@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 from episteme_studio.adapters.artifact_reader import ArtifactReader
-from episteme_studio.adapters.evaluation_adapter import EvaluationAdapter
+from episteme_studio.adapters.evaluation.job_worker import EvaluationWorker
 from episteme_studio.app import create_app
 from episteme_studio.domain.evaluation import (
     ComparativeMetricDelta,
@@ -94,7 +94,7 @@ class TestEvaluationAdapter:
 
     def test_discover_benchmarks_and_manifests(self):
         """Verify adapter discovers built-in benchmarks and declarative manifests."""
-        adapter = EvaluationAdapter()
+        adapter = EvaluationWorker()
         benchmarks = adapter.discover_benchmarks()
         manifests = adapter.discover_manifests()
 
@@ -141,7 +141,7 @@ class TestEvaluationAdapter:
         json_file.write_text(json.dumps(report_data), encoding="utf-8")
         md_file.write_text(report_data["summary"], encoding="utf-8")
 
-        adapter = EvaluationAdapter(reports_dir=reports_dir)
+        adapter = EvaluationWorker(reports_dir=reports_dir)
         reports = adapter.list_reports()
         assert len(reports) == 1
         assert reports[0].evaluation_id == "eval_mock_run_01"
@@ -274,7 +274,7 @@ class TestEvaluationAdapter:
         (runs_dir / f"{run_id}.json").write_text(json.dumps(manifest), encoding="utf-8")
 
         reader = ArtifactReader(runs_dir=runs_dir, artifacts_dir=artifacts_dir)
-        adapter = EvaluationAdapter(reports_dir=tmp_path / "reports")
+        adapter = EvaluationWorker(reports_dir=tmp_path / "reports")
 
         detail = await adapter.evaluate_run(
             run_id=run_id,
@@ -1102,14 +1102,11 @@ class TestEvaluationAPI:
             reports_dir=tmp_path / "reports",
         )
         app = create_app(settings)
-        from episteme_studio.services.evaluation_service import EvaluationService
-
-        eval_service = EvaluationService.from_settings(settings)
-        app.state.evaluation_service = eval_service
+        eval_service = app.state.evaluation_service
 
         async def slow_evaluate_run(*args, **kwargs):
             await asyncio.sleep(1.0)
-            return await eval_service.adapter.evaluate_run(*args, **kwargs)
+            return await eval_service.require_worker().evaluate_run(*args, **kwargs)
 
         eval_service.evaluate_run = slow_evaluate_run
 
@@ -1801,7 +1798,7 @@ class TestEvaluationAdapterCutoverGuards:
             encoding="utf-8",
         )
 
-        adapter = EvaluationAdapter(reports_dir=reports_dir, include_fixtures=False)
+        adapter = EvaluationWorker(reports_dir=reports_dir, include_fixtures=False)
         reader = ArtifactReader(runs_dir=runs_dir, artifacts_dir=artifacts_dir)
         detail = await adapter.evaluate_run(
             run_id=run_id,
@@ -1844,7 +1841,7 @@ class TestEvaluationAdapterCutoverGuards:
             encoding="utf-8",
         )
 
-        adapter = EvaluationAdapter(reports_dir=reports_dir, include_fixtures=False)
+        adapter = EvaluationWorker(reports_dir=reports_dir, include_fixtures=False)
         reader = ArtifactReader(runs_dir=runs_dir, artifacts_dir=artifacts_dir)
 
         detail = await adapter.evaluate_run(
@@ -1877,7 +1874,7 @@ class TestEvaluationAdapterCutoverGuards:
     ):
         """Verify evaluate_manifest never silently falls back or self-evaluates gold."""
         reports_dir = tmp_path / "reports"
-        adapter = EvaluationAdapter(reports_dir=reports_dir, include_fixtures=False)
+        adapter = EvaluationWorker(reports_dir=reports_dir, include_fixtures=False)
 
         missing_gold_manifest = tmp_path / "missing_gold.yaml"
         missing_gold_manifest.write_text(

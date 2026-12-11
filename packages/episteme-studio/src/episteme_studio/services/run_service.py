@@ -8,17 +8,22 @@ from enum import Enum
 from typing import TYPE_CHECKING, Any
 
 from episteme_studio.adapters.artifact_reader import ArtifactReader, ArtifactStoreError
-from episteme_studio.api.errors import StudioProblemException
+from episteme_studio.api.errors import (
+    StudioProblemException,
+    WorkerExtraRequiredException,
+)
 from episteme_studio.domain.runs import (
     RunDetail,
     RunStatus,
     RunSummary,
     StartRunRequest,
 )
-from episteme_studio.runtime.executor import PipelineExecutor, RunAlreadyActiveError
+from episteme_studio.ports.execution import PipelineExecutionPort
+from episteme_studio.runtime.executor import RunAlreadyActiveError
 from episteme_studio.runtime.registry import RunRegistry
 
 if TYPE_CHECKING:
+    from episteme_studio.services.config_service import ConfigService
     from episteme_studio.settings import StudioSettings
 
 logger = logging.getLogger(__name__)
@@ -41,8 +46,8 @@ class RunService:
         self,
         reader: ArtifactReader,
         registry: RunRegistry | None = None,
-        executor: PipelineExecutor | None = None,
-        config_service: Any = None,
+        executor: PipelineExecutionPort | None = None,
+        config_service: ConfigService | None = None,
         settings: StudioSettings | None = None,
     ) -> None:
         from episteme_studio.services.config_service import ConfigService
@@ -50,7 +55,7 @@ class RunService:
         self.reader = reader
         self.registry = registry
         self.executor = executor
-        self.config_service = config_service or ConfigService()
+        self.config_service = config_service or ConfigService(reader=reader)
         self.settings = settings
 
     @classmethod
@@ -58,8 +63,8 @@ class RunService:
         cls,
         settings: StudioSettings,
         registry: RunRegistry | None = None,
-        executor: PipelineExecutor | None = None,
-        config_service: Any = None,
+        executor: PipelineExecutionPort | None = None,
+        config_service: ConfigService | None = None,
     ) -> RunService:
         """Instantiate RunService from configuration settings.
 
@@ -155,6 +160,8 @@ class RunService:
         # If on-disk intermediate manifest exists, sync phase records from it
         try:
             disk_run = self.reader.get_run(run_id)
+            if disk_run:
+                detail.usage_summary = disk_run.usage_summary
             if disk_run and disk_run.phase_records:
                 disk_phases_by_ord = {
                     p.phase_ordinal: p for p in disk_run.phase_records
@@ -243,6 +250,8 @@ class RunService:
         StudioProblemException
             If executor is unavailable or another run is already active.
         """
+        if self.config_service.adapter is None:
+            self.config_service.require_live()
         if self.settings and self.settings.read_only:
             raise StudioProblemException(
                 type="read-only-mode",
@@ -375,7 +384,8 @@ class RunService:
         StudioProblemException
             If run is not found in active registry or on disk.
         """
-        from datetime import datetime
+        if self.executor is None:
+            raise WorkerExtraRequiredException("Pipeline cancellation")
 
         # 1. Terminate any lingering OS process
         self._terminate_orphaned_run_process(run_id)

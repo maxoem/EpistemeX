@@ -1,0 +1,218 @@
+"""Ports for the evaluation catalog, curation files, and optional scoring."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any, Protocol
+
+from episteme_studio.domain.evaluation import (
+    AdjudicateAndRecalculateRequest,
+    AdjudicateAndRecalculateResponse,
+    AdjudicationQueueResponse,
+    AdjudicationRequest,
+    AdjudicationResponse,
+    BenchmarkDescriptor,
+    BenchmarkPreviewResponse,
+    BenchmarkValidationResult,
+    CalibrationReportDetail,
+    ComparativeEvaluationResponse,
+    DynamicsTrajectoryRequest,
+    DynamicsTrajectoryResponse,
+    EdgeAdjudicationItem,
+    EvaluationGraphOverlay,
+    EvaluationReportDetail,
+    EvaluationReportSummary,
+    GroundingEvaluationDetail,
+    LeaderboardRequest,
+    LeaderboardResponse,
+    NoiseRobustnessReportDetail,
+    RegisterBenchmarkRequest,
+    RetrievalDiagnosticsResponse,
+    StressTestRequest,
+)
+from episteme_studio.ports.read import EvaluationArtifactPort
+
+
+class EvaluationReadPort(Protocol):
+    """Read persisted reports and benchmark catalog entries."""
+
+    def list_reports(
+        self,
+        run_id: str | None = None,
+        outcome: str | None = None,
+    ) -> list[EvaluationReportSummary]:
+        """Scan reports_dir and return summary descriptors for all serialized reports."""
+        ...
+
+    def get_report(self, evaluation_id: str) -> EvaluationReportDetail | None:
+        """Load and parse the complete detailed report for an evaluation ID."""
+        ...
+
+    def discover_benchmarks(self) -> list[BenchmarkDescriptor]:
+        """Discover registered gold-standard benchmarks available on filesystem."""
+        ...
+
+    def get_benchmark_preview(
+        self, benchmark_id: str, limit: int = 50
+    ) -> BenchmarkPreviewResponse:
+        """Fetch tabular preview records for a benchmark in Hugging Face style."""
+        ...
+
+    def discover_manifests(self) -> list[dict[str, Any]]:
+        """Discover existing evaluation YAML manifests."""
+        ...
+
+    def get_adjudication_queue(
+        self,
+        evaluation_id: str,
+        status: str = "pending",
+        min_sim: float = 0.75,
+        max_sim: float = 0.95,
+    ) -> AdjudicationQueueResponse:
+        """Retrieve candidate edge alignments in uncertainty band for human review."""
+        ...
+
+    def get_calibration_report(
+        self,
+        evaluation_id: str,
+        min_confidence_filter: float = 0.85,
+        limit: int = 50,
+    ) -> CalibrationReportDetail:
+        """Compute confidence calibration metrics, 10-bin reliability diagram, and overconfidence errors."""
+        ...
+
+    def get_evidence_detail(
+        self,
+        evaluation_id: str,
+        component_id: str,
+    ) -> GroundingEvaluationDetail:
+        """Retrieve multi-modal primary source evidence grounding for an evaluated construct."""
+        ...
+
+    def compute_leaderboard(
+        self,
+        request: LeaderboardRequest,
+    ) -> LeaderboardResponse:
+        """Construct multi-run benchmark leaderboard matrix and calculate Pareto frontier."""
+        ...
+
+    def get_robustness_report(
+        self, evaluation_id: str
+    ) -> NoiseRobustnessReportDetail | None:
+        """Retrieve previously executed noise robustness report."""
+        ...
+
+    def get_retrieval_diagnostics(
+        self,
+        evaluation_id: str,
+        failed_only: bool = False,
+        limit: int = 100,
+    ) -> RetrievalDiagnosticsResponse:
+        """Expose per-query competency question ranking breakdowns and retrieval failures."""
+        ...
+
+    def validate_benchmark(self, raw_content: str) -> BenchmarkValidationResult:
+        """Pre-flight lint and validate benchmark dataset structure, uniqueness, and DAG acyclicity."""
+        ...
+
+    def register_benchmark(
+        self, request: RegisterBenchmarkRequest
+    ) -> BenchmarkDescriptor:
+        """Register a new gold-standard benchmark in the filesystem catalog."""
+        ...
+
+    def export_report(
+        self, evaluation_id: str, format: str = "latex"
+    ) -> tuple[str, str]:
+        """Export publication-ready LaTeX tables, CSV summaries, or JSON-LD graph bundles."""
+        ...
+
+
+class CurationLedgerPort(Protocol):
+    """Read and write curation records."""
+
+    def save_adjudications(self, request: AdjudicationRequest) -> AdjudicationResponse:
+        """Record human review adjudications and optionally export curated gold dataset."""
+        ...
+
+    def list_adjudications(self) -> list[EdgeAdjudicationItem]:
+        """Retrieve all registered human-in-the-loop edge review adjudications."""
+        ...
+
+
+class EvaluationExecutionPort(Protocol):
+    """Execute evaluation, comparison, and robustness jobs."""
+
+    def describe_registry(self) -> dict[str, Any]:
+        """Return benchmark, baseline, and evaluator descriptors."""
+        ...
+
+    async def evaluate_run(
+        self,
+        run_id: str,
+        reader: EvaluationArtifactPort,
+        gold_standard_path: str | Path | None = None,
+        benchmark_id: str | None = None,
+        queries_path: str | Path | None = None,
+        strategy: str | None = None,
+        baseline: str | None = None,
+        min_mcc: float = 1.0,
+        min_pfs: float = 0.8,
+        sim_threshold: float = 0.50,
+        persist: bool = True,
+        llm_model: str | None = None,
+        embedding_model: str | None = None,
+    ) -> EvaluationReportDetail:
+        """Evaluate a completed pipeline run against a gold standard in-memory."""
+        ...
+
+    async def evaluate_manifest(
+        self,
+        manifest_path: str | Path,
+        baseline: str | None = None,
+        build_graph: bool = False,
+        reader: EvaluationArtifactPort | None = None,
+    ) -> EvaluationReportDetail:
+        """Execute a manifest-driven evaluation run and return domain detail."""
+        ...
+
+    def compare_runs(
+        self,
+        run_id_a: str,
+        run_id_b: str,
+        axis: str = "method",
+    ) -> ComparativeEvaluationResponse:
+        """Compare two runs by looking up their evaluated reports."""
+        ...
+
+    def evaluate_trajectory(
+        self,
+        request: DynamicsTrajectoryRequest,
+        reader: EvaluationArtifactPort | None = None,
+    ) -> DynamicsTrajectoryResponse:
+        """Evaluate longitudinal diachronic theory evolution and Lakatosian degeneration."""
+        ...
+
+    def build_graph_overlay(
+        self,
+        evaluation_id: str,
+        include_ghosts: bool = True,
+        filter_status: str | None = None,
+    ) -> EvaluationGraphOverlay:
+        """Construct interactive graph canvas overlay projecting evaluation alignment and errors."""
+        ...
+
+    def adjudicate_and_recalculate(
+        self,
+        evaluation_id: str,
+        request: AdjudicateAndRecalculateRequest,
+    ) -> AdjudicateAndRecalculateResponse:
+        """Register expert decisions and dynamically recalculate evaluation report metrics."""
+        ...
+
+    def execute_stress_test(
+        self,
+        request: StressTestRequest,
+    ) -> NoiseRobustnessReportDetail:
+        """Trigger synthetic adversarial noise sweeps and calculate Robustness Degradation Factors."""
+        ...

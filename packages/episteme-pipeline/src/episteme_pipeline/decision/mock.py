@@ -15,54 +15,16 @@ from episteme_contracts.protocols.decision import (
     DecisionNoulResult,
     DecisionQuestion,
     DecisionScore,
+    compute_conformal_prediction_set,
     ensure_decision_question,
 )
-
-
-def compute_conformal_prediction_set(
-    probabilities: dict[str, float],
-    alpha: float = 0.05,
-) -> list[str]:
-    """Compute a conformal prediction set guaranteeing 1 - alpha coverage.
-
-    Sorts candidate labels in descending order of predicted probability and
-    accumulates options until the cumulative probability exceeds 1 - alpha.
-    Singletons trigger fast-exit in downstream pipeline gating.
-
-    Parameters
-    ----------
-    probabilities : dict of str to float
-        Categorical probability distribution over candidate labels.
-    alpha : float, default 0.05
-        Significance error level (1 - alpha error coverage guarantee).
-
-    Returns
-    -------
-    list of str
-        Subset of labels included in the conformal prediction set C(X).
-    """
-    if not probabilities:
-        return []
-
-    sorted_items = sorted(probabilities.items(), key=lambda item: item[1], reverse=True)
-    target_mass = 1.0 - alpha
-
-    cum_sum = 0.0
-    prediction_set: list[str] = []
-
-    for label, prob in sorted_items:
-        prediction_set.append(label)
-        cum_sum += prob
-        if cum_sum >= target_mass:
-            break
-
-    return prediction_set
-
 
 from episteme_pipeline.decision.strategies import (
     evaluate_questions_sequentially,
     get_question_strategy,
 )
+
+__all__ = ["MockJevDecisionEngine", "compute_conformal_prediction_set"]
 
 
 class MockJevDecisionEngine:

@@ -8,8 +8,8 @@ from sse_starlette.sse import EventSourceResponse
 from episteme_studio.api.deps import (
     get_broker,
     get_evaluation_service,
+    get_graph_service,
     get_run_service,
-    get_settings,
 )
 from episteme_studio.domain.evaluation import (
     ActiveLearningExportResponse,
@@ -32,25 +32,8 @@ from episteme_studio.runtime.broker import EventBroker
 from episteme_studio.services.evaluation_service import EvaluationService
 from episteme_studio.services.graph_service import GraphService
 from episteme_studio.services.run_service import RunService
-from episteme_studio.settings import StudioSettings
 
 router = APIRouter(prefix="/api/runs", tags=["runs"])
-
-
-def get_graph_service(settings: StudioSettings = Depends(get_settings)) -> GraphService:
-    """Dependency provider for GraphService.
-
-    Parameters
-    ----------
-    settings : StudioSettings
-        Current application settings.
-
-    Returns
-    -------
-    GraphService
-        Instantiated graph service.
-    """
-    return GraphService.from_settings(settings)
 
 
 @router.get("", response_model=list[RunSummary])

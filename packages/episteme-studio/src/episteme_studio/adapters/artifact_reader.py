@@ -3,11 +3,16 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 from collections.abc import Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+
+from episteme_contracts.artifact_payloads import LinkedEntityPayload
+from episteme_contracts.runs import RunUsageSummary
+from pydantic import ValidationError
 
 from episteme_studio.adapters.schema_mapper import SchemaMapper
 from episteme_studio.domain.graph import (
@@ -30,6 +35,8 @@ from episteme_studio.domain.runs import (
     RunSummary,
 )
 from episteme_studio.security import resolve_safe_child, validate_safe_identifier
+
+logger = logging.getLogger(__name__)
 
 
 class ArtifactStoreError(Exception):
@@ -235,10 +242,17 @@ class ArtifactReader:
 
     def _find_manifest_path(self, run_id: str) -> Path | None:
         """Find the on-disk JSON manifest path for a given run ID across search dirs."""
+        try:
+            safe_run_id = validate_safe_identifier(run_id, "run_id")
+        except ValueError:
+            return None
         for r_dir in [self.runs_dir, *self.extra_runs_dirs]:
-            p = r_dir / f"{run_id}.json"
-            if p.is_file():
-                return p
+            try:
+                path = resolve_safe_child(r_dir, f"{safe_run_id}.json")
+            except ValueError:
+                continue
+            if path.is_file():
+                return path
         return None
 
     def _is_run_alive(self, run_id: str) -> bool:
@@ -320,6 +334,10 @@ class ArtifactReader:
             lineage.append(parent)
             curr = parent
         return lineage
+
+    def list_envelopes(self, run_id: str) -> list[tuple[dict[str, Any], Path]]:
+        """Return run and inherited artifact envelopes with their source paths."""
+        return self._collect_run_envelopes(run_id)
 
     def _collect_run_envelopes(self, run_id: str) -> list[tuple[dict[str, Any], Path]]:
         """Collect all artifact envelopes visible to run_id, walking the parent-run chain.
@@ -850,7 +868,15 @@ class ArtifactReader:
             **norm_fps,
         }
 
+        usage_summary = None
+        if data.get("usage_summary") is not None:
+            try:
+                usage_summary = RunUsageSummary.model_validate(data["usage_summary"])
+            except ValidationError:
+                logger.warning("Ignoring invalid usage summary for run %s", run_id)
+
         return RunDetail(
+            usage_summary=usage_summary,
             run_id=run_id,
             status=status,
             created_at=created_at,
@@ -1101,6 +1127,11 @@ class ArtifactReader:
                     is_out_of_ontology=bool(payload.get("is_out_of_ontology", False)),
                     decision_id=payload.get("decision_id"),
                     props={
+                        **{
+                            field: payload[field]
+                            for field, definition in LinkedEntityPayload.model_fields.items()
+                            if not definition.is_required() and field in payload
+                        },
                         "description": payload.get("description"),
                         "source_chunk_ids": payload.get("source_chunk_ids", []),
                     },

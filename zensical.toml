@@ -139,7 +139,8 @@ nav = [
             { "ADR 0023: Intensional Scoping & Conception Stratification" = "adr/0023-intensional-perspectival-scoping-and-conception-stratification.md" },
             { "ADR 0024: Closed-Loop Hermeneutic Refinement" = "adr/0024-closed-loop-hermeneutic-refinement.md" },
             { "ADR 0026: Contract-First Workspace & Modular Runtime" = "adr/0026-contract-first-workspace-modular-runtime-and-systems-first-framing.md" },
-            { "ADR 0027: Hexagonal Evaluation & Standalone episteme-eval" = "adr/0027-contract-driven-hexagonal-evaluation-and-benchmark-architecture.md" }
+            { "ADR 0027: Hexagonal Evaluation & Standalone episteme-eval" = "adr/0027-contract-driven-hexagonal-evaluation-and-benchmark-architecture.md" },
+            { "ADR 0028: Studio Read Plane and Contract Discovery" = "adr/0028-studio-read-plane-and-contract-discovery.md" }
         ] }
     ] },
 

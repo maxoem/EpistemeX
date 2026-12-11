@@ -2,12 +2,12 @@
 
 from episteme_contracts.events import ModalStrengthResolved
 from episteme_pipeline.config import PipelineConfig
-from episteme_studio.adapters.config_adapter import ConfigAdapter
 from episteme_studio.adapters.event_mapper import to_studio_event
 from episteme_studio.adapters.metrics_adapter import (
     compute_gradual_strength,
     compute_modal_strength,
 )
+from episteme_studio.adapters.pipeline_config_worker import LivePipelineConfigAdapter
 from episteme_studio.domain.graph import GraphView, Layer, StudioEdge, StudioNode
 from episteme_studio.domain.overlays import OverlayKind
 from episteme_studio.services.overlay_service import OverlayService
@@ -138,7 +138,7 @@ def test_config_adapter_patches_modal_resolver():
         "phase6.modal_resolver.mode": "structural_only",
     }
 
-    updated = ConfigAdapter.apply_patch(base_config, patch)
+    updated = LivePipelineConfigAdapter.apply_patch(base_config, patch)
 
     assert updated.modal_resolver.mode == "convex"
     assert updated.modal_resolver.fusion_alpha == 0.70

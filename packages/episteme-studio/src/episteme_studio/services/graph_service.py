@@ -13,6 +13,7 @@ from episteme_studio.api.errors import StudioProblemException
 from episteme_studio.domain.errors import Neo4jUnavailableError
 from episteme_studio.domain.graph import CypherResult, GraphView
 from episteme_studio.domain.runs import EvidenceTrail
+from episteme_studio.ports.read import CatalogIndexPort, GraphProjectionPort
 
 if TYPE_CHECKING:
     from episteme_studio.settings import StudioSettings
@@ -35,12 +36,14 @@ class GraphService:
 
     def __init__(
         self,
-        reader: ArtifactReader | None = None,
+        reader: CatalogIndexPort | None = None,
         default_budget: int = 500,
         neo4j_reader: Neo4jReader | None = None,
         query_timeout_seconds: float = 30.0,
+        projection: GraphProjectionPort | None = None,
     ) -> None:
         self.reader = reader
+        self.projection = projection
         self.default_budget = default_budget
         self.neo4j_reader = neo4j_reader
         self.query_timeout_seconds = query_timeout_seconds
@@ -73,12 +76,13 @@ class GraphService:
         )
         return cls(
             reader=reader,
+            projection=reader,
             default_budget=settings.node_budget,
             neo4j_reader=neo4j_reader,
             query_timeout_seconds=settings.query_timeout_seconds,
         )
 
-    def require_reader(self) -> ArtifactReader:
+    def require_reader(self) -> CatalogIndexPort:
         """Ensure filesystem ArtifactReader is configured.
 
         Returns
@@ -99,6 +103,21 @@ class GraphService:
                 detail="Artifact reader is not configured.",
             )
         return self.reader
+
+    def require_projection(self) -> GraphProjectionPort:
+        """Return the configured artifact graph projection."""
+        if self.projection is None:
+            raise StudioProblemException(
+                type="graph-projection-unavailable",
+                title="Graph Projection Unavailable",
+                status=503,
+                detail="Artifact graph projection is unavailable.",
+            )
+        return self.projection
+
+    def set_neo4j_reader(self, reader: Neo4jReader | None) -> None:
+        """Bind the Neo4j reader after its driver starts."""
+        self.neo4j_reader = reader
 
     def require_neo4j(self) -> Neo4jReader:
         """Ensure Neo4j adapter is active and configured.
@@ -155,7 +174,7 @@ class GraphService:
                 detail=f"Run '{run_id}' not found.",
                 instance=f"/api/runs/{run_id}/graph",
             )
-        return reader.get_graph(
+        return self.require_projection().get_graph(
             run_id, budget=active_budget, use_run_schema=use_run_schema
         )
 
@@ -208,7 +227,7 @@ class GraphService:
                 detail=f"Run '{run_id}' not found.",
                 instance=f"/api/runs/{run_id}/evidence/{node_id}",
             )
-        return reader.get_evidence(run_id, node_id)
+        return self.require_projection().get_evidence(run_id, node_id)
 
     async def get_neo4j_view(
         self,

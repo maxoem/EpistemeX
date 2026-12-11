@@ -10,6 +10,7 @@ from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Any, Literal
 
+from episteme_contracts.evaluation import EvaluationReport
 from pydantic import BaseModel, Field
 
 
@@ -295,6 +296,7 @@ class EvaluationReportDetail(EvaluationReportSummary):
         Graph schema and disjointness violations detected.
     """
 
+    contract_report: EvaluationReport | None = None
     results_by_level: dict[str, list[EvaluationLevelResult]] = Field(
         default_factory=dict
     )

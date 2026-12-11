@@ -28,7 +28,11 @@ from episteme_pipeline.artifacts.invalidate import (
     ArtifactDependencyGraph,
     build_prior_fingerprints,
 )
-from episteme_pipeline.config import CONFIG_ATTR_TO_STAGE_KEY, PipelineConfig
+from episteme_pipeline.config import (
+    CONFIG_ATTR_TO_STAGE_KEY,
+    PipelineConfig,
+    pipeline_config_json_schema,
+)
 from episteme_pipeline.prompts.models import StructuredPromptBundle
 from episteme_pipeline.protocols.phase_runner import PhaseRunner
 from episteme_pipeline.protocols.post_forward import (
@@ -477,6 +481,7 @@ class ManifestTracker:
                 "curation_ledger_fingerprint": ledger_fp,
             },
             config_snapshot=cfg_snapshot,
+            config_schema=pipeline_config_json_schema(),
             phase_config_fingerprints=dict(resolved_phase_cfg_fps),
             method_fingerprints=resolved_method_fps,
             input_sources=list(pipeline_input.source_paths),

@@ -196,6 +196,8 @@ class RunManifest(BaseModel):
         Mapping of phase keys to prompt bundle fingerprints.
     phase_config_fingerprints : dict of str to object, optional
         Mapping of phase/stage keys to section configuration fingerprints.
+    config_schema : dict of str to Any or None, optional
+        JSON Schema for the pipeline configuration captured with this run.
     config_snapshot : dict of str to object, optional
         Serialized configuration snapshot for auditability.
     input_sources : list of str, optional
@@ -237,6 +239,7 @@ class RunManifest(BaseModel):
     prompts_fingerprints: dict[str, str] = Field(default_factory=dict)
     phase_config_fingerprints: dict[str, object] = Field(default_factory=dict)
     config_snapshot: dict[str, object] = Field(default_factory=dict)
+    config_schema: dict[str, Any] | None = None
     input_sources: list[str] = Field(default_factory=list)
     phase_records: list[RunPhaseRecord] = Field(default_factory=list)
     tags: list[str] = Field(default_factory=list)

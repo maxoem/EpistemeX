@@ -14,9 +14,10 @@ from typing import Any
 
 logger = logging.getLogger(__name__)
 
-from episteme_studio.adapters.artifact_reader import ArtifactReader
-from episteme_studio.adapters.evaluation_adapter import EvaluationAdapter
-from episteme_studio.api.errors import StudioProblemException
+from episteme_studio.api.errors import (
+    StudioProblemException,
+    WorkerExtraRequiredException,
+)
 from episteme_studio.domain.evaluation import (
     ActiveLearningExportResponse,
     AdjudicateAndRecalculateRequest,
@@ -52,6 +53,12 @@ from episteme_studio.domain.evaluation import (
     StressTestRequest,
 )
 from episteme_studio.domain.events import StudioEvent
+from episteme_studio.ports.evaluation import (
+    CurationLedgerPort,
+    EvaluationExecutionPort,
+    EvaluationReadPort,
+)
+from episteme_studio.ports.read import EvaluationArtifactPort
 from episteme_studio.runtime.broker import EventBroker
 from episteme_studio.security import resolve_safe_child, validate_safe_identifier
 from episteme_studio.settings import StudioSettings
@@ -64,7 +71,7 @@ class EvaluationService:
     ----------
     adapter : EvaluationAdapter
         Underlying evaluation adapter bridging to episteme-eval.
-    reader : ArtifactReader
+    reader : EvaluationArtifactPort
         Artifact reader for inspecting run intermediates.
     reports_dir : Path or str, default 'evaluation/reports'
         Output directory for evaluation reports.
@@ -78,14 +85,19 @@ class EvaluationService:
 
     def __init__(
         self,
-        adapter: EvaluationAdapter,
-        reader: ArtifactReader,
+        adapter: EvaluationReadPort,
+        ledger: CurationLedgerPort,
+        reader: EvaluationArtifactPort,
         reports_dir: Path | str = "evaluation/reports",
         jobs_dir: Path | str | None = None,
         max_concurrent_jobs: int = 2,
         settings: StudioSettings | None = None,
+        worker: EvaluationExecutionPort | None = None,
     ) -> None:
+        """Bind the report, curation, and optional execution adapters."""
         self.adapter = adapter
+        self.ledger = ledger
+        self.worker = worker
         self.reader = reader
         self.reports_dir = Path(reports_dir)
         self.settings = settings
@@ -94,7 +106,6 @@ class EvaluationService:
             if jobs_dir
             else (self.reports_dir.parent / ".evaluation_jobs")
         )
-        self._jobs_dir.mkdir(parents=True, exist_ok=True)
         self._jobs: dict[str, EvaluationJobDescriptor] = {}
         self._tasks: dict[str, asyncio.Task[Any]] = {}
         self._cancellation_events: dict[str, asyncio.Event] = {}
@@ -109,43 +120,18 @@ class EvaluationService:
             Job descriptor to serialize and persist.
         """
         try:
+            self._jobs_dir.mkdir(parents=True, exist_ok=True)
             safe_job_id = validate_safe_identifier(desc.job_id, "job_id")
             target_file = resolve_safe_child(self._jobs_dir, f"{safe_job_id}.json")
             target_file.write_text(desc.model_dump_json(indent=2), encoding="utf-8")
         except Exception as e:  # noqa: BLE001 baseline
             logger.warning("Failed to persist evaluation job %s: %s", desc.job_id, e)
 
-    @classmethod
-    def from_settings(cls, settings: StudioSettings) -> EvaluationService:
-        """Instantiate EvaluationService from configuration settings.
-
-        Parameters
-        ----------
-        settings : StudioSettings
-            Application configuration settings.
-
-        Returns
-        -------
-        EvaluationService
-            Configured service instance.
-        """
-        adapter = EvaluationAdapter(
-            reports_dir=settings.reports_dir,
-            include_fixtures=settings.demo_mode,
-        )
-        reader = ArtifactReader(
-            runs_dir=settings.runs_dir,
-            artifacts_dir=settings.artifacts_dir,
-            langfuse_host=settings.langfuse_host,
-            extra_runs_dirs=settings.extra_runs_dirs,
-            extra_artifacts_dirs=settings.extra_artifacts_dirs,
-        )
-        return cls(
-            adapter=adapter,
-            reader=reader,
-            reports_dir=settings.reports_dir,
-            settings=settings,
-        )
+    def require_worker(self) -> EvaluationExecutionPort:
+        """Return the evaluation worker or raise a structured availability error."""
+        if self.worker is None:
+            raise WorkerExtraRequiredException("Evaluation execution")
+        return self.worker
 
     def list_reports(
         self,
@@ -211,6 +197,8 @@ class EvaluationService:
         EvaluationReportDetail
             Synthesized evaluation report.
         """
+
+        worker = self.require_worker()
         if self.settings and self.settings.read_only:
             raise StudioProblemException(
                 type="read-only-mode",
@@ -219,7 +207,7 @@ class EvaluationService:
                 detail="Evaluation execution is disabled on this read-only instance.",
                 instance="/api/evaluation/run",
             )
-        return await self.adapter.evaluate_run(
+        return await worker.evaluate_run(
             run_id=request.run_id,
             reader=self.reader,
             gold_standard_path=request.gold_standard_path,
@@ -250,6 +238,8 @@ class EvaluationService:
         EvaluationReportDetail
             Parsed evaluation report detail.
         """
+
+        worker = self.require_worker()
         if self.settings and self.settings.read_only:
             raise StudioProblemException(
                 type="read-only-mode",
@@ -258,7 +248,7 @@ class EvaluationService:
                 detail="Evaluation execution is disabled on this read-only instance.",
                 instance="/api/evaluation/manifest",
             )
-        return await self.adapter.evaluate_manifest(
+        return await worker.evaluate_manifest(
             manifest_path=request.manifest_path,
             baseline=request.baseline,
             build_graph=request.build_graph,
@@ -280,7 +270,7 @@ class EvaluationService:
         ComparativeEvaluationResponse
             Comparative metric deltas and summary markdown.
         """
-        return self.adapter.compare_runs(
+        return self.require_worker().compare_runs(
             run_id_a=request.run_id_a,
             run_id_b=request.run_id_b,
             axis=request.axis,
@@ -343,7 +333,9 @@ class EvaluationService:
         DynamicsTrajectoryResponse
             Trajectory metrics and interactive chart data.
         """
-        return self.adapter.evaluate_trajectory(request=request, reader=self.reader)
+        return self.require_worker().evaluate_trajectory(
+            request=request, reader=self.reader
+        )
 
     def save_adjudications(self, request: AdjudicationRequest) -> AdjudicationResponse:
         """Store expert edge adjudications and optionally export curated gold standard dataset.
@@ -358,7 +350,7 @@ class EvaluationService:
         AdjudicationResponse
             Adjudication result summary.
         """
-        return self.adapter.save_adjudications(request)
+        return self.ledger.save_adjudications(request)
 
     def list_adjudications(self) -> list[EdgeAdjudicationItem]:
         """List all previously recorded human review adjudications.
@@ -368,7 +360,7 @@ class EvaluationService:
         list of EdgeAdjudicationItem
             Stored edge review items.
         """
-        return self.adapter.list_adjudications()
+        return self.ledger.list_adjudications()
 
     def get_job(self, job_id: str) -> EvaluationJobDescriptor | None:
         """Retrieve the status and metadata of an evaluation job.
@@ -424,6 +416,8 @@ class EvaluationService:
         EvaluationJobDescriptor
             Registered job descriptor in PENDING or RUNNING status.
         """
+
+        self.require_worker()
         if self.settings and self.settings.read_only:
             raise StudioProblemException(
                 type="read-only-mode",
@@ -636,6 +630,7 @@ class EvaluationService:
         KeyError
             If the job is not found.
         """
+        self.require_worker()
         desc = self.get_job(job_id)
         if not desc:
             raise KeyError(f"Evaluation job '{job_id}' not found")
@@ -711,7 +706,7 @@ class EvaluationService:
         EvaluationGraphOverlay
             Complete node and edge overlay with alignment classifications.
         """
-        return self.adapter.build_graph_overlay(
+        return self.require_worker().build_graph_overlay(
             evaluation_id=evaluation_id,
             include_ghosts=include_ghosts,
             filter_status=filter_status,
@@ -768,7 +763,7 @@ class EvaluationService:
         AdjudicateAndRecalculateResponse
             Updated report and metric deltas.
         """
-        return self.adapter.adjudicate_and_recalculate(
+        return self.require_worker().adjudicate_and_recalculate(
             evaluation_id=evaluation_id,
             request=request,
         )
@@ -859,6 +854,8 @@ class EvaluationService:
         NoiseRobustnessReportDetail
             Degradation series and RDF robustness score.
         """
+
+        worker = self.require_worker()
         if self.settings and self.settings.read_only:
             raise StudioProblemException(
                 type="read-only-mode",
@@ -867,7 +864,7 @@ class EvaluationService:
                 detail="Stress testing is disabled on this read-only instance.",
                 instance="/api/evaluation/stress-test",
             )
-        return self.adapter.execute_stress_test(request=request)
+        return worker.execute_stress_test(request=request)
 
     def get_robustness_report(self, evaluation_id: str) -> NoiseRobustnessReportDetail:
         """Retrieve previously executed noise robustness report.
@@ -882,7 +879,17 @@ class EvaluationService:
         NoiseRobustnessReportDetail
             Stored robustness report.
         """
-        return self.adapter.get_robustness_report(evaluation_id=evaluation_id)
+        report = self.adapter.get_robustness_report(evaluation_id)
+        if report is not None:
+            return report
+        if self.worker is None or (self.settings and self.settings.read_only):
+            raise StudioProblemException(
+                type="robustness-report-not-found",
+                title="Robustness Report Not Found",
+                status=404,
+                detail=f"No saved robustness report exists for '{evaluation_id}'.",
+            )
+        return self.worker.execute_stress_test(StressTestRequest(run_id=evaluation_id))
 
     def get_retrieval_diagnostics(
         self,

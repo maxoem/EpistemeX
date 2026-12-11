@@ -1056,3 +1056,17 @@ class PipelineConfig(BaseModel):
         self.refinement.conformal_alpha = self.decision_engine.get_allocated_alpha(
             "refinement"
         )
+
+
+def pipeline_config_json_schema() -> dict[str, Any]:
+    """Describe pipeline configuration and annotate fields with their stage keys.
+
+    Returns
+    -------
+    dict of str to Any
+        JSON Schema with `x-episteme-stage` annotations on stage properties.
+    """
+    schema = PipelineConfig.model_json_schema()
+    for field, stage_key in CONFIG_ATTR_TO_STAGE_KEY.items():
+        schema["properties"][field]["x-episteme-stage"] = stage_key
+    return schema

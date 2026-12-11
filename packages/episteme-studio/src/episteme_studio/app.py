@@ -33,12 +33,8 @@ from episteme_studio.domain.errors import (
     QueryTimeoutError,
     ResultTooLargeError,
 )
-from episteme_studio.lifespan import create_lifespan
-from episteme_studio.runtime.broker import EventBroker
-from episteme_studio.runtime.executor import PipelineExecutor
-from episteme_studio.runtime.registry import RunRegistry
+from episteme_studio.lifespan import compose_services, create_lifespan
 from episteme_studio.security import resolve_safe_child, validate_host_and_token
-from episteme_studio.services.metric_service import MetricService
 from episteme_studio.settings import StudioSettings, get_default_settings
 
 
@@ -86,15 +82,7 @@ def create_app(settings: StudioSettings | None = None) -> FastAPI:
         description="Run-oriented workbench over the Episteme pipeline and artifact store.",
         lifespan=create_lifespan(current_settings),
     )
-    app.state.settings = current_settings
-    broker = EventBroker()
-    registry = RunRegistry()
-    executor = PipelineExecutor(registry, broker)
-    metric_service = MetricService()
-    app.state.broker = broker
-    app.state.registry = registry
-    app.state.executor = executor
-    app.state.metric_service = metric_service
+    compose_services(app, current_settings)
 
     # CORS configuration
     app.add_middleware(

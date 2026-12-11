@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from fastapi import APIRouter, Depends, File, Query, UploadFile
 
 from episteme_studio.api.deps import get_config_service, get_settings
@@ -26,10 +28,22 @@ from episteme_studio.settings import StudioSettings
 router = APIRouter(prefix="/api/config", tags=["config"])
 
 
+@router.get("/schema")
+def get_config_schema(
+    run_id: str | None = None,
+    config_service: ConfigService = Depends(get_config_service),
+) -> dict[str, Any]:
+    """Return the live configuration schema or the schema saved by a run."""
+    return config_service.get_schema(run_id=run_id)
+
+
 @router.get("/effective", response_model=ConfigView)
 async def get_effective_config(
     profile_id: str | None = Query(
         default=None, description="Configuration profile identifier"
+    ),
+    run_id: str | None = Query(
+        default=None, description="Use a saved run configuration"
     ),
     config_service: ConfigService = Depends(get_config_service),
 ) -> ConfigView:
@@ -47,7 +61,7 @@ async def get_effective_config(
     ConfigView
         Masked configuration dictionary and provenance mapping.
     """
-    return config_service.get_effective_config(profile_id=profile_id)
+    return config_service.get_effective_config(profile_id=profile_id, run_id=run_id)
 
 
 @router.get("/profiles", response_model=list[str])

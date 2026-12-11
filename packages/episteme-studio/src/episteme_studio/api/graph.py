@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 
 from episteme_studio.api.deps import get_graph_service
 from episteme_studio.domain.graph import CypherResult, GraphView
+from episteme_studio.lifespan import bind_neo4j_reader
 from episteme_studio.services.graph_service import GraphService
 
 router = APIRouter(prefix="/api/graph", tags=["graph"])
@@ -264,6 +265,7 @@ async def connect_neo4j(
 
     request.app.state.neo4j_driver = driver
     request.app.state.neo4j_available = True
+    bind_neo4j_reader(request.app, payload.database)
 
     # Update runtime settings in-memory
     settings = read_app_state(request.app.state, lambda s: s.settings)
@@ -306,6 +308,7 @@ async def disconnect_neo4j(request: Request) -> dict[str, Any]:
 
     request.app.state.neo4j_driver = None
     request.app.state.neo4j_available = False
+    bind_neo4j_reader(request.app, None)
 
     settings = read_app_state(request.app.state, lambda s: s.settings)
     if settings:

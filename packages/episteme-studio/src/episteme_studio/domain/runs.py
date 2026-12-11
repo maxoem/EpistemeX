@@ -6,6 +6,7 @@ from datetime import datetime
 from enum import StrEnum
 from typing import Any
 
+from episteme_contracts.runs import RunUsageSummary
 from pydantic import BaseModel, Field
 
 from .errors import ProblemDetail
@@ -249,6 +250,8 @@ class RunDetail(RunSummary):
         Number of dangling components referenced in this run.
     langfuse_url : str or None, optional
         Direct URL to inspect trace and LLM spans in Langfuse.
+    usage_summary : RunUsageSummary or None, optional
+        Billed and cached model usage recorded by the pipeline.
     failure : ProblemDetail or None, optional
         Failure detail if the run terminated in an error state.
     """
@@ -261,6 +264,7 @@ class RunDetail(RunSummary):
     method_fingerprints: dict[str, str] = Field(default_factory=dict)
     unresolved_count: int = 0
     langfuse_url: str | None = None
+    usage_summary: RunUsageSummary | None = None
     failure: ProblemDetail | None = None
 
 
