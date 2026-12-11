@@ -8,11 +8,20 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 from enum import StrEnum
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
+from uuid import uuid4
 
 from episteme_contracts.benchmarks import BenchmarkTier
 from episteme_contracts.evaluation import EvaluationDomain, EvaluationReport
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    field_validator,
+    model_validator,
+)
 
 from episteme_studio.security import validate_safe_identifier
 
@@ -931,6 +940,68 @@ class AdjudicationResponse(BaseModel):
     exported_gold_path: str | None = None
     curation_export: EvaluationCurationExport | None = None
     message: str = ""
+
+
+_NonEmptyReviewText = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1)
+]
+
+
+class NodeAdjudicationItem(BaseModel):
+    """A review of whether two L2 entities should resolve to the same entity.
+
+    Attributes
+    ----------
+    adjudication_id : str
+        Record identifier. Clients can supply it to make retries idempotent.
+    run_id : str
+        Run in which the reviewer assessed the pair.
+    entity_ids : tuple of str
+        Two distinct entity IDs, stored in canonical order.
+    decision : {'must_link', 'cannot_link'}
+        Constraint to apply in subsequent pipeline runs.
+    adjudicated_by : str
+        Reviewer identifier.
+    rationale : str, optional
+        Evidence or explanation for the decision.
+    adjudicated_at : datetime
+        Timezone-aware timestamp of the review.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    adjudication_id: _NonEmptyReviewText = Field(
+        default_factory=lambda: f"adj_{uuid4().hex}"
+    )
+    run_id: _NonEmptyReviewText
+    entity_ids: tuple[_NonEmptyReviewText, _NonEmptyReviewText]
+    decision: Literal["must_link", "cannot_link"]
+    adjudicated_by: _NonEmptyReviewText
+    rationale: str = ""
+    adjudicated_at: AwareDatetime = Field(default_factory=utc_now)
+
+    @field_validator("entity_ids")
+    @classmethod
+    def _order_entity_ids(cls, pair: tuple[str, str]) -> tuple[str, str]:
+        """Reject self-links and canonicalize the unordered entity pair."""
+        first, second = pair
+        if first == second:
+            raise ValueError("A node adjudication requires two distinct entity IDs.")
+        return (first, second) if first < second else (second, first)
+
+
+class NodeAdjudicationRequest(BaseModel):
+    """Submit one or more node reviews in a single ledger revision."""
+
+    items: list[NodeAdjudicationItem] = Field(min_length=1)
+
+
+class NodeAdjudicationResponse(BaseModel):
+    """Return persisted node reviews and the published curation revision."""
+
+    adjudicated_count: int
+    stored_items: list[NodeAdjudicationItem]
+    curation_export: EvaluationCurationExport
 
 
 class EvaluationJobStatus(StrEnum):

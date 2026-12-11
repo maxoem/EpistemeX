@@ -64,17 +64,18 @@ Upgrade the Studio Evaluation Workspace (using the `ISSUE-148` UI shell and `ISS
 
 - [ ] `packages/episteme-studio/src/episteme_studio/adapters/evaluation_adapter.py` is deleted and replaced by `< 400`-line single-responsibility adapters implementing `ISSUE-152` ports with zero duplicated alignment or metric formulas.
 - [x] `test_package_boundaries.py` verifies zero `episteme_pipeline` or `episteme_eval` imports across the entire Studio read plane.
-- [ ] With `episteme_pipeline` and `episteme_eval` blocked via `sys.meta_path`, all `/api/evaluation/*` read endpoints return `200 OK` and execution endpoints return RFC 9457 `501 ProblemDetail`.
+- [x] With `episteme_pipeline`, `episteme_eval`, and Studio's evaluation worker modules blocked via `sys.meta_path`, all `/api/evaluation/*` read endpoints return `200 OK` with valid fixtures and worker-required endpoints return RFC 9457 `501 ProblemDetail` (`worker-extra-required`). Local mutations retain their documented behavior.
 - [x] Submitting borderline edge adjudications exports a valid `EpistemicCurationLedger` JSON artifact (`curation_ledger_fingerprint` updated), records `EvaluationJudgment` items with reviewer provenance, and reports live Krippendorff's $\alpha$ when reviews overlap and the worker is available.
 - [x] Both Suite 15 ablation results round-trip through a versioned artifact. Studio reads saved studies with the optional worker imports blocked and reports missing artifacts and telemetry explicitly.
 - [x] Expose stage-ablation execution through `EvaluationExecutionPort` and verify it with a worker-enabled Studio deployment.
 - [ ] Studio Evaluation Workbench renders Suite 15 `GraphAlignment` overlays, $(K+2)\times(K+2)$ confusion matrices, 5-condition Graph-QA lift, cluster bootstrap CIs ($N<20$ guard), and `RunUsageSummary` Pareto frontiers directly from persisted `episteme_contracts.evaluation` artifacts.
 - [ ] Verify discovery, preview, and validation across the full three-tier benchmark portfolio in §2.1.
-- [ ] Add node and rubric adjudication with reviewer provenance, including node must-link and cannot-link ledger overrides.
+- [x] Add node adjudication with reviewer provenance and must-link/cannot-link ledger overrides.
+- [ ] Add rubric adjudication with reviewer provenance.
 
 The four adapters in §2.1 are each under 400 lines. The legacy worker overlay, simulated robustness sweeps, and heuristic metric adjustments after adjudication still need work before the alignment and scoring criterion can be closed.
 
-The worker-free API serves saved alignment overlays, calibration bins, query retrieval diagnostics, and leaderboard and Pareto results. Report detail retains canonical confusion matrices, Graph-QA metrics, and confidence intervals when present. Tests block `episteme_pipeline`, `episteme_eval`, and Studio's evaluation worker modules. They verify the persisted read paths, RFC 9457 `404` responses for missing canonical diagnostics, and RFC 9457 `501` responses on the covered execution routes. The criterion covering every read and execution route remains open.
+The worker-free API serves saved alignment overlays, calibration bins, query retrieval diagnostics, and leaderboard and Pareto results. Report detail retains canonical confusion matrices, Graph-QA metrics, and confidence intervals when present.
 
 - **Leaderboard and Pareto API verified.** Both standalone and nested `EvaluationReport` artifacts supply the canonical metrics. Report `CostLatencyProfile` values take precedence, with the matching manifest's `RunUsageSummary` and timing filling gaps. Cost, duration, and logical tokens are nullable. Each canonical row lists any unavailable requested objectives and participates in the frontier only when all requested objectives are available. Studio uses metric direction from the contract and the same dominance function as Suite 15. Benchmarks and differing metric domains, units, or directions are evaluated independently. Legacy-only views retain demo defaults. When canonical results are selected, older rows can still appear below them, and only canonical rows participate in the frontier.
 - **Pareto artifact limits.** Suite 15's `ParetoFrontierReport` contains objective coordinates and ranks in memory. The persisted `pareto_frontier` slice projection carries aggregate metrics and frontier run IDs, with no full candidate cohort or objective coordinates for filtered Studio views. Studio derives the requested frontier from the saved metrics and telemetry. Fully serialized placeholder profiles can be indistinguishable from genuinely zero-valued telemetry. A matching run manifest or explicitly saved individual fields resolves that ambiguity.
@@ -84,7 +85,7 @@ The worker-free API serves saved alignment overlays, calibration bins, query ret
 - **Supported execution and verification.** With `[worker]` installed and pipeline execution enabled, Studio can vary CSLS in `global_relations` or `entity_consolidation` for SciERC or structuralist references, and ARC CSLS in `argument_mining` for structuralist references. The Suite 15 SciERC KG factory ends at entity maturation. The structuralist path uses the TheoryNet factory and STNB reference views. Deterministic model ports verified the SciERC global-relations path and the STNB consolidation and argument-mining paths. Each job completed and its saved study was served by GET, with verified upstream fingerprints for both seeds. Blocking worker imports produced the existing RFC 9457 `501 worker-extra-required` response on submission.
 - **Configuration and execution gaps.** Production execution uses environment-derived model settings and built-in pipeline configuration, with the benchmark schema. It needs configured generation and embedding providers and the pipeline's `[local-rerank]` extra for the default cross-encoder. The deterministic runs used test adapters. Production provider access, provider-specific seed behavior, and full corpora remain unverified. Studio has no ablation request fields for custom model or component factories, arbitrary config sweeps, or paired Oracle-Upstream and Compounded inputs. Dedicated argument benchmark execution needs an argument reference wired into Studio's catalog and suite composition. Unsupported or unavailable references and missing corpus files fail the queued job. Historical standalone reports lack the study metadata required for backfill, and the read route requires a known study ID. Independent library runs should supply distinct study and run IDs when sharing stores.
 
-The STNB pilot and bundled demo reports predate the canonical report schema. Calibration and retrieval keep the demo diagnostics for those reports. Component evidence still uses demo data. Node and rubric curation and workbench rendering remain open.
+The STNB pilot and bundled demo reports predate the canonical report schema. Calibration and retrieval keep the demo diagnostics for those reports. Component evidence still uses demo data. Rubric curation and workbench rendering remain open.
 
 ### WP-2A benchmark catalog audit
 
@@ -96,7 +97,7 @@ The worker-free catalog uses the Suite 15 tier identifiers, SciERC schema, STNB 
 | **2 · Graph-QA** | Studio discovers normalized `GraphQABenchmarkReference` resources named `*.graphqa.json` under the catalog data roots. A temporary contract fixture verifies question and answer preview, corpus-regime metadata, and validation of the shared schema and query IDs. | QASPER, MuSiQue, post-cutoff, and counterfactual source splits have no checked-in files or evaluation manifests. The Suite 15 worker loaders normalize the upstream formats and enforce regime-specific leakage controls. Raw-source catalog coverage, publication evidence, and closed-book mask provenance remain open. STNB competency YAML contains retrieval targets and belongs to the STNB catalog path. |
 | **3 · Structuralist STNB** | The checked-in CPM, Festinger–Carlsmith, cognitive dissonance, Freud, and Wundt gold files pass discovery, bounded preview, and structural validation. Studio projects their labels, types, and source anchors and checks acyclicity on specialization edges. It reads both competency-query sidecars using their `gold_target_ids` and previews the CPM retrieval suite. | This check covers gold and query structure. Primary-source span fidelity, full-document evaluation, and the German scholar agreement ceilings are outside the verified catalog paths. The checked-in German metadata records scholar adjudication as pending. |
 
-Manifest listings retain the declared gold path and report local resolution and availability. The catalog resolves manifest gold files within its data directory. Malformed or unsupported validation inputs receive structured issues. The full portfolio and all-route verification criteria remain open.
+Manifest listings retain the declared gold path and report local resolution and availability. The catalog resolves manifest gold files within its data directory. Malformed or unsupported validation inputs receive structured issues. The full portfolio criterion remains open.
 
 #### Re-DocRED and Text2KGBench catalog slice
 
@@ -121,6 +122,32 @@ Manifest listings retain the declared gold path and report local resolution and 
 
 ---
 
+### WP-2A worker-free route matrix
+
+The [isolation test](../../packages/episteme-studio/tests/test_studio_readonly_isolation.py) verifies all 34 method and path pairs registered on the evaluation router in a fresh interpreter. It exercises the real FastAPI routes, `EvaluationService`, local report and catalog readers, curation bridge, and event broker. Temporary files provide run manifests, reports and Markdown, alignment and diagnostic data, ablation artifacts, job descriptors, benchmark definitions, and corpus input. Neo4j is disabled. An autospecced `EvaluationArtifactPort` receives zero calls. An autospecced `EvaluationExecutionPort` exercises optional delegation after the worker-free checks, with worker modules still blocked.
+
+| Behavior | Verified routes relative to `/api/evaluation` |
+| :--- | :--- |
+| Saved reports, Markdown, and exports return `200`. | `GET /reports`, `/reports/{evaluation_id}`, `/reports/{evaluation_id}/markdown`, and `/reports/{evaluation_id}/export` (LaTeX, CSV, JSON-LD). |
+| Diagnostics return `200`. | `GET /ablations/{study_id}` (both study types) and the `graph-overlay`, `adjudication-queue`, `calibration`, `evidence/{component_id}`, `robustness`, and `retrieval-diagnostics` subpaths of `/reports/{evaluation_id}`. |
+| Persisted job status and buffered telemetry return `200`. | `GET /jobs/{job_id}` and `/jobs/{job_id}/stream`. A worker-free SSE connection honors `Last-Event-ID` and closes after replay. A saved job without buffered events returns an empty SSE stream. |
+| Catalog queries and computed reads return `200`. | `GET /benchmarks`, `/benchmarks/{benchmark_id}/preview`, `/manifests`, and `/leaderboard`. `POST /benchmarks/validate` and `/leaderboard` (including Pareto coordinates). |
+| Local writes work without `[worker]` and return `403` in read-only mode. | `POST /benchmarks` returns `201` and the saved file becomes available for preview. `POST /adjudications` returns `200`, publishes the ledger and judgment snapshot, and keeps its fingerprint stable on retry. `GET /adjudications` and the report queue reflect the saved decision. |
+| Node reviews work without `[worker]`. | `POST /adjudications/nodes` returns `200` with a ledger revision or `403` in read-only mode. `GET /adjudications/nodes` returns `200` with persisted reviews. |
+| Worker-required endpoints return RFC 9457 `501 worker-extra-required`. | `POST /run`, `/manifest`, `/compare`, `/dynamics/trajectory`, `/stress-test`, `/reports/{evaluation_id}/adjudicate-and-recalculate`, `/jobs/run`, `/jobs/manifest`, `/jobs/ablation`, and `/jobs/{job_id}/cancel`. The cancellation check uses a saved running job and confirms its status remains unchanged. |
+
+Missing report detail, Markdown, exports, benchmark previews, jobs, and studies return `404`. Missing saved overlay, calibration, retrieval, and robustness diagnostics return `404`, and an unsupported ablation artifact returns `500`. The worker port stub verifies that saved overlays and robustness data take precedence and that missing saved data delegates when a worker is available. Local adjudication leaves agreement unset without a worker and returns the worker port's agreement when present. The worker-enabled backend suite covers live SSE.
+
+Component evidence still returns bundled demo anchors. The matrix verifies that existing response with a known demo component. SSE has an in-memory buffer, so a restarted worker-free process can read persisted job status but has no historical events to replay.
+
+### WP-2A node adjudication slice
+
+`POST /api/evaluation/adjudications/nodes` accepts a batch of entity-pair reviews. Each review supplies `run_id`, two distinct L2 `entity_ids`, `decision` (`must_link` or `cannot_link`), and `adjudicated_by`. It may include a `rationale` and a timezone-aware `adjudicated_at`. A client-supplied `adjudication_id` makes retries idempotent. Reusing that ID for a different review returns `409 node-adjudication-conflict` and leaves the batch uncommitted. `GET /api/evaluation/adjudications/nodes` lists the records with reviewer provenance after restart.
+
+Studio stores pairs in canonical order and exports them alongside edge overrides in the same `EpistemicCurationLedger`. For a pair with opposing decisions, the newest timestamp takes precedence, with the adjudication ID breaking ties. Each review remains in the judgment snapshot with its reviewer and run, and earlier snapshots stay available by fingerprint. The optional worker computes agreement on `node_alignment` judgments for the node route and `edge_alignment` judgments for edge submissions. Rubric adjudication and workbench integration remain open.
+
+---
+
 ## 4. Verification & Testing
 
 - **Read-Plane Isolation & Contract Tests:** `rtk uv run pytest tests/architecture packages/episteme-studio/tests/test_studio_readonly_isolation.py packages/episteme-studio/tests/test_evaluation_backend.py`.
@@ -128,3 +155,5 @@ Manifest listings retain the declared gold path and report local resolution and 
 - **Re-DocRED and Text2KGBench slice.** Architecture and Studio passed with 196 tests and 5 skips. The focused Suite 15 benchmark, Graph-QA, orchestration, evaluation example, and isolation tests passed with 24 tests.
 - **SciFact slice.** Architecture and Studio passed with 197 tests and 5 skips. The focused Suite 15 tests passed with 24 tests.
 - **Arg-Microtexts and AbstRCT slice.** Architecture and Studio passed with 198 tests and 5 skips. The focused Suite 15 tests passed with 24 tests.
+- **Worker-free route matrix.** `rtk uv run pytest tests/architecture packages/episteme-studio/tests` passed with 198 tests and 5 skips. The focused matrix also passed after the final fixture checks.
+- **Node adjudication slice.** Architecture, Studio, and `test_incremental_corpus_and_curation_ledger.py` passed with 209 tests and 5 skips. The isolation matrix verifies both node routes, validation and read-only handling, rejection of conflicting IDs, retry stability, restart persistence, mixed edge/node exports, and agreement delegation by criterion.

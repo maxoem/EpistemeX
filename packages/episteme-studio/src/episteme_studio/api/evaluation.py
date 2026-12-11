@@ -38,6 +38,9 @@ from episteme_studio.domain.evaluation import (
     GroundingEvaluationDetail,
     LeaderboardRequest,
     LeaderboardResponse,
+    NodeAdjudicationItem,
+    NodeAdjudicationRequest,
+    NodeAdjudicationResponse,
     NoiseRobustnessReportDetail,
     RegisterBenchmarkRequest,
     RetrievalDiagnosticsResponse,
@@ -359,6 +362,23 @@ async def list_adjudications(
     return service.list_adjudications()
 
 
+@router.get("/adjudications/nodes", response_model=list[NodeAdjudicationItem])
+async def list_node_adjudications(
+    service: EvaluationService = Depends(get_evaluation_service),
+) -> list[NodeAdjudicationItem]:
+    """List saved entity-pair reviews with reviewer provenance."""
+    return service.list_node_adjudications()
+
+
+@router.post("/adjudications/nodes", response_model=NodeAdjudicationResponse)
+async def record_node_adjudications(
+    request: NodeAdjudicationRequest,
+    service: EvaluationService = Depends(get_evaluation_service),
+) -> NodeAdjudicationResponse:
+    """Record entity-pair reviews and publish a new curation ledger revision."""
+    return service.save_node_adjudications(request)
+
+
 @router.post(
     "/jobs/manifest",
     response_model=EvaluationJobDescriptor,
@@ -493,7 +513,9 @@ async def stream_evaluation_job_telemetry(
     -------
     EventSourceResponse
         Server-Sent Events stream yielding stage and ranking updates.
+        Without a worker, replays buffered events for a saved job and closes.
     """
+    service.prepare_job_stream(job_id, broker)
     last_event_id = request.headers.get("last-event-id")
     since_seq = since
     if last_event_id and last_event_id.isdigit():

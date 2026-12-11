@@ -74,7 +74,7 @@ def adjudicate_and_recalculate(
     )
     if saved.curation_export is not None:
         saved.curation_export.krippendorff_alpha = compute_agreement(
-            ledger.get_judgments(saved.curation_export)
+            ledger.get_judgments(saved.curation_export, criterion="edge_alignment")
         )
 
     # Recalculate metrics in memory

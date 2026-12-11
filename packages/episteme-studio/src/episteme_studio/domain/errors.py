@@ -74,3 +74,9 @@ class InvalidConfigPatchError(StudioDomainError):
     """Raised when a configuration patch contains invalid keys or fails validation."""
 
     status_code: int = 422
+
+
+class NodeAdjudicationConflictError(StudioDomainError):
+    """Raised when an existing node adjudication ID is reused for a new review."""
+
+    status_code: int = 409

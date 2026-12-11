@@ -18,9 +18,11 @@ from episteme_contracts.ablation import AblationArtifact
 logger = logging.getLogger(__name__)
 
 from episteme_studio.api.errors import (
+    EvaluationReportNotFoundException,
     StudioProblemException,
     WorkerExtraRequiredException,
 )
+from episteme_studio.domain.errors import NodeAdjudicationConflictError
 from episteme_studio.domain.evaluation import (
     ActiveLearningExportResponse,
     AdjudicateAndRecalculateRequest,
@@ -50,6 +52,9 @@ from episteme_studio.domain.evaluation import (
     GroundingEvaluationDetail,
     LeaderboardRequest,
     LeaderboardResponse,
+    NodeAdjudicationItem,
+    NodeAdjudicationRequest,
+    NodeAdjudicationResponse,
     NoiseRobustnessReportDetail,
     RegisterBenchmarkRequest,
     RetrievalDiagnosticsResponse,
@@ -361,12 +366,54 @@ class EvaluationService:
         AdjudicationResponse
             Adjudication result summary.
         """
+        self._require_adjudication_writes("/api/evaluation/adjudications")
         saved = self.ledger.save_adjudications(request)
         if saved.curation_export is not None and self.worker is not None:
             saved.curation_export.krippendorff_alpha = self.worker.compute_agreement(
-                self.ledger.get_judgments(saved.curation_export)
+                self.ledger.get_judgments(
+                    saved.curation_export, criterion="edge_alignment"
+                )
             )
         return saved
+
+    def _require_adjudication_writes(self, instance: str) -> None:
+        """Enforce Studio's read-only settings for local curation writes."""
+        if self.settings and self.settings.read_only:
+            raise StudioProblemException(
+                type="read-only-mode",
+                title="Read-Only Mode",
+                status=403,
+                detail="Recording adjudications is disabled on this read-only instance.",
+                instance=instance,
+            )
+
+    def save_node_adjudications(
+        self, request: NodeAdjudicationRequest
+    ) -> NodeAdjudicationResponse:
+        """Publish node reviews and optionally report agreement on node decisions."""
+        instance = "/api/evaluation/adjudications/nodes"
+        self._require_adjudication_writes(instance)
+        try:
+            saved = self.ledger.save_node_adjudications(request)
+        except NodeAdjudicationConflictError as exc:
+            raise StudioProblemException(
+                type="node-adjudication-conflict",
+                title="Node Adjudication Conflict",
+                status=exc.status_code,
+                detail=str(exc),
+                instance=instance,
+            ) from exc
+        if self.worker is not None:
+            saved.curation_export.krippendorff_alpha = self.worker.compute_agreement(
+                self.ledger.get_judgments(
+                    saved.curation_export, criterion="node_alignment"
+                )
+            )
+        return saved
+
+    def list_node_adjudications(self) -> list[NodeAdjudicationItem]:
+        """List the recorded node reviews."""
+        return self.ledger.list_node_adjudications()
 
     def list_adjudications(self) -> list[EdgeAdjudicationItem]:
         """List all previously recorded human review adjudications.
@@ -409,6 +456,19 @@ class EvaluationService:
             except Exception as e:  # noqa: BLE001 baseline
                 logger.warning("Failed to read job file for %s: %s", job_id, e)
         return None
+
+    def prepare_job_stream(self, job_id: str, broker: EventBroker) -> None:
+        """Allow finite telemetry replay for a saved job in a worker-free instance."""
+        if self.worker is not None:
+            return
+        if self.get_job(job_id) is None:
+            raise StudioProblemException(
+                type="evaluation-job-not-found",
+                title="Evaluation Job Not Found",
+                status=404,
+                detail=f"Evaluation job '{job_id}' not found.",
+            )
+        broker.close_run(job_id)
 
     async def start_evaluation_job(
         self,
@@ -1088,7 +1148,10 @@ class EvaluationService:
         tuple of str, str
             (Export content string, MIME media type).
         """
-        return self.reports.export_report(evaluation_id=evaluation_id, format=format)
+        try:
+            return self.reports.export_report(evaluation_id=evaluation_id, format=format)
+        except FileNotFoundError as exc:
+            raise EvaluationReportNotFoundException(evaluation_id) from exc
 
     def get_borderline_decisions(self, run_id: str) -> list[BorderlineDecisionItem]:
         """Retrieve borderline, high-entropy, or divergent decisions for a run.

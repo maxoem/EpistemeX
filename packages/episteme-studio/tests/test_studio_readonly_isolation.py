@@ -156,7 +156,7 @@ def _save_ablation_fixtures(
 
 
 def test_read_plane_without_workers(tmp_path: Path) -> None:
-    """Serve saved runs, schemas, and reports with optional packages blocked.
+    """Verify every evaluation route and the read-plane startup without workers.
 
     Parameters
     ----------
@@ -180,6 +180,9 @@ def test_read_plane_without_workers(tmp_path: Path) -> None:
         config_schema={"type": "object", "properties": {"models": {"type": "object"}}},
     )
     (runs / "offline-run.json").write_text(manifest.model_dump_json(), encoding="utf-8")
+    (runs / "candidate-run.json").write_text(
+        RunManifest(run_id="candidate-run").model_dump_json(), encoding="utf-8"
+    )
     alignment = GraphAlignment(
         alignment_id="offline-alignment",
         run_id="offline-run",
@@ -336,6 +339,7 @@ def test_read_plane_without_workers(tmp_path: Path) -> None:
     (reports / "report_offline-run.json").write_text(
         report.model_dump_json(), encoding="utf-8"
     )
+    (reports / "report_offline-run.md").write_text("# Offline report\n", encoding="utf-8")
     _save_ablation_fixtures(reports, report, manifest.usage_summary)
 
     summary_only = report.model_copy(
@@ -351,27 +355,95 @@ def test_read_plane_without_workers(tmp_path: Path) -> None:
 
     script = (
         _WORKER_IMPORT_GUARD
-        + """
+        + r"""
+import json
+from unittest.mock import create_autospec
+
 from fastapi.testclient import TestClient
+from starlette.routing import Match
 from episteme_contracts.curation import EpistemicCurationLedger
-from episteme_contracts.evaluation import EvaluationJudgment
+from episteme_contracts.evaluation import EvaluationJudgment, EvaluationReport, ProvenanceBinding
 from episteme_contracts.fingerprint import stable_fingerprint
 from episteme_contracts.runs import CANONICAL_FORWARD_STAGES
 from pydantic import TypeAdapter
+from episteme_studio.adapters.evaluation.benchmark_catalog import BenchmarkCatalogReader
+from episteme_studio.api.evaluation import router
 from episteme_studio.app import create_app
+from episteme_studio.domain.evaluation import (
+    EvaluationGraphOverlay, EvaluationJobDescriptor, NoiseRobustnessReportDetail,
+    StressTestRequest,
+)
+from episteme_studio.ports.evaluation import EvaluationExecutionPort
+from episteme_studio.ports.read import EvaluationArtifactPort
 from episteme_studio.settings import StudioSettings
 
 root = Path(sys.argv[1])
-with TestClient(create_app(StudioSettings(
+settings = StudioSettings(
     runs_dir=root / "runs",
     reports_dir=root / "reports",
     artifacts_dir=root / "artifacts",
     execution_enabled=True,
-))) as client:
+    neo4j_url=None,
+    demo_mode=False,
+    read_only=False,
+    token=None,
+)
+catalog_dir = root / "catalog"
+manifest_dir = catalog_dir / "manifests"
+manifest_dir.mkdir(parents=True)
+gold = json.dumps({"@graph": [{"@id": "str:law", "rdfs:label": "Fixture law"}]})
+source = root / "source.md"
+source.write_text("A synthetic reference source.", encoding="utf-8")
+manifest_file = manifest_dir / "offline-reference.yaml"
+manifest_file.write_text(json.dumps({
+    "run_id": "offline-run",
+    "corpus": {"dataset_type": "structuralist", "gold_standard_path": "offline-reference.jsonld"},
+}), encoding="utf-8")
+(catalog_dir / "offline-reference.jsonld").write_text(gold, encoding="utf-8")
+robustness = NoiseRobustnessReportDetail(
+    evaluation_id="offline-report", run_id="offline-run", overall_rdf=0.1,
+    is_resilient=True, baseline_f1=0.8, worst_case_f1=0.7,
+)
+(settings.reports_dir / "robustness_offline-report.json").write_text(
+    robustness.model_dump_json(), encoding="utf-8"
+)
+jobs = root / ".evaluation_jobs"
+jobs.mkdir()
+for job in (
+    EvaluationJobDescriptor(job_id="offline-job", status="completed", report_id="offline-report"),
+    EvaluationJobDescriptor(job_id="uncancelled-job", status="running", request_type="run"),
+):
+    (jobs / f"{job.job_id}.json").write_text(job.model_dump_json(), encoding="utf-8")
+
+app = create_app(settings)
+service = app.state.evaluation_service
+assert service.worker is None
+service.benchmarks = BenchmarkCatalogReader(catalog_dir)
+reader = create_autospec(EvaluationArtifactPort, instance=True, spec_set=True)
+service.reader = reader
+
+covered = set()
+registered = {(method, route.path) for route in router.routes for method in route.methods}
+with TestClient(app, follow_redirects=False) as client:
+    def check(method, path, status=200, **kwargs):
+        response = client.request(method, path, **kwargs)
+        assert response.status_code == status, (method, path, response.text)
+        scope = {"type": "http", "method": method, "path": response.request.url.path}
+        for route in router.routes:
+            if route.matches(scope)[0] == Match.FULL:
+                covered.add((method, route.path))
+                break
+        return response
+
     def get(path):
-        response = client.get(path)
-        assert response.status_code == 200, response.text
-        return response.json()
+        return check("GET", path).json()
+
+    def problem(response, status, kind):
+        assert response.status_code == status, (response.request.url, response.text)
+        assert response.headers["content-type"] == "application/problem+json"
+        payload = response.json()
+        assert payload["type"] == kind and payload["status"] == status
+        assert payload["title"] and payload["detail"]
 
     capabilities = get("/api/capabilities")
     assert not capabilities["execution"]
@@ -395,6 +467,61 @@ with TestClient(create_app(StudioSettings(
     report = next(r for r in get("/api/evaluation/reports") if r["evaluation_id"] == "offline-report")
     assert report["run_ids"] == ["offline-run"]
     report_path = "/api/evaluation/reports/offline-report"
+    markdown = check("GET", report_path + "/markdown")
+    assert markdown.headers["content-type"].startswith("text/plain")
+    assert markdown.text == "# Offline report\n"
+    for format, mime, expected in (
+        ("latex", "text/x-tex", r"\begin{table}"),
+        ("csv", "text/csv", "mrr,0.25"),
+        ("jsonld", "application/ld+json", '"evaluation_id": "offline-report"'),
+    ):
+        exported = check("GET", report_path + "/export", params={"format": format})
+        assert exported.headers["content-type"].startswith(mime)
+        assert expected in exported.text
+    for suffix in ("", "/markdown", "/export"):
+        problem(client.get("/api/evaluation/reports/missing-report" + suffix),
+                404, "evaluation-report-not-found")
+
+    # The current component evidence response is backed by Studio's demo anchors.
+    evidence = get(report_path + "/evidence/str:M_DissF6_RatioLaw")
+    assert evidence["component_id"] == "str:M_DissF6_RatioLaw"
+    assert evidence["reference_anchor"]["doc_id"] == "festinger_carlsmith_1959.md"
+    assert get(report_path + "/robustness") == robustness.model_dump(mode="json")
+    unsaved_report_path = "/api/evaluation/reports/summary-only"
+    problem(client.get(unsaved_report_path + "/robustness"), 404, "robustness-report-not-found")
+
+    benchmarks_path = "/api/evaluation/benchmarks"
+    benchmarks = {row["id"]: row for row in get(benchmarks_path)}
+    assert benchmarks["offline-reference"]["available"]
+    preview = get(benchmarks_path + "/offline-reference/preview?limit=1")
+    assert preview["records"][0]["label_or_text"] == "Fixture law"
+    assert client.get(benchmarks_path + "/missing-benchmark/preview").status_code == 404
+    assert any(row["resolved_gold_path"] == str(catalog_dir / "offline-reference.jsonld")
+               for row in get("/api/evaluation/manifests"))
+    assert check("POST", benchmarks_path + "/validate", json={"content": gold}).json()["is_valid"]
+    registration = {
+        "id": "registered-offline", "name": "Offline registration",
+        "description": "Synthetic benchmark", "gold_standard_jsonld": gold,
+    }
+    registered_benchmark = check("POST", benchmarks_path, 201, json=registration).json()
+    assert registered_benchmark["id"] == "registered-offline"
+    assert (catalog_dir / "registered-offline.jsonld").read_text(encoding="utf-8") == gold
+    assert get(benchmarks_path + "/registered-offline/preview")["total_records"] == 1
+
+    job_path = "/api/evaluation/jobs/offline-job"
+    job = get(job_path)
+    assert job["status"] == "completed" and job["report_id"] == "offline-report"
+    assert client.get("/api/evaluation/jobs/missing-job").status_code == 404
+    problem(client.get("/api/evaluation/jobs/missing-job/stream"), 404, "evaluation-job-not-found")
+    empty_stream = check("GET", job_path + "/stream")
+    assert empty_stream.headers["content-type"].startswith("text/event-stream")
+    assert empty_stream.text == ""
+    for kind in ("evaluation.job.started", "evaluation.job.completed"):
+        app.state.broker.publish("offline-job", {"run_id": "offline-job", "kind": kind})
+    stream = check("GET", job_path + "/stream?since=0", headers={"Last-Event-ID": "1"})
+    assert "id: 2" in stream.text and "evaluation.job.completed" in stream.text
+    assert "evaluation.job.started" not in stream.text
+
     contract_report = get(report_path)["contract_report"]
     assert contract_report["dataset_id"] == "offline-dataset"
     graph_qa = contract_report["slices"][2]
@@ -407,10 +534,9 @@ with TestClient(create_app(StudioSettings(
     assert get("/api/runs/offline-run/evaluation")["evaluation_id"] == "offline-report"
     leaderboard_path = "/api/evaluation/leaderboard"
     assert get(leaderboard_path)["total_runs"] == 2
-    saved_board = client.post(leaderboard_path, json={
+    saved_board = check("POST", leaderboard_path, json={
         "pareto_axes": ["mrr", "cost", "duration", "total_tokens"],
     })
-    assert saved_board.status_code == 200, saved_board.text
     board = saved_board.json()
     assert len(board["pareto_frontier"]) == 1
     point = board["pareto_frontier"][0]
@@ -514,9 +640,9 @@ with TestClient(create_app(StudioSettings(
         "adjudicated_by": "reviewer",
         "run_id": "offline-run",
     }]}
-    response = client.post("/api/evaluation/adjudications", json=body)
-    assert response.status_code == 200, response.text
+    response = check("POST", "/api/evaluation/adjudications", json=body)
     revision = response.json()["curation_export"]
+    assert revision["krippendorff_alpha"] is None
     ledger = EpistemicCurationLedger.model_validate_json(Path(revision["ledger_path"]).read_bytes())
     assert ledger.get_relation_override("q", "z").relation_type == "REJECTED"
     assert revision["curation_ledger_fingerprint"] == stable_fingerprint(ledger.model_dump(mode="json"))
@@ -532,30 +658,157 @@ with TestClient(create_app(StudioSettings(
     assert reviewed[0]["candidate_id"] == candidate["candidate_id"]
     assert get("/api/evaluation/adjudications")[0]["adjudication_id"] == "offline-review"
 
-    for path, body in (
+    nodes_path = "/api/evaluation/adjudications/nodes"
+    assert get(nodes_path) == []
+    node_review = {
+        "adjudication_id": "node-review", "run_id": "offline-run", "entity_ids": ["q", "p"],
+        "decision": "must_link", "adjudicated_by": "node-reviewer", "rationale": "Same entity",
+    }
+    for invalid in (
+        dict(node_review, entity_ids=["p", " p "]),
+        dict(node_review, entity_ids=["p", " "]),
+        dict(node_review, adjudicated_by=" "),
+        dict(node_review, decision="true_positive"),
+    ):
+        assert client.post(nodes_path, json={"items": [invalid]}).status_code == 422
+    assert get(nodes_path) == []
+    node_request = {"items": [
+        node_review,
+        dict(node_review, adjudication_id="second-link", entity_ids=["z", "y"]),
+        dict(node_review, adjudication_id="different-entities", entity_ids=["q", "x"],
+             decision="cannot_link", rationale="Different entities"),
+    ]}
+    saved_nodes = check("POST", nodes_path, json=node_request).json()
+    assert saved_nodes["adjudicated_count"] == 3
+    assert saved_nodes["stored_items"][0]["entity_ids"] == ["p", "q"]
+    assert get(nodes_path) == saved_nodes["stored_items"]
+    node_revision = saved_nodes["curation_export"]
+    assert node_revision["krippendorff_alpha"] is None
+    node_ledger_path = Path(node_revision["ledger_path"])
+    node_ledger_data = json.loads(node_ledger_path.read_bytes())
+    assert node_ledger_data["must_link_entities"] == [["p", "q"], ["y", "z"]]
+    assert node_ledger_data["cannot_link_entities"] == [["q", "x"]]
+    assert node_revision["curation_ledger_fingerprint"] == stable_fingerprint(node_ledger_data)
+    node_ledger = EpistemicCurationLedger.model_validate(node_ledger_data)
+    assert node_ledger.is_must_link("q", "p") and node_ledger.is_cannot_link("x", "q")
+    assert node_ledger.get_relation_override("q", "z").relation_type == "REJECTED"
+    retry_node = dict(node_review, entity_ids=["p", "q"])
+    assert check("POST", nodes_path, json={"items": [retry_node]}).json()["curation_export"] == node_revision
+    conflicting_batch = {"items": [
+        dict(node_review, adjudication_id="uncommitted-review"),
+        dict(node_review, adjudicated_by="different-reviewer"),
+    ]}
+    problem(client.post(nodes_path, json=conflicting_batch), 409, "node-adjudication-conflict")
+    assert get(nodes_path) == saved_nodes["stored_items"]
+
+    comparison_report = EvaluationReport(
+        evaluation_id="candidate-report", dataset_id="offline-dataset",
+        provenance=ProvenanceBinding(run_id="candidate-run"),
+    )
+    (settings.reports_dir / "report_candidate-run.json").write_text(
+        comparison_report.model_dump_json(), encoding="utf-8",
+    )
+    run_request = {"run_id": "offline-run", "benchmark_id": "offline-reference"}
+    manifest_request = {"manifest_path": str(manifest_file)}
+    snapshot = {"core_axioms": {"str:law": "Synthetic law"}, "auxiliary_hypotheses": [], "anomalies": []}
+    trajectory_request = {"snapshots": [
+        dict(snapshot, empirical_content=["observation-1"]),
+        dict(snapshot, empirical_content=["observation-1", "observation-2"]),
+    ]}
+    for path, payload in (
         ("/api/runs", {}),
         ("/api/runs/offline-run/cancel", {}),
         ("/api/config/invalidation-preview", {}),
-        ("/api/evaluation/run", {"run_id": "offline-run"}),
-        ("/api/evaluation/manifest", {"manifest_path": "unused.yaml"}),
-        ("/api/evaluation/stress-test", {"run_id": "offline-run"}),
-        ("/api/evaluation/reports/offline-report/adjudicate-and-recalculate", {"items": []}),
-        ("/api/evaluation/jobs/run", {"run_id": "offline-run"}),
+        ("/api/evaluation/run", run_request),
+        ("/api/evaluation/manifest", manifest_request),
+        ("/api/evaluation/compare", {"run_id_a": "offline-run", "run_id_b": "candidate-run"}),
+        ("/api/evaluation/dynamics/trajectory", trajectory_request),
+        ("/api/evaluation/stress-test", run_request),
+        (report_path + "/adjudicate-and-recalculate", body),
+        ("/api/evaluation/jobs/run", run_request),
+        ("/api/evaluation/jobs/manifest", manifest_request),
         ("/api/evaluation/jobs/ablation", {
             "stage_key": "global_relations",
-            "benchmark_id": "stnb_cpm_pilot",
-            "source_paths": ["unused.md"],
+            "benchmark_id": "offline-reference",
+            "source_paths": [str(source)],
             "variants": [
                 {"name": "enabled", "use_csls": True},
                 {"name": "disabled", "use_csls": False},
             ],
         }),
-        ("/api/evaluation/jobs/offline-job/cancel", {}),
+        ("/api/evaluation/jobs/uncancelled-job/cancel", {}),
     ):
-        response = client.post(path, json=body)
-        assert response.status_code == 501, (path, response.text)
-        assert response.headers["content-type"] == "application/problem+json"
-        assert response.json()["type"] == "worker-extra-required"
+        problem(check("POST", path, 501, json=payload), 501, "worker-extra-required")
+    assert get("/api/evaluation/jobs/uncancelled-job")["status"] == "running"
+    assert reader.mock_calls == []
+    assert covered == registered, {"unverified": registered - covered}
+
+    # Optional execution is represented only by its port; the service still chooses the mode.
+    worker = create_autospec(EvaluationExecutionPort, instance=True, spec_set=True)
+    service.worker = worker
+    assert get(overlay_path) == overlay
+    assert get(report_path + "/robustness") == robustness.model_dump(mode="json")
+    assert worker.mock_calls == []
+    worker.build_graph_overlay.return_value = EvaluationGraphOverlay(
+        evaluation_id="summary-only", run_id="offline-run",
+    )
+    assert get(unsaved_report_path + "/graph-overlay")["run_id"] == "offline-run"
+    worker.build_graph_overlay.assert_called_once_with("summary-only", True, None)
+    worker.execute_stress_test.return_value = robustness.model_copy(
+        update={"evaluation_id": "summary-only"}
+    )
+    assert get(unsaved_report_path + "/robustness")["evaluation_id"] == "summary-only"
+    worker.execute_stress_test.assert_called_once_with(StressTestRequest(run_id="summary-only"))
+
+    overlapping = {"items": [dict(body["items"][0],
+        adjudication_id="overlapping-review", adjudicated_by="second-reviewer")]}
+    worker.compute_agreement.return_value = 0.75
+    reviewed = check("POST", "/api/evaluation/adjudications", json=overlapping).json()
+    assert reviewed["curation_export"]["krippendorff_alpha"] == 0.75
+    worker.compute_agreement.assert_called_once()
+    assert {judgment.reviewer_id for judgment in worker.compute_agreement.call_args.args[0]} == {
+        "reviewer", "second-reviewer",
+    }
+
+    conflict = dict(node_review, adjudication_id="conflicting-review", adjudicated_by="another-node-reviewer",
+                    decision="cannot_link", rationale="Different referents")
+    worker.compute_agreement.reset_mock()
+    worker.compute_agreement.return_value = 0.25
+    revised_nodes = check("POST", nodes_path, json={"items": [conflict]}).json()
+    revised_export = revised_nodes["curation_export"]
+    assert revised_export["krippendorff_alpha"] == 0.25
+    worker.compute_agreement.assert_called_once()
+    node_judgments = worker.compute_agreement.call_args.args[0]
+    assert {judgment.criterion for judgment in node_judgments} == {"node_alignment"}
+    pair_ref = stable_fingerprint(["offline-run", ["p", "q"]])
+    pair_judgments = [judgment for judgment in node_judgments if judgment.artifact_ref == pair_ref]
+    assert [(j.level, j.reviewer_id, j.notes, j.run_id) for j in pair_judgments] == [
+        ("must_link", "node-reviewer", "Same entity", "offline-run"),
+        ("cannot_link", "another-node-reviewer", "Different referents", "offline-run"),
+    ]
+    revised_ledger = EpistemicCurationLedger.model_validate_json(Path(revised_export["ledger_path"]).read_bytes())
+    assert revised_ledger.is_cannot_link("p", "q") and not revised_ledger.is_must_link("p", "q")
+    assert revised_ledger.is_must_link("z", "y")
+    assert revised_ledger.get_relation_override("q", "z").relation_type == "REJECTED"
+    assert revised_export["curation_ledger_fingerprint"] != node_revision["curation_ledger_fingerprint"]
+    assert json.loads(node_ledger_path.read_bytes()) == node_ledger_data
+
+    service.worker = None
+    settings.read_only = True
+    denied_benchmark = dict(registration, id="denied-offline")
+    denied_review = {"items": [dict(body["items"][0], adjudication_id="denied-review")]}
+    problem(client.post(benchmarks_path, json=denied_benchmark), 403, "read-only-mode")
+    problem(client.post("/api/evaluation/adjudications", json=denied_review), 403, "read-only-mode")
+    denied_node = dict(node_review, adjudication_id="denied-node-review")
+    problem(client.post(nodes_path, json={"items": [denied_node]}), 403, "read-only-mode")
+    assert get(nodes_path) == revised_nodes["stored_items"]
+    assert not (catalog_dir / "denied-offline.jsonld").exists()
+    assert {item["adjudication_id"] for item in get("/api/evaluation/adjudications")} == {
+        "offline-review", "overlapping-review",
+    }
+
+with TestClient(create_app(settings)) as reopened:
+    assert reopened.get(nodes_path).json() == revised_nodes["stored_items"]
 
 assert not blocked.intersection(sys.modules)
 """

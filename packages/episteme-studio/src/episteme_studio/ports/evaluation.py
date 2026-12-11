@@ -29,6 +29,9 @@ from episteme_studio.domain.evaluation import (
     GroundingEvaluationDetail,
     LeaderboardRequest,
     LeaderboardResponse,
+    NodeAdjudicationItem,
+    NodeAdjudicationRequest,
+    NodeAdjudicationResponse,
     NoiseRobustnessReportDetail,
     RegisterBenchmarkRequest,
     RetrievalDiagnosticsResponse,
@@ -164,10 +167,20 @@ class CurationLedgerPort(Protocol):
         """Retrieve all registered human-in-the-loop edge review adjudications."""
         ...
 
+    def save_node_adjudications(
+        self, request: NodeAdjudicationRequest
+    ) -> NodeAdjudicationResponse:
+        """Persist node reviews and publish the resulting curation revision."""
+        ...
+
+    def list_node_adjudications(self) -> list[NodeAdjudicationItem]:
+        """Retrieve persisted node reviews."""
+        ...
+
     def get_judgments(
-        self, revision: EvaluationCurationExport
+        self, revision: EvaluationCurationExport, *, criterion: str | None = None
     ) -> list[EvaluationJudgment]:
-        """Read canonical judgments for a published curation revision."""
+        """Read canonical judgments for a revision, optionally by criterion."""
         ...
 
 
