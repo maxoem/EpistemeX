@@ -4,7 +4,11 @@ from __future__ import annotations
 
 import json
 import logging
+from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
+
+from episteme_contracts.evaluation import EvaluationReport
 
 from episteme_studio.domain.evaluation import (
     CalibrationReportDetail,
@@ -36,6 +40,7 @@ from episteme_studio.adapters.evaluation.retrieval_diagnostics import (
     get_retrieval_diagnostics,
     project_saved_retrieval,
 )
+from episteme_studio.ports.read import CatalogIndexPort
 
 
 class EvaluationReportReader:
@@ -45,10 +50,12 @@ class EvaluationReportReader:
         self,
         reports_dir: Path | str = "evaluation/reports",
         include_fixtures: bool = False,
+        catalog: CatalogIndexPort | None = None,
     ) -> None:
         """Bind the reports directory and optional demo report source."""
         self.reports_dir = Path(reports_dir)
         self.include_fixtures = include_fixtures
+        self.catalog = catalog
 
     def _resolve_search_reports_dirs(self) -> list[Path]:
         """Resolve all candidate directories hosting evaluation reports."""
@@ -85,14 +92,23 @@ class EvaluationReportReader:
         list of EvaluationReportSummary
             Summaries sorted by generation timestamp (newest first).
         """
-        search_dirs = self._resolve_search_reports_dirs()
-        if not search_dirs:
-            return []
+        return [
+            summary
+            for summary, _ in self._iter_report_summaries(
+                run_id=run_id, outcome=outcome
+            )
+        ]
 
-        summaries: list[EvaluationReportSummary] = []
+    def _iter_report_summaries(
+        self,
+        *,
+        run_id: str | None = None,
+        outcome: str | None = None,
+    ) -> Iterator[tuple[EvaluationReportSummary, dict[str, Any]]]:
+        """Scan report JSON in catalog precedence order, deduplicated by ID."""
         seen_eval_ids: set[str] = set()
 
-        for s_dir in search_dirs:
+        for s_dir in self._resolve_search_reports_dirs():
             for p in sorted(
                 s_dir.glob("report_*.json"),
                 key=lambda f: f.stat().st_mtime,
@@ -104,18 +120,15 @@ class EvaluationReportReader:
                     summary = map_json_to_summary(data, p)
                     if summary.evaluation_id in seen_eval_ids:
                         continue
-
                     if run_id and run_id not in summary.run_ids:
                         continue
                     if outcome and summary.outcome.value.lower() != outcome.lower():
                         continue
 
                     seen_eval_ids.add(summary.evaluation_id)
-                    summaries.append(summary)
+                    yield summary, data
                 except Exception as e:  # noqa: BLE001 baseline
                     logger.debug("Error reading report JSON %s: %s", p, e)
-
-        return summaries
 
     def get_report(self, evaluation_id: str) -> EvaluationReportDetail | None:
         """Load and parse the complete detailed report for an evaluation ID.
@@ -266,8 +279,26 @@ class EvaluationReportReader:
         return get_retrieval_diagnostics(evaluation_id, failed_only, limit)
 
     def compute_leaderboard(self, request: LeaderboardRequest) -> LeaderboardResponse:
-        """Project the saved report summaries onto the leaderboard."""
-        return compute_leaderboard(self.list_reports(), request)
+        """Project legacy summaries and canonical report contracts onto the leaderboard."""
+        reports: list[tuple[EvaluationReportSummary, EvaluationReport | None]] = []
+        for summary, data in self._iter_report_summaries():
+            if "provenance" in data and "dataset_id" in data:
+                contract = data
+            else:
+                contract = data.get("contract_report")
+            try:
+                report = (
+                    EvaluationReport.model_validate(contract)
+                    if contract is not None
+                    else None
+                )
+            except ValueError:
+                logger.warning(
+                    "Ignoring invalid report contract for %s", summary.evaluation_id
+                )
+                continue
+            reports.append((summary, report))
+        return compute_leaderboard(reports, request, self.catalog)
 
     def export_report(
         self, evaluation_id: str, format: str = "latex"

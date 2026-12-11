@@ -36,7 +36,13 @@ def test_read_plane_without_workers(tmp_path: Path) -> None:
     reports.mkdir()
     manifest = RunManifest(
         run_id="offline-run",
-        usage_summary=RunUsageSummary(billed_prompt_tokens=12),
+        usage_summary=RunUsageSummary(
+            billed_prompt_tokens=12,
+            prompt_tokens=12,
+            completion_tokens=3,
+            estimated_total_cost_usd=0.02,
+            stage_latencies_seconds={"grounding": 3.0},
+        ),
         config_snapshot={"models": {"llm_api_key": "private"}},
         config_schema={"type": "object", "properties": {"models": {"type": "object"}}},
     )
@@ -282,6 +288,19 @@ with TestClient(create_app(StudioSettings(
     assert graph_qa["metrics"][0]["sample_size"] == 12
     assert graph_qa["metrics"][0]["ci"]["low_power"]
     assert get("/api/runs/offline-run/evaluation")["evaluation_id"] == "offline-report"
+    leaderboard_path = "/api/evaluation/leaderboard"
+    assert get(leaderboard_path)["total_runs"] == 2
+    saved_board = client.post(leaderboard_path, json={
+        "pareto_axes": ["mrr", "cost", "duration", "total_tokens"],
+    })
+    assert saved_board.status_code == 200, saved_board.text
+    board = saved_board.json()
+    assert len(board["pareto_frontier"]) == 1
+    point = board["pareto_frontier"][0]
+    assert point["evaluation_id"] == "offline-report"
+    assert point["coordinates"] == {"mrr": 0.25, "cost": 0.02, "duration": 3.0, "total_tokens": 15}
+    for row in board["entries"]:
+        assert row["pareto_missing_axes"] == ([] if row["is_pareto_optimal"] else ["mrr"])
     calibration = get(report_path + "/calibration")
     assert calibration["expected_calibration_error"] == 0.14
     assert calibration["brier_score"] == 0.19

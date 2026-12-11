@@ -107,6 +107,7 @@ def compose_services(app: FastAPI, settings: StudioSettings) -> None:
     evaluation_reader = EvaluationReportReader(
         reports_dir=settings.reports_dir,
         include_fixtures=settings.demo_mode,
+        catalog=reader,
     )
     benchmarks = BenchmarkCatalogReader()
     ledger = EvaluationCurationBridge(settings.reports_dir)

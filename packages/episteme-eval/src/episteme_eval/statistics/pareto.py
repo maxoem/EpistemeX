@@ -15,6 +15,7 @@ from episteme_contracts.evaluation import (
     EvaluationSliceResult,
     MetricValue,
 )
+from epistemetrics.pareto import pareto_dominates
 from pydantic import BaseModel, ConfigDict, Field
 
 from episteme_eval.evaluators._metrics import evaluator_fp, make_metric
@@ -105,15 +106,6 @@ def _minimization_vector(
             float(point.peak_memory_mb) if point.peak_memory_mb is not None else 0.0
         )
     return tuple(coords)
-
-
-def _dominates(
-    vec_a: Sequence[float], vec_b: Sequence[float], eps: float = 1e-12
-) -> bool:
-    """Return ``True`` when ``vec_a`` Pareto-dominates ``vec_b`` (minimization)."""
-    no_worse = all(a <= b + eps for a, b in zip(vec_a, vec_b, strict=True))
-    strictly_better = any(a < b - eps for a, b in zip(vec_a, vec_b, strict=True))
-    return no_worse and strictly_better
 
 
 def _compute_normalized_2d_hypervolume(
@@ -250,7 +242,7 @@ class ParetoEfficiencyEvaluator:
             for j in range(len(points)):
                 if i == j:
                     continue
-                if _dominates(vecs[j], vecs[i]):
+                if pareto_dominates(vecs[j], vecs[i]):
                     dominators[i].append(points[j].run_id)
 
         # Iterative front peeling (rank 1 = non-dominated frontier)
@@ -261,7 +253,9 @@ class ParetoEfficiencyEvaluator:
             front = [
                 i
                 for i in sorted(remaining)
-                if not any(_dominates(vecs[j], vecs[i]) for j in remaining if j != i)
+                if not any(
+                    pareto_dominates(vecs[j], vecs[i]) for j in remaining if j != i
+                )
             ]
             for idx in front:
                 ranks[idx] = current_rank

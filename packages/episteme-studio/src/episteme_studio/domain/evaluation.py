@@ -1504,6 +1504,10 @@ class LeaderboardEntry(BaseModel):
         Estimated token/API compute cost in USD.
     duration_seconds : float or None, optional
         Execution latency in seconds.
+    total_tokens : int or None, optional
+        Logical prompt and completion tokens, including cached usage.
+    pareto_missing_axes : list of str, optional
+        Requested objectives missing from the saved report and usage telemetry.
     is_pareto_optimal : bool, default False
         Whether this run resides on the non-dominated Pareto frontier.
     """
@@ -1518,6 +1522,8 @@ class LeaderboardEntry(BaseModel):
     metrics: dict[str, float] = Field(default_factory=dict)
     total_cost_usd: float | None = None
     duration_seconds: float | None = None
+    total_tokens: int | None = None
+    pareto_missing_axes: list[str] = Field(default_factory=list)
     is_pareto_optimal: bool = False
 
 
@@ -1528,6 +1534,8 @@ class ParetoFrontierPoint(BaseModel):
     ----------
     run_id : str
         Run identifier.
+    evaluation_id : str or None, optional
+        Saved report identifier, distinguishing repeat evaluations of the same run.
     coordinates : dict of str to float
         Objective metric coordinates (e.g. {'f1': 0.90, 'cost': 0.12}).
     dominated_by : list of str
@@ -1535,6 +1543,7 @@ class ParetoFrontierPoint(BaseModel):
     """
 
     run_id: str
+    evaluation_id: str | None = None
     coordinates: dict[str, float]
     dominated_by: list[str] = Field(default_factory=list)
 
