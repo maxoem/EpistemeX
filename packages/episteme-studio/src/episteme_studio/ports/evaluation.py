@@ -5,6 +5,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any, Protocol
 
+from episteme_contracts.evaluation import EvaluationJudgment, EvaluationReport
+
 from episteme_studio.domain.evaluation import (
     AdjudicateAndRecalculateRequest,
     AdjudicateAndRecalculateResponse,
@@ -19,6 +21,7 @@ from episteme_studio.domain.evaluation import (
     DynamicsTrajectoryRequest,
     DynamicsTrajectoryResponse,
     EdgeAdjudicationItem,
+    EvaluationCurationExport,
     EvaluationGraphOverlay,
     EvaluationReportDetail,
     EvaluationReportSummary,
@@ -34,7 +37,7 @@ from episteme_studio.ports.read import EvaluationArtifactPort
 
 
 class EvaluationReadPort(Protocol):
-    """Read persisted reports and benchmark catalog entries."""
+    """Read and project persisted evaluation reports."""
 
     def list_reports(
         self,
@@ -48,28 +51,13 @@ class EvaluationReadPort(Protocol):
         """Load and parse the complete detailed report for an evaluation ID."""
         ...
 
-    def discover_benchmarks(self) -> list[BenchmarkDescriptor]:
-        """Discover registered gold-standard benchmarks available on filesystem."""
-        ...
-
-    def get_benchmark_preview(
-        self, benchmark_id: str, limit: int = 50
-    ) -> BenchmarkPreviewResponse:
-        """Fetch tabular preview records for a benchmark in Hugging Face style."""
-        ...
-
-    def discover_manifests(self) -> list[dict[str, Any]]:
-        """Discover existing evaluation YAML manifests."""
-        ...
-
-    def get_adjudication_queue(
+    def build_graph_overlay(
         self,
         evaluation_id: str,
-        status: str = "pending",
-        min_sim: float = 0.75,
-        max_sim: float = 0.95,
-    ) -> AdjudicationQueueResponse:
-        """Retrieve candidate edge alignments in uncertainty band for human review."""
+        include_ghosts: bool = True,
+        filter_status: str | None = None,
+    ) -> EvaluationGraphOverlay | None:
+        """Project a saved alignment when its graph topology is available."""
         ...
 
     def get_calibration_report(
@@ -111,6 +99,30 @@ class EvaluationReadPort(Protocol):
         """Expose per-query competency question ranking breakdowns and retrieval failures."""
         ...
 
+    def export_report(
+        self, evaluation_id: str, format: str = "latex"
+    ) -> tuple[str, str]:
+        """Export publication-ready LaTeX tables, CSV summaries, or JSON-LD graph bundles."""
+        ...
+
+
+class BenchmarkCatalogPort(Protocol):
+    """Read and register local benchmark files and manifests."""
+
+    def discover_benchmarks(self) -> list[BenchmarkDescriptor]:
+        """Discover registered gold-standard benchmarks available on filesystem."""
+        ...
+
+    def get_benchmark_preview(
+        self, benchmark_id: str, limit: int = 50
+    ) -> BenchmarkPreviewResponse:
+        """Fetch tabular preview records for a benchmark in Hugging Face style."""
+        ...
+
+    def discover_manifests(self) -> list[dict[str, Any]]:
+        """Discover existing evaluation YAML manifests."""
+        ...
+
     def validate_benchmark(self, raw_content: str) -> BenchmarkValidationResult:
         """Pre-flight lint and validate benchmark dataset structure, uniqueness, and DAG acyclicity."""
         ...
@@ -121,15 +133,20 @@ class EvaluationReadPort(Protocol):
         """Register a new gold-standard benchmark in the filesystem catalog."""
         ...
 
-    def export_report(
-        self, evaluation_id: str, format: str = "latex"
-    ) -> tuple[str, str]:
-        """Export publication-ready LaTeX tables, CSV summaries, or JSON-LD graph bundles."""
-        ...
-
 
 class CurationLedgerPort(Protocol):
     """Read and write curation records."""
+
+    def get_adjudication_queue(
+        self,
+        evaluation_id: str,
+        status: str = "pending",
+        min_sim: float = 0.75,
+        max_sim: float = 0.95,
+        report: EvaluationReport | None = None,
+    ) -> AdjudicationQueueResponse:
+        """Retrieve candidate edge alignments in uncertainty band for human review."""
+        ...
 
     def save_adjudications(self, request: AdjudicationRequest) -> AdjudicationResponse:
         """Record human review adjudications and optionally export curated gold dataset."""
@@ -139,9 +156,19 @@ class CurationLedgerPort(Protocol):
         """Retrieve all registered human-in-the-loop edge review adjudications."""
         ...
 
+    def get_judgments(
+        self, revision: EvaluationCurationExport
+    ) -> list[EvaluationJudgment]:
+        """Read canonical judgments for a published curation revision."""
+        ...
+
 
 class EvaluationExecutionPort(Protocol):
     """Execute evaluation, comparison, and robustness jobs."""
+
+    def compute_agreement(self, judgments: list[EvaluationJudgment]) -> float | None:
+        """Compute inter-reviewer agreement when judgments overlap."""
+        ...
 
     def describe_registry(self) -> dict[str, Any]:
         """Return benchmark, baseline, and evaluator descriptors."""

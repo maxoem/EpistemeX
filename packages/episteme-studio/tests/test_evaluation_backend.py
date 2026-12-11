@@ -15,7 +15,10 @@ from pathlib import Path
 
 import pytest
 from episteme_studio.adapters.artifact_reader import ArtifactReader
+from episteme_studio.adapters.evaluation.benchmark_catalog import BenchmarkCatalogReader
+from episteme_studio.adapters.evaluation.curation_bridge import EvaluationCurationBridge
 from episteme_studio.adapters.evaluation.job_worker import EvaluationWorker
+from episteme_studio.adapters.evaluation.report_reader import EvaluationReportReader
 from episteme_studio.app import create_app
 from episteme_studio.domain.evaluation import (
     ComparativeMetricDelta,
@@ -89,14 +92,26 @@ class TestEvaluationDomainModels:
         assert detail.comparative_deltas[0].winner == "Pipeline"
 
 
+def make_evaluation_worker(reports_dir: Path) -> EvaluationWorker:
+    """Bind an evaluation worker to an isolated reports directory."""
+    benchmarks = BenchmarkCatalogReader()
+    return EvaluationWorker(
+        reports=EvaluationReportReader(reports_dir),
+        benchmarks=benchmarks,
+        ledger=EvaluationCurationBridge(reports_dir),
+        reports_dir=reports_dir,
+        eval_data_dir=benchmarks.eval_data_dir,
+    )
+
+
 class TestEvaluationAdapter:
     """Test suite for EvaluationAdapter bridging pipeline evaluation to studio."""
 
     def test_discover_benchmarks_and_manifests(self):
         """Verify adapter discovers built-in benchmarks and declarative manifests."""
-        adapter = EvaluationWorker()
-        benchmarks = adapter.discover_benchmarks()
-        manifests = adapter.discover_manifests()
+        catalog = BenchmarkCatalogReader()
+        benchmarks = catalog.discover_benchmarks()
+        manifests = catalog.discover_manifests()
 
         assert len(benchmarks) >= 1
         stnb_bm = next((b for b in benchmarks if b.id == "stnb_cpm_pilot"), None)
@@ -141,7 +156,7 @@ class TestEvaluationAdapter:
         json_file.write_text(json.dumps(report_data), encoding="utf-8")
         md_file.write_text(report_data["summary"], encoding="utf-8")
 
-        adapter = EvaluationWorker(reports_dir=reports_dir)
+        adapter = EvaluationReportReader(reports_dir=reports_dir)
         reports = adapter.list_reports()
         assert len(reports) == 1
         assert reports[0].evaluation_id == "eval_mock_run_01"
@@ -274,7 +289,7 @@ class TestEvaluationAdapter:
         (runs_dir / f"{run_id}.json").write_text(json.dumps(manifest), encoding="utf-8")
 
         reader = ArtifactReader(runs_dir=runs_dir, artifacts_dir=artifacts_dir)
-        adapter = EvaluationWorker(reports_dir=tmp_path / "reports")
+        adapter = make_evaluation_worker(tmp_path / "reports")
 
         detail = await adapter.evaluate_run(
             run_id=run_id,
@@ -776,6 +791,28 @@ class TestEvaluationAPI:
         assert decisions["adj_test_01"] == "true_positive"
         assert decisions["adj_test_02"] == "schema_alias"
         assert decisions["adj_test_03"] == "false_positive"
+
+    def test_adjudication_agreement_uses_overlapping_reviewers(
+        self, client: TestClient
+    ) -> None:
+        """Report agreement for reviewers rating the same edge decisions."""
+        items = [
+            {
+                "adjudication_id": f"{target}-{reviewer}",
+                "predicted_edge": {
+                    "source": "a",
+                    "predicate": "SUPPORTS",
+                    "target": target,
+                },
+                "decision": decision,
+                "adjudicated_by": reviewer,
+            }
+            for target, decision in (("b", "true_positive"), ("c", "false_positive"))
+            for reviewer in ("alice", "bob")
+        ]
+        response = client.post("/api/evaluation/adjudications", json={"items": items})
+        assert response.status_code == 200, response.text
+        assert response.json()["curation_export"]["krippendorff_alpha"] == 1.0
 
     def test_adjudication_export_curated_gold_standard(
         self, client: TestClient, tmp_path: Path
@@ -1798,15 +1835,22 @@ class TestEvaluationAdapterCutoverGuards:
             encoding="utf-8",
         )
 
-        adapter = EvaluationWorker(reports_dir=reports_dir, include_fixtures=False)
+        adapter = make_evaluation_worker(reports_dir)
         reader = ArtifactReader(runs_dir=runs_dir, artifacts_dir=artifacts_dir)
         detail = await adapter.evaluate_run(
             run_id=run_id,
             reader=reader,
             gold_standard_path=str(gold_path),
             strategy="kg",
-            persist=False,
+            persist=True,
         )
+        saved = EvaluationReportReader(reports_dir).get_report(run_id)
+        assert saved is not None and saved.contract_report is not None
+        assert saved.contract_report.alignments[0].run_id == run_id
+        overlay = EvaluationReportReader(reports_dir).build_graph_overlay(run_id)
+        assert overlay is not None
+        assert overlay.summary_counts["fn_edges"] == 1
+        assert overlay.summary_counts["fp_edges"] == 1
         assert detail.key_metrics["t_f1"] == pytest.approx(0.0)
         assert detail.key_metrics["spurious_error_rate"] == pytest.approx(1.0)
 
@@ -1841,7 +1885,7 @@ class TestEvaluationAdapterCutoverGuards:
             encoding="utf-8",
         )
 
-        adapter = EvaluationWorker(reports_dir=reports_dir, include_fixtures=False)
+        adapter = make_evaluation_worker(reports_dir)
         reader = ArtifactReader(runs_dir=runs_dir, artifacts_dir=artifacts_dir)
 
         detail = await adapter.evaluate_run(
@@ -1874,7 +1918,7 @@ class TestEvaluationAdapterCutoverGuards:
     ):
         """Verify evaluate_manifest never silently falls back or self-evaluates gold."""
         reports_dir = tmp_path / "reports"
-        adapter = EvaluationWorker(reports_dir=reports_dir, include_fixtures=False)
+        adapter = make_evaluation_worker(reports_dir)
 
         missing_gold_manifest = tmp_path / "missing_gold.yaml"
         missing_gold_manifest.write_text(

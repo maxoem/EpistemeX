@@ -1,0 +1,270 @@
+"""Read saved evaluation reports and attached contracts."""
+
+from __future__ import annotations
+
+import json
+import logging
+from pathlib import Path
+
+from episteme_studio.domain.evaluation import (
+    CalibrationReportDetail,
+    EvaluationGraphOverlay,
+    EvaluationReportDetail,
+    EvaluationReportSummary,
+    GroundingEvaluationDetail,
+    LeaderboardRequest,
+    LeaderboardResponse,
+    NoiseRobustnessReportDetail,
+    RetrievalDiagnosticsResponse,
+)
+
+logger = logging.getLogger(__name__)
+
+
+from episteme_studio.adapters.evaluation.calibration_diagnostics import (
+    get_calibration_report,
+)
+from episteme_studio.adapters.evaluation.evidence_diagnostics import get_evidence_detail
+from episteme_studio.adapters.evaluation.graph_overlay import build_persisted_overlay
+from episteme_studio.adapters.evaluation.report_export import export_report
+from episteme_studio.adapters.evaluation.report_leaderboard import compute_leaderboard
+from episteme_studio.adapters.evaluation.report_projection import (
+    map_json_to_detail,
+    map_json_to_summary,
+)
+from episteme_studio.adapters.evaluation.retrieval_diagnostics import (
+    get_retrieval_diagnostics,
+)
+
+
+class EvaluationReportReader:
+    """Read file-backed evaluation reports and robustness results."""
+
+    def __init__(
+        self,
+        reports_dir: Path | str = "evaluation/reports",
+        include_fixtures: bool = False,
+    ) -> None:
+        """Bind the reports directory and optional demo report source."""
+        self.reports_dir = Path(reports_dir)
+        self.include_fixtures = include_fixtures
+
+    def _resolve_search_reports_dirs(self) -> list[Path]:
+        """Resolve all candidate directories hosting evaluation reports."""
+        dirs: list[Path] = []
+        if self.reports_dir.is_dir():
+            dirs.append(self.reports_dir)
+        if self.include_fixtures:
+            try:
+                from episteme_studio.fixtures import get_fixture_reports_dir
+
+                f_rep = get_fixture_reports_dir()
+                if f_rep.is_dir() and f_rep not in dirs:
+                    dirs.append(f_rep)
+            except Exception:  # noqa: BLE001, S110 baseline
+                pass
+        return dirs
+
+    def list_reports(
+        self,
+        run_id: str | None = None,
+        outcome: str | None = None,
+    ) -> list[EvaluationReportSummary]:
+        """Scan reports_dir and return summary descriptors for all serialized reports.
+
+        Parameters
+        ----------
+        run_id : str or None, optional
+            Filter by participating run identifier.
+        outcome : str or None, optional
+            Filter by evaluation outcome ('pass', 'fail', 'warning').
+
+        Returns
+        -------
+        list of EvaluationReportSummary
+            Summaries sorted by generation timestamp (newest first).
+        """
+        search_dirs = self._resolve_search_reports_dirs()
+        if not search_dirs:
+            return []
+
+        summaries: list[EvaluationReportSummary] = []
+        seen_eval_ids: set[str] = set()
+
+        for s_dir in search_dirs:
+            for p in sorted(
+                s_dir.glob("report_*.json"),
+                key=lambda f: f.stat().st_mtime,
+                reverse=True,
+            ):
+                try:
+                    with open(p, "r", encoding="utf-8") as f:
+                        data = json.load(f)
+                    summary = map_json_to_summary(data, p)
+                    if summary.evaluation_id in seen_eval_ids:
+                        continue
+
+                    if run_id and run_id not in summary.run_ids:
+                        continue
+                    if outcome and summary.outcome.value.lower() != outcome.lower():
+                        continue
+
+                    seen_eval_ids.add(summary.evaluation_id)
+                    summaries.append(summary)
+                except Exception as e:  # noqa: BLE001 baseline
+                    logger.debug("Error reading report JSON %s: %s", p, e)
+
+        return summaries
+
+    def get_report(self, evaluation_id: str) -> EvaluationReportDetail | None:
+        """Load and parse the complete detailed report for an evaluation ID.
+
+        Parameters
+        ----------
+        evaluation_id : str
+            Evaluation identifier (e.g. 'eval_run_01' or 'run_01').
+
+        Returns
+        -------
+        EvaluationReportDetail or None
+            Detailed report if found, None otherwise.
+        """
+        search_dirs = self._resolve_search_reports_dirs()
+        if not search_dirs:
+            return None
+
+        # Clean search keys
+        clean_id = evaluation_id.removeprefix("eval_")
+        target_file: Path | None = None
+
+        for s_dir in search_dirs:
+            candidates = [
+                s_dir / f"report_{clean_id}.json",
+                s_dir / f"report_{evaluation_id}.json",
+                s_dir / f"report_eval_{clean_id}.json",
+            ]
+            for cand in candidates:
+                if cand.is_file():
+                    target_file = cand
+                    break
+            if target_file:
+                break
+
+        if not target_file:
+            # Fallback search across directory
+            for s_dir in search_dirs:
+                for p in s_dir.glob("*.json"):
+                    try:
+                        with open(p, "r", encoding="utf-8") as f:
+                            d = json.load(f)
+                        if (
+                            d.get("evaluation_id") == evaluation_id
+                            or clean_id in d.get("run_ids", [])
+                            or (d.get("provenance") or {}).get("run_id") == clean_id
+                        ):
+                            target_file = p
+                            break
+                    except Exception:  # noqa: BLE001, S112 baseline
+                        continue
+                if target_file:
+                    break
+
+        if not target_file:
+            return None
+
+        try:
+            with open(target_file, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            md_path = target_file.with_suffix(".md")
+            md_content = (
+                md_path.read_text(encoding="utf-8") if md_path.is_file() else ""
+            )
+            return map_json_to_detail(data, target_file, md_content=md_content)
+        except Exception as e:  # noqa: BLE001 baseline
+            logger.error(
+                "Failed to parse evaluation report detail from %s: %s", target_file, e
+            )
+            return None
+
+    def get_robustness_report(
+        self, evaluation_id: str
+    ) -> NoiseRobustnessReportDetail | None:
+        """Retrieve previously executed noise robustness report.
+
+        Parameters
+        ----------
+        evaluation_id : str
+            Evaluation identifier.
+
+        Returns
+        -------
+        NoiseRobustnessReportDetail
+            Stored robustness report.
+        """
+        clean_id = evaluation_id.replace("report_", "").replace("eval_", "")
+        for s_dir in self._resolve_search_reports_dirs():
+            cand_paths = [
+                s_dir / f"robustness_{evaluation_id}.json",
+                s_dir / f"robustness_{clean_id}.json",
+                s_dir / f"robustness_eval_{clean_id}.json",
+                s_dir / f"robustness_eval_{evaluation_id}.json",
+            ]
+            for p in cand_paths:
+                if p.is_file():
+                    try:
+                        with open(p, "r", encoding="utf-8") as f:
+                            return NoiseRobustnessReportDetail.model_validate(
+                                json.load(f)
+                            )
+                    except Exception as e:  # noqa: BLE001 baseline
+                        logger.error(
+                            "Failed to read robustness report from %s: %s", p, e
+                        )
+
+        return None
+
+    def build_graph_overlay(
+        self,
+        evaluation_id: str,
+        include_ghosts: bool = True,
+        filter_status: str | None = None,
+    ) -> EvaluationGraphOverlay | None:
+        """Project the report's saved alignment when topology is available."""
+        report = self.get_report(evaluation_id)
+        if report is None or report.contract_report is None:
+            return None
+        return build_persisted_overlay(
+            report.contract_report,
+            include_ghosts=include_ghosts,
+            filter_status=filter_status,
+        )
+
+    def get_calibration_report(
+        self, evaluation_id: str, min_confidence_filter: float = 0.85, limit: int = 50
+    ) -> CalibrationReportDetail:
+        """Return the existing calibration view for the requested evaluation."""
+        return get_calibration_report(
+            evaluation_id, self.get_report(evaluation_id), min_confidence_filter, limit
+        )
+
+    def get_evidence_detail(
+        self, evaluation_id: str, component_id: str
+    ) -> GroundingEvaluationDetail:
+        """Return the existing evidence view for a component."""
+        return get_evidence_detail(evaluation_id, component_id)
+
+    def get_retrieval_diagnostics(
+        self, evaluation_id: str, failed_only: bool = False, limit: int = 100
+    ) -> RetrievalDiagnosticsResponse:
+        """Return the existing query retrieval diagnostics."""
+        return get_retrieval_diagnostics(evaluation_id, failed_only, limit)
+
+    def compute_leaderboard(self, request: LeaderboardRequest) -> LeaderboardResponse:
+        """Project the saved report summaries onto the leaderboard."""
+        return compute_leaderboard(self.list_reports(), request)
+
+    def export_report(
+        self, evaluation_id: str, format: str = "latex"
+    ) -> tuple[str, str]:
+        """Serialize an evaluation report in the requested external format."""
+        return export_report(evaluation_id, self.get_report(evaluation_id), format)

@@ -11,7 +11,9 @@ from fastapi import FastAPI
 
 from episteme_studio.adapters.artifact_reader import ArtifactReader
 from episteme_studio.adapters.engine_storage import FileEngineSettingsStorage
-from episteme_studio.adapters.evaluation_adapter import EvaluationAdapter
+from episteme_studio.adapters.evaluation.benchmark_catalog import BenchmarkCatalogReader
+from episteme_studio.adapters.evaluation.curation_bridge import EvaluationCurationBridge
+from episteme_studio.adapters.evaluation.report_reader import EvaluationReportReader
 from episteme_studio.adapters.neo4j_reader import Neo4jReader
 from episteme_studio.api.deps import read_app_state
 from episteme_studio.runtime.broker import EventBroker
@@ -102,21 +104,27 @@ def compose_services(app: FastAPI, settings: StudioSettings) -> None:
         settings=settings,
         decision_resolver=resolve_engine,
     )
-    evaluation_reader = EvaluationAdapter(
+    evaluation_reader = EvaluationReportReader(
         reports_dir=settings.reports_dir,
         include_fixtures=settings.demo_mode,
     )
+    benchmarks = BenchmarkCatalogReader()
+    ledger = EvaluationCurationBridge(settings.reports_dir)
     evaluation_worker = None
     if package_available("episteme_eval"):
         from episteme_studio.adapters.evaluation.job_worker import EvaluationWorker
 
         evaluation_worker = EvaluationWorker(
+            reports=evaluation_reader,
+            benchmarks=benchmarks,
+            ledger=ledger,
             reports_dir=settings.reports_dir,
-            include_fixtures=settings.demo_mode,
+            eval_data_dir=benchmarks.eval_data_dir,
         )
     state.evaluation_service = EvaluationService(
-        adapter=evaluation_reader,
-        ledger=evaluation_reader,
+        reports=evaluation_reader,
+        benchmarks=benchmarks,
+        ledger=ledger,
         reader=reader,
         reports_dir=settings.reports_dir,
         settings=settings,

@@ -6,7 +6,15 @@ import subprocess
 import sys
 from pathlib import Path
 
-from episteme_contracts.evaluation import EvaluationReport, ProvenanceBinding
+from episteme_contracts.evaluation import (
+    AlignmentStatus,
+    EdgeAlignment,
+    EvaluationDomain,
+    EvaluationReport,
+    GraphAlignment,
+    NodeAlignment,
+    ProvenanceBinding,
+)
 from episteme_contracts.runs import RunManifest, RunUsageSummary
 
 
@@ -29,13 +37,73 @@ def test_read_plane_without_workers(tmp_path: Path) -> None:
         config_schema={"type": "object", "properties": {"models": {"type": "object"}}},
     )
     (runs / "offline-run.json").write_text(manifest.model_dump_json(), encoding="utf-8")
+    alignment = GraphAlignment(
+        alignment_id="offline-alignment",
+        run_id="offline-run",
+        dataset_id="offline-dataset",
+        domain=EvaluationDomain.ARGUMENT_HYPERGRAPH,
+        aligner_fingerprint="saved-aligner",
+        node_alignments=(
+            NodeAlignment(pred_id="p", ref_id="r", status=AlignmentStatus.EXACT),
+            NodeAlignment(pred_id="q", ref_id="s", status=AlignmentStatus.BORDERLINE),
+            NodeAlignment(pred_id="z", status=AlignmentStatus.SPURIOUS),
+            NodeAlignment(ref_id="omitted", status=AlignmentStatus.OMITTED),
+        ),
+        edge_alignments=(
+            EdgeAlignment(
+                pred_edge_key="supports",
+                ref_edge_key="attacks",
+                pred_premise_ids=("p", "q"),
+                pred_target_id="z",
+                pred_relation="SUPPORTS",
+                ref_relation="ATTACKS",
+                status=AlignmentStatus.SOFT_MATCH,
+                polarity_concordant=False,
+                similarity=0.87,
+            ),
+            EdgeAlignment(
+                pred_edge_key="undercuts",
+                pred_premise_ids=("p",),
+                pred_target_id="supports",
+                pred_relation="UNDERCUTS",
+                target_kind="edge",
+                status=AlignmentStatus.SPURIOUS,
+            ),
+            EdgeAlignment(
+                pred_edge_key="candidate",
+                pred_premise_ids=("q",),
+                pred_target_id="z",
+                pred_relation="SUPPORTS",
+                status=AlignmentStatus.BORDERLINE,
+                similarity=0.83,
+            ),
+            EdgeAlignment(
+                ref_edge_key="omission",
+                ref_premise_ids=("r",),
+                ref_target_id="omitted",
+                ref_relation="SUPPORTS",
+                status=AlignmentStatus.OMITTED,
+            ),
+        ),
+    )
     report = EvaluationReport(
         evaluation_id="offline-report",
         dataset_id="offline-dataset",
         provenance=ProvenanceBinding(run_id="offline-run"),
+        alignments=(alignment,),
     )
-    (reports / "report_offline-report.json").write_text(
+    (reports / "report_offline-run.json").write_text(
         report.model_dump_json(), encoding="utf-8"
+    )
+
+    summary_only = report.model_copy(
+        update={
+            "evaluation_id": "summary-only",
+            "alignments": (alignment.model_copy(update={"run_id": "different-run"}),),
+        }
+    )
+    (reports / "report_summary-only.json").write_text(
+        summary_only.model_dump_json(), encoding="utf-8"
     )
 
     script = """
@@ -55,7 +123,11 @@ class BlockWorkers(MetaPathFinder):
 
 sys.meta_path.insert(0, BlockWorkers())
 from fastapi.testclient import TestClient
+from episteme_contracts.curation import EpistemicCurationLedger
+from episteme_contracts.evaluation import EvaluationJudgment
+from episteme_contracts.fingerprint import stable_fingerprint
 from episteme_contracts.runs import CANONICAL_FORWARD_STAGES
+from pydantic import TypeAdapter
 from episteme_studio.app import create_app
 from episteme_studio.settings import StudioSettings
 
@@ -90,16 +162,83 @@ with TestClient(create_app(StudioSettings(
     assert get("/api/runs/offline-run")["usage_summary"]["billed_prompt_tokens"] == 12
     assert get("/api/config/schema")["properties"]["models"]["type"] == "object"
     assert get("/api/config/effective?run_id=offline-run")["values"]["models.llm_api_key"] == "***"
-    report = get("/api/evaluation/reports")[0]
+    report = next(r for r in get("/api/evaluation/reports") if r["evaluation_id"] == "offline-report")
     assert report["run_ids"] == ["offline-run"]
     assert get("/api/evaluation/reports/offline-report")["contract_report"]["dataset_id"] == "offline-dataset"
     assert get("/api/runs/offline-run/evaluation")["evaluation_id"] == "offline-report"
+
+    overlay_path = "/api/evaluation/reports/offline-report/graph-overlay"
+    overlay = get(overlay_path)
+    assert overlay["alignment_id"] == "offline-alignment"
+    assert overlay["alignment_domain"] == "argument_hypergraph"
+    assert overlay == get("/api/runs/offline-run/evaluation/graph-overlay")
+    nodes = {node["id"]: node for node in overlay["nodes"]}
+    edges = {edge["id"]: edge for edge in overlay["edges"]}
+    assert nodes["p"]["gold_id"] == "r"
+    assert nodes["q"]["alignment_status"] == "borderline"
+    assert nodes["z"]["alignment_status"] == "false_positive"
+    assert edges["supports"]["alignment_status"] == "polarity_conflict"
+    assert edges["supports"]["gold_predicate"] == "ATTACKS"
+    assert edges["undercuts"]["target"] == edges["supports"]["source"]
+    assert edges["gold:omission"]["source"] == "p"
+    assert nodes[edges["gold:omission"]["target"]]["is_ghost"]
+    assert overlay["summary_counts"]["conflict_edges"] == 1
+    assert overlay["summary_counts"]["fn_edges"] == 1
+    assert not any(n["is_ghost"] for n in get(overlay_path + "?include_ghosts=false")["nodes"])
+    filtered = get(overlay_path + "?filter_status=false_negative")
+    assert [edge["id"] for edge in filtered["edges"]] == ["gold:omission"]
+    assert {node["id"] for node in filtered["nodes"]} == {"p", "gold:omitted"}
+    missing = client.get("/api/evaluation/reports/summary-only/graph-overlay")
+    assert missing.status_code == 404, missing.text
+    assert missing.headers["content-type"] == "application/problem+json"
+    assert missing.json()["type"] == "evaluation-overlay-unavailable"
+
+    benchmarks = get("/api/evaluation/benchmarks")
+    assert any(row["id"] == "stnb_cpm_pilot" for row in benchmarks)
+    assert get("/api/evaluation/benchmarks/stnb_cpm_pilot/preview?limit=1")["records"]
+    assert get("/api/evaluation/manifests")
+    assert get("/api/evaluation/adjudications") == []
+    queue_path = "/api/evaluation/reports/offline-report/adjudication-queue"
+    queue = get(queue_path)
+    assert queue["total_candidates"] == 1
+    assert queue["pending_count"] == 1
+    candidate = queue["candidates"][0]
+    assert candidate["predicted_edge"]["edge_key"] == "candidate"
+    assert candidate["reference_edge"] is None
+    body = {"items": [{
+        "adjudication_id": "offline-review",
+        "predicted_edge": candidate["predicted_edge"],
+        "evaluation_id": "offline-report",
+        "decision": "false_positive",
+        "adjudicated_by": "reviewer",
+        "run_id": "offline-run",
+    }]}
+    response = client.post("/api/evaluation/adjudications", json=body)
+    assert response.status_code == 200, response.text
+    revision = response.json()["curation_export"]
+    ledger = EpistemicCurationLedger.model_validate_json(Path(revision["ledger_path"]).read_bytes())
+    assert ledger.get_relation_override("q", "z").relation_type == "REJECTED"
+    assert revision["curation_ledger_fingerprint"] == stable_fingerprint(ledger.model_dump(mode="json"))
+    judgments = TypeAdapter(list[EvaluationJudgment]).validate_json(Path(revision["judgments_path"]).read_bytes())
+    assert len(judgments) == 1
+    assert judgments[0].reviewer_id == "reviewer"
+    assert judgments[0].run_id == "offline-run"
+    retry = client.post("/api/evaluation/adjudications", json=body).json()["curation_export"]
+    assert retry == revision
+    assert get(queue_path)["pending_count"] == 0
+    reviewed = get(queue_path + "?status=adjudicated")["candidates"]
+    assert reviewed[0]["current_decision"] == "false_positive"
+    assert reviewed[0]["candidate_id"] == candidate["candidate_id"]
+    assert get("/api/evaluation/adjudications")[0]["adjudication_id"] == "offline-review"
 
     for path, body in (
         ("/api/runs", {}),
         ("/api/runs/offline-run/cancel", {}),
         ("/api/config/invalidation-preview", {}),
         ("/api/evaluation/run", {"run_id": "offline-run"}),
+        ("/api/evaluation/manifest", {"manifest_path": "unused.yaml"}),
+        ("/api/evaluation/stress-test", {"run_id": "offline-run"}),
+        ("/api/evaluation/reports/offline-report/adjudicate-and-recalculate", {"items": []}),
         ("/api/evaluation/jobs/run", {"run_id": "offline-run"}),
         ("/api/evaluation/jobs/offline-job/cancel", {}),
     ):

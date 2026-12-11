@@ -10,7 +10,7 @@ from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Any, Literal
 
-from episteme_contracts.evaluation import EvaluationReport
+from episteme_contracts.evaluation import EvaluationDomain, EvaluationReport
 from pydantic import BaseModel, Field
 
 
@@ -863,6 +863,8 @@ class EdgeAdjudicationItem(BaseModel):
     adjudication_id: str = Field(
         default_factory=lambda: f"adj_{datetime.now(UTC).strftime('%Y%m%d%H%M%S%f')}"
     )
+    run_id: str = ""
+    evaluation_id: str = ""
     predicted_edge: dict[str, Any]
     reference_edge: dict[str, Any] | None = None
     similarity_score: float = 0.0
@@ -891,6 +893,15 @@ class AdjudicationRequest(BaseModel):
     export_dataset_path: str | None = None
 
 
+class EvaluationCurationExport(BaseModel):
+    """File locations and content fingerprint for a curation revision."""
+
+    ledger_path: str
+    judgments_path: str
+    curation_ledger_fingerprint: str
+    krippendorff_alpha: float | None = None
+
+
 class AdjudicationResponse(BaseModel):
     """Outcome summary of processed edge adjudications.
 
@@ -909,6 +920,7 @@ class AdjudicationResponse(BaseModel):
     adjudicated_count: int
     stored_items: list[EdgeAdjudicationItem] = Field(default_factory=list)
     exported_gold_path: str | None = None
+    curation_export: EvaluationCurationExport | None = None
     message: str = ""
 
 
@@ -1035,6 +1047,8 @@ class NodeAlignmentStatus(StrEnum):
     TRUE_POSITIVE = "true_positive"
     FALSE_POSITIVE = "false_positive"
     FALSE_NEGATIVE = "false_negative"
+    UNCLASSIFIED = "unclassified"
+    GROUNDED_SURPLUS = "grounded_owa_surplus"
     BORDERLINE = "borderline"
 
 
@@ -1058,6 +1072,7 @@ class EdgeAlignmentStatus(StrEnum):
     TRUE_POSITIVE = "true_positive"
     FALSE_POSITIVE = "false_positive"
     FALSE_NEGATIVE = "false_negative"
+    GROUNDED_SURPLUS = "grounded_owa_surplus"
     BORDERLINE = "borderline"
     POLARITY_CONFLICT = "polarity_conflict"
 
@@ -1132,6 +1147,7 @@ class EvaluationEdgeOverlay(BaseModel):
     similarity_score: float = 1.0
     is_ghost: bool = False
     evidence_snippet: str | None = None
+    properties: dict[str, Any] = Field(default_factory=dict)
 
 
 class EvaluationGraphOverlay(BaseModel):
@@ -1156,6 +1172,8 @@ class EvaluationGraphOverlay(BaseModel):
     evaluation_id: str
     run_id: str
     benchmark_id: str | None = None
+    alignment_id: str | None = None
+    alignment_domain: EvaluationDomain | None = None
     nodes: list[EvaluationNodeOverlay] = Field(default_factory=list)
     edges: list[EvaluationEdgeOverlay] = Field(default_factory=list)
     summary_counts: dict[str, int] = Field(default_factory=dict)
@@ -1259,6 +1277,7 @@ class AdjudicateAndRecalculateResponse(BaseModel):
     evaluation_id: str
     adjudicated_count: int
     updated_report: EvaluationReportDetail
+    curation_export: EvaluationCurationExport | None = None
     metric_deltas: dict[str, float] = Field(default_factory=dict)
     message: str = ""
 

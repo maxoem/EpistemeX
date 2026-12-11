@@ -54,6 +54,7 @@ from episteme_studio.domain.evaluation import (
 )
 from episteme_studio.domain.events import StudioEvent
 from episteme_studio.ports.evaluation import (
+    BenchmarkCatalogPort,
     CurationLedgerPort,
     EvaluationExecutionPort,
     EvaluationReadPort,
@@ -69,8 +70,12 @@ class EvaluationService:
 
     Parameters
     ----------
-    adapter : EvaluationAdapter
-        Underlying evaluation adapter bridging to episteme-eval.
+    reports : EvaluationReadPort
+        Persisted evaluation report reader.
+    benchmarks : BenchmarkCatalogPort
+        Benchmark and manifest catalog.
+    ledger : CurationLedgerPort
+        Human evaluation decision store.
     reader : EvaluationArtifactPort
         Artifact reader for inspecting run intermediates.
     reports_dir : Path or str, default 'evaluation/reports'
@@ -85,7 +90,8 @@ class EvaluationService:
 
     def __init__(
         self,
-        adapter: EvaluationReadPort,
+        reports: EvaluationReadPort,
+        benchmarks: BenchmarkCatalogPort,
         ledger: CurationLedgerPort,
         reader: EvaluationArtifactPort,
         reports_dir: Path | str = "evaluation/reports",
@@ -95,7 +101,8 @@ class EvaluationService:
         worker: EvaluationExecutionPort | None = None,
     ) -> None:
         """Bind the report, curation, and optional execution adapters."""
-        self.adapter = adapter
+        self.reports = reports
+        self.benchmarks = benchmarks
         self.ledger = ledger
         self.worker = worker
         self.reader = reader
@@ -152,7 +159,7 @@ class EvaluationService:
         list of EvaluationReportSummary
             Summaries sorted newest first.
         """
-        return self.adapter.list_reports(run_id=run_id, outcome=outcome)
+        return self.reports.list_reports(run_id=run_id, outcome=outcome)
 
     def get_report(self, evaluation_id: str) -> EvaluationReportDetail | None:
         """Retrieve full detailed evaluation report by identifier.
@@ -167,7 +174,7 @@ class EvaluationService:
         EvaluationReportDetail or None
             Detailed report if found, None otherwise.
         """
-        return self.adapter.get_report(evaluation_id)
+        return self.reports.get_report(evaluation_id)
 
     def get_run_evaluation(self, run_id: str) -> EvaluationReportDetail | None:
         """Retrieve the primary evaluation report associated with a pipeline run.
@@ -182,7 +189,7 @@ class EvaluationService:
         EvaluationReportDetail or None
             Report detail if evaluated, None otherwise.
         """
-        return self.adapter.get_report(run_id)
+        return self.reports.get_report(run_id)
 
     async def evaluate_run(self, request: EvaluateRunRequest) -> EvaluationReportDetail:
         """Evaluate a completed pipeline run against a gold standard benchmark.
@@ -284,7 +291,7 @@ class EvaluationService:
         list of BenchmarkDescriptor
             Discovered benchmark descriptors.
         """
-        return self.adapter.discover_benchmarks()
+        return self.benchmarks.discover_benchmarks()
 
     def get_benchmark_preview(
         self, benchmark_id: str, limit: int = 50
@@ -303,7 +310,7 @@ class EvaluationService:
         BenchmarkPreviewResponse
             Preview dataset rows and metadata.
         """
-        return self.adapter.get_benchmark_preview(
+        return self.benchmarks.get_benchmark_preview(
             benchmark_id=benchmark_id, limit=limit
         )
 
@@ -315,7 +322,7 @@ class EvaluationService:
         list of dict of str to Any
             Manifest descriptors.
         """
-        return self.adapter.discover_manifests()
+        return self.benchmarks.discover_manifests()
 
     def compute_dynamics_trajectory(
         self,
@@ -350,7 +357,12 @@ class EvaluationService:
         AdjudicationResponse
             Adjudication result summary.
         """
-        return self.ledger.save_adjudications(request)
+        saved = self.ledger.save_adjudications(request)
+        if saved.curation_export is not None and self.worker is not None:
+            saved.curation_export.krippendorff_alpha = self.worker.compute_agreement(
+                self.ledger.get_judgments(saved.curation_export)
+            )
+        return saved
 
     def list_adjudications(self) -> list[EdgeAdjudicationItem]:
         """List all previously recorded human review adjudications.
@@ -706,10 +718,20 @@ class EvaluationService:
         EvaluationGraphOverlay
             Complete node and edge overlay with alignment classifications.
         """
-        return self.require_worker().build_graph_overlay(
-            evaluation_id=evaluation_id,
-            include_ghosts=include_ghosts,
-            filter_status=filter_status,
+        saved = self.reports.build_graph_overlay(
+            evaluation_id, include_ghosts, filter_status
+        )
+        if saved is not None:
+            return saved
+        if self.worker is not None:
+            return self.worker.build_graph_overlay(
+                evaluation_id, include_ghosts, filter_status
+            )
+        raise StudioProblemException(
+            type="evaluation-overlay-unavailable",
+            title="Evaluation Overlay Unavailable",
+            status=404,
+            detail=f"No saved graph alignment with usable topology exists for '{evaluation_id}'.",
         )
 
     def get_adjudication_queue(
@@ -737,11 +759,13 @@ class EvaluationService:
         AdjudicationQueueResponse
             Queue containing candidate items and status counts.
         """
-        return self.adapter.get_adjudication_queue(
+        report = self.reports.get_report(evaluation_id)
+        return self.ledger.get_adjudication_queue(
             evaluation_id=evaluation_id,
             status=status,
             min_sim=min_sim,
             max_sim=max_sim,
+            report=report.contract_report if report else None,
         )
 
     def adjudicate_and_recalculate(
@@ -790,7 +814,7 @@ class EvaluationService:
         CalibrationReportDetail
             Calibration metrics, bin distributions, and miscalibrated assertions.
         """
-        return self.adapter.get_calibration_report(
+        return self.reports.get_calibration_report(
             evaluation_id=evaluation_id,
             min_confidence_filter=min_confidence_filter,
             limit=limit,
@@ -815,7 +839,7 @@ class EvaluationService:
         GroundingEvaluationDetail
             Multi-modal bounding boxes, verbatim text anchors, and IoU score.
         """
-        return self.adapter.get_evidence_detail(
+        return self.reports.get_evidence_detail(
             evaluation_id=evaluation_id,
             component_id=component_id,
         )
@@ -836,7 +860,7 @@ class EvaluationService:
         LeaderboardResponse
             Aggregated leaderboard entries and non-dominated Pareto frontier points.
         """
-        return self.adapter.compute_leaderboard(request=request)
+        return self.reports.compute_leaderboard(request=request)
 
     def execute_stress_test(
         self,
@@ -879,7 +903,7 @@ class EvaluationService:
         NoiseRobustnessReportDetail
             Stored robustness report.
         """
-        report = self.adapter.get_robustness_report(evaluation_id)
+        report = self.reports.get_robustness_report(evaluation_id)
         if report is not None:
             return report
         if self.worker is None or (self.settings and self.settings.read_only):
@@ -913,7 +937,7 @@ class EvaluationService:
         RetrievalDiagnosticsResponse
             Query breakdown items with ranking positions and hit flags.
         """
-        return self.adapter.get_retrieval_diagnostics(
+        return self.reports.get_retrieval_diagnostics(
             evaluation_id=evaluation_id,
             failed_only=failed_only,
             limit=limit,
@@ -932,7 +956,7 @@ class EvaluationService:
         BenchmarkValidationResult
             Verification results with detected issues and root element conformity.
         """
-        return self.adapter.validate_benchmark(raw_content=raw_content)
+        return self.benchmarks.validate_benchmark(raw_content=raw_content)
 
     def register_benchmark(
         self, request: RegisterBenchmarkRequest
@@ -957,7 +981,7 @@ class EvaluationService:
                 detail="Registering benchmarks is disabled on this read-only instance.",
                 instance="/api/evaluation/benchmarks",
             )
-        return self.adapter.register_benchmark(request=request)
+        return self.benchmarks.register_benchmark(request=request)
 
     def export_report(
         self, evaluation_id: str, format: str = "latex"
@@ -976,7 +1000,7 @@ class EvaluationService:
         tuple of str, str
             (Export content string, MIME media type).
         """
-        return self.adapter.export_report(evaluation_id=evaluation_id, format=format)
+        return self.reports.export_report(evaluation_id=evaluation_id, format=format)
 
     def get_borderline_decisions(self, run_id: str) -> list[BorderlineDecisionItem]:
         """Retrieve borderline, high-entropy, or divergent decisions for a run.

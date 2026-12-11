@@ -24,17 +24,28 @@ from episteme_contracts.domain import (
 from episteme_contracts.evaluation import (
     CostLatencyProfile,
     EvaluationDomain,
+    EvaluationJudgment,
+    EvaluationReport,
     EvaluationSliceResult,
     GraphAlignment,
     MetricValue,
+    ProvenanceBinding,
 )
 from episteme_contracts.schema import DEFAULT_SCHEMA
 from epistemetrics.adapters.contracts import theory_graph_from_theory_net
 
-from episteme_studio.adapters.evaluation_adapter import (
-    _WORKSPACE_ROOT,
-    EvaluationAdapter,
+from episteme_studio.adapters.evaluation.benchmark_catalog import _WORKSPACE_ROOT
+from episteme_studio.adapters.evaluation.report_projection import (
     _infer_metric_domain,
+    parse_model_decomposition_table,
+    parse_polarity_detail,
+    parse_poset_detail,
+    parse_retrieval_detail,
+)
+from episteme_studio.adapters.evaluation.worker_targets import (
+    _coerce_theory_net,
+    _extract_kg_from_target,
+    _load_run_evaluation_target,
 )
 from episteme_studio.domain.evaluation import (
     AdjudicateAndRecalculateRequest,
@@ -60,6 +71,11 @@ from episteme_studio.domain.evaluation import (
     PerturbationType,
     RetrievalEvaluationDetail,
     StressTestRequest,
+)
+from episteme_studio.ports.evaluation import (
+    BenchmarkCatalogPort,
+    CurationLedgerPort,
+    EvaluationReadPort,
 )
 from episteme_studio.ports.read import EvaluationArtifactPort
 from episteme_studio.security import resolve_safe_child, validate_safe_identifier
@@ -315,8 +331,33 @@ def _build_structuralist_summary_markdown(
     return "\n".join(lines)
 
 
-class EvaluationWorker(EvaluationAdapter):
+class EvaluationWorker:
     """Run evaluations against the same files exposed by the read adapter."""
+
+    def __init__(
+        self,
+        reports: EvaluationReadPort,
+        benchmarks: BenchmarkCatalogPort,
+        ledger: CurationLedgerPort,
+        reports_dir: Path | str,
+        eval_data_dir: Path | str,
+    ) -> None:
+        """Bind the shared readers, ledger and worker output paths."""
+        self.reports = reports
+        self.benchmarks = benchmarks
+        self.ledger = ledger
+        self.reports_dir = Path(reports_dir)
+        self.eval_data_dir = Path(eval_data_dir)
+
+    def compute_agreement(self, judgments: list[EvaluationJudgment]) -> float | None:
+        """Return nominal inter-reviewer agreement when judgments overlap."""
+        from episteme_eval.statistics.agreement import InterAnnotatorAgreement
+
+        result = InterAnnotatorAgreement().from_judgments(
+            [judgment for judgment in judgments if judgment.reviewer_id],
+            level_of_measurement="nominal",
+        )
+        return result.alpha if result.n_pairable_units else None
 
     def describe_registry(self) -> dict[str, Any]:
         """Discover benchmark IDs and descriptors from episteme-eval exports.
@@ -363,7 +404,7 @@ class EvaluationWorker(EvaluationAdapter):
                 baseline_ids.append(name.default)
         return {
             "benchmark_ids": sorted(
-                {descriptor.id for descriptor in self.discover_benchmarks()}
+                {descriptor.id for descriptor in self.benchmarks.discover_benchmarks()}
             ),
             "baseline_ids": sorted(set(baseline_ids)),
             "evaluators": sorted(evaluator_descriptors, key=lambda item: item["id"]),
@@ -453,7 +494,7 @@ class EvaluationWorker(EvaluationAdapter):
         target_queries = queries_path
 
         if not target_gold and benchmark_id:
-            for bm in self.discover_benchmarks():
+            for bm in self.benchmarks.discover_benchmarks():
                 if bm.id == benchmark_id:
                     target_gold = bm.gold_standard_path
                     target_queries = target_queries or bm.queries_path
@@ -474,7 +515,7 @@ class EvaluationWorker(EvaluationAdapter):
             )
 
         # 2. Extract run representation
-        predicted_target = self._load_run_evaluation_target(run_id, reader)
+        predicted_target = _load_run_evaluation_target(run_id, reader)
 
         # 3. Evaluate via sovereign episteme-eval aligners & evaluators
         normalized_strategy = (strategy or "").strip().lower()
@@ -494,7 +535,7 @@ class EvaluationWorker(EvaluationAdapter):
                 regime="oracle_span",
             )
             gold_view = gold_bundle.to_theory_net_view()
-            pred_net = self._coerce_theory_net(predicted_target)
+            pred_net = _coerce_theory_net(predicted_target)
             pred_net_for_retrieval = pred_net
             pred_view = SnapshotTheoryNetView(
                 theory_net=pred_net,
@@ -504,7 +545,9 @@ class EvaluationWorker(EvaluationAdapter):
                 schema=gold_bundle.schema_config,
                 sim_threshold=sim_threshold,
             )
-            alignment = await aligner.align(pred_view, gold_view)
+            alignment = await aligner.align(
+                pred_view, gold_view, run_id=run_id, dataset_id=str(target_gold_path)
+            )
 
             sub_eval = StructuralistSubsumptionEvaluator(
                 schema=gold_bundle.schema_config,
@@ -529,7 +572,7 @@ class EvaluationWorker(EvaluationAdapter):
                 target_gold_path,
                 dataset_type=normalized_strategy or None,
             )
-            pred_entities, pred_triples = self._extract_kg_from_target(predicted_target)
+            pred_entities, pred_triples = _extract_kg_from_target(predicted_target)
             pred_kg = SnapshotKnowledgeGraphView(
                 entities=pred_entities,
                 local_triples=[t for t in pred_triples if t.scope != "global"],
@@ -538,7 +581,9 @@ class EvaluationWorker(EvaluationAdapter):
             gold_kg = gold_bundle.to_knowledge_graph_view()
             eval_schema = gold_bundle.schema_config
             kg_aligner = OptimalBipartiteTripleAligner(schema=eval_schema)
-            alignment = await kg_aligner.align(pred_kg, gold_kg)
+            alignment = await kg_aligner.align(
+                pred_kg, gold_kg, run_id=run_id, dataset_id=str(target_gold_path)
+            )
             exact_eval = StrictExactTripleEvaluator(schema=eval_schema)
             tok_eval = TokenOverlapTripleScorer(schema=eval_schema)
             ger_eval = GraphEditRateScorer(schema=eval_schema, aligner=kg_aligner)
@@ -657,7 +702,7 @@ class EvaluationWorker(EvaluationAdapter):
                         m.domain == EvaluationDomain.KNOWLEDGE_GRAPH
                         for m in pipeline_metrics.values()
                     ):
-                        pred_entities, pred_triples = self._extract_kg_from_target(
+                        pred_entities, pred_triples = _extract_kg_from_target(
                             predicted_target
                         )
                         pred_kg_cmp = SnapshotKnowledgeGraphView(
@@ -748,6 +793,7 @@ class EvaluationWorker(EvaluationAdapter):
             summary_markdown=full_md,
             retrieval_detail=retrieval_detail,
             comparative_deltas=comparative_deltas,
+            alignment=alignment,
         )
 
         # 7. Persist if requested
@@ -920,8 +966,8 @@ class EvaluationWorker(EvaluationAdapter):
 
         from episteme_eval.orchestration.comparison import EvaluationComparator
 
-        rep_a = self.get_report(run_id_a)
-        rep_b = self.get_report(run_id_b)
+        rep_a = self.reports.get_report(run_id_a)
+        rep_b = self.reports.get_report(run_id_b)
 
         metrics_a = rep_a.key_metrics if rep_a else {}
         metrics_b = rep_b.key_metrics if rep_b else {}
@@ -1015,6 +1061,7 @@ class EvaluationWorker(EvaluationAdapter):
         summary_markdown: str = "",
         retrieval_detail: RetrievalEvaluationDetail | None = None,
         comparative_deltas: list[ComparativeMetricDelta] | None = None,
+        alignment: GraphAlignment | None = None,
     ) -> EvaluationReportDetail:
         """Translate ``episteme_eval`` slice results into Studio ``EvaluationReportDetail``."""
         key_metrics: dict[str, float] = {}
@@ -1085,15 +1132,25 @@ class EvaluationWorker(EvaluationAdapter):
             else EvaluationOutcome.FAIL
         )
 
-        decomp = self._parse_model_decomposition_table(summary_markdown)
-        poset = self._parse_poset_detail(summary_markdown, key_metrics)
-        retrieval = retrieval_detail or self._parse_retrieval_detail(
+        decomp = parse_model_decomposition_table(summary_markdown)
+        poset = parse_poset_detail(summary_markdown, key_metrics)
+        retrieval = retrieval_detail or parse_retrieval_detail(
             summary_markdown, key_metrics
         )
-        polarity = self._parse_polarity_detail(key_metrics)
+        polarity = parse_polarity_detail(key_metrics)
         deltas = comparative_deltas or []
 
         return EvaluationReportDetail(
+            contract_report=EvaluationReport(
+                evaluation_id=evaluation_id,
+                dataset_id=dataset_ref,
+                provenance=ProvenanceBinding(run_id=run_id, authoritative=False),
+                slices=tuple(slices),
+                alignments=(alignment,) if alignment is not None else (),
+                outcome=overall_outcome.value,
+                summary=summary_markdown,
+                created_at=now,
+            ),
             evaluation_id=evaluation_id,
             run_ids=[run_id],
             dataset_ref=dataset_ref,
@@ -1142,7 +1199,7 @@ class EvaluationWorker(EvaluationAdapter):
                     "EvaluationArtifactPort is required when evaluating trajectory by run_ids."
                 )
             for rid in request.run_ids:
-                target = self._load_run_evaluation_target(rid, reader)
+                target = _load_run_evaluation_target(rid, reader)
                 if isinstance(target, TheoryNet):
                     snapshots.append(theory_graph_from_theory_net(target))
                 elif isinstance(target, (nx.DiGraph, em.TheoryGraph)):
@@ -1220,7 +1277,7 @@ class EvaluationWorker(EvaluationAdapter):
 
         from episteme_eval.benchmarks.structuralist import build_stnb_digraph
 
-        report = self.get_report(evaluation_id)
+        report = self.reports.get_report(evaluation_id)
         run_id = report.run_ids[0] if (report and report.run_ids) else evaluation_id
         bm_id = report.dataset_ref if report else "stnb_cpm_pilot"
 
@@ -1235,7 +1292,7 @@ class EvaluationWorker(EvaluationAdapter):
         if report and report.dataset_ref and Path(report.dataset_ref).is_file():
             gold_path = Path(report.dataset_ref)
         elif is_festinger:
-            for bm in self.discover_benchmarks():
+            for bm in self.benchmarks.discover_benchmarks():
                 if "festinger" in bm.id or "dissonance" in bm.id:  # noqa: SIM102 baseline
                     if Path(bm.gold_standard_path).is_file():
                         gold_path = Path(bm.gold_standard_path)
@@ -1527,17 +1584,30 @@ class EvaluationWorker(EvaluationAdapter):
         AdjudicateAndRecalculateResponse
             Updated report and metric deltas.
         """
-        # Save decisions
-        self.save_adjudications(
+        report = self.reports.get_report(evaluation_id)
+        if not report:
+            raise FileNotFoundError(f"Evaluation report '{evaluation_id}' not found.")
+
+        saved = self.ledger.save_adjudications(
             AdjudicationRequest(
-                items=request.items,
+                items=[
+                    item.model_copy(
+                        update={
+                            "evaluation_id": report.evaluation_id,
+                            "run_id": report.run_ids[0]
+                            if report.run_ids
+                            else item.run_id,
+                        }
+                    )
+                    for item in request.items
+                ],
                 export_dataset_path=request.export_dataset_path,
             )
         )
-
-        report = self.get_report(evaluation_id)
-        if not report:
-            raise FileNotFoundError(f"Evaluation report '{evaluation_id}' not found.")
+        if saved.curation_export is not None:
+            saved.curation_export.krippendorff_alpha = self.compute_agreement(
+                self.ledger.get_judgments(saved.curation_export)
+            )
 
         # Recalculate metrics in memory
         tp_count = sum(
@@ -1578,6 +1648,7 @@ class EvaluationWorker(EvaluationAdapter):
             evaluation_id=evaluation_id,
             adjudicated_count=len(request.items),
             updated_report=report,
+            curation_export=saved.curation_export,
             metric_deltas={"f1": delta_f1, "pfs": delta_pfs},
             message=f"Applied {len(request.items)} adjudications. Recomputed F1 and PFS metrics.",
         )
@@ -1598,7 +1669,7 @@ class EvaluationWorker(EvaluationAdapter):
         NoiseRobustnessReportDetail
             Degradation series and RDF robustness score.
         """
-        report = self.get_report(request.run_id)
+        report = self.reports.get_report(request.run_id)
         baseline_f1 = report.key_metrics.get("f1", 0.90) if report else 0.90
         baseline_mcc = report.key_metrics.get("mcc", 1.0) if report else 1.0
 
