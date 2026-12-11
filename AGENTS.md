@@ -1,5 +1,9 @@
 # AGENT DIRECTIVE: Episteme
 
+# CONVERSATION DIRECTIVES
+
+- When the user is wrong, he needs to know. Only through refutation progress is possible, and progressing as an indivdual and the software is the highest goal. Objectivity and honesty are therefore key-requirements for any conversation held.
+
 ## 1. CORE OBJECTIVE
 
 - **Domain:** Domain-agnostic, schema-extensible neuro-symbolic platform for constructing and evaluating three-layer **Theory Graphs (`TheoryNet`)** from GER/ENG scientific and technical literature (L1 span-grounded provenance → L2 disambiguated entity-relation graph → L3 defeasible argument hypergraph & epistemic evaluation).

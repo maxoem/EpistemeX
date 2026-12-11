@@ -1,0 +1,97 @@
+# [ISSUE-148] `episteme-studio` Achromatic Scientific-IDE Design System, `ui/*` Radix Shell, Provenance UX & Pragmatic `style-guard.mjs`
+
+| Metadata | Details |
+| :--- | :--- |
+| **Issue ID** | `ISSUE-148` |
+| **Domain / Category** | `16-Episteme Studio (Deferred)` — UI/UX Architecture, Design Tokens & Governance |
+| **Target Package(s)** | `packages/episteme-studio/frontend/` (`index.html`, `src/styles.css`, `src/ui/`, `src/components/ui/`, `src/palette.ts`, `src/theme.ts`, `scripts/style-guard.mjs`, `package.json`), `packages/episteme-studio/design.md`, `packages/episteme-studio/src/` (rebranding cleanup) |
+| **Priority** | **High** (Visual & Component Foundation for Studio Redesign) |
+| **Status** | `Deferred` *(Gated on Studio Redesign Cycle; pairs with `ISSUE-152` & `ISSUE-150`)* |
+| **Roadmap Horizon** | Post-Suite 15 & Studio Redesign |
+| **Prerequisites** | [ISSUE-152](ISSUE-152-studio-hexagonal-contract-driven-architecture-and-dynamic-introspection.md), [REF-utopia-01](REF-utopia-01-design-philosophie-und-gesamtanalyse.md)–[REF-utopia-03](REF-utopia-03-komponenten-motion-und-guard.md) |
+| **Related Issues** | [ISSUE-133](ISSUE-133-studio-evaluation-read-plane-decoupling-and-curation-loop.md), [ISSUE-149](ISSUE-149-studio-webgl-sigma-graph-engine-4layer-nodes-and-tbox-abox.md), [ISSUE-150](ISSUE-150-studio-frontend-routing-react-query-sse-invalidation-and-react19.md), [ISSUE-151](ISSUE-151-studio-backend-indexed-read-plane-l1-doc-viewer-search-and-overlays.md) |
+
+---
+
+## 1. Architectural Problem Statement & Gap Analysis
+
+An audit of `packages/episteme-studio/frontend/` against both Episteme's own [`design.md`](../../packages/episteme-studio/design.md) ("Epistemic IDE") and Utopia's reference architecture ([`REF-utopia-01`](REF-utopia-01-design-philosophie-und-gesamtanalyse.md)–[`REF-utopia-03`](REF-utopia-03-komponenten-motion-und-guard.md)) identified four concrete visual-architecture deficits:
+
+1. **Token Drift & Chromatic Chrome Competing with Epistemic Data:**
+   - Although [`frontend/src/index.css`](../../packages/episteme-studio/frontend/src/index.css) defines `--color-app-*` tokens, feature views bypass them with raw hex values, Tailwind color scales, and arbitrary pixel sizes (`App.tsx#L117`, `GlobalCommandOmnibar.tsx#L50-L63`, `ConfidenceProgressionReplayer.tsx#L67-L170`, `NodeInspectorPanel.tsx#L550-L567`, `AppShell.tsx#L88-L116`).
+   - Chromatic UI buttons (`bg-blue-600`) compete directly with semantic data signals (L1–L3 layers, polarity, conformal cascades, D-QBAF $\tau^*$, evaluation overlays).
+2. **Absence of a Headless Supply Layer & Semantic `src/ui/*` Shell:**
+   - `frontend/package.json` lacks `radix-ui` / `shadcn` primitives and `class-variance-authority`. Pages render raw `<button>`, `<input>`, `<select>`, `<textarea>`, ad-hoc drawers, and native [`window.confirm(...)`](../../packages/episteme-studio/frontend/src/panels/engine/EngineSettingsPage.tsx#L195).
+   - There is no inline `CiteChip` $\to$ `PreviewCard` $\to$ `DocViewer` (`.u-flash`) provenance preview, forcing researchers to lose reading context when verifying L1 span grounding.
+3. **Unreconciled Theme Bootstrap & Zero Build-Time Style Governance:**
+   - [`frontend/index.html#L12`](../../packages/episteme-studio/frontend/index.html#L12) reads `glp-studio-theme` while [`themeStore.ts`](../../packages/episteme-studio/frontend/src/store/themeStore.ts) reads/writes both `glp-studio-theme-pref` and `glp-studio-theme`.
+   - Unlike Python's `tests/architecture/`, `frontend/` has no build-time check preventing raw hex colors, native `confirm`/`alert`, or unencapsulated controls.
+4. **Residual Legacy `GLP Studio` / `glp-studio` Branding:**
+   - Legacy `GLP Studio` / `glp-studio` strings persist across `index.html`, `App.tsx`, `GlobalCommandOmnibar.tsx` (`glp-open-run-switcher`), stores, export utilities, and backend docstrings (`app.py#L1`, `config_adapter.py#L46`, etc.).
+
+### Explicit Design Adaptation vs. Utopia Reference (What We Adopt vs. Omit)
+- **Adopt:** Achromatic chrome ("color belongs exclusively to data"), two-layer `components/ui/*` + `ui/*` Radix shell, `CiteChip`/`PreviewCard`/`QuotedText` L1 provenance, `CARD_ACTIONS` decision geometry, asymmetric motion timing (`120ms`/`180ms` enter, `150ms`/`260ms` exit) with `prefers-reduced-motion`, and build-time style governance.
+- **Adapt for Scientific-IDE Density:** Reconcile with [`packages/episteme-studio/design.md`](../../packages/episteme-studio/design.md) — preserve compact analytical density (tighter `--radius: 0.5rem` (`8px`) base, compact table row heights for metric/ablation matrices, and flexible `1.5`/`2.5` spacing in dense data grids).
+- **Explicitly Omit (Cargo-Culting / Wrong Domain Fit):**
+  - **No pervasive `backdrop-filter: blur(20px)` glassmorphism** or Chromium blur-opacity keyframe hacks — heavy compositor blur over WebGL + ECharts + CodeMirror hurts frame rates for zero analytical gain; use clean opaque or high-opacity (`0.94–0.98`, zero expensive blur) achromatic surfaces.
+  - **No `LoginScene` 3D megastructure** and **no external Google Fonts CDN `<link>` tags** (offline-first per `AGENTS.md`).
+  - **No rigid "floating panel never edits" rule** — keep 1-click inline actions for high-throughput research workflows (`AdjudicationDeskView`, `handleQuickMap` for unmapped predicates).
+
+---
+
+## 2. Target Architecture & Concrete Deliverables
+
+### 2.1 Achromatic Scientific-IDE Token System (`styles.css`, `design.md`, `index.html`)
+
+1. **100% Offline-First Bundled Fonts & 5-Step Typographic Scale:**
+   - Bundle `@fontsource-variable/geist` + `@fontsource/jetbrains-mono` (and optional `@fontsource/manrope` for wordmark only) — zero runtime CDN requests.
+   - Standardize 5 UI type tokens (`text-fine`, `text-small`, `text-body`, `text-title`, `text-display`), `.u-num` (`tabular-nums` in Geist Sans for chrome readouts), and `font-mono` exclusively for run IDs, SHA-256 fingerprints, Cypher, and code.
+2. **Role-Named Radii & Achromatic Dual-Theme Tokens (`--e-*`):**
+   - Derive `rounded-cell`, `rounded-control`, `rounded-overlay`, `rounded-panel` from `--radius: 0.5rem` (`8px`, IDE-calibrated rather than consumer-plush `14px` cards).
+   - Dual themes: **Dark** (`#0a0a0a` ground, `#ededed` / `#a8a8a8` two-tier text) and **Paper-Light** (`#fafafa` ground, `#ffffff` raised panels, `#171717` / `#5f5f5f` text).
+   - Semantic data tokens reserved strictly for epistemic signals: `ok`, `warn`, `danger`, `contest` (dialectical attacks / polarity inversions / contradictions), `violet` (TheoryNet / QBAF / formal rules), `derived-rgb` (inferred warrants), plus L1/L2/L3 layer tokens.
+   - Clean opaque / high-alpha achromatic surfaces (no expensive `backdrop-filter: blur(20px)` over WebGL).
+3. **FOUC-Free Theme Bootstrap (`index.html` + `src/theme.ts`):**
+   - Unify storage under `episteme.theme` (`"dark" | "light" | "system"`, default `"dark"`), resolving inline in `<head>` and setting both `data-theme` and `.dark`/`.light` classes, emitting `onThemeChange` callbacks for WebGL/ECharts re-paletting.
+
+### 2.2 Two-Layer Component Shell (`src/components/ui/*` + `src/ui/*`)
+
+1. **Supply Layer (`src/components/ui/*`):** Install `radix-ui`, `shadcn` (Radix base), `class-variance-authority`, and `tw-animate-css` as unmodified vendor primitives.
+2. **Semantic Domain Shell (`src/ui/*`):** Single typed UI boundary for all views:
+   - Controls: `Button` (`primary`/`secondary`/`ghost`/`danger`, `busy`), `IconButton`, `Input`, `Textarea`, `Field` (`useId()` wiring), `Dropdown` (bounded enums), `SearchSelect` (`cmdk` + `Popover` for unbounded ontology classes/predicates), `MultiSearchSelect`.
+   - Data & Navigation: `Row`, `ExpandCard`, `Table`/`THead`/`Tr`/`Th`/`Td` (supporting both standard and compact analytical density), `Status` (`6px` semantic dot + plain text, optional `pulse`), `Chip`, `Pill`, `ToolTower`/`ToolButton`, `Skeleton`/`SkeletonRows`/`SkeletonTableRows`.
+   - Overlays & Provenance: `Dialog`, `FormDialog`, `DangerConfirm` (replacing all `window.confirm`), `Tooltip`, and **`CiteChip` / `PreviewCard` / `QuotedText`** (`[n]` inline L1 span preview with `.u-mark` highlight and deep-link to `/runs/$runId/docs/$docId#chunk-...` with `.u-flash`).
+   - **Decision-Centric Curation Geometry (`CARD_ACTIONS`):** Rationale/metrics above L1 evidence, left-aligned action footer, destructive `Reject` always rightmost — while preserving fast 1-click inline curation.
+
+### 2.3 Motion Grammar, Runtime-Schema Entity Palette & Rebranding
+
+1. **Disciplined Motion:** `--e-fast: 120ms`, `--e-base: 260ms`, asymmetric enter/exit easings, `.u-thinking` text-clipped sweep for live pipeline/LLM stages, `.u-flash` + `.u-chunk` for L1 document chunk jumps, `.u-sweep` for scrubber completion, and complete `@media (prefers-reduced-motion: reduce)` fallbacks.
+2. **Runtime-Schema Entity Palette (`SchemaMapper` + `src/palette.ts`):**
+   - Preserve `test_schema_single_source_of_truth.py`: canonical schema colors/metadata resolve at runtime from `GET /api/contracts/manifest` (`SchemaMapper`).
+   - Implement byte-identical 64-bit FNV-1a (`BigInt` in TS, Python in `SchemaMapper`) strictly as the deterministic fallback for open-vocabulary L2/L3 entity types.
+3. **Complete `GLP Studio` $\to$ `Episteme Studio` Rebranding (`[NO LEGACY]`):**
+   - Rename all UI titles, export headers, `localStorage` keys (`episteme.*`), custom DOM events (`episteme-open-run-switcher`), and backend docstrings/titles.
+
+### 2.4 Pragmatic CI `style-guard.mjs`
+
+Add `packages/episteme-studio/frontend/scripts/style-guard.mjs` integrated into `npm run build`, enforcing high-value rules without counterproductive wrapper churn:
+- **Enforced:** `type-scale`, `unknown-text` (parsed dynamically from `styles.css`), `raw-palette`, `raw-white`, `token-by-hand`, `radius`, `raw-control`, `raw-colour` (exempting canvas/palette/test files), `raw-shadow`, `native-confirm`.
+- **Intentionally Omitted/Relaxed:** Drop `state-in-page` (analytical views legitimately compose `hover:`/`transition` states without wrapping every sub-element in `src/ui/`), and permit compact `1.5`/`2.5` spacing in dense data tables.
+
+---
+
+## 3. Acceptance Criteria
+
+- [ ] `npm run build` executes `node scripts/style-guard.mjs && tsc && vite build` with zero violations across `frontend/src/**/*.{ts,tsx}`.
+- [ ] Zero `window.confirm`/`window.alert` calls, raw `<button>`/`<input>`/`<select>`/`<textarea>` elements on page views, or external Google Fonts `<link>` tags remain.
+- [ ] Both Dark (`#0a0a0a`) and Paper-Light (`#fafafa`) modes boot FOUC-free via `episteme.theme`, pass WCAG AA contrast, and honor `prefers-reduced-motion: reduce`.
+- [ ] Clicking any L1 citation `[n]` opens `CiteChip` $\to$ `PreviewCard` showing the exact `.u-mark` excerpt before navigating to `DocViewer` (`.u-flash`).
+- [ ] Zero occurrences of legacy `GLP Studio` or `glp-studio` remain anywhere in `packages/episteme-studio/`.
+
+---
+
+## 4. Verification & Testing
+
+- **Frontend Guard, Tests & Build:** `cd packages/episteme-studio/frontend && npm test && npm run build`.
+- **Palette Parity Test:** Python $\leftrightarrow$ TS 64-bit FNV-1a test vectors across ASCII and UTF-8 DE/EN entity labels.
+- **Architecture Suite:** `rtk uv run pytest tests/architecture` (`test_schema_single_source_of_truth.py` green).

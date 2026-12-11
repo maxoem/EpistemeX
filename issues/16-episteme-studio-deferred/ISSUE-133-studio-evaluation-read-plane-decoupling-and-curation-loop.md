@@ -1,63 +1,76 @@
-# [ISSUE-133] `episteme-studio` Evaluation Read-Plane Decoupling, Adapter Decomposition & Curation Loop
+# [ISSUE-133] `episteme-studio` Evaluation Workbench Overhaul (Suite 15), Read-Plane Decoupling & Curation Loop
 
 | Metadata | Details |
 | :--- | :--- |
 | **Issue ID** | `ISSUE-133` |
-| **Domain / Category** | `16-Episteme Studio (Deferred)` — Read-Plane Isolation, Adapter Decomposition & HITL Adjudication |
-| **Target Package(s)** | `packages/episteme-studio/` (`adapters/`, `services/`, `api/`, `pyproject.toml`), `tests/architecture/test_package_boundaries.py` |
-| **Priority** | **High** (Post-Suite 15 & Studio Redesign; completes `ISSUE-122` read-plane isolation) |
-| **Status** | `Deferred` *(Blocked on Suite 15 backend contracts & upcoming `episteme-studio` redesign)* |
+| **Domain / Category** | `16-Episteme Studio (Deferred)` — Evaluation Read-Plane Isolation, Suite 15 Workbench & HITL Adjudication |
+| **Target Package(s)** | `packages/episteme-studio/` (`adapters/evaluation/`, `services/evaluation_service.py`, `api/evaluation.py`, `frontend/src/panels/evaluation/`), `tests/architecture/test_package_boundaries.py` |
+| **Priority** | **High** (Aligns Studio with Suite 15 `episteme-eval` & completes read-plane isolation) |
+| **Status** | `Deferred` *(Blocked on Suite 15 stabilization & `ISSUE-152` hexagonal ports)* |
 | **Roadmap Horizon** | Post-Suite 15 & Studio Redesign |
-| **Prerequisites** | [ISSUE-127](../15-scientific-evaluation-and-benchmarking/ISSUE-127-evaluation-contracts-typed-scopes-and-package-extraction.md), [ISSUE-128](../15-scientific-evaluation-and-benchmarking/ISSUE-128-run-scope-hydration-bipartite-alignment-ledger-and-caching.md), `ISSUE-122` (`Implemented`) |
-| **Governing ADR & Plan** | [ADR-0027 Proposal](../15-scientific-evaluation-and-benchmarking/ADR-0027-PROPOSAL-contract-driven-hexagonal-evaluation-and-benchmark-architecture.md) \| [ISSUE-121](../14-monorepo-cicd-and-governance/ISSUE-121-monorepo-cicd-hardening-and-plugin-isolation.md) |
+| **Prerequisites** | [ISSUE-152](ISSUE-152-studio-hexagonal-contract-driven-architecture-and-dynamic-introspection.md), [ISSUE-127](../15-scientific-evaluation-and-benchmarking/ISSUE-127-evaluation-contracts-typed-scopes-and-package-extraction.md), [ISSUE-128](../15-scientific-evaluation-and-benchmarking/ISSUE-128-run-scope-hydration-bipartite-alignment-ledger-and-caching.md), [ISSUE-134](../15-scientific-evaluation-and-benchmarking/ISSUE-134-schema-agnostic-graph-qa-and-reasoning-lift-evaluation.md) |
+| **Governing ADR & Plan** | [ADR-0027](../../docs/adr/0027-contract-driven-hexagonal-evaluation-and-benchmark-architecture.md) \| [Suite 15 Index](../15-scientific-evaluation-and-benchmarking/index.md) \| [ISSUE-121](../14-monorepo-cicd-and-governance/ISSUE-121-monorepo-cicd-hardening-and-plugin-isolation.md) |
 
 ---
 
 ## 1. Architectural Problem Statement
 
-Suite 13 (`ISSUE-122`) removed `episteme-pipeline` from mandatory `[project].dependencies` in [`packages/episteme-studio/pyproject.toml`](../../packages/episteme-studio/pyproject.toml#L11-L26), moving it into the optional `worker` extra so read-only Studio deployments stay lightweight.
+Suite 13 moved `episteme-pipeline` into the optional `[worker]` extra in [`packages/episteme-studio/pyproject.toml`](../../packages/episteme-studio/pyproject.toml), and Suite 15 extracted standalone `packages/episteme-eval/` with pure evaluation contracts in `episteme_contracts.evaluation` and `episteme_contracts.curation`.
 
-However, inspection of `episteme-studio`'s evaluation layer uncovered three structural violations that should be resolved once `episteme-eval` (`Suite 15`) and the upcoming `episteme-studio` redesign are ready:
+Inspection of `episteme-studio`'s evaluation layer reveals four structural gaps that must be resolved during the Studio redesign:
 
-1. **Unconditional Import Crash in Read-Only Deployments:**
-   - [`evaluation_service.py#L18`](../../packages/episteme-studio/src/episteme_studio/services/evaluation_service.py#L18) unconditionally imports [`evaluation_adapter.py`](../../packages/episteme-studio/src/episteme_studio/adapters/evaluation_adapter.py#L31-L52), which performs top-level imports of `episteme_pipeline.evaluation.*` (until final `WP-6` cutover migrates Studio's worker plane onto `episteme_eval.*`, because `evaluation_adapter.py` and the 1,733-line `test_evaluation_backend.py` directly invoke legacy `EvaluationHarness` / `BaselineNaiveKG` / `compute_run_comparisons` symbols that cannot be swapped via a mechanical import repoint in `WP-1`).
-   - Because [`test_package_boundaries.py#L126-L146`](../../tests/architecture/test_package_boundaries.py#L126-L146) (`test_episteme_studio_read_plane_never_imports_pipeline`) only inspects `domain/`, `api/`, and `adapters/event_mapper.py`, this transitive coupling passes AST checks yet crashes read-only `/api/evaluation/*` endpoints when `[worker]` is not installed.
-2. **3,671-Line God Adapter Re-Implementing Alignment & Scoring Logic:**
-   [`evaluation_adapter.py`](../../packages/episteme-studio/src/episteme_studio/adapters/evaluation_adapter.py) mixes filesystem benchmark discovery, JSON-LD poset parsing, ad-hoc node/edge overlay alignment, borderline adjudication queues, calibration binning, Lakatosian trajectory math, leaderboard Pareto calculation, and live harness execution in a single 3,671-line class.
-3. **Adjudications Disconnected from `EpistemicCurationLedger`:**
-   Human adjudications saved in Studio (`save_adjudications`) write to a local Studio JSON file rather than exporting versioned `EpistemicCurationLedger` overrides (`episteme_contracts.curation`) and `EvaluationJudgment` records (`episteme_contracts.evaluation`) that feed back into subsequent pipeline runs and Krippendorff's $\alpha$ tracking.
+1. **Unconditional `episteme_eval` Import Crash in Read-Only Deployments:**
+   - [`evaluation_service.py#L18`](../../packages/episteme-studio/src/episteme_studio/services/evaluation_service.py#L18) unconditionally imports [`evaluation_adapter.py`](../../packages/episteme-studio/src/episteme_studio/adapters/evaluation_adapter.py#L39-L60), which performs top-level imports of `episteme_eval.*`.
+   - Because [`test_package_boundaries.py#L134-L155`](../../tests/architecture/test_package_boundaries.py#L134-L155) only inspects `domain/`, `api/`, and `adapters/event_mapper.py`, this transitive coupling passes AST checks yet crashes read-only `/api/evaluation/*` endpoints whenever `[worker]` is not installed.
+2. **Monolithic `evaluation_adapter.py` Duplicating Alignment & Scoring Logic:**
+   - [`evaluation_adapter.py`](../../packages/episteme-studio/src/episteme_studio/adapters/evaluation_adapter.py) mixes filesystem benchmark discovery, JSON-LD poset parsing, ad-hoc node/edge overlay alignment, borderline adjudication queues, calibration binning, Lakatosian trajectory math, leaderboard Pareto calculation, and live harness execution in a single god adapter.
+3. **Suite 15 Evaluation Capabilities Missing from Studio's Workbench:**
+   - Suite 15 (`ISSUE-127`–`ISSUE-134`, `ISSUE-147`) introduced role-view `RunSnapshot` hydration, dual-mode `GraphAlignment` ($\pi_V, \pi_E, \pi_{E^{(2)}}$), exact + calibrated soft scorers, $K \times K$ and $(K+2) \times (K+2)$ (`OMITTED`/`SPURIOUS`) confusion matrices, 5-condition schema-agnostic **Graph-QA reasoning lift** ($\Delta_{\text{mem}}, \Delta_{\text{RAG}}, \Delta_{\text{L3-L2}}, \Delta_{\text{extract\_loss}}, S_{\text{con}}$), controlled same-backbone baselines, stage ablations (`run_from_stage`), cluster bootstrap CIs ($N < 20$ low-power guard), `RunUsageSummary` cost/latency Pareto frontiers, and reference-free profiling (`ISSUE-147`). Studio's evaluation API and UI do not yet surface these contracts cleanly.
+4. **Adjudications Disconnected from `EpistemicCurationLedger`:**
+   - Human adjudications saved in Studio write to a local Studio JSON file rather than exporting versioned `EpistemicCurationLedger` overrides (`episteme_contracts.curation`) and `EvaluationJudgment` records (`episteme_contracts.evaluation`) that feed back into subsequent pipeline runs and Krippendorff's $\alpha$ tracking.
 
 ---
 
 ## 2. Target Architecture & Concrete Deliverables
 
-### 2.1 Decompose `evaluation_adapter.py` into Focused Read-Plane vs. Worker-Plane Adapters
+### 2.1 Decompose `evaluation_adapter.py` Behind Hexagonal Ports (`ISSUE-152`)
 
-Delete the 3,671-line monolith (`[NO LEGACY]`) and replace it with four cohesive `< 400`-line modules under `packages/episteme-studio/src/episteme_studio/adapters/evaluation/`:
+Delete the monolithic `evaluation_adapter.py` (`[NO LEGACY]`) and replace it with four cohesive `< 400`-line adapters under `packages/episteme-studio/src/episteme_studio/adapters/evaluation/` implementing `EvaluationReadPort`, `CurationLedgerPort`, and `EvaluationExecutionPort`:
 
 1. **`report_reader.py` (`EvaluationReportReader` — Pure Read Plane):**
-   - Imports **strictly** `episteme_contracts.evaluation`, `episteme_contracts.runs`, and stdlib.
-   - Reads persisted `EvaluationReport` and `GraphAlignment` JSON artifacts, builds `EvaluationGraphOverlay` (matched, borderline, hallucinated, and omitted ghost nodes/edges) directly from `GraphAlignment` without recomputing embeddings, and serves reliability diagrams, confusion matrices, Pareto leaderboards, and comparative tables.
+   - Imports **strictly** `episteme_contracts.{evaluation,runs,curation}` and stdlib.
+   - Reads persisted `EvaluationReport` and `GraphAlignment` JSON artifacts, projects `EvaluationGraphOverlay` (matched, borderline, hallucinated, omitted ghost nodes/edges) directly from `GraphAlignment` without recomputing embeddings, and serves confusion matrices, calibration reliability diagrams, Graph-QA 5-condition lift tables, cluster bootstrap CIs, Pareto efficiency frontiers (`RunUsageSummary`), and comparative ablation matrices.
 2. **`benchmark_catalog.py` (`BenchmarkCatalogReader` — Pure Read Plane):**
    - Imports **strictly** `episteme_contracts` + `epistemetrics` (`networkx`, `pyyaml`, `json`).
-   - Discovers, previews, and validates STNB JSON-LD, SciERC, and Peldszus & Stede benchmark metadata in read-only mode without `episteme-pipeline` or `episteme-eval`.
+   - Discovers, previews, and validates the 3-tier benchmark portfolio (STNB JSON-LD, SciERC, SciFact, Arg-Microtexts, AbstRCT, Re-DocRED, Text2KGBench, Graph-QA benchmarks) in read-only mode without `episteme-pipeline` or `episteme-eval`.
 3. **`curation_bridge.py` (`EvaluationCurationBridge` — Read/Write Contract Ledger):**
-   - Persists expert node/edge/rubric decisions as immutable `EvaluationJudgment` entries and compiles approved/rejected alignments directly into versioned `EpistemicCurationLedger` (`RelationOverride`, `must_link_entities`, `cannot_link_entities`) artifacts consumable by `PipelineInput.curation_ledger_path`.
+   - Persists expert node/edge/rubric decisions as immutable `EvaluationJudgment` entries with reviewer provenance, computes Krippendorff's $\alpha$, and compiles approved/rejected alignments directly into versioned `EpistemicCurationLedger` (`RelationOverride`, `must_link_entities`, `cannot_link_entities`) artifacts consumable by `PipelineInput.curation_ledger_path`.
 4. **`job_worker.py` (`EvaluationJobWorker` — Optional `[worker]` Plane Only):**
-   - Keeps `episteme-eval[pipeline]` and `episteme-pipeline` strictly inside `episteme-studio[worker]`.
-   - Loaded lazily inside execution endpoints (`evaluate_run`, `evaluate_manifest`, `start_evaluation_job`, `adjudicate_and_recalculate`, `run_stress_test`) using `RunSnapshot` + `episteme_eval`. When `[worker]` is not installed, execution endpoints return an RFC 9457 `501 Not Implemented` `ProblemDetail` (`type="worker-extra-required"`) while **100% of read endpoints remain operational**.
+   - Keeps `episteme-eval` and `episteme-pipeline` strictly inside `episteme-studio[worker]`.
+   - Loaded lazily in `lifespan.py` to power execution endpoints (`evaluate_run`, `evaluate_manifest`, `start_evaluation_job`, `adjudicate_and_recalculate`, `run_stress_test`, `run_stage_ablation`) and dynamic evaluator/baseline discovery (`ISSUE-152`). When `[worker]` is absent, execution endpoints return RFC 9457 `501 Not Implemented` (`type="worker-extra-required"`) while **100% of read endpoints remain operational**.
 
-### 2.2 Tighten Architectural Boundary Fitness Tests & Standalone CI (`ISSUE-121`)
+### 2.2 Suite 15 Research Workbench Views (`frontend/src/panels/evaluation/`)
 
-1. Expand `test_episteme_studio_read_plane_never_imports_pipeline()` in [`tests/architecture/test_package_boundaries.py`](../../tests/architecture/test_package_boundaries.py) to cover **all** modules under `episteme_studio/` *except* `adapters/worker.py`, `runtime/executor.py`, and `adapters/evaluation/job_worker.py`, forbidding both `episteme_pipeline` and `episteme_eval` in the read plane.
-2. Add a deterministic `TestClient` integration test in `packages/episteme-studio/tests/test_studio_readonly_isolation.py` using a `sys.meta_path` import blocker denying `episteme_pipeline` and `episteme_eval`, verifying that `create_app()` boots cleanly and `GET /api/evaluation/reports`, `GET /api/evaluation/benchmarks`, and `GET /api/evaluation/reports/{id}/overlay` return `200 OK`.
-3. Coordinate with [`ISSUE-121`](../14-monorepo-cicd-and-governance/ISSUE-121-monorepo-cicd-hardening-and-plugin-isolation.md) to add `studio-readonly-isolation` to GitHub Actions CI.
+Upgrade the Studio Evaluation Workspace (using the `ISSUE-148` UI shell and `ISSUE-150` URL routes `/evaluation/$reportId/*`) to surface Suite 15's scientific contracts directly:
+- **Domain & Role-View Scorecard:** Filterable by `EvaluationDomain` (`Grounding`, `KnowledgeGraph`, `ArgumentGraph`, `TheoryNet`, `Cascade`, `Retrieval/GraphQA`, `TemporalTrajectory`, `UnsupervisedProfiling`), showing `StrictExact` vs. calibrated Soft $F_1$ with cluster bootstrap CIs and explicit `$N < 20$` low-power badges.
+- **Confusion Matrix & Error Taxonomy Inspector:** Interactive $K \times K$ and $(K+2) \times (K+2)$ (`OMITTED`/`SPURIOUS`) matrices (`MCC`, Cohen's $\kappa$) with click-through to the underlying L1/L2/L3 graph alignment overlay.
+- **Graph-QA 5-Condition Reasoning Lift View (`ISSUE-134`):** Visualizes $\Delta_{\text{mem}}, \Delta_{\text{RAG}}, \Delta_{\text{L3-L2}}, \Delta_{\text{extract\_loss}}$, and $S_{\text{con}}$ at fixed token budgets $B_{\text{ctx}}$.
+- **Ablation, Baseline & Pareto Frontier View (`ISSUE-131`, `ISSUE-132`):** Compares same-backbone/external baselines and `run_from_stage()` isolated vs. compounded ablations against `RunUsageSummary` USD/token/latency cost.
+- **Decision-Centric Adjudication Desk:** Uses `CARD_ACTIONS` geometry (`ISSUE-148`) with inline `CiteChip` L1 evidence previews and 1-click adjudication export to `EpistemicCurationLedger`.
 
 ---
 
 ## 3. Acceptance Criteria
 
-- [ ] `packages/episteme-studio/src/episteme_studio/adapters/evaluation_adapter.py` (3,671 lines) is decomposed into `< 400`-line single-responsibility modules with zero duplicated graph-alignment or metric formulas.
-- [ ] `test_package_boundaries.py` verifies zero `episteme_pipeline` or `episteme_eval` imports across the entire Studio read plane (`domain/`, `api/`, `services/`, and read adapters).
-- [ ] With `episteme_pipeline` and `episteme_eval` blocked via `sys.meta_path` (or absent in an isolated `uv venv` installing `episteme-studio` without `[worker]`), all Studio read endpoints return `200 OK` and execution endpoints return structured RFC 9457 `501 ProblemDetail`.
-- [ ] Submitting borderline adjudications in Studio exports a valid `EpistemicCurationLedger` JSON artifact (`curation_ledger_fingerprint` updated), records `EvaluationJudgment` items with reviewer provenance, and reports live Krippendorff's $\alpha$.
+- [ ] `packages/episteme-studio/src/episteme_studio/adapters/evaluation_adapter.py` is deleted and replaced by `< 400`-line single-responsibility adapters implementing `ISSUE-152` ports with zero duplicated alignment or metric formulas.
+- [ ] `test_package_boundaries.py` verifies zero `episteme_pipeline` or `episteme_eval` imports across the entire Studio read plane.
+- [ ] With `episteme_pipeline` and `episteme_eval` blocked via `sys.meta_path`, all `/api/evaluation/*` read endpoints return `200 OK` and execution endpoints return RFC 9457 `501 ProblemDetail`.
+- [ ] Submitting borderline adjudications exports a valid `EpistemicCurationLedger` JSON artifact (`curation_ledger_fingerprint` updated), records `EvaluationJudgment` items with reviewer provenance, and reports live Krippendorff's $\alpha$.
+- [ ] Studio Evaluation Workbench renders Suite 15 `GraphAlignment` overlays, $(K+2)\times(K+2)$ confusion matrices, 5-condition Graph-QA lift, cluster bootstrap CIs ($N<20$ guard), and `RunUsageSummary` Pareto frontiers directly from persisted `episteme_contracts.evaluation` artifacts.
+
+---
+
+## 4. Verification & Testing
+
+- **Read-Plane Isolation & Contract Tests:** `rtk uv run pytest tests/architecture packages/episteme-studio/tests/test_studio_readonly_isolation.py packages/episteme-studio/tests/test_evaluation_backend.py`.
+- **Curation Round-Trip Test:** Verify adjudicated `EpistemicCurationLedger` validates cleanly against `episteme_contracts.curation` and produces deterministic SHA-256 fingerprints.
