@@ -196,14 +196,15 @@ class EvaluationWorker:
         """Evaluate longitudinal diachronic theory evolution and Lakatosian degeneration."""
         return evaluate_trajectory(request, reader)
 
-    def adjudicate_and_recalculate(
+    async def adjudicate_and_recalculate(
         self,
         evaluation_id: str,
         request: AdjudicateAndRecalculateRequest,
+        reader: EvaluationArtifactPort,
     ) -> AdjudicateAndRecalculateResponse:
         """Register expert decisions and dynamically recalculate evaluation report metrics."""
-        return adjudicate_and_recalculate(
-            self.reports, self.ledger, self.reports_dir, evaluation_id, request
+        return await adjudicate_and_recalculate(
+            self.reports, self.ledger, self.reports_dir, evaluation_id, request, reader
         )
 
     async def execute_stress_test(

@@ -270,10 +270,11 @@ class EvaluationExecutionPort(Protocol):
         """Evaluate longitudinal diachronic theory evolution and Lakatosian degeneration."""
         ...
 
-    def adjudicate_and_recalculate(
+    async def adjudicate_and_recalculate(
         self,
         evaluation_id: str,
         request: AdjudicateAndRecalculateRequest,
+        reader: EvaluationArtifactPort,
     ) -> AdjudicateAndRecalculateResponse:
         """Register expert decisions and dynamically recalculate evaluation report metrics."""
         ...

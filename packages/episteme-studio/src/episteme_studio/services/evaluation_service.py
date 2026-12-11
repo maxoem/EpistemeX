@@ -24,6 +24,7 @@ from episteme_studio.api.errors import (
     WorkerExtraRequiredException,
 )
 from episteme_studio.domain.errors import (
+    EvaluationRecalculationError,
     InvalidRubricAdjudicationError,
     InvalidStressTestError,
     NodeAdjudicationConflictError,
@@ -917,7 +918,7 @@ class EvaluationService:
             report=report.contract_report if report else None,
         )
 
-    def adjudicate_and_recalculate(
+    async def adjudicate_and_recalculate(
         self,
         evaluation_id: str,
         request: AdjudicateAndRecalculateRequest,
@@ -936,10 +937,26 @@ class EvaluationService:
         AdjudicateAndRecalculateResponse
             Updated report and metric deltas.
         """
-        return self.require_worker().adjudicate_and_recalculate(
-            evaluation_id=evaluation_id,
-            request=request,
-        )
+        worker = self.require_worker()
+        instance = f"/api/evaluation/reports/{evaluation_id}/adjudicate-and-recalculate"
+        self._require_adjudication_writes(instance)
+        try:
+            return await worker.adjudicate_and_recalculate(
+                evaluation_id=evaluation_id,
+                request=request,
+                reader=self.reader,
+            )
+        except FileNotFoundError as exc:
+            raise EvaluationReportNotFoundException(evaluation_id) from exc
+        except EvaluationRecalculationError as exc:
+            raise StudioProblemException(
+                type="evaluation-recalculation-unavailable",
+                title="Evaluation Recalculation Unavailable",
+                status=exc.status_code,
+                detail=str(exc),
+                instance=instance,
+                extra={"judgments_saved": exc.judgments_saved},
+            ) from exc
 
     def get_calibration_report(
         self,

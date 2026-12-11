@@ -1427,7 +1427,8 @@ class AdjudicateAndRecalculateRequest(BaseModel):
     items : list of EdgeAdjudicationItem
         Review adjudications to register.
     export_dataset_path : str or None, optional
-        Target filesystem path to export curated gold standard.
+        The SciERC recalculation path requires this to be omitted. Use the
+        ordinary edge adjudication route to export a curated dataset.
     """
 
     items: list[EdgeAdjudicationItem] = Field(default_factory=list)
@@ -1446,7 +1447,7 @@ class AdjudicateAndRecalculateResponse(BaseModel):
     updated_report : EvaluationReportDetail
         Re-evaluated report with updated metrics.
     metric_deltas : dict of str to float
-        Instant score differences (e.g. {'f1': +0.03, 'mcc': 0.0}).
+        Recalculated metric values minus the previous saved values.
     message : str, default ''
         Informational status message.
     """

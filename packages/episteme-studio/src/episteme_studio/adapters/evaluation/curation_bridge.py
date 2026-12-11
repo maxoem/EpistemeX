@@ -63,7 +63,7 @@ def _edge_parts(edge: dict[str, Any]) -> tuple[str, str, str]:
     )
 
 
-def _write_json(path: Path, payload: Any) -> None:
+def _write_json(path: Path, payload: Any, *, mode: int | None = None) -> None:
     """Atomically publish a whole JSON file in its destination directory."""
     path.parent.mkdir(parents=True, exist_ok=True)
     with NamedTemporaryFile(
@@ -73,6 +73,8 @@ def _write_json(path: Path, payload: Any) -> None:
         try:
             json.dump(payload, stream, indent=2, sort_keys=True)
             stream.close()
+            if mode is not None:
+                temporary.chmod(mode)
             temporary.replace(path)
         finally:
             temporary.unlink(missing_ok=True)

@@ -82,6 +82,17 @@ class NodeAdjudicationConflictError(StudioDomainError):
     status_code: int = 409
 
 
+class EvaluationRecalculationError(StudioDomainError):
+    """Carry a recalculation failure and whether its reviews were saved."""
+
+    status_code = 422
+
+    def __init__(self, detail: str, *, judgments_saved: bool = False) -> None:
+        """Record the error detail and the curation write state."""
+        super().__init__(detail)
+        self.judgments_saved = judgments_saved
+
+
 class RubricAdjudicationConflictError(StudioDomainError):
     """Raised when a rubric adjudication ID is reused for a different judgment."""
 

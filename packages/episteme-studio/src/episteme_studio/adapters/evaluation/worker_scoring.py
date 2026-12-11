@@ -11,6 +11,12 @@ from episteme_contracts.evaluation import (
     EvaluationSliceResult,
     GraphAlignment,
 )
+from episteme_contracts.fingerprint import stable_fingerprint
+from episteme_contracts.protocols.evaluation import KnowledgeGraphView
+from episteme_contracts.schema import SchemaConfig
+from episteme_eval.alignment.triple_aligner import OptimalBipartiteTripleAligner
+from episteme_eval.hydration.views import SnapshotKnowledgeGraphView
+from networkx import DiGraph
 
 from episteme_studio.adapters.evaluation.worker_benchmarks import _load_benchmark_bundle
 from episteme_studio.adapters.evaluation.worker_reports import (
@@ -42,6 +48,52 @@ _MODEL_CLASS_DISPLAY: tuple[tuple[str, str], ...] = (
     ("paradigms", "I_0"),
     ("theory_elements", "T"),
 )
+
+
+def knowledge_graph_view(target: TheoryNet | DiGraph) -> SnapshotKnowledgeGraphView:
+    """Project the run target into the knowledge graph scored by Suite 15."""
+    entities, triples = _extract_kg_from_target(target)
+    return SnapshotKnowledgeGraphView(
+        entities=entities,
+        local_triples=[triple for triple in triples if triple.scope != "global"],
+        global_triples=[triple for triple in triples if triple.scope == "global"],
+    )
+
+
+def knowledge_graph_fingerprint(view: KnowledgeGraphView) -> str:
+    """Fingerprint the entities, triples and their ordering as supplied to the scorers."""
+    return stable_fingerprint(
+        {
+            "entities": [entity.model_dump(mode="json") for entity in view.entities()],
+            "triples": [
+                triple.model_dump(mode="json") for triple in view.triples("all")
+            ],
+        }
+    )
+
+
+async def score_knowledge_graph(
+    predicted: KnowledgeGraphView,
+    reference: KnowledgeGraphView,
+    schema: SchemaConfig,
+    alignment: GraphAlignment,
+    aligner: OptimalBipartiteTripleAligner,
+) -> list[EvaluationSliceResult]:
+    """Run Studio's Suite 15 knowledge-graph scorers with the supplied alignment."""
+    from episteme_eval.evaluators.knowledge_graph import (
+        GraphEditRateScorer,
+        StrictExactTripleEvaluator,
+        TokenOverlapTripleScorer,
+    )
+
+    return [
+        await scorer.evaluate(predicted, reference, alignment=alignment)
+        for scorer in (
+            StrictExactTripleEvaluator(schema=schema),
+            TokenOverlapTripleScorer(schema=schema),
+            GraphEditRateScorer(schema=schema, aligner=aligner),
+        )
+    ]
 
 
 def _build_structuralist_summary_markdown(
@@ -153,19 +205,12 @@ async def evaluate_run(
     from episteme_eval.alignment.structuralist_aligner import (
         OptimalStructuralistAligner,
     )
-    from episteme_eval.alignment.triple_aligner import OptimalBipartiteTripleAligner
     from episteme_eval.benchmarks.structuralist import load_structuralist_benchmark
-    from episteme_eval.evaluators.knowledge_graph import (
-        GraphEditRateScorer,
-        StrictExactTripleEvaluator,
-        TokenOverlapTripleScorer,
-    )
     from episteme_eval.evaluators.theory_net import (
         SpecializationPosetEvaluator,
         StructuralistSubsumptionEvaluator,
     )
     from episteme_eval.hydration.views import (
-        SnapshotKnowledgeGraphView,
         SnapshotTheoryNetView,
     )
 
@@ -201,6 +246,14 @@ async def evaluate_run(
         normalized_strategy in ("", "structuralist", "theorynet")
         or target_gold_path.suffix.lower() == ".jsonld"
     )
+    replayable_scierc = (
+        normalized_strategy == "scierc"
+        and not is_structuralist
+        and not baseline
+        and not target_queries
+    )
+    if replayable_scierc:
+        target_gold_path = target_gold_path.resolve()
     slices: list[EvaluationSliceResult] = []
     alignment: GraphAlignment | None = None
     summary_md = ""
@@ -247,27 +300,17 @@ async def evaluate_run(
             target_gold_path,
             dataset_type=normalized_strategy or None,
         )
-        pred_entities, pred_triples = _extract_kg_from_target(predicted_target)
-        pred_kg = SnapshotKnowledgeGraphView(
-            entities=pred_entities,
-            local_triples=[t for t in pred_triples if t.scope != "global"],
-            global_triples=[t for t in pred_triples if t.scope == "global"],
-        )
+        pred_kg = knowledge_graph_view(predicted_target)
         gold_kg = gold_bundle.to_knowledge_graph_view()
         eval_schema = gold_bundle.schema_config
         kg_aligner = OptimalBipartiteTripleAligner(schema=eval_schema)
         alignment = await kg_aligner.align(
             pred_kg, gold_kg, run_id=run_id, dataset_id=str(target_gold_path)
         )
-        exact_eval = StrictExactTripleEvaluator(schema=eval_schema)
-        tok_eval = TokenOverlapTripleScorer(schema=eval_schema)
-        ger_eval = GraphEditRateScorer(schema=eval_schema, aligner=kg_aligner)
         slices.extend(
-            [
-                await exact_eval.evaluate(pred_kg, gold_kg, alignment=alignment),
-                await tok_eval.evaluate(pred_kg, gold_kg, alignment=alignment),
-                await ger_eval.evaluate(pred_kg, gold_kg, alignment=alignment),
-            ]
+            await score_knowledge_graph(
+                pred_kg, gold_kg, eval_schema, alignment, kg_aligner
+            )
         )
         summary_md = f"## Knowledge Graph Evaluation (`{run_id}`)"
 
@@ -300,6 +343,21 @@ async def evaluate_run(
         comparative_deltas=comparative_deltas,
         alignment=alignment,
     )
+    if replayable_scierc and detail.contract_report is not None:
+        detail.dataset_type = "scierc"
+        report = detail.contract_report
+        provenance = report.provenance.model_copy(
+            update={
+                "schema_version": gold_bundle.schema_config.version,
+                "dataset_fingerprint": gold_bundle.dataset_fingerprint,
+                "input_fingerprint": knowledge_graph_fingerprint(pred_kg),
+                "evaluator_fingerprints": {
+                    result.evaluator_name: result.evaluator_fingerprint
+                    for result in slices
+                },
+            }
+        )
+        detail.contract_report = report.model_copy(update={"provenance": provenance})
 
     # 7. Persist if requested
     if persist:

@@ -700,7 +700,7 @@ async def adjudicate_and_recalculate(
     AdjudicateAndRecalculateResponse
         Updated evaluation report and metric deltas.
     """
-    return service.adjudicate_and_recalculate(
+    return await service.adjudicate_and_recalculate(
         evaluation_id=evaluation_id, request=request
     )
 

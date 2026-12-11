@@ -1949,11 +1949,16 @@ class OptimalBipartiteTripleAligner:
 
         aligner_fp_dict = self.fingerprint()
         aligner_fp = stable_fingerprint(aligner_fp_dict)
-        ledger_fp = (
-            stable_fingerprint(self.curation_ledger.model_dump(mode="json"))
-            if self.curation_ledger is not None
-            else None
-        )
+        ledger_fp = None
+        if self.curation_ledger is not None:
+            ledger_data = self.curation_ledger.model_dump(mode="json")
+            ledger_data["must_link_entities"] = sorted(
+                ledger_data["must_link_entities"]
+            )
+            ledger_data["cannot_link_entities"] = sorted(
+                ledger_data["cannot_link_entities"]
+            )
+            ledger_fp = stable_fingerprint(ledger_data)
         pred_fp = self._view_fingerprint(pred_nodes, pred_edges_raw)
         ref_fp = self._view_fingerprint(ref_nodes, ref_edges)
         cache_key = GraphAlignmentCache.compute_cache_key(

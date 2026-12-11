@@ -12,13 +12,24 @@ from __future__ import annotations
 import asyncio
 import json
 from pathlib import Path
+from stat import S_IMODE
 
 import pytest
+from episteme_contracts.evaluation import EvaluationReport
+from episteme_eval.benchmarks.scierc import load_scierc
+from episteme_eval.evaluators.knowledge_graph import GraphEditRateScorer
 from episteme_studio.adapters.artifact_reader import ArtifactReader
 from episteme_studio.adapters.evaluation.benchmark_catalog import BenchmarkCatalogReader
 from episteme_studio.adapters.evaluation.curation_bridge import EvaluationCurationBridge
 from episteme_studio.adapters.evaluation.job_worker import EvaluationWorker
 from episteme_studio.adapters.evaluation.report_reader import EvaluationReportReader
+from episteme_studio.adapters.evaluation.worker_scoring import (
+    knowledge_graph_view,
+    score_knowledge_graph,
+)
+from episteme_studio.adapters.evaluation.worker_targets import (
+    _load_run_evaluation_target,
+)
 from episteme_studio.app import create_app
 from episteme_studio.domain.evaluation import (
     ComparativeMetricDelta,
@@ -103,6 +114,259 @@ def make_evaluation_worker(reports_dir: Path) -> EvaluationWorker:
         settings=StudioSettings(reports_dir=reports_dir),
         can_run_stage_ablation=True,
     )
+
+
+@pytest.fixture
+def scierc_recalculation(tmp_path: Path):
+    """Write a SciERC split and a run containing a single predicted relation."""
+    settings = StudioSettings(
+        runs_dir=tmp_path / "runs",
+        artifacts_dir=tmp_path / "artifacts",
+        reports_dir=tmp_path / "reports",
+        neo4j_url=None,
+    )
+    run_id = "scierc-run"
+    settings.runs_dir.mkdir()
+    (settings.runs_dir / f"{run_id}.json").write_text(
+        json.dumps({"run_id": run_id, "status": "completed"}), encoding="utf-8"
+    )
+    artifacts = settings.artifacts_dir / run_id
+    artifacts.mkdir(parents=True)
+
+    def write_artifact(name, kind, payload):
+        """Publish one persisted prediction envelope."""
+        (artifacts / f"{name}.json").write_text(
+            json.dumps({"artifact_id": name, "kind": kind, "payload": payload}),
+            encoding="utf-8",
+        )
+
+    for entity_id, name, label in (
+        ("pred-method", "parser", "Method"),
+        ("pred-task", "tagging", "Task"),
+    ):
+        write_artifact(
+            entity_id,
+            "linked_entity",
+            {"entity_id": entity_id, "canonical_name": name, "entity_type": label},
+        )
+    gold = tmp_path / "scierc.jsonl"
+    gold.write_text(
+        json.dumps(
+            {
+                "doc_key": "fixture",
+                "sentences": [["parser", "for", "tagging"]],
+                "ner": [[[0, 0, "Method"], [2, 2, "Task"]]],
+                "relations": [[[0, 0, 2, 2, "USED-FOR"]]],
+            }
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+    def evaluate(client, predicate):
+        """Generate the saved report and build a review from its Suite 15 alignment."""
+        write_artifact(
+            "relation",
+            "local_relation",
+            {
+                "subject_entity_id": "pred-method",
+                "predicate": predicate,
+                "object_entity_id": "pred-task",
+                "confidence": 0.9,
+            },
+        )
+        response = client.post(
+            "/api/evaluation/run",
+            json={
+                "run_id": run_id,
+                "gold_standard_path": str(gold),
+                "strategy": "scierc",
+                "persist": True,
+            },
+        )
+        assert response.status_code == 201, response.text
+        report = response.json()
+        alignment = report["contract_report"]["alignments"][0]
+        edge = next(
+            edge
+            for edge in alignment["unthresholded_edge_alignments"]
+            if edge["pred_edge_key"] and edge["ref_edge_key"]
+        )
+        review = {
+            "adjudication_id": "edge-review",
+            "adjudicated_by": "reviewer",
+            "predicted_edge": {
+                "edge_key": edge["pred_edge_key"],
+                "source": edge["pred_premise_ids"][0],
+                "target": edge["pred_target_id"],
+                "predicate": edge["pred_relation"],
+            },
+            "reference_edge": {"edge_key": edge["ref_edge_key"]},
+        }
+        return report, review
+
+    return settings, run_id, gold, evaluate
+
+
+@pytest.mark.parametrize(
+    ("decision", "predicate", "before", "after"),
+    [
+        ("false_positive", "USED-FOR", 0.0, 1.0),
+        ("true_positive", "PART-OF", 1.0, 0.0),
+        ("schema_alias", "PART-OF", 1.0, 0.0),
+    ],
+)
+def test_scierc_edge_recalculation(
+    scierc_recalculation, decision, predicate, before, after
+):
+    """Rescore from the constrained alignment and reuse that result on an identical retry."""
+    settings, run_id, gold, evaluate = scierc_recalculation
+    with TestClient(create_app(settings)) as client:
+        original, review = evaluate(client, predicate)
+        report_path = f"/api/evaluation/reports/{original['evaluation_id']}"
+        recalculate = report_path + "/adjudicate-and-recalculate"
+        saved_file = settings.reports_dir / f"report_{run_id}.json"
+        saved_file.chmod(0o640)
+        review["decision"] = decision
+        if decision == "schema_alias":
+            review["alias_target"] = "USED-FOR"
+        response = client.post(recalculate, json={"items": [review]})
+        assert response.status_code == 200, response.text
+        result = response.json()
+        current = result["updated_report"]
+        assert client.get(report_path).json() == current
+        assert S_IMODE(saved_file.stat().st_mode) == 0o640
+        assert original["key_metrics"]["spurious_error_rate"] == before
+        assert current["key_metrics"]["spurious_error_rate"] == after
+        assert result["metric_deltas"]["spurious_error_rate"] == after - before
+        assert result["metric_deltas"]["t_f1"] == 0.0
+        assert "f1" not in result["metric_deltas"]
+        assert "pfs" not in result["metric_deltas"]
+
+        canonical = EvaluationReport.model_validate(current["contract_report"])
+        alignment = canonical.alignments[0]
+        assert alignment.curation_ledger_fingerprint
+        assert (
+            canonical.provenance.curation_ledger_fingerprint
+            == alignment.curation_ledger_fingerprint
+        )
+        assert all(
+            result.alignment_id == alignment.alignment_id for result in canonical.slices
+        )
+        assigned = [
+            edge
+            for edge in alignment.edge_alignments
+            if edge.ref_edge_key and edge.pred_edge_key
+        ]
+        assert [edge.status.value for edge in assigned] == (
+            [] if decision == "false_positive" else ["curated_match"]
+        )
+        bundle = load_scierc(gold)
+        reader = ArtifactReader(
+            runs_dir=settings.runs_dir, artifacts_dir=settings.artifacts_dir
+        )
+        predicted = knowledge_graph_view(_load_run_evaluation_target(run_id, reader))
+        measured = asyncio.run(
+            GraphEditRateScorer(schema=bundle.schema_config).evaluate(
+                predicted,
+                bundle.to_knowledge_graph_view(),
+                alignment=alignment,
+            )
+        )
+        assert canonical.slices[-1].metrics == measured.metrics
+        assert canonical.slices[-1].error_buckets == measured.error_buckets
+
+        contents = saved_file.read_bytes()
+        retry = client.post(recalculate, json={"items": [review]})
+        assert retry.status_code == 200, retry.text
+        assert retry.json()["updated_report"] == current
+        assert set(retry.json()["metric_deltas"].values()) == {0.0}
+        assert retry.json()["curation_export"] == result["curation_export"]
+        assert saved_file.read_bytes() == contents
+        assert len(client.get("/api/evaluation/adjudications").json()) == 1
+
+
+@pytest.mark.parametrize(
+    "unavailable",
+    ["provenance", "gold", "prediction", "edge-key", "scoring", "publish", "read-only"],
+)
+def test_scierc_recalculation_failure(scierc_recalculation, unavailable, monkeypatch):
+    """Preserve the report and expose whether a failed recalculation recorded judgments."""
+    settings, run_id, gold, evaluate = scierc_recalculation
+    with TestClient(create_app(settings)) as client:
+        original, review = evaluate(client, "USED-FOR")
+
+    report_file = settings.reports_dir / f"report_{run_id}.json"
+    markdown_file = report_file.with_suffix(".md")
+    if unavailable == "provenance":
+        original["contract_report"]["provenance"]["dataset_fingerprint"] = None
+        report_file.write_text(json.dumps(original), encoding="utf-8")
+    elif unavailable == "gold":
+        gold.unlink()
+    elif unavailable == "prediction":
+        (settings.artifacts_dir / run_id / "relation.json").unlink()
+    elif unavailable == "edge-key":
+        review["reference_edge"]["edge_key"] = "missing-edge"
+    elif unavailable == "scoring":
+
+        async def fail_scoring(*args, **kwargs):
+            """Inject a deterministic failure after the judgments have been written."""
+            raise ValueError("Injected scorer failure")
+
+        monkeypatch.setattr(
+            "episteme_studio.adapters.evaluation.worker_curation.score_knowledge_graph",
+            fail_scoring,
+        )
+    elif unavailable == "publish":
+
+        def fail_publishing(*args, **kwargs):
+            """Fail publication after scoring without changing the existing report."""
+            raise OSError("Injected report write failure")
+
+        monkeypatch.setattr(
+            "episteme_studio.adapters.evaluation.worker_curation._write_json",
+            fail_publishing,
+        )
+    else:
+        settings = settings.model_copy(update={"read_only": True})
+
+    before = report_file.read_bytes(), markdown_file.read_bytes()
+    report_path = f"/api/evaluation/reports/{original['evaluation_id']}"
+    recalculate = report_path + "/adjudicate-and-recalculate"
+    request = {"items": [dict(review, decision="false_positive")]}
+    judgments_saved = unavailable in {"scoring", "publish"}
+    with TestClient(create_app(settings)) as client:
+        assert client.app.state.evaluation_service.worker is not None
+        response = client.post(recalculate, json=request)
+        assert response.headers["content-type"] == "application/problem+json"
+        if unavailable == "read-only":
+            assert response.status_code == 403
+            assert response.json()["type"] == "read-only-mode"
+        else:
+            assert response.status_code == 422, response.text
+            assert response.json()["type"] == "evaluation-recalculation-unavailable"
+            assert response.json()["extra"]["judgments_saved"] == judgments_saved
+        assert client.get(report_path).json()["key_metrics"] == original["key_metrics"]
+        reviews = client.get("/api/evaluation/adjudications").json()
+        assert len(reviews) == int(judgments_saved)
+        if reviews:
+            assert reviews[0]["adjudication_id"] == review["adjudication_id"]
+        else:
+            assert not (settings.reports_dir.parent / "adjudications").exists()
+    assert (report_file.read_bytes(), markdown_file.read_bytes()) == before
+    if unavailable == "scoring":
+        monkeypatch.setattr(
+            "episteme_studio.adapters.evaluation.worker_curation.score_knowledge_graph",
+            score_knowledge_graph,
+        )
+        with TestClient(create_app(settings)) as reopened:
+            recovered = reopened.post(recalculate, json=request)
+            assert recovered.status_code == 200
+            assert (
+                recovered.json()["updated_report"]["key_metrics"]["spurious_error_rate"]
+                == 1.0
+            )
+            assert reopened.get("/api/evaluation/adjudications").json() == reviews
 
 
 class TestEvaluationAdapter:
@@ -1362,12 +1626,13 @@ class TestEvaluationWorkbenchEndpoints:
             f"/api/evaluation/reports/{eval_id}/adjudicate-and-recalculate",
             json=adj_payload,
         )
-        assert recalc_resp.status_code == 200
-        recalc_data = recalc_resp.json()
-        assert recalc_data["adjudicated_count"] == 1
-        assert "f1" in recalc_data["metric_deltas"]
-        assert recalc_data["metric_deltas"]["f1"] > 0
-        assert recalc_data["updated_report"]["key_metrics"]["f1"] > 0.88
+        assert recalc_resp.status_code == 422
+        assert recalc_resp.json()["type"] == "evaluation-recalculation-unavailable"
+        assert not recalc_resp.json()["extra"]["judgments_saved"]
+        assert (
+            client.get(f"/api/evaluation/reports/{eval_id}").json()["key_metrics"]["f1"]
+            == 0.88
+        )
 
     def test_calibration_diagnostics(self, test_env):
         """Verify confidence calibration and reliability diagram endpoint (ISSUE-028)."""
@@ -1681,10 +1946,9 @@ class TestStudioDemoModeEvaluation:
             "/api/evaluation/reports/eval_run-demo-festinger1959/adjudicate-and-recalculate",
             json=adj_payload,
         )
-        assert recalc_resp.status_code == 200
-        recalc = recalc_resp.json()
-        assert recalc["adjudicated_count"] == 1
-        assert "f1" in recalc["metric_deltas"]
+        assert recalc_resp.status_code == 422
+        assert recalc_resp.json()["type"] == "evaluation-recalculation-unavailable"
+        assert not recalc_resp.json()["extra"]["judgments_saved"]
 
     def test_calibration_lab(self, demo_client: TestClient):
         """Verify calibration report, reliability bins, and overconfidence errors."""
