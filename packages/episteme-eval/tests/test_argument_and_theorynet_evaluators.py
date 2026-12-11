@@ -6,12 +6,13 @@ import uuid
 from typing import Any
 
 import pytest
+from episteme_contracts.curation import EpistemicCurationLedger
 from episteme_contracts.domain import (
     TheoryAtom,
     TheoryNet,
     TheoryRelation,
 )
-from episteme_contracts.evaluation import EvaluationDomain
+from episteme_contracts.evaluation import AlignmentStatus, EvaluationDomain
 from episteme_contracts.schema import DEFAULT_SCHEMA, SchemaConfig
 from episteme_eval.alignment import (
     OptimalBipartiteTripleAligner,
@@ -32,6 +33,102 @@ from episteme_eval.hydration.views import (
 def _metric_map(res: Any) -> dict[str, float]:
     """Index slice metrics by name."""
     return {m.name: m.value for m in res.metrics}
+
+
+@pytest.mark.asyncio
+async def test_structuralist_scorers_with_rejected_specialization_pair() -> None:
+    """Change only the edge assignment between two identical TheoryNets."""
+    view = SnapshotTheoryNetView(
+        theory_net=TheoryNet(
+            atoms=[
+                TheoryAtom(
+                    id=node,
+                    text=node,
+                    component_type="theory_element",
+                    source_chunk_id="c1",
+                )
+                for node in ("Parent theory", "Child theory")
+            ],
+            relations=[
+                TheoryRelation(
+                    source_id="Parent theory",
+                    target_id="Child theory",
+                    relation_type="SPECIALIZES",
+                    confidence=1.0,
+                    scope="global",
+                )
+            ],
+        )
+    )
+    alignment = await OptimalStructuralistAligner().align(view, view)
+    (edge,) = alignment.edge_alignments
+    rejected = alignment.model_copy(
+        update={
+            "alignment_id": "reviewed",
+            "edge_alignments": (
+                edge.model_copy(
+                    update={
+                        "ref_edge_key": None,
+                        "status": AlignmentStatus.SPURIOUS,
+                    }
+                ),
+                edge.model_copy(
+                    update={
+                        "pred_edge_key": None,
+                        "status": AlignmentStatus.OMITTED,
+                    }
+                ),
+            ),
+        }
+    )
+    poset = SpecializationPosetEvaluator()
+    before_poset = await poset.evaluate(view, view, alignment=alignment)
+    after_poset = await poset.evaluate(view, view, alignment=rejected)
+    assert _metric_map(before_poset)["poset_f1"] == 1.0
+    assert after_poset.metrics == before_poset.metrics
+    assert after_poset.metadata == before_poset.metadata
+
+    subsumption = StructuralistSubsumptionEvaluator()
+    before = _metric_map(await subsumption.evaluate(view, view, alignment=alignment))
+    after = _metric_map(await subsumption.evaluate(view, view, alignment=rejected))
+    assert before["edge_fidelity"] == before["pfs"] == before["is_subsumed"] == 1.0
+    assert after == {**before, "edge_fidelity": 0.0, "pfs": 0.5, "is_subsumed": 0.0}
+
+    net = view.theory_net()
+    pred_view = SnapshotTheoryNetView(
+        theory_net=net.model_copy(
+            update={
+                "relations": [
+                    net.relations[0].model_copy(update={"relation_type": "ATTACKS"})
+                ]
+            }
+        )
+    )
+    baseline = await OptimalStructuralistAligner(sim_threshold=0.75).align(
+        pred_view, view
+    )
+    (candidate,) = baseline.unthresholded_edge_alignments
+    assert candidate.pred_edge_key is not None and candidate.ref_edge_key is not None
+    assert candidate.similarity < 0.75
+    assert (
+        _metric_map(await subsumption.evaluate(pred_view, view, alignment=baseline))[
+            "edge_fidelity"
+        ]
+        == 0.0
+    )
+    curated = await OptimalStructuralistAligner(
+        sim_threshold=0.75,
+        curation_ledger=EpistemicCurationLedger(
+            must_link_entities={(candidate.pred_edge_key, candidate.ref_edge_key)}
+        ),
+    ).align(pred_view, view)
+    assert curated.edge_alignments == curated.unthresholded_edge_alignments
+    assert curated.edge_alignments[0].status == AlignmentStatus.CURATED_MATCH
+    measured = _metric_map(
+        await subsumption.evaluate(pred_view, view, alignment=curated)
+    )
+    assert measured["edge_fidelity"] == 0.45
+    assert measured["pfs"] == 0.725
 
 
 @pytest.mark.asyncio

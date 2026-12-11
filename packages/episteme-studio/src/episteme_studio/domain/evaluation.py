@@ -287,6 +287,16 @@ class EvaluationReportSummary(BaseModel):
     has_baseline: bool = False
 
 
+class StructuralistReplaySettings(BaseModel):
+    """Alignment and scoring thresholds captured for a local STNB evaluation."""
+
+    model_config = ConfigDict(frozen=True)
+
+    sim_threshold: float = Field(ge=0.0, le=1.0)
+    min_mcc: float = Field(ge=0.0, le=1.0)
+    min_pfs: float = Field(ge=0.0, le=1.0)
+
+
 class EvaluationReportDetail(EvaluationReportSummary):
     """Comprehensive evaluation report containing all stages, decompositions, and comparisons.
 
@@ -313,6 +323,7 @@ class EvaluationReportDetail(EvaluationReportSummary):
     """
 
     contract_report: EvaluationReport | None = None
+    structuralist_replay: StructuralistReplaySettings | None = None
     results_by_level: dict[str, list[EvaluationLevelResult]] = Field(
         default_factory=dict
     )
@@ -1427,7 +1438,7 @@ class AdjudicateAndRecalculateRequest(BaseModel):
     items : list of EdgeAdjudicationItem
         Review adjudications to register.
     export_dataset_path : str or None, optional
-        The SciERC recalculation path requires this to be omitted. Use the
+        Recalculation requires this to be omitted. Use the
         ordinary edge adjudication route to export a curated dataset.
     """
 

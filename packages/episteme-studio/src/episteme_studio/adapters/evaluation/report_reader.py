@@ -205,6 +205,8 @@ class EvaluationReportReader:
         try:
             with open(target_file, "r", encoding="utf-8") as f:
                 data = json.load(f)
+            if data.get("structuralist_replay") is not None:
+                return map_json_to_detail(data, target_file)
             md_path = target_file.with_suffix(".md")
             md_content = (
                 md_path.read_text(encoding="utf-8") if md_path.is_file() else ""

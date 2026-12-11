@@ -160,7 +160,8 @@ def _persist_evaluation_report(
         with open(json_file, "w", encoding="utf-8") as f:
             f.write(detail.model_dump_json(indent=2))
 
-        with open(md_file, "w", encoding="utf-8") as f:
-            f.write(full_markdown)
+        if detail.structuralist_replay is None:
+            with open(md_file, "w", encoding="utf-8") as f:
+                f.write(full_markdown)
     except Exception as e:  # noqa: BLE001 baseline
         logger.error("Failed to persist evaluation report to %s: %s", reports_dir, e)

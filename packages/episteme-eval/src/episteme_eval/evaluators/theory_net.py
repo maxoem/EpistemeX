@@ -25,7 +25,10 @@ from epistemetrics.epistemic.model_evaluation import (
 from epistemetrics.epistemic.poset_evaluation import evaluate_specialization_poset
 from epistemetrics.epistemic.qbaf import solve_continuous_qbaf
 
-from episteme_eval.alignment.structuralist_aligner import OptimalStructuralistAligner
+from episteme_eval.alignment.structuralist_aligner import (
+    OptimalStructuralistAligner,
+    structuralist_edge_key,
+)
 from episteme_eval.evaluators._metrics import (
     MATCHED_ALIGNMENT_STATUSES,
     evaluator_fp,
@@ -96,6 +99,7 @@ class StructuralistSubsumptionEvaluator:
             ),
             "min_component_completeness": self.min_component_completeness,
             "min_pfs": self.min_pfs,
+            "edge_fidelity_version": 2,
         }
 
     async def evaluate(
@@ -197,40 +201,32 @@ class StructuralistSubsumptionEvaluator:
             float(len(unmatched_actual)) / float(len(actual_ref)) if actual_ref else 0.0
         )
 
-        # Edge fidelity over aligned endpoint pairs
-        edge_fidelity_scores: list[float] = []
-        if ref_edges:
-            pred_edge_map: dict[tuple[str, str], list[dict[str, Any]]] = {}
-            for pe in pred_edges:
-                pred_edge_map.setdefault((pe["source"], pe["target"]), []).append(pe)
-            for re_edge in ref_edges:
-                s_pred = ref_to_pred.get(re_edge["source"])
-                t_pred = ref_to_pred.get(re_edge["target"])
-                if s_pred and t_pred and (s_pred, t_pred) in pred_edge_map:
-                    best = 0.0
-                    for ce in pred_edge_map[(s_pred, t_pred)]:
-                        rel_match = (
-                            1.0
-                            if ce["relation_type"] == re_edge["relation_type"]
-                            else 0.5
-                        )
-                        pol_match = (
-                            1.0 if ce["polarity"] == re_edge["polarity"] else 0.0
-                        )
-                        w_ref = float(re_edge.get("weight", 1.0))
-                        w_pred = float(ce.get("weight", 1.0))
-                        w_fid = max(0.0, 1.0 - abs(w_ref - w_pred) / max(w_ref, 1.0))
-                        best = max(
-                            best, 0.5 * rel_match + 0.3 * pol_match + 0.2 * w_fid
-                        )
-                    edge_fidelity_scores.append(best)
-                else:
-                    edge_fidelity_scores.append(0.0)
-        edge_fidelity = (
-            sum(edge_fidelity_scores) / float(len(edge_fidelity_scores))
-            if edge_fidelity_scores
-            else 1.0
-        )
+        # Each reference edge contributes the fidelity of its discrete assignment, or zero.
+        pred_edge_map = {
+            structuralist_edge_key(i, edge): edge for i, edge in enumerate(pred_edges)
+        }
+        matched_edges = {
+            entry.ref_edge_key: entry.pred_edge_key
+            for entry in active_alignment.edge_alignments
+            if entry.status in MATCHED_ALIGNMENT_STATUSES
+            and entry.pred_edge_key is not None
+            and entry.ref_edge_key is not None
+        }
+        fidelity_sum = 0.0
+        for i, ref_edge in enumerate(ref_edges):
+            pred_key = matched_edges.get(structuralist_edge_key(i, ref_edge))
+            if pred_key is None or pred_key not in pred_edge_map:
+                continue
+            pred_edge = pred_edge_map[pred_key]
+            rel_match = (
+                1.0 if pred_edge["relation_type"] == ref_edge["relation_type"] else 0.5
+            )
+            pol_match = 1.0 if pred_edge["polarity"] == ref_edge["polarity"] else 0.0
+            w_ref = float(ref_edge.get("weight", 1.0))
+            w_pred = float(pred_edge.get("weight", 1.0))
+            w_fid = max(0.0, 1.0 - abs(w_ref - w_pred) / max(w_ref, 1.0))
+            fidelity_sum += 0.5 * rel_match + 0.3 * pol_match + 0.2 * w_fid
+        edge_fidelity = fidelity_sum / len(ref_edges) if ref_edges else 1.0
 
         # Pass-3 node attribute agreement (node_type & epistemic_status)
         if active_alignment.attribute_agreement is not None:
@@ -342,6 +338,8 @@ class SpecializationPosetEvaluator:
     Resolves predicted-to-reference ``TheoryElement`` identifiers strictly
     through :class:`GraphAlignment` before calling
     :func:`epistemetrics.epistemic.poset_evaluation.evaluate_specialization_poset`.
+    Reduction, reachability, and other poset metrics describe the original
+    specialization graphs under that node mapping.
     """
 
     domain: EvaluationDomain = EvaluationDomain.THEORY_NET

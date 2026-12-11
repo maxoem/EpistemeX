@@ -1,4 +1,4 @@
-"""Replay a saved SciERC evaluation with human edge correspondence constraints."""
+"""Replay a saved evaluation with human edge correspondence constraints."""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ from pathlib import Path
 from stat import S_IMODE
 
 from episteme_contracts.curation import EpistemicCurationLedger
+from episteme_contracts.domain import TheoryNet
 from episteme_contracts.evaluation import (
     AlignmentStatus,
     EdgeAlignment,
@@ -14,7 +15,11 @@ from episteme_contracts.evaluation import (
     EvaluationJudgment,
     GraphAlignment,
 )
+from episteme_contracts.fingerprint import stable_fingerprint
+from episteme_eval.alignment.structuralist_aligner import OptimalStructuralistAligner
 from episteme_eval.alignment.triple_aligner import OptimalBipartiteTripleAligner
+from episteme_eval.benchmarks.structuralist import load_structuralist_benchmark
+from episteme_eval.hydration.views import SnapshotTheoryNetView
 
 from episteme_studio.adapters.evaluation.curation_bridge import (
     _adjudication_order,
@@ -23,9 +28,12 @@ from episteme_studio.adapters.evaluation.curation_bridge import (
 from episteme_studio.adapters.evaluation.worker_benchmarks import _load_benchmark_bundle
 from episteme_studio.adapters.evaluation.worker_reports import _map_slices_to_detail
 from episteme_studio.adapters.evaluation.worker_scoring import (
+    build_structuralist_summary_markdown,
     knowledge_graph_fingerprint,
     knowledge_graph_view,
     score_knowledge_graph,
+    score_structuralist,
+    structuralist_scorers,
 )
 from episteme_studio.adapters.evaluation.worker_targets import (
     _load_run_evaluation_target,
@@ -123,7 +131,7 @@ def _edge_constraints(
     constraints = EpistemicCurationLedger()
     for pair, item in latest.items():
         _validate_review(item, pairs[pair])
-        # Suite 15 looks up edge keys through the same ledger methods as node IDs.
+        # Suite 15 uses the ledger's must-link and cannot-link sets for edge keys.
         if item.decision == AdjudicationDecision.FALSE_POSITIVE:
             constraints.cannot_link_entities.add(pair)
         else:
@@ -162,7 +170,7 @@ def _load_local_report(
         if reports.get_report(evaluation_id) is None:
             raise
         raise EvaluationRecalculationError(
-            "Recalculation requires a locally generated SciERC report."
+            "Recalculation requires a locally generated report."
         ) from None
     except (OSError, ValueError) as exc:
         raise EvaluationRecalculationError(
@@ -186,8 +194,14 @@ async def adjudicate_and_recalculate(
     """Preflight a canonical report, record its reviews, then rescore it from inputs."""
     path, report = _load_local_report(reports, reports_dir, evaluation_id)
     original = report.contract_report
+    settings = report.structuralist_replay
+    domain = (
+        EvaluationDomain.THEORY_NET
+        if settings is not None
+        else EvaluationDomain.KNOWLEDGE_GRAPH
+    )
     if (
-        report.dataset_type != "scierc"
+        report.dataset_type != ("structuralist" if settings is not None else "scierc")
         or original is None
         or original.evaluation_id != evaluation_id
         or original.provenance.run_id != report.run_ids[0]
@@ -198,7 +212,7 @@ async def adjudicate_and_recalculate(
         or len(original.alignments) != 1
     ):
         raise EvaluationRecalculationError(
-            "The report lacks SciERC replay provenance. Generate a local SciERC "
+            "The report lacks replay provenance. Generate a local SciERC or STNB "
             "run report without a baseline or retrieval queries."
         )
     if not request.items or request.export_dataset_path is not None:
@@ -215,12 +229,12 @@ async def adjudicate_and_recalculate(
             not Path(dataset_id).is_absolute()
             or previous_alignment.run_id != run_id
             or previous_alignment.dataset_id != dataset_id
-            or previous_alignment.domain != EvaluationDomain.KNOWLEDGE_GRAPH
+            or previous_alignment.domain != domain
             or previous_alignment.curation_ledger_fingerprint
             != provenance.curation_ledger_fingerprint
             or any(
                 result.alignment_id != previous_alignment.alignment_id
-                or result.domain != EvaluationDomain.KNOWLEDGE_GRAPH
+                or result.domain != domain
                 for result in original.slices
             )
             or {
@@ -230,19 +244,55 @@ async def adjudicate_and_recalculate(
             != provenance.evaluator_fingerprints
         ):
             raise ValueError("The saved alignment is not bound to the report inputs.")
-        bundle = _load_benchmark_bundle(Path(dataset_id), dataset_type="scierc")
-        predicted = knowledge_graph_view(_load_run_evaluation_target(run_id, reader))
+        target = _load_run_evaluation_target(run_id, reader)
+        if settings is not None:
+            if (
+                Path(dataset_id).suffix.lower() != ".jsonld"
+                or provenance.evaluation_regime != "oracle_span"
+                or not isinstance(target, TheoryNet)
+                or report.has_baseline
+                or report.retrieval_detail is not None
+            ):
+                raise ValueError(
+                    "STNB replay requires the saved TheoryNet and oracle-span JSON-LD reference."
+                )
+            bundle = load_structuralist_benchmark(dataset_id, regime="oracle_span")
+            input_fingerprint = stable_fingerprint(target.model_dump(mode="json"))
+        else:
+            bundle = _load_benchmark_bundle(Path(dataset_id), dataset_type="scierc")
+            predicted = knowledge_graph_view(target)
+            input_fingerprint = knowledge_graph_fingerprint(predicted)
         if (
             bundle.schema_config.version != provenance.schema_version
             or bundle.dataset_fingerprint != provenance.dataset_fingerprint
-            or knowledge_graph_fingerprint(predicted) != provenance.input_fingerprint
+            or input_fingerprint != provenance.input_fingerprint
         ):
             raise ValueError("The benchmark or saved run inputs have changed.")
         schema = bundle.schema_config
-        reference = bundle.to_knowledge_graph_view()
-        baseline = await OptimalBipartiteTripleAligner(schema=schema).align(
-            predicted, reference, run_id=run_id, dataset_id=dataset_id
-        )
+        if settings is not None:
+            pred_net = SnapshotTheoryNetView(theory_net=target, schema=schema)
+            ref_net = bundle.to_theory_net_view()
+            structuralist_aligner = OptimalStructuralistAligner(
+                schema=schema, sim_threshold=settings.sim_threshold
+            )
+            scorers = structuralist_scorers(structuralist_aligner, settings)
+            if (
+                len(original.slices) != len(scorers)
+                or {
+                    scorer.name: stable_fingerprint(scorer.fingerprint())
+                    for scorer in scorers
+                }
+                != provenance.evaluator_fingerprints
+            ):
+                raise ValueError("The Suite 15 evaluator configuration has changed.")
+            baseline = await structuralist_aligner.align(
+                pred_net, ref_net, run_id=run_id, dataset_id=dataset_id
+            )
+        else:
+            reference = bundle.to_knowledge_graph_view()
+            baseline = await OptimalBipartiteTripleAligner(schema=schema).align(
+                predicted, reference, run_id=run_id, dataset_id=dataset_id
+            )
         if baseline.aligner_fingerprint != previous_alignment.aligner_fingerprint:
             raise ValueError("The Suite 15 aligner configuration has changed.")
         pairs = _candidate_pairs(baseline)
@@ -253,7 +303,7 @@ async def adjudicate_and_recalculate(
                     "Each judgment must identify a predicted/reference edge pair from this evaluation."
                 )
             _validate_review(item, edge)
-    except (OSError, ValueError, LookupError, TypeError) as exc:
+    except (OSError, ValueError, LookupError, TypeError, AttributeError) as exc:
         raise EvaluationRecalculationError(
             f"Could not validate the recalculation inputs: {exc}"
         ) from exc
@@ -278,16 +328,33 @@ async def adjudicate_and_recalculate(
         constraints = _edge_constraints(
             saved.stored_items, evaluation_id, run_id, pairs
         )
-        aligner = OptimalBipartiteTripleAligner(
-            schema=schema, curation_ledger=constraints
-        )
-        alignment = await aligner.align(
-            predicted, reference, run_id=run_id, dataset_id=dataset_id
-        )
-        _verify_constraints(alignment, constraints)
-        slices = await score_knowledge_graph(
-            predicted, reference, schema, alignment, aligner
-        )
+        summary = original.summary
+        if settings is not None:
+            alignment = await OptimalStructuralistAligner(
+                schema=schema,
+                sim_threshold=settings.sim_threshold,
+                curation_ledger=constraints,
+            ).align(pred_net, ref_net, run_id=run_id, dataset_id=dataset_id)
+            _verify_constraints(alignment, constraints)
+            if alignment == previous_alignment:
+                slices = original.slices
+            else:
+                structuralist_slices = await score_structuralist(
+                    pred_net, ref_net, alignment, scorers
+                )
+                slices = structuralist_slices
+                summary = build_structuralist_summary_markdown(*structuralist_slices)
+        else:
+            aligner = OptimalBipartiteTripleAligner(
+                schema=schema, curation_ledger=constraints
+            )
+            alignment = await aligner.align(
+                predicted, reference, run_id=run_id, dataset_id=dataset_id
+            )
+            _verify_constraints(alignment, constraints)
+            slices = await score_knowledge_graph(
+                predicted, reference, schema, alignment, aligner
+            )
         if {
             result.evaluator_name: result.evaluator_fingerprint for result in slices
         } != provenance.evaluator_fingerprints:
@@ -309,7 +376,7 @@ async def adjudicate_and_recalculate(
                 dataset_ref=dataset_id,
                 dataset_type=report.dataset_type,
                 slices=slices,
-                summary_markdown=original.summary,
+                summary_markdown=summary,
                 alignment=alignment,
             )
             updated = report.model_copy(
@@ -317,6 +384,9 @@ async def adjudicate_and_recalculate(
                     "key_metrics": scored.key_metrics,
                     "results_by_level": scored.results_by_level,
                     "polarity_detail": scored.polarity_detail,
+                    "model_decomposition": scored.model_decomposition,
+                    "poset_detail": scored.poset_detail,
+                    "summary_markdown": summary,
                     "outcome": scored.outcome,
                     "contract_report": original.model_copy(
                         update={
@@ -327,6 +397,7 @@ async def adjudicate_and_recalculate(
                             ),
                             "alignments": (alignment,),
                             "slices": tuple(slices),
+                            "summary": summary,
                             "outcome": scored.outcome.value,
                         }
                     ),
@@ -342,6 +413,11 @@ async def adjudicate_and_recalculate(
         raise EvaluationRecalculationError(
             "The recalculated report could not be published.", judgments_saved=True
         ) from exc
+    except Exception as exc:
+        logger.exception("Could not rescore evaluation %s", evaluation_id)
+        raise EvaluationRecalculationError(
+            "The saved evaluation could not be rescored.", judgments_saved=True
+        ) from exc
 
     return AdjudicateAndRecalculateResponse(
         evaluation_id=evaluation_id,
@@ -353,5 +429,5 @@ async def adjudicate_and_recalculate(
             for name, value in updated.key_metrics.items()
             if name in report.key_metrics
         },
-        message=f"Recorded {len(request.items)} judgments and rescored the SciERC evaluation.",
+        message=f"Recorded {len(request.items)} judgments and rescored the evaluation.",
     )

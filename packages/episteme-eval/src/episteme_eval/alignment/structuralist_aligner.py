@@ -50,6 +50,11 @@ _EVAL_MODEL_CLASSES: tuple[str, ...] = (
 )
 
 
+def structuralist_edge_key(index: int, edge: dict[str, Any]) -> str:
+    """Identify an edge in the ordered Suite 15 structuralist graph projection."""
+    return f"struct::{index}::{edge['source']}::{edge['relation_type'].value}::{edge['target']}"
+
+
 class OptimalStructuralistAligner:
     """Class-stratified Kuhn-Munkres aligner for :class:`TheoryNetView` graphs.
 
@@ -94,6 +99,7 @@ class OptimalStructuralistAligner:
             "class": type(self).__name__,
             "domain": self.domain.value,
             "schema_version": self.schema.version,
+            "edge_assignment_version": 2,
             "sim_threshold": self.sim_threshold,
             "exact_match_threshold": self.exact_match_threshold,
         }
@@ -148,7 +154,7 @@ class OptimalStructuralistAligner:
                     }
                     for nid in sorted(nodes)
                 ],
-                "edges": sorted(
+                "edges": [
                     (
                         str(e["source"]),
                         str(e["relation_type"]),
@@ -156,7 +162,7 @@ class OptimalStructuralistAligner:
                         int(e.get("polarity", 0)),
                     )
                     for e in edges
-                ),
+                ],
             }
         )
 
@@ -192,11 +198,19 @@ class OptimalStructuralistAligner:
         ref_nodes, ref_edges = extract_graph_nodes_and_edges(ref_graph)
 
         aligner_fp = stable_fingerprint(self.fingerprint())
-        ledger_fp = (
-            stable_fingerprint(self.curation_ledger.model_dump(mode="json"))
-            if self.curation_ledger is not None
-            else None
-        )
+        ledger_fp = None
+        if self.curation_ledger is not None:
+            ledger_fp = stable_fingerprint(
+                {
+                    **self.curation_ledger.model_dump(mode="json"),
+                    "must_link_entities": sorted(
+                        self.curation_ledger.must_link_entities
+                    ),
+                    "cannot_link_entities": sorted(
+                        self.curation_ledger.cannot_link_entities
+                    ),
+                }
+            )
         pred_fp = self._graph_fingerprint(pred_nodes, pred_edges)
         ref_fp = self._graph_fingerprint(ref_nodes, ref_edges)
         cache_key = GraphAlignmentCache.compute_cache_key(
@@ -347,22 +361,50 @@ class OptimalStructuralistAligner:
 
         # Edge alignment (graph-consistent + unthresholded)
         edge_sim = np.zeros((len(pred_edges), len(ref_edges)), dtype=np.float64)
+        pred_keys = [
+            structuralist_edge_key(i, edge) for i, edge in enumerate(pred_edges)
+        ]
+        ref_keys = [structuralist_edge_key(i, edge) for i, edge in enumerate(ref_edges)]
+        edge_must: set[tuple[int, int]] = set()
+        edge_cannot: set[tuple[int, int]] = set()
         for i, pe in enumerate(pred_edges):
             for j, re_edge in enumerate(ref_edges):
                 if (
-                    pred_to_ref.get(pe["source"]) == re_edge["source"]
-                    and pred_to_ref.get(pe["target"]) == re_edge["target"]
+                    pred_to_ref.get(pe["source"]) != re_edge["source"]
+                    or pred_to_ref.get(pe["target"]) != re_edge["target"]
                 ):
-                    rel_match = (
-                        1.0 if pe["relation_type"] == re_edge["relation_type"] else 0.5
-                    )
-                    pol_match = 1.0 if pe["polarity"] == re_edge["polarity"] else 0.0
-                    edge_sim[i, j] = 0.7 * rel_match + 0.3 * pol_match
+                    if self.sim_threshold <= 0.0:
+                        edge_cannot.add((i, j))
+                    continue
+                if self.curation_ledger is not None:
+                    pair = (pred_keys[i], ref_keys[j])
+                    if pair in self.curation_ledger.cannot_link_entities:
+                        edge_cannot.add((i, j))
+                    elif pair in self.curation_ledger.must_link_entities:
+                        edge_must.add((i, j))
+                rel_match = (
+                    1.0 if pe["relation_type"] == re_edge["relation_type"] else 0.5
+                )
+                pol_match = 1.0 if pe["polarity"] == re_edge["polarity"] else 0.0
+                edge_sim[i, j] = 0.7 * rel_match + 0.3 * pol_match
+
+        forced_pred = {i for i, _ in edge_must}
+        forced_ref = {j for _, j in edge_must}
+        if len(forced_pred) != len(edge_must) or len(forced_ref) != len(edge_must):
+            raise ValueError("Required structuralist edge pairs must be one-to-one.")
+        for i, j in edge_must:
+            edge_cannot.update((i, k) for k in range(len(ref_edges)) if k != j)
+            edge_cannot.update((k, j) for k in range(len(pred_edges)) if k != i)
 
         edge_matches = solve_cardinality_prioritized_assignment(
-            edge_sim, threshold=self.sim_threshold
+            edge_sim,
+            threshold=self.sim_threshold,
+            curated_must_link=edge_must,
+            curated_cannot_link=edge_cannot,
         )
-        unthresh_edge_matches = solve_unthresholded_assignment(edge_sim)
+        unthresh_edge_matches = solve_unthresholded_assignment(
+            edge_sim, curated_must_link=edge_must, curated_cannot_link=edge_cannot
+        )
 
         def _build_edge_entries(
             selected: list[tuple[int, int, float]],
@@ -378,8 +420,8 @@ class OptimalStructuralistAligner:
                 r_rel = str(re_edge["relation_type"].value)
                 entries.append(
                     EdgeAlignment(
-                        pred_edge_key=f"struct::{ri}::{pe['source']}::{p_rel}::{pe['target']}",
-                        ref_edge_key=f"struct::{ci}::{re_edge['source']}::{r_rel}::{re_edge['target']}",
+                        pred_edge_key=pred_keys[ri],
+                        ref_edge_key=ref_keys[ci],
                         pred_premise_ids=(str(pe["source"]),),
                         pred_target_id=str(pe["target"]),
                         ref_premise_ids=(str(re_edge["source"]),),
@@ -390,9 +432,13 @@ class OptimalStructuralistAligner:
                         similarity=round(s, 6),
                         polarity_concordant=(pe["polarity"] == re_edge["polarity"]),
                         status=(
-                            AlignmentStatus.EXACT
-                            if s >= self.exact_match_threshold
-                            else AlignmentStatus.SOFT_MATCH
+                            AlignmentStatus.CURATED_MATCH
+                            if (ri, ci) in edge_must
+                            else (
+                                AlignmentStatus.EXACT
+                                if s >= self.exact_match_threshold
+                                else AlignmentStatus.SOFT_MATCH
+                            )
                         ),
                     )
                 )
@@ -402,7 +448,7 @@ class OptimalStructuralistAligner:
                 p_rel = str(pe["relation_type"].value)
                 entries.append(
                     EdgeAlignment(
-                        pred_edge_key=f"struct::{ri}::{pe['source']}::{p_rel}::{pe['target']}",
+                        pred_edge_key=pred_keys[ri],
                         ref_edge_key=None,
                         pred_premise_ids=(str(pe["source"]),),
                         pred_target_id=str(pe["target"]),
@@ -419,7 +465,7 @@ class OptimalStructuralistAligner:
                 entries.append(
                     EdgeAlignment(
                         pred_edge_key=None,
-                        ref_edge_key=f"struct::{ci}::{re_edge['source']}::{r_rel}::{re_edge['target']}",
+                        ref_edge_key=ref_keys[ci],
                         ref_premise_ids=(str(re_edge["source"]),),
                         ref_target_id=str(re_edge["target"]),
                         target_kind="node",

@@ -841,6 +841,25 @@ with TestClient(app, follow_redirects=False) as client:
     (settings.reports_dir / "report_candidate-run.json").write_text(
         comparison_report.model_dump_json(), encoding="utf-8",
     )
+    # Replayable STNB reports publish their Markdown with the JSON metrics.
+    stnb_report_path = "/api/evaluation/reports/eval_stnb-run"
+    stnb_markdown = "# Saved STNB\n- PFS: 0.5\n"
+    stnb_report = EvaluationReport(
+        evaluation_id="eval_stnb-run", dataset_id="reference.jsonld",
+        provenance=ProvenanceBinding(run_id="stnb-run", evaluation_regime="oracle_span"),
+        summary=stnb_markdown,
+    )
+    (settings.reports_dir / "report_stnb-run.json").write_text(json.dumps({
+        "evaluation_id": stnb_report.evaluation_id, "run_ids": ["stnb-run"],
+        "dataset_ref": stnb_report.dataset_id, "dataset_type": "structuralist",
+        "outcome": "fail", "key_metrics": {"pfs": 0.5},
+        "contract_report": stnb_report.model_dump(mode="json"),
+        "structuralist_replay": {"sim_threshold": 0.5, "min_mcc": 1.0, "min_pfs": 0.8},
+        "summary_markdown": stnb_markdown,
+    }), encoding="utf-8")
+    (settings.reports_dir / "report_stnb-run.md").write_text("Historical Markdown", encoding="utf-8")
+    assert get(stnb_report_path)["key_metrics"]["pfs"] == 0.5
+    assert check("GET", stnb_report_path + "/markdown").text == stnb_markdown
     run_request = {"run_id": "offline-run", "benchmark_id": "offline-reference"}
     stress_request = {"benchmark_id": "offline-reference", "source_paths": [str(source)]}
     manifest_request = {"manifest_path": str(manifest_file)}
@@ -859,6 +878,7 @@ with TestClient(app, follow_redirects=False) as client:
         ("/api/evaluation/dynamics/trajectory", trajectory_request),
         ("/api/evaluation/stress-test", stress_request),
         (report_path + "/adjudicate-and-recalculate", body),
+        (stnb_report_path + "/adjudicate-and-recalculate", body),
         ("/api/evaluation/jobs/run", run_request),
         ("/api/evaluation/jobs/manifest", manifest_request),
         ("/api/evaluation/jobs/ablation", {

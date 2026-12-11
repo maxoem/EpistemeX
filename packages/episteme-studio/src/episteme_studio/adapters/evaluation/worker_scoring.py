@@ -12,10 +12,19 @@ from episteme_contracts.evaluation import (
     GraphAlignment,
 )
 from episteme_contracts.fingerprint import stable_fingerprint
-from episteme_contracts.protocols.evaluation import KnowledgeGraphView
+from episteme_contracts.protocols.evaluation import KnowledgeGraphView, TheoryNetView
 from episteme_contracts.schema import SchemaConfig
+from episteme_eval.alignment.structuralist_aligner import OptimalStructuralistAligner
 from episteme_eval.alignment.triple_aligner import OptimalBipartiteTripleAligner
-from episteme_eval.hydration.views import SnapshotKnowledgeGraphView
+from episteme_eval.benchmarks.structuralist import load_structuralist_benchmark
+from episteme_eval.evaluators.theory_net import (
+    SpecializationPosetEvaluator,
+    StructuralistSubsumptionEvaluator,
+)
+from episteme_eval.hydration.views import (
+    SnapshotKnowledgeGraphView,
+    SnapshotTheoryNetView,
+)
 from networkx import DiGraph
 
 from episteme_studio.adapters.evaluation.worker_benchmarks import _load_benchmark_bundle
@@ -34,6 +43,7 @@ from episteme_studio.adapters.evaluation.worker_targets import (
 )
 from episteme_studio.domain.evaluation import (
     EvaluationReportDetail,
+    StructuralistReplaySettings,
 )
 from episteme_studio.ports.evaluation import (
     BenchmarkCatalogPort,
@@ -96,7 +106,36 @@ async def score_knowledge_graph(
     ]
 
 
-def _build_structuralist_summary_markdown(
+def structuralist_scorers(
+    aligner: OptimalStructuralistAligner, settings: StructuralistReplaySettings
+) -> tuple[StructuralistSubsumptionEvaluator, SpecializationPosetEvaluator]:
+    """Construct the same Suite 15 scorers for initial evaluation and replay."""
+    return (
+        StructuralistSubsumptionEvaluator(
+            schema=aligner.schema,
+            aligner=aligner,
+            min_component_completeness=settings.min_mcc,
+            min_pfs=settings.min_pfs,
+        ),
+        SpecializationPosetEvaluator(schema=aligner.schema, aligner=aligner),
+    )
+
+
+async def score_structuralist(
+    predicted: TheoryNetView,
+    reference: TheoryNetView,
+    alignment: GraphAlignment,
+    scorers: tuple[StructuralistSubsumptionEvaluator, SpecializationPosetEvaluator],
+) -> tuple[EvaluationSliceResult, EvaluationSliceResult]:
+    """Run both Studio structuralist scorers on the supplied canonical alignment."""
+    subsumption, poset = scorers
+    return (
+        await subsumption.evaluate(predicted, reference, alignment=alignment),
+        await poset.evaluate(predicted, reference, alignment=alignment),
+    )
+
+
+def build_structuralist_summary_markdown(
     subsumption_slice: EvaluationSliceResult,
     poset_slice: EvaluationSliceResult,
 ) -> str:
@@ -202,18 +241,6 @@ async def evaluate_run(
         Synthesized evaluation report.
     """
 
-    from episteme_eval.alignment.structuralist_aligner import (
-        OptimalStructuralistAligner,
-    )
-    from episteme_eval.benchmarks.structuralist import load_structuralist_benchmark
-    from episteme_eval.evaluators.theory_net import (
-        SpecializationPosetEvaluator,
-        StructuralistSubsumptionEvaluator,
-    )
-    from episteme_eval.hydration.views import (
-        SnapshotTheoryNetView,
-    )
-
     # 1. Resolve gold benchmark path and competency queries
     target_gold = gold_standard_path
     target_queries = queries_path
@@ -252,7 +279,14 @@ async def evaluate_run(
         and not baseline
         and not target_queries
     )
-    if replayable_scierc:
+    replayable_structuralist = (
+        is_structuralist
+        and target_gold_path.suffix.lower() == ".jsonld"
+        and isinstance(predicted_target, TheoryNet)
+        and not baseline
+        and not target_queries
+    )
+    if replayable_scierc or replayable_structuralist:
         target_gold_path = target_gold_path.resolve()
     slices: list[EvaluationSliceResult] = []
     alignment: GraphAlignment | None = None
@@ -260,6 +294,9 @@ async def evaluate_run(
     pred_net_for_retrieval: TheoryNet | None = None
 
     if is_structuralist and target_gold_path.suffix.lower() == ".jsonld":
+        structuralist_settings = StructuralistReplaySettings(
+            sim_threshold=sim_threshold, min_mcc=min_mcc, min_pfs=min_pfs
+        )
         gold_bundle = load_structuralist_benchmark(
             target_gold_path,
             regime="oracle_span",
@@ -279,22 +316,14 @@ async def evaluate_run(
             pred_view, gold_view, run_id=run_id, dataset_id=str(target_gold_path)
         )
 
-        sub_eval = StructuralistSubsumptionEvaluator(
-            schema=gold_bundle.schema_config,
-            aligner=aligner,
-            min_component_completeness=min_mcc,
-            min_pfs=min_pfs,
+        structuralist_slices = await score_structuralist(
+            pred_view,
+            gold_view,
+            alignment,
+            structuralist_scorers(aligner, structuralist_settings),
         )
-        poset_eval = SpecializationPosetEvaluator(
-            schema=gold_bundle.schema_config,
-            aligner=aligner,
-        )
-        sub_slice = await sub_eval.evaluate(pred_view, gold_view, alignment=alignment)
-        poset_slice = await poset_eval.evaluate(
-            pred_view, gold_view, alignment=alignment
-        )
-        slices.extend([sub_slice, poset_slice])
-        summary_md = _build_structuralist_summary_markdown(sub_slice, poset_slice)
+        slices.extend(structuralist_slices)
+        summary_md = build_structuralist_summary_markdown(*structuralist_slices)
     else:
         gold_bundle = _load_benchmark_bundle(
             target_gold_path,
@@ -343,14 +372,22 @@ async def evaluate_run(
         comparative_deltas=comparative_deltas,
         alignment=alignment,
     )
-    if replayable_scierc and detail.contract_report is not None:
-        detail.dataset_type = "scierc"
+    if (
+        replayable_scierc or replayable_structuralist
+    ) and detail.contract_report is not None:
+        if replayable_structuralist:
+            detail.structuralist_replay = structuralist_settings
+            input_fingerprint = stable_fingerprint(pred_net.model_dump(mode="json"))
+        else:
+            detail.dataset_type = "scierc"
+            input_fingerprint = knowledge_graph_fingerprint(pred_kg)
         report = detail.contract_report
         provenance = report.provenance.model_copy(
             update={
                 "schema_version": gold_bundle.schema_config.version,
                 "dataset_fingerprint": gold_bundle.dataset_fingerprint,
-                "input_fingerprint": knowledge_graph_fingerprint(pred_kg),
+                "input_fingerprint": input_fingerprint,
+                "evaluation_regime": gold_bundle.evaluation_regime,
                 "evaluator_fingerprints": {
                     result.evaluator_name: result.evaluator_fingerprint
                     for result in slices
