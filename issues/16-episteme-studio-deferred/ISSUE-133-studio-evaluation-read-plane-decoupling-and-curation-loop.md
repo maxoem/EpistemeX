@@ -63,10 +63,16 @@ Upgrade the Studio Evaluation Workspace (using the `ISSUE-148` UI shell and `ISS
 ## 3. Acceptance Criteria
 
 - [ ] `packages/episteme-studio/src/episteme_studio/adapters/evaluation_adapter.py` is deleted and replaced by `< 400`-line single-responsibility adapters implementing `ISSUE-152` ports with zero duplicated alignment or metric formulas.
-- [ ] `test_package_boundaries.py` verifies zero `episteme_pipeline` or `episteme_eval` imports across the entire Studio read plane.
+- [x] `test_package_boundaries.py` verifies zero `episteme_pipeline` or `episteme_eval` imports across the entire Studio read plane.
 - [ ] With `episteme_pipeline` and `episteme_eval` blocked via `sys.meta_path`, all `/api/evaluation/*` read endpoints return `200 OK` and execution endpoints return RFC 9457 `501 ProblemDetail`.
-- [ ] Submitting borderline adjudications exports a valid `EpistemicCurationLedger` JSON artifact (`curation_ledger_fingerprint` updated), records `EvaluationJudgment` items with reviewer provenance, and reports live Krippendorff's $\alpha$.
+- [x] Submitting borderline edge adjudications exports a valid `EpistemicCurationLedger` JSON artifact (`curation_ledger_fingerprint` updated), records `EvaluationJudgment` items with reviewer provenance, and reports live Krippendorff's $\alpha$ when reviews overlap and the worker is available.
 - [ ] Studio Evaluation Workbench renders Suite 15 `GraphAlignment` overlays, $(K+2)\times(K+2)$ confusion matrices, 5-condition Graph-QA lift, cluster bootstrap CIs ($N<20$ guard), and `RunUsageSummary` Pareto frontiers directly from persisted `episteme_contracts.evaluation` artifacts.
+- [ ] Verify discovery, preview, and validation across the full three-tier benchmark portfolio in §2.1.
+- [ ] Add node and rubric adjudication with reviewer provenance, including node must-link and cannot-link ledger overrides.
+
+The four adapters in §2.1 are each under 400 lines. The legacy worker overlay, simulated robustness sweeps, and heuristic metric adjustments after adjudication still need work before the alignment and scoring criterion can be closed.
+
+The worker-free API serves saved alignment overlays, calibration bins, and query retrieval diagnostics. Report detail retains the canonical confusion matrices, Graph-QA metrics, and confidence intervals when the report includes them. The STNB pilot and bundled demo reports predate the canonical report schema. Calibration and retrieval continue to serve demo diagnostics for older reports. Component evidence still uses demo data, and the leaderboard still uses synthetic defaults. Persisted cost and ablation views and workbench rendering remain open.
 
 ---
 

@@ -289,12 +289,22 @@ class TestEvaluationAdapter:
         (runs_dir / f"{run_id}.json").write_text(json.dumps(manifest), encoding="utf-8")
 
         reader = ArtifactReader(runs_dir=runs_dir, artifacts_dir=artifacts_dir)
-        adapter = make_evaluation_worker(tmp_path / "reports")
+        reports_dir = tmp_path / "reports"
+        adapter = make_evaluation_worker(reports_dir)
+        queries_path = tmp_path / "queries.yaml"
+        queries_path.write_text(
+            "queries:\n"
+            "  - id: base-law\n"
+            "    query: Classical Particle Mechanics Base\n"
+            "    gold_target_ids: ['str:T_CPM_Base']\n",
+            encoding="utf-8",
+        )
 
         detail = await adapter.evaluate_run(
             run_id=run_id,
             reader=reader,
             benchmark_id="stnb_cpm_pilot",
+            queries_path=queries_path,
             strategy="structuralist",
             min_pfs=0.4,
             persist=True,
@@ -304,6 +314,18 @@ class TestEvaluationAdapter:
         assert detail.outcome == EvaluationOutcome.PASS
         assert detail.key_metrics.get("mcc", 0.0) >= 1.0
         assert detail.key_metrics.get("aor", 1.0) == 0.0
+        reports = EvaluationReportReader(reports_dir)
+        saved = reports.get_report(run_id)
+        assert saved is not None
+        assert saved.contract_report == detail.contract_report
+        assert saved.retrieval_detail == detail.retrieval_detail
+        diagnostics = reports.get_retrieval_diagnostics(run_id)
+        assert diagnostics is not None and diagnostics.total_queries == 1
+        query = diagnostics.queries[0]
+        assert query.query_id == "base-law"
+        assert query.first_hit_rank == 1
+        assert query.retrieved_candidates[0].node_id == "str:T_CPM_Base"
+        assert query.retrieved_candidates[0].is_gold_target
 
 
 class TestEvaluationAPI:
@@ -1954,3 +1976,24 @@ class TestEvaluationAdapterCutoverGuards:
                 manifest_path=valid_manifest,
                 build_graph=False,
             )
+
+    @pytest.mark.asyncio
+    async def test_manifest_baseline_persists_run_bound_alignment(self, tmp_path: Path):
+        """Persist the baseline alignment with the manifest run and dataset IDs."""
+        reports_dir = tmp_path / "reports"
+        manifest = tmp_path / "stnb.yaml"
+        manifest.write_text(
+            "run_id: baseline-manifest\n"
+            "corpus:\n"
+            "  dataset_type: structuralist\n"
+            "  gold_standard_path: datasets/stnb_cpm_pilot.jsonld\n",
+            encoding="utf-8",
+        )
+        await make_evaluation_worker(reports_dir).evaluate_manifest(
+            manifest_path=manifest, baseline="naive_kg"
+        )
+        saved = EvaluationReportReader(reports_dir).get_report("baseline-manifest")
+        assert saved is not None and saved.contract_report is not None
+        (alignment,) = saved.contract_report.alignments
+        assert alignment.run_id == saved.contract_report.provenance.run_id
+        assert alignment.dataset_id == saved.contract_report.dataset_id

@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-import logging
+from episteme_contracts.domain import SearchResult
+from episteme_contracts.evaluation import EvaluationDomain, EvaluationReport
+from pydantic import BaseModel, Field, TypeAdapter, ValidationError
 
 from episteme_studio.domain.evaluation import (
     CompetencyQueryDiagnosticItem,
@@ -10,7 +12,90 @@ from episteme_studio.domain.evaluation import (
     RetrievedCandidateItem,
 )
 
-logger = logging.getLogger(__name__)
+
+class _SavedCandidate(SearchResult):
+    """A persisted search result with its evaluated relevance."""
+
+    is_relevant: bool
+
+
+class _SavedQuery(BaseModel):
+    """The query metadata emitted by Suite 15's retrieval evaluator."""
+
+    query_id: str
+    rr: float = Field(ge=0.0, le=1.0)
+    query_text: str = ""
+    gold_target_ids: list[str] = Field(default_factory=list)
+    candidates: list[_SavedCandidate] = Field(default_factory=list)
+    first_hit_rank: int | None = Field(default=None, ge=1)
+
+    def to_diagnostic(self) -> CompetencyQueryDiagnosticItem:
+        """Convert persisted query metadata to the Studio diagnostic view."""
+        rank = self.first_hit_rank
+        if "first_hit_rank" not in self.model_fields_set and self.rr > 0:
+            rank = round(1 / self.rr)
+        return CompetencyQueryDiagnosticItem(
+            query_id=self.query_id,
+            query_text=self.query_text,
+            expected_gold_nodes=self.gold_target_ids,
+            retrieved_candidates=[
+                RetrievedCandidateItem(
+                    rank=index,
+                    node_id=candidate.node_id,
+                    label=candidate.node_name,
+                    class_name=candidate.node_label,
+                    similarity_score=candidate.score,
+                    is_gold_target=candidate.is_relevant,
+                )
+                for index, candidate in enumerate(self.candidates, 1)
+            ],
+            first_hit_rank=rank,
+            reciprocal_rank=self.rr,
+            hits_at_1=rank == 1,
+            hits_at_3=rank is not None and rank <= 3,
+            hits_at_10=rank is not None and rank <= 10,
+        )
+
+
+_SAVED_QUERIES = TypeAdapter(list[_SavedQuery])
+
+
+def project_saved_retrieval(
+    evaluation_id: str,
+    report: EvaluationReport,
+    failed_only: bool,
+    limit: int,
+) -> RetrievalDiagnosticsResponse | None:
+    """Project saved competency-query diagnostics without rerunning the scorer."""
+    for result in report.slices:
+        rows = result.metadata.get("per_query")
+        if result.domain != EvaluationDomain.EXTRINSIC_RETRIEVAL or rows is None:
+            continue
+        metrics = {metric.name: metric.value for metric in result.metrics}
+        if "mrr" not in metrics:
+            continue
+        try:
+            queries = [
+                row.to_diagnostic() for row in _SAVED_QUERIES.validate_python(rows)
+            ]
+        except ValidationError:
+            continue
+        count = len(queries)
+        return RetrievalDiagnosticsResponse(
+            evaluation_id=evaluation_id,
+            total_queries=count,
+            mrr=metrics["mrr"],
+            hits_at_1=sum(query.hits_at_1 for query in queries) / count
+            if count
+            else 0.0,
+            hits_at_10=sum(query.hits_at_10 for query in queries) / count
+            if count
+            else 0.0,
+            queries=[
+                query for query in queries if not failed_only or not query.hits_at_10
+            ][:limit],
+        )
+    return None
 
 
 def get_retrieval_diagnostics(

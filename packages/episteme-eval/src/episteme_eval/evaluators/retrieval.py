@@ -226,6 +226,7 @@ class SubgraphRetrievalEvaluator:
 
             covered_targets: set[str] = set()
             relevances: list[float] = []
+            candidates: list[dict[str, Any]] = []
             first_hit_rank: int | None = None
 
             for rank_idx, res in enumerate(results):
@@ -234,6 +235,12 @@ class SubgraphRetrievalEvaluator:
                     query,
                     alignment=alignment,
                     chunk_by_id=chunk_by_id,
+                )
+                candidates.append(
+                    {
+                        **res.model_dump(),
+                        "is_relevant": bool(hit_keys and gain > 0.0),
+                    }
                 )
                 novel_keys = [k for k in hit_keys if k not in covered_targets]
                 if novel_keys and gain > 0.0:
@@ -293,6 +300,10 @@ class SubgraphRetrievalEvaluator:
             per_query_details.append(
                 {
                     "query_id": query.query_id,
+                    "query_text": query.query_text,
+                    "gold_target_ids": list(query.gold_target_ids),
+                    "first_hit_rank": first_hit_rank,
+                    "candidates": candidates,
                     "rr": round(rr, 6),
                     "ndcg": round(ndcg_k, 6),
                     "recall": round(rec, 6),
@@ -342,7 +353,7 @@ class SubgraphRetrievalEvaluator:
             slice_name="retrieval",
             metrics=tuple(metrics),
             alignment_id=alignment.alignment_id if alignment is not None else None,
-            metadata={"per_query": per_query_details},
+            metadata={"top_k": self.top_k, "per_query": per_query_details},
         )
 
 

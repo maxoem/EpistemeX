@@ -186,8 +186,13 @@ def map_json_to_detail(
     data: dict[str, Any], path: Path, md_content: str = ""
 ) -> EvaluationReportDetail:
     """Map raw JSON report file to comprehensive EvaluationReportDetail."""
-    summary_model = map_json_to_summary(data, path)
     full_md = md_content or data.get("summary_markdown") or data.get("summary", "")
+    if data.get("contract_report") is not None:
+        return EvaluationReportDetail.model_validate(
+            {**data, "summary_markdown": full_md}
+        )
+
+    summary_model = map_json_to_summary(data, path)
     if "provenance" in data and "dataset_id" in data:
         report = EvaluationReport.model_validate(data)
         results: dict[str, list[EvaluationLevelResult]] = {}

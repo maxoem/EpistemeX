@@ -8,10 +8,14 @@ from pathlib import Path
 
 from episteme_contracts.evaluation import (
     AlignmentStatus,
+    ConfidenceInterval,
+    ConfusionMatrixResult,
     EdgeAlignment,
     EvaluationDomain,
     EvaluationReport,
+    EvaluationSliceResult,
     GraphAlignment,
+    MetricValue,
     NodeAlignment,
     ProvenanceBinding,
 )
@@ -91,6 +95,104 @@ def test_read_plane_without_workers(tmp_path: Path) -> None:
         dataset_id="offline-dataset",
         provenance=ProvenanceBinding(run_id="offline-run"),
         alignments=(alignment,),
+        slices=(
+            EvaluationSliceResult(
+                evaluator_name="saved_calibration",
+                evaluator_fingerprint="calibration-fingerprint",
+                domain=EvaluationDomain.VERIFICATION_CASCADE,
+                metrics=tuple(
+                    MetricValue(
+                        name=name,
+                        domain=EvaluationDomain.VERIFICATION_CASCADE,
+                        value=value,
+                        sample_size=4,
+                    )
+                    for name, value in (
+                        ("ece", 0.14),
+                        ("mce", 0.23),
+                        ("brier_score", 0.19),
+                    )
+                ),
+                metadata={
+                    "reliability_bins": [
+                        {
+                            "bin_index": 0,
+                            "lower": 0.0,
+                            "upper": 1.0,
+                            "count": 4,
+                            "mean_confidence": 0.64,
+                            "empirical_accuracy": 0.5,
+                            "gap": 0.14,
+                        }
+                    ]
+                },
+            ),
+            EvaluationSliceResult(
+                evaluator_name="saved_retrieval",
+                evaluator_fingerprint="retrieval-fingerprint",
+                domain=EvaluationDomain.EXTRINSIC_RETRIEVAL,
+                metrics=(
+                    MetricValue(
+                        name="mrr",
+                        domain=EvaluationDomain.EXTRINSIC_RETRIEVAL,
+                        value=0.25,
+                    ),
+                ),
+                metadata={
+                    "per_query": [
+                        {
+                            "query_id": "saved-hit",
+                            "query_text": "Saved question",
+                            "gold_target_ids": ["r"],
+                            "rr": 0.5,
+                            "first_hit_rank": 2,
+                            "candidates": [
+                                {
+                                    "node_id": "q",
+                                    "node_name": "Unmatched",
+                                    "node_label": "claim",
+                                    "score": 0.9,
+                                    "is_relevant": False,
+                                },
+                                {
+                                    "node_id": "p",
+                                    "node_name": "Matched",
+                                    "node_label": "claim",
+                                    "score": 0.8,
+                                    "is_relevant": True,
+                                },
+                            ],
+                        },
+                        {"query_id": "saved-miss", "rr": 0.0},
+                    ]
+                },
+            ),
+            EvaluationSliceResult(
+                evaluator_name="saved_graph_qa",
+                evaluator_fingerprint="graph-qa-fingerprint",
+                domain=EvaluationDomain.EXTRINSIC_RETRIEVAL,
+                confusion_matrices=(
+                    ConfusionMatrixResult(
+                        task_name="verdict",
+                        labels=("supported",),
+                        matrix=((5,),),
+                        unconditioned_labels=("supported", "OMITTED", "SPURIOUS"),
+                        unconditioned_matrix=((5, 1, 0), (0, 0, 0), (2, 0, 0)),
+                    ),
+                ),
+                metrics=(
+                    MetricValue(
+                        name="delta_rag",
+                        domain=EvaluationDomain.EXTRINSIC_RETRIEVAL,
+                        value=0.23,
+                        ci=ConfidenceInterval(lower=0.02, upper=0.37, low_power=True),
+                        sample_size=12,
+                        low_power=True,
+                    ),
+                ),
+                alignment_id=alignment.alignment_id,
+            ),
+        ),
     )
     (reports / "report_offline-run.json").write_text(
         report.model_dump_json(), encoding="utf-8"
@@ -100,6 +202,7 @@ def test_read_plane_without_workers(tmp_path: Path) -> None:
         update={
             "evaluation_id": "summary-only",
             "alignments": (alignment.model_copy(update={"run_id": "different-run"}),),
+            "slices": (),
         }
     )
     (reports / "report_summary-only.json").write_text(
@@ -118,6 +221,10 @@ class BlockWorkers(MetaPathFinder):
     def find_spec(self, fullname, path=None, target=None):
         if fullname.split(".")[0] in blocked:
             raise ModuleNotFoundError(fullname, name=fullname)
+        if fullname.startswith("episteme_studio.adapters.evaluation.") and (
+            fullname.rsplit(".", 1)[-1].startswith("worker_") or fullname.endswith(".job_worker")
+        ):
+            raise AssertionError(f"Read plane imported {fullname}")
         return None
 
 
@@ -164,8 +271,36 @@ with TestClient(create_app(StudioSettings(
     assert get("/api/config/effective?run_id=offline-run")["values"]["models.llm_api_key"] == "***"
     report = next(r for r in get("/api/evaluation/reports") if r["evaluation_id"] == "offline-report")
     assert report["run_ids"] == ["offline-run"]
-    assert get("/api/evaluation/reports/offline-report")["contract_report"]["dataset_id"] == "offline-dataset"
+    report_path = "/api/evaluation/reports/offline-report"
+    contract_report = get(report_path)["contract_report"]
+    assert contract_report["dataset_id"] == "offline-dataset"
+    graph_qa = contract_report["slices"][2]
+    assert graph_qa["alignment_id"] == "offline-alignment"
+    assert graph_qa["confusion_matrices"][0]["unconditioned_labels"] == ["supported", "OMITTED", "SPURIOUS"]
+    assert graph_qa["confusion_matrices"][0]["unconditioned_matrix"][2][0] == 2
+    assert graph_qa["metrics"][0]["name"] == "delta_rag"
+    assert graph_qa["metrics"][0]["sample_size"] == 12
+    assert graph_qa["metrics"][0]["ci"]["low_power"]
     assert get("/api/runs/offline-run/evaluation")["evaluation_id"] == "offline-report"
+    calibration = get(report_path + "/calibration")
+    assert calibration["expected_calibration_error"] == 0.14
+    assert calibration["brier_score"] == 0.19
+    assert calibration["chart_series"]["counts"] == [4]
+    assert calibration["high_confidence_hallucinations"] == []
+    assert get("/api/runs/offline-run/evaluation/calibration")["bins"] == calibration["bins"]
+    retrieval = get(report_path + "/retrieval-diagnostics")
+    assert retrieval["total_queries"] == 2 and retrieval["mrr"] == 0.25
+    assert retrieval["hits_at_1"] == 0.0 and retrieval["hits_at_10"] == 0.5
+    assert retrieval["queries"][0]["retrieved_candidates"][1]["node_id"] == "p"
+    assert retrieval["queries"][0]["retrieved_candidates"][1]["is_gold_target"]
+    failures = get(report_path + "/retrieval-diagnostics?failed_only=true&limit=1")
+    assert failures["total_queries"] == 2
+    assert [item["query_id"] for item in failures["queries"]] == ["saved-miss"]
+    for endpoint, kind in (("calibration", "calibration"), ("retrieval-diagnostics", "retrieval")):
+        unavailable = client.get("/api/evaluation/reports/summary-only/" + endpoint)
+        assert unavailable.status_code == 404, unavailable.text
+        assert unavailable.headers["content-type"] == "application/problem+json"
+        assert unavailable.json()["type"] == f"evaluation-{kind}-unavailable"
 
     overlay_path = "/api/evaluation/reports/offline-report/graph-overlay"
     overlay = get(overlay_path)

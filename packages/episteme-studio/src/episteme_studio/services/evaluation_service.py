@@ -814,11 +814,19 @@ class EvaluationService:
         CalibrationReportDetail
             Calibration metrics, bin distributions, and miscalibrated assertions.
         """
-        return self.reports.get_calibration_report(
+        report = self.reports.get_calibration_report(
             evaluation_id=evaluation_id,
             min_confidence_filter=min_confidence_filter,
             limit=limit,
         )
+        if report is None:
+            raise StudioProblemException(
+                type="evaluation-calibration-unavailable",
+                title="Evaluation Calibration Unavailable",
+                status=404,
+                detail=f"No calibration diagnostics were saved for '{evaluation_id}'.",
+            )
+        return report
 
     def get_evidence_detail(
         self,
@@ -937,11 +945,19 @@ class EvaluationService:
         RetrievalDiagnosticsResponse
             Query breakdown items with ranking positions and hit flags.
         """
-        return self.reports.get_retrieval_diagnostics(
+        report = self.reports.get_retrieval_diagnostics(
             evaluation_id=evaluation_id,
             failed_only=failed_only,
             limit=limit,
         )
+        if report is None:
+            raise StudioProblemException(
+                type="evaluation-retrieval-unavailable",
+                title="Evaluation Retrieval Diagnostics Unavailable",
+                status=404,
+                detail=f"No query diagnostics were saved for '{evaluation_id}'.",
+            )
+        return report
 
     def validate_benchmark(self, raw_content: str) -> BenchmarkValidationResult:
         """Pre-flight lint and validate benchmark dataset structure, uniqueness, and DAG acyclicity.

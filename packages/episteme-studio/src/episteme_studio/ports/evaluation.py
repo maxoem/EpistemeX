@@ -65,7 +65,7 @@ class EvaluationReadPort(Protocol):
         evaluation_id: str,
         min_confidence_filter: float = 0.85,
         limit: int = 50,
-    ) -> CalibrationReportDetail:
+    ) -> CalibrationReportDetail | None:
         """Compute confidence calibration metrics, 10-bin reliability diagram, and overconfidence errors."""
         ...
 
@@ -95,7 +95,7 @@ class EvaluationReadPort(Protocol):
         evaluation_id: str,
         failed_only: bool = False,
         limit: int = 100,
-    ) -> RetrievalDiagnosticsResponse:
+    ) -> RetrievalDiagnosticsResponse | None:
         """Expose per-query competency question ranking breakdowns and retrieval failures."""
         ...
 

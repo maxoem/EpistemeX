@@ -139,6 +139,16 @@ def test_episteme_studio_read_plane_never_imports_pipeline() -> None:
         "runtime/executor.py",
         "adapters/pipeline_config_worker.py",
         "adapters/evaluation/job_worker.py",
+        "adapters/evaluation/worker_benchmarks.py",
+        "adapters/evaluation/worker_comparison.py",
+        "adapters/evaluation/worker_curation.py",
+        "adapters/evaluation/worker_dynamics.py",
+        "adapters/evaluation/worker_manifest.py",
+        "adapters/evaluation/worker_overlay.py",
+        "adapters/evaluation/worker_reports.py",
+        "adapters/evaluation/worker_retrieval.py",
+        "adapters/evaluation/worker_scoring.py",
+        "adapters/evaluation/worker_targets.py",
     }
     targets = sorted(
         path
@@ -154,9 +164,18 @@ def test_episteme_studio_read_plane_never_imports_pipeline() -> None:
         "episteme_worldmodel",
     }
     violations: list[str] = []
+    evaluation_workers = {
+        "episteme_studio." + path.removesuffix(".py").replace("/", ".")
+        for path in worker_modules
+        if path.startswith("adapters/evaluation/")
+    }
     for py_file in targets:
         for lineno, full_mod, root in _iter_imported_roots(py_file):
-            if root in forbidden:
+            if py_file == studio_src / "lifespan.py" and full_mod in {
+                "episteme_studio.adapters.evaluation.job_worker",
+            }:
+                continue
+            if root in forbidden or full_mod in evaluation_workers:
                 violations.append(
                     f"{py_file.relative_to(WORKSPACE_ROOT)}:{lineno} imports '{full_mod}'"
                 )

@@ -34,6 +34,7 @@ from episteme_studio.adapters.evaluation.report_projection import (
 )
 from episteme_studio.adapters.evaluation.retrieval_diagnostics import (
     get_retrieval_diagnostics,
+    project_saved_retrieval,
 )
 
 
@@ -241,8 +242,8 @@ class EvaluationReportReader:
 
     def get_calibration_report(
         self, evaluation_id: str, min_confidence_filter: float = 0.85, limit: int = 50
-    ) -> CalibrationReportDetail:
-        """Return the existing calibration view for the requested evaluation."""
+    ) -> CalibrationReportDetail | None:
+        """Project calibration for the requested evaluation."""
         return get_calibration_report(
             evaluation_id, self.get_report(evaluation_id), min_confidence_filter, limit
         )
@@ -255,8 +256,13 @@ class EvaluationReportReader:
 
     def get_retrieval_diagnostics(
         self, evaluation_id: str, failed_only: bool = False, limit: int = 100
-    ) -> RetrievalDiagnosticsResponse:
-        """Return the existing query retrieval diagnostics."""
+    ) -> RetrievalDiagnosticsResponse | None:
+        """Project saved query retrieval diagnostics when a contract is present."""
+        report = self.get_report(evaluation_id)
+        if report is not None and report.contract_report is not None:
+            return project_saved_retrieval(
+                evaluation_id, report.contract_report, failed_only, limit
+            )
         return get_retrieval_diagnostics(evaluation_id, failed_only, limit)
 
     def compute_leaderboard(self, request: LeaderboardRequest) -> LeaderboardResponse:
