@@ -99,8 +99,9 @@ def make_evaluation_worker(reports_dir: Path) -> EvaluationWorker:
         reports=EvaluationReportReader(reports_dir),
         benchmarks=benchmarks,
         ledger=EvaluationCurationBridge(reports_dir),
-        reports_dir=reports_dir,
         eval_data_dir=benchmarks.eval_data_dir,
+        settings=StudioSettings(reports_dir=reports_dir),
+        can_run_stage_ablation=True,
     )
 
 

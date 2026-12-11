@@ -41,6 +41,7 @@ from episteme_studio.domain.evaluation import (
     NoiseRobustnessReportDetail,
     RegisterBenchmarkRequest,
     RetrievalDiagnosticsResponse,
+    StageAblationRequest,
     StressTestRequest,
 )
 from episteme_studio.runtime.broker import EventBroker
@@ -384,7 +385,7 @@ async def create_manifest_evaluation_job(
     EvaluationJobDescriptor
         Tracking descriptor with job identifier.
     """
-    return await service.start_evaluation_job(broker=broker, manifest_request=request)
+    return await service.start_evaluation_job(broker=broker, request=request)
 
 
 @router.post(
@@ -413,7 +414,21 @@ async def create_run_evaluation_job(
     EvaluationJobDescriptor
         Tracking descriptor with job identifier.
     """
-    return await service.start_evaluation_job(broker=broker, run_request=request)
+    return await service.start_evaluation_job(broker=broker, request=request)
+
+
+@router.post(
+    "/jobs/ablation",
+    response_model=EvaluationJobDescriptor,
+    status_code=status.HTTP_202_ACCEPTED,
+)
+async def create_stage_ablation_job(
+    request: StageAblationRequest,
+    service: EvaluationService = Depends(get_evaluation_service),
+    broker: EventBroker = Depends(get_broker),
+) -> EvaluationJobDescriptor:
+    """Queue a stage ablation and return the job and study identifiers."""
+    return await service.start_evaluation_job(broker=broker, request=request)
 
 
 @router.get("/jobs/{job_id}", response_model=EvaluationJobDescriptor)

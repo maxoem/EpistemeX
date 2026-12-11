@@ -37,6 +37,7 @@ from episteme_contracts.evaluation import (
 from episteme_contracts.fingerprint import stable_fingerprint
 from episteme_contracts.protocols.phase import PipelineInput
 from episteme_contracts.runs import ExecutionResult
+from pydantic import JsonValue
 
 from episteme_eval.hydration.loader import RunSnapshotLoader
 from episteme_eval.hydration.snapshot import RunSnapshot
@@ -93,7 +94,7 @@ class AblationVariantSpec:
         When ``True``, executes via ``run(..., parent_run_id=base_run_id)`` so
         all forward stages are reused before executing post-forward changes
         (e.g., ``refinement`` cycle sweeps).
-    metadata : dict of str to Any, optional
+    metadata : dict of str to JsonValue, optional
         Auxiliary variant parameters (e.g., ``{"alpha": 0.05}``).
     """
 
@@ -104,7 +105,7 @@ class AblationVariantSpec:
     is_baseline: bool = False
     expected_reused_ordinals: tuple[int, ...] | None = None
     is_post_forward: bool = False
-    metadata: dict[str, Any] = field(default_factory=dict)
+    metadata: dict[str, JsonValue] = field(default_factory=dict)
 
 
 def _extract_guardrail_rates(
@@ -502,6 +503,7 @@ class StageAblationOrchestrator:
                     axis=variant.axis,
                     is_baseline=(variant.name == baseline_spec.name),
                     num_seeds=len(v_runs),
+                    variant_metadata=variant.metadata,
                     mean_metrics=v_means,
                     std_metrics=raw_stds[variant.name],
                     marginal_deltas_vs_baseline=deltas,

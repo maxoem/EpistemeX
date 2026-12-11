@@ -16,8 +16,6 @@ from typing import Any
 from episteme_contracts.domain import GlobalStructuralAnchor
 from episteme_contracts.protocols.phase import PipelineInput
 from episteme_contracts.runs import ExecutionResult
-from llama_index.embeddings.litellm import LiteLLMEmbedding
-from llama_index.llms.litellm import LiteLLM
 
 from episteme_pipeline.config import (
     ExecutionConfig,
@@ -34,8 +32,67 @@ from episteme_pipeline.phases.phase3_global_relations.rerankers import (
     SentenceTransformerCrossEncoderReranker,
 )
 from episteme_pipeline.prompts import LangfusePromptProvider
+from episteme_pipeline.runtime.ports import ModelPorts
 
 logger = logging.getLogger(__name__)
+
+
+def build_model_ports(config: PipelineConfig, *, seed: int | None = None) -> ModelPorts:
+    """Build the standard generation, embedding, and reranking adapters.
+
+    Parameters
+    ----------
+    config : PipelineConfig
+        Effective configuration used to resolve model names and options.
+    seed : int or None, optional
+        Seed forwarded to the completion provider when supplied.
+    """
+    from llama_index.embeddings.litellm import LiteLLMEmbedding
+    from llama_index.llms.litellm import LiteLLM
+
+    model_name = config.models.llm_model or os.getenv("LLM_MODEL", "openai/gpt-4o-mini")
+    api_base = config.models.llm_api_base or os.getenv("LITELLM_API_BASE")
+    temperature = config.models.temperature
+
+    llm_kwargs: dict[str, Any] = {
+        "model": model_name,
+        "api_key": os.getenv("LITELLM_API_KEY") or os.getenv("OPENAI_API_KEY"),
+        "temperature": temperature,
+    }
+    if api_base:
+        llm_kwargs["api_base"] = api_base
+    if seed is not None:
+        llm_kwargs["additional_kwargs"] = {"seed": seed}
+
+    llm = LiteLLM(**llm_kwargs)
+
+    embed_name = config.models.embedding_model or os.getenv(
+        "EMBED_MODEL", "openai/text-embedding-3-small"
+    )
+    embed_kwargs: dict[str, Any] = {
+        "model_name": embed_name,
+        "api_key": os.getenv("LITELLM_API_KEY") or os.getenv("OPENAI_API_KEY"),
+    }
+    if api_base:
+        embed_kwargs["api_base"] = api_base
+
+    embed_model = LiteLLMEmbedding(**embed_kwargs)
+
+    reranker_name = config.models.reranker_model or os.getenv(
+        "RERANKER_MODEL", "Qwen/Qwen3-Reranker-0.6B"
+    )
+    reranker = SentenceTransformerCrossEncoderReranker(
+        model_name=reranker_name,
+        cache_model=True,
+        model_kwargs={"torch_dtype": "auto"},
+    )
+
+    return ModelPorts(
+        llm=llm,
+        relation_reranker=reranker,
+        cross_encoder=reranker,
+        embedding_model=embed_model,
+    )
 
 
 async def run_pipeline(
@@ -120,45 +177,9 @@ async def run_pipeline(
                 "Could not populate config from Langfuse prompt provider: %s", exc
             )
 
-    # 2. OpenAILike / LiteLLM Generation Model
-    model_name = cfg.models.llm_model or os.getenv("LLM_MODEL", "openai/gpt-4o-mini")
-    api_base = cfg.models.llm_api_base or os.getenv("LITELLM_API_BASE")
-    temperature = cfg.models.temperature
+    models = build_model_ports(cfg)
 
-    llm_kwargs: dict[str, Any] = {
-        "model": model_name,
-        "api_key": os.getenv("LITELLM_API_KEY") or os.getenv("OPENAI_API_KEY"),
-        "temperature": temperature,
-    }
-    if api_base:
-        llm_kwargs["api_base"] = api_base
-
-    llm = LiteLLM(**llm_kwargs)
-
-    # 3. OpenAILike / LiteLLM Embedding Model
-    embed_name = cfg.models.embedding_model or os.getenv(
-        "EMBED_MODEL", "openai/text-embedding-3-small"
-    )
-    embed_kwargs: dict[str, Any] = {
-        "model_name": embed_name,
-        "api_key": os.getenv("LITELLM_API_KEY") or os.getenv("OPENAI_API_KEY"),
-    }
-    if api_base:
-        embed_kwargs["api_base"] = api_base
-
-    embed_model = LiteLLMEmbedding(**embed_kwargs)
-
-    # 4. HuggingFace CrossEncoder Reranker Model
-    reranker_name = cfg.models.reranker_model or os.getenv(
-        "RERANKER_MODEL", "Qwen/Qwen3-Reranker-0.6B"
-    )
-    reranker = SentenceTransformerCrossEncoderReranker(
-        model_name=reranker_name,
-        cache_model=True,
-        model_kwargs={"torch_dtype": "auto"},
-    )
-
-    # 5. Neo4j Graph Store Components (single connection pool)
+    # 3. Neo4j Graph Store Components (single connection pool)
     url = neo4j_url or os.getenv("NEO4J_URL", "neo4j://127.0.0.1:7687")
     user = neo4j_user or os.getenv("NEO4J_USERNAME", "neo4j")
     password = neo4j_password or os.getenv("NEO4J_PASSWORD", "neo4jdbpass")
@@ -172,18 +193,13 @@ async def run_pipeline(
     checkpoint_store = neo4j_graph
 
     from episteme_pipeline.runtime.builder import PipelineBuilder
-    from episteme_pipeline.runtime.ports import ModelPorts, StoragePorts
+    from episteme_pipeline.runtime.ports import StoragePorts
 
-    # 6. Instantiate Pipeline via PipelineBuilder
+    # 4. Instantiate Pipeline via PipelineBuilder
     pipeline = (
         PipelineBuilder(
             config=cfg,
-            models=ModelPorts(
-                llm=llm,
-                relation_reranker=reranker,
-                cross_encoder=reranker,
-                embedding_model=embed_model,
-            ),
+            models=models,
         )
         .with_storage(
             StoragePorts(
@@ -197,11 +213,11 @@ async def run_pipeline(
     )
 
     try:
-        # 7. Ensure the Neo4j vector index exists
+        # 5. Ensure the Neo4j vector index exists
         embedding_dim = int(os.getenv("EMBED_DIM", "1536"))
         await projection_graph.ensure_indexes(embedding_dim=embedding_dim)
 
-        # 8. Execute Pipeline Pass
+        # 6. Execute Pipeline Pass
         if pipeline_input is None:
             anchor_obj = None
             if structural_anchor is not None:

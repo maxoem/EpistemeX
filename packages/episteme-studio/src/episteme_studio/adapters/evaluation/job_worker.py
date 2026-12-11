@@ -32,6 +32,7 @@ from episteme_studio.domain.evaluation import (
     EvaluationGraphOverlay,
     EvaluationReportDetail,
     NoiseRobustnessReportDetail,
+    StageAblationRequest,
     StressTestRequest,
 )
 from episteme_studio.ports.evaluation import (
@@ -40,6 +41,7 @@ from episteme_studio.ports.evaluation import (
     EvaluationReadPort,
 )
 from episteme_studio.ports.read import EvaluationArtifactPort
+from episteme_studio.settings import StudioSettings
 
 
 class EvaluationWorker:
@@ -50,15 +52,28 @@ class EvaluationWorker:
         reports: EvaluationReadPort,
         benchmarks: BenchmarkCatalogPort,
         ledger: CurationLedgerPort,
-        reports_dir: Path | str,
         eval_data_dir: Path | str,
+        settings: StudioSettings,
+        can_run_stage_ablation: bool,
     ) -> None:
         """Bind the shared readers, ledger and worker output paths."""
         self.reports = reports
         self.benchmarks = benchmarks
         self.ledger = ledger
-        self.reports_dir = Path(reports_dir)
+        self.reports_dir = settings.reports_dir
         self.eval_data_dir = Path(eval_data_dir)
+        self.settings = settings
+        self.can_run_stage_ablation = can_run_stage_ablation
+
+    async def run_stage_ablation(
+        self, request: StageAblationRequest, study_id: str
+    ) -> None:
+        """Run a Suite 15 stage study and publish the completed artifact."""
+        from episteme_studio.adapters.evaluation.worker_ablation import (
+            run_stage_ablation,
+        )
+
+        await run_stage_ablation(request, study_id, self.benchmarks, self.settings)
 
     def compute_agreement(self, judgments: list[EvaluationJudgment]) -> float | None:
         """Return nominal inter-reviewer agreement when judgments overlap."""

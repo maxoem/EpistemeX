@@ -119,8 +119,9 @@ def compose_services(app: FastAPI, settings: StudioSettings) -> None:
             reports=evaluation_reader,
             benchmarks=benchmarks,
             ledger=ledger,
-            reports_dir=settings.reports_dir,
             eval_data_dir=benchmarks.eval_data_dir,
+            settings=settings,
+            can_run_stage_ablation=pipeline_config is not None,
         )
     state.evaluation_service = EvaluationService(
         reports=evaluation_reader,

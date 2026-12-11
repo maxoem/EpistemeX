@@ -11,7 +11,9 @@ from enum import StrEnum
 from typing import Any, Literal
 
 from episteme_contracts.evaluation import EvaluationDomain, EvaluationReport
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from episteme_studio.security import validate_safe_identifier
 
 
 def utc_now() -> datetime:
@@ -960,9 +962,11 @@ class EvaluationJobDescriptor(BaseModel):
     completed_at : datetime or None, optional
         Timestamp when job completed or failed.
     request_type : str, default 'manifest'
-        Type of evaluation ('manifest' or 'run').
+        Type of evaluation ('manifest', 'run', or 'ablation').
     report_id : str or None, optional
         Identifier of the generated evaluation report once complete.
+    study_id : str or None, optional
+        Identifier used to retrieve a completed ablation artifact.
     error : str or None, optional
         Error message if execution failed.
     report : EvaluationReportDetail or None, optional
@@ -975,6 +979,7 @@ class EvaluationJobDescriptor(BaseModel):
     completed_at: datetime | None = None
     request_type: str = "manifest"
     report_id: str | None = None
+    study_id: str | None = None
     error: str | None = None
     report: EvaluationReportDetail | None = None
 
@@ -995,6 +1000,46 @@ class CancelEvaluationJobResponse(BaseModel):
     job_id: str
     status: EvaluationJobStatus
     message: str
+
+
+class StageAblationVariant(BaseModel):
+    """Name a variant and set the selected stage's CSLS toggle."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=1, max_length=64)
+    use_csls: bool
+
+
+class StageAblationRequest(BaseModel):
+    """Compare CSLS on and off against a catalog benchmark.
+
+    The first variant is the comparison baseline. Both variants share the
+    supplied source files and the upstream artifacts produced for each seed.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    stage_key: Literal["global_relations", "entity_consolidation", "argument_mining"]
+    source_paths: list[str] = Field(min_length=1)
+    benchmark_id: str = Field(min_length=1)
+    variants: tuple[StageAblationVariant, StageAblationVariant]
+    seeds: list[int] = Field(default_factory=lambda: [42], min_length=1)
+
+    @model_validator(mode="after")
+    def validate_study(self) -> StageAblationRequest:
+        """Reject ambiguous seeds, run identifiers, and CSLS comparisons."""
+        baseline, candidate = self.variants
+        for variant in self.variants:
+            validate_safe_identifier(variant.name, "variant name")
+        names = {baseline.name.casefold(), candidate.name.casefold()}
+        if len(names) != 2 or "base" in names:
+            raise ValueError("Variant names must be distinct and exclude 'base'.")
+        if baseline.use_csls == candidate.use_csls:
+            raise ValueError("Provide one variant with CSLS on and one with it off.")
+        if len(set(self.seeds)) != len(self.seeds):
+            raise ValueError("Ablation seeds must be distinct.")
+        return self
 
 
 class StartEvaluationJobRequest(BaseModel):

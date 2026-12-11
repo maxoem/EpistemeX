@@ -139,6 +139,7 @@ def test_episteme_studio_read_plane_never_imports_pipeline() -> None:
         "runtime/executor.py",
         "adapters/pipeline_config_worker.py",
         "adapters/evaluation/job_worker.py",
+        "adapters/evaluation/worker_ablation.py",
         "adapters/evaluation/worker_benchmarks.py",
         "adapters/evaluation/worker_comparison.py",
         "adapters/evaluation/worker_curation.py",

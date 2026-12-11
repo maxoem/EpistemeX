@@ -11,6 +11,7 @@ import logging
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+from uuid import uuid4
 
 from episteme_contracts.ablation import AblationArtifact
 
@@ -52,6 +53,7 @@ from episteme_studio.domain.evaluation import (
     NoiseRobustnessReportDetail,
     RegisterBenchmarkRequest,
     RetrievalDiagnosticsResponse,
+    StageAblationRequest,
     StressTestRequest,
 )
 from episteme_studio.domain.events import StudioEvent
@@ -411,8 +413,7 @@ class EvaluationService:
     async def start_evaluation_job(
         self,
         broker: EventBroker,
-        manifest_request: EvaluateManifestRequest | None = None,
-        run_request: EvaluateRunRequest | None = None,
+        request: EvaluateManifestRequest | EvaluateRunRequest | StageAblationRequest,
     ) -> EvaluationJobDescriptor:
         """Spawn a background asynchronous batch evaluation job streaming events via SSE.
 
@@ -420,10 +421,8 @@ class EvaluationService:
         ----------
         broker : EventBroker
             Event broker instance to publish telemetry events to.
-        manifest_request : EvaluateManifestRequest or None, optional
-            Manifest evaluation options.
-        run_request : EvaluateRunRequest or None, optional
-            Run evaluation options.
+        request : EvaluateManifestRequest or EvaluateRunRequest or StageAblationRequest
+            Options for the requested job.
 
         Returns
         -------
@@ -431,7 +430,12 @@ class EvaluationService:
             Registered job descriptor in PENDING or RUNNING status.
         """
 
-        self.require_worker()
+        worker = self.require_worker()
+        if (
+            isinstance(request, StageAblationRequest)
+            and not worker.can_run_stage_ablation
+        ):
+            raise WorkerExtraRequiredException("Stage ablation")
         if self.settings and self.settings.read_only:
             raise StudioProblemException(
                 type="read-only-mode",
@@ -440,12 +444,29 @@ class EvaluationService:
                 detail="Evaluation background jobs are disabled on this read-only instance.",
                 instance="/api/evaluation/jobs",
             )
+        if (
+            isinstance(request, StageAblationRequest)
+            and self.settings
+            and not self.settings.execution_enabled
+        ):
+            raise StudioProblemException(
+                type="execution-disabled",
+                title="Pipeline Execution Disabled",
+                status=403,
+                detail="Set EPISTEME_STUDIO_EXECUTION_ENABLED=true to enable stage ablations.",
+                instance="/api/evaluation/jobs/ablation",
+            )
         job_id = f"eval_job_{datetime.now(UTC).strftime('%Y%m%d%H%M%S%f')}"
-        req_type = "manifest" if manifest_request is not None else "run"
+        req_type = "manifest" if isinstance(request, EvaluateManifestRequest) else "run"
+        study_id = None
+        if isinstance(request, StageAblationRequest):
+            req_type = "ablation"
+            study_id = f"ablation-{uuid4().hex}"
         descriptor = EvaluationJobDescriptor(
             job_id=job_id,
             status=EvaluationJobStatus.PENDING,
             request_type=req_type,
+            study_id=study_id,
         )
         self._jobs[job_id] = descriptor
         self._persist_job(descriptor)
@@ -454,8 +475,7 @@ class EvaluationService:
         task = asyncio.create_task(
             self._run_evaluation_job_worker(
                 job_id=job_id,
-                manifest_request=manifest_request,
-                run_request=run_request,
+                request=request,
                 broker=broker,
             )
         )
@@ -465,8 +485,7 @@ class EvaluationService:
     async def _run_evaluation_job_worker(
         self,
         job_id: str,
-        manifest_request: EvaluateManifestRequest | None,
-        run_request: EvaluateRunRequest | None,
+        request: EvaluateManifestRequest | EvaluateRunRequest | StageAblationRequest,
         broker: EventBroker,
     ) -> None:
         """Execute evaluation job asynchronously in background and emit SSE events."""
@@ -517,25 +536,34 @@ class EvaluationService:
                     {"job_id": job_id},
                 )
 
-                report: EvaluationReportDetail
-                if manifest_request is not None:
+                report: EvaluationReportDetail | None = None
+                if isinstance(request, StageAblationRequest):
+                    assert desc.study_id is not None
+                    emit(
+                        "evaluation.stage.started",
+                        f"Running ablation from {request.stage_key}",
+                        {
+                            "study_id": desc.study_id,
+                            "stage": request.stage_key,
+                        },
+                    )
+                    await self.require_worker().run_stage_ablation(
+                        request, desc.study_id
+                    )
+                elif isinstance(request, EvaluateManifestRequest):
                     emit(
                         "evaluation.stage.started",
                         "Evaluating manifest configuration",
-                        {"manifest_path": manifest_request.manifest_path},
+                        {"manifest_path": request.manifest_path},
                     )
-                    report = await self.evaluate_manifest(manifest_request)
-                elif run_request is not None:
+                    report = await self.evaluate_manifest(request)
+                else:
                     emit(
                         "evaluation.stage.started",
-                        f"Evaluating run {run_request.run_id}",
-                        {"run_id": run_request.run_id},
+                        f"Evaluating run {request.run_id}",
+                        {"run_id": request.run_id},
                     )
-                    report = await self.evaluate_run(run_request)
-                else:
-                    raise ValueError(
-                        "Neither manifest_request nor run_request was provided."
-                    )
+                    report = await self.evaluate_run(request)
 
                 # Check if cancellation was requested during evaluation
                 if cancel_event and cancel_event.is_set():
@@ -552,7 +580,8 @@ class EvaluationService:
                     return
 
                 # Emit stage completion telemetry
-                for level, results in report.results_by_level.items():
+                results_by_level = report.results_by_level if report else {}
+                for level, results in results_by_level.items():
                     for res in results:
                         emit(
                             "evaluation.stage.completed",
@@ -565,7 +594,11 @@ class EvaluationService:
                             },
                         )
 
-                if report.retrieval_detail and report.retrieval_detail.num_queries > 0:
+                if (
+                    report
+                    and report.retrieval_detail
+                    and report.retrieval_detail.num_queries > 0
+                ):
                     emit(
                         "evaluation.query.ranked",
                         "Competency retrieval queries evaluated",
@@ -580,15 +613,26 @@ class EvaluationService:
                 # Mark completed
                 desc.status = EvaluationJobStatus.COMPLETED
                 desc.completed_at = datetime.now(UTC)
-                desc.report_id = report.evaluation_id
-                desc.report = report
+                if report is not None:
+                    desc.report_id = report.evaluation_id
+                    desc.report = report
                 self._persist_job(desc)
 
-                emit(
-                    "evaluation.job.completed",
-                    f"Evaluation job completed with outcome: {report.outcome}",
-                    {"evaluation_id": report.evaluation_id, "outcome": report.outcome},
-                )
+                if report is not None:
+                    emit(
+                        "evaluation.job.completed",
+                        f"Evaluation job completed with outcome: {report.outcome}",
+                        {
+                            "evaluation_id": report.evaluation_id,
+                            "outcome": report.outcome,
+                        },
+                    )
+                else:
+                    emit(
+                        "evaluation.job.completed",
+                        "Stage ablation completed",
+                        {"study_id": desc.study_id},
+                    )
 
         except asyncio.CancelledError:
             logger.info("Evaluation job %s cancelled", job_id)

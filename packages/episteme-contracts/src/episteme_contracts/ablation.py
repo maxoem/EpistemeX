@@ -5,7 +5,7 @@ from __future__ import annotations
 from enum import StrEnum
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 from episteme_contracts.evaluation import EvaluationComparison, EvaluationReport
 from episteme_contracts.fingerprint import stable_fingerprint
@@ -70,6 +70,7 @@ class AblationTableRow(BaseModel):
     axis: ComparisonAxis
     is_baseline: bool = False
     num_seeds: int
+    variant_metadata: dict[str, JsonValue] = Field(default_factory=dict)
     mean_metrics: dict[str, float] = Field(default_factory=dict)
     std_metrics: dict[str, float] = Field(default_factory=dict)
     marginal_deltas_vs_baseline: dict[str, float] = Field(default_factory=dict)

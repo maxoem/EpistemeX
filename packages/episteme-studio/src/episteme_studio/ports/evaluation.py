@@ -32,6 +32,7 @@ from episteme_studio.domain.evaluation import (
     NoiseRobustnessReportDetail,
     RegisterBenchmarkRequest,
     RetrievalDiagnosticsResponse,
+    StageAblationRequest,
     StressTestRequest,
 )
 from episteme_studio.ports.read import EvaluationArtifactPort
@@ -170,6 +171,17 @@ class CurationLedgerPort(Protocol):
 
 class EvaluationExecutionPort(Protocol):
     """Execute evaluation, comparison, and robustness jobs."""
+
+    @property
+    def can_run_stage_ablation(self) -> bool:
+        """Indicate whether the pipeline worker is available for stage ablations."""
+        ...
+
+    async def run_stage_ablation(
+        self, request: StageAblationRequest, study_id: str
+    ) -> None:
+        """Run a controlled stage study and persist its completed artifact."""
+        ...
 
     def compute_agreement(self, judgments: list[EvaluationJudgment]) -> float | None:
         """Compute inter-reviewer agreement when judgments overlap."""

@@ -528,6 +528,15 @@ with TestClient(create_app(StudioSettings(
         ("/api/evaluation/stress-test", {"run_id": "offline-run"}),
         ("/api/evaluation/reports/offline-report/adjudicate-and-recalculate", {"items": []}),
         ("/api/evaluation/jobs/run", {"run_id": "offline-run"}),
+        ("/api/evaluation/jobs/ablation", {
+            "stage_key": "global_relations",
+            "benchmark_id": "stnb_cpm_pilot",
+            "source_paths": ["unused.md"],
+            "variants": [
+                {"name": "enabled", "use_csls": True},
+                {"name": "disabled", "use_csls": False},
+            ],
+        }),
         ("/api/evaluation/jobs/offline-job/cancel", {}),
     ):
         response = client.post(path, json=body)
