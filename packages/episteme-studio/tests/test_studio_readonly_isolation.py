@@ -33,6 +33,40 @@ from episteme_contracts.evaluation import (
 )
 from episteme_contracts.runs import RunManifest, RunUsageSummary
 
+_WORKER_IMPORT_GUARD = """
+import sys
+from importlib.abc import MetaPathFinder
+from pathlib import Path
+
+blocked = {"episteme_pipeline", "episteme_eval", "episteme_formal", "episteme_worldmodel"}
+
+
+class BlockWorkers(MetaPathFinder):
+    def find_spec(self, fullname, path=None, target=None):
+        if fullname.split(".")[0] in blocked:
+            raise ModuleNotFoundError(fullname, name=fullname)
+        if fullname.startswith("episteme_studio.adapters.evaluation.") and (
+            fullname.rsplit(".", 1)[-1].startswith("worker_") or fullname.endswith(".job_worker")
+        ):
+            raise AssertionError(f"Read plane imported {fullname}")
+        return None
+
+
+sys.meta_path.insert(0, BlockWorkers())
+"""
+
+
+def _run_worker_free(script: str, base_dir: Path) -> None:
+    """Run route checks in a fresh interpreter that blocks worker imports."""
+    result = subprocess.run(
+        [sys.executable, "-c", script, str(base_dir)],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=60,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+
 
 def _save_ablation_fixtures(
     reports: Path, report: EvaluationReport, usage: RunUsageSummary | None
@@ -315,26 +349,9 @@ def test_read_plane_without_workers(tmp_path: Path) -> None:
         summary_only.model_dump_json(), encoding="utf-8"
     )
 
-    script = """
-import sys
-from importlib.abc import MetaPathFinder
-from pathlib import Path
-
-blocked = {"episteme_pipeline", "episteme_eval", "episteme_formal", "episteme_worldmodel"}
-
-
-class BlockWorkers(MetaPathFinder):
-    def find_spec(self, fullname, path=None, target=None):
-        if fullname.split(".")[0] in blocked:
-            raise ModuleNotFoundError(fullname, name=fullname)
-        if fullname.startswith("episteme_studio.adapters.evaluation.") and (
-            fullname.rsplit(".", 1)[-1].startswith("worker_") or fullname.endswith(".job_worker")
-        ):
-            raise AssertionError(f"Read plane imported {fullname}")
-        return None
-
-
-sys.meta_path.insert(0, BlockWorkers())
+    script = (
+        _WORKER_IMPORT_GUARD
+        + """
 from fastapi.testclient import TestClient
 from episteme_contracts.curation import EpistemicCurationLedger
 from episteme_contracts.evaluation import EvaluationJudgment
@@ -481,10 +498,6 @@ with TestClient(create_app(StudioSettings(
     assert missing.headers["content-type"] == "application/problem+json"
     assert missing.json()["type"] == "evaluation-overlay-unavailable"
 
-    benchmarks = get("/api/evaluation/benchmarks")
-    assert any(row["id"] == "stnb_cpm_pilot" for row in benchmarks)
-    assert get("/api/evaluation/benchmarks/stnb_cpm_pilot/preview?limit=1")["records"]
-    assert get("/api/evaluation/manifests")
     assert get("/api/evaluation/adjudications") == []
     queue_path = "/api/evaluation/reports/offline-report/adjudication-queue"
     queue = get(queue_path)
@@ -546,14 +559,165 @@ with TestClient(create_app(StudioSettings(
 
 assert not blocked.intersection(sys.modules)
 """
-    result = subprocess.run(
-        [sys.executable, "-c", script, str(tmp_path)],
-        capture_output=True,
-        text=True,
-        check=False,
-        timeout=60,
     )
-    assert result.returncode == 0, result.stdout + result.stderr
+    _run_worker_free(script, tmp_path)
+
+
+def test_benchmark_catalog_without_workers(tmp_path: Path) -> None:
+    """Verify the catalog routes against checked-in gold and temporary splits."""
+    script = (
+        _WORKER_IMPORT_GUARD
+        + r"""
+import json
+
+from fastapi.testclient import TestClient
+from episteme_contracts.evaluation import GraphQABenchmarkReference, GraphQAItem
+from episteme_studio.adapters.evaluation.benchmark_catalog import BenchmarkCatalogReader
+from episteme_studio.app import create_app
+from episteme_studio.settings import StudioSettings
+
+root = Path(sys.argv[1])
+with TestClient(create_app(StudioSettings(
+    runs_dir=root / "runs",
+    reports_dir=root / "reports",
+    artifacts_dir=root / "artifacts",
+))) as client:
+    def get(path):
+        response = client.get(path)
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    benchmarks = {row["id"]: row for row in get("/api/evaluation/benchmarks")}
+
+    def preview(benchmark_id, limit=1):
+        return get(f"/api/evaluation/benchmarks/{benchmark_id}/preview?limit={limit}")
+
+    def validate(content):
+        response = client.post("/api/evaluation/benchmarks/validate", json={"content": content})
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    manifests = {row["id"]: row for row in get("/api/evaluation/manifests")}
+    assert manifests["eval_stnb"]["gold_available"]
+    scierc_manifest = manifests["eval_scierc"]
+    assert scierc_manifest["gold_path"] == "datasets/scierc/test.json"
+    scierc = benchmarks["scierc_scientific_ie"]
+    assert scierc["tier"] == "tier1_external"
+    if not Path(scierc["gold_standard_path"]).is_file():
+        assert not scierc["available"]
+        assert not scierc["splits"]
+
+    # Use checked-in STNB gold and their existing source/sidecar conventions.
+    for benchmark_id in (
+        "stnb_cpm_pilot", "stnb_festinger_carlsmith_1959", "stnb_cognitive_dissonance",
+        "stnb_freud_unbewusste_1915_de", "stnb_wundt_grundriss_1896_de",
+    ):
+        entry = benchmarks[benchmark_id]
+        assert entry["tier"] == "tier3_stnb"
+        assert entry["available"]
+        content = Path(entry["gold_standard_path"]).read_text(encoding="utf-8")
+        outcome = validate(content)
+        assert outcome["is_valid"], outcome
+        assert outcome["total_triples"] > 0 and outcome["root_element"]
+        result = preview(benchmark_id, limit=8)
+        assert result["total_records"] == outcome["total_entities"]
+        assert result["records"][0]["class_or_category"] == "TheoryElement"
+        assert result["records"][0]["label_or_text"] != result["records"][0]["record_id"]
+        assert any(row["source_doc"] for row in result["records"])
+        details = entry["structuralist_details"]
+        assert details["poset_preview"]["edges"]
+        assert details["invariants"]["specialization_depth"] > 0
+
+    cpm_queries = benchmarks["stnb_competency_queries"]
+    assert validate(Path(cpm_queries["queries_path"]).read_text())["is_valid"]
+    target_ids = ["str:M_CPM_Newton2"]
+    assert preview("stnb_competency_queries")["records"][0]["extra"]["target_nodes"] == target_ids
+    assert cpm_queries["retrieval_details"]["sample_queries"][0]["target_nodes"] == target_ids
+    fc_queries = benchmarks["stnb_festinger_carlsmith_1959"]["queries_path"]
+    assert validate(Path(fc_queries).read_text())["is_valid"]
+
+    # Seed temporary local fixtures in the same shapes produced by Suite 15.
+    data = root / "catalog"
+    manifest_dir = data / "manifests"
+    manifest_dir.mkdir(parents=True)
+    (data / "scierc").mkdir()
+    (manifest_dir / "eval_local_scierc.yml").write_text(
+        "run_id: local-scierc\ncorpus:\n  dataset_type: scierc\n"
+        "  gold_standard_path: scierc/local.json\n"
+    )
+    (manifest_dir / "malformed.yaml").write_text("corpus: [")
+    (manifest_dir / "escape.yaml").write_text(
+        "corpus:\n  dataset_type: scierc\n  gold_standard_path: ../../outside.json\n"
+    )
+    (root / "outside.json").write_text("{}")
+    doc = {
+        "doc_key": "paper-one",
+        "sentences": [["Models", "use"], ["data", "."]],
+        "ner": [[[0, 0, "Method"]], [[2, 2, "Material"]]],
+        "relations": [[[0, 0, 2, 2, "USED-FOR"]], []],
+        "clusters": [[[0, 0], [2, 2]]],
+    }
+    jsonl = json.dumps(doc) + "\n" + json.dumps({**doc, "doc_key": "paper-two"})
+    (data / "scierc" / "local.json").write_text(jsonl)
+    qa = GraphQABenchmarkReference(
+        dataset_id="sample",
+        corpus_regime="counterfactual",
+        upper_bound_kind="gold_passages",
+        items=(GraphQAItem(
+            query_id="q1", query="Where did Alice study?", gold_answer="ETH Zurich",
+            gold_passages=("Alice attended ETH Zurich.",), document_id="paper-one",
+        ),),
+    ).model_dump_json()
+    (data / "sample.graphqa.json").write_text(qa)
+    client.app.state.evaluation_service.benchmarks = BenchmarkCatalogReader(data)
+    entries = {row["id"]: row for row in get("/api/evaluation/benchmarks")}
+    local = {row["id"]: row for row in get("/api/evaluation/manifests")}
+    assert "malformed" not in local and not local["escape"]["gold_available"]
+    scierc = entries["scierc_scientific_ie"]
+    assert scierc["gold_standard_path"] == local["eval_local_scierc"]["resolved_gold_path"]
+    assert scierc["splits"]["gold"]["item_count"] == 2
+    assert "Generic" in scierc["extraction_details"]["entity_types"]
+    assert scierc["extraction_details"]["sentence_count"] == 4
+    result = preview("scierc_scientific_ie")
+    assert result["format"] == "jsonl" and result["total_records"] == 2
+    assert len(result["records"]) == 1
+    assert result["records"][0]["label_or_text"] == "Models use data ."
+    assert result["records"][0]["extra"]["relations"][0][0] == [0, 0, 2, 2, "USED-FOR"]
+    assert validate(jsonl)["total_triples"] == 2
+    assert validate(jsonl)["total_entities"] == 4
+    assert not validate(json.dumps(doc) + "\n" + json.dumps(doc))["is_valid"]
+    assert not validate(json.dumps({**doc, "ner": [[[0, 9, "Method"]]]}))["is_valid"]
+    assert not validate(json.dumps({**doc, "relations": [[[0, 0, 3, 3, "USED-FOR"]]]}))["is_valid"]
+
+    assert entries["sample"]["tier"] == "tier2_graph_qa"
+    assert entries["sample"]["splits"]["gold"]["item_count"] == 1
+    result = preview("sample")
+    assert result["records"][0]["extra"]["gold_answer"] == "ETH Zurich"
+    assert result["records"][0]["class_or_category"] == "counterfactual"
+    assert validate(qa)["is_valid"]
+    assert not validate(qa.replace('"reasoning_hop_count":1', '"reasoning_hop_count":0'))["is_valid"]
+    invalid_mask = {**json.loads(qa), "canonical_closed_book_mask": {"unknown": True}}
+    assert not validate(json.dumps(invalid_mask))["is_valid"]
+    assert not validate('{"items":[]}')['is_valid']
+    response = client.post("/api/evaluation/benchmarks/validate", json={"content": []})
+    assert response.status_code == 422, response.text
+    assert not validate('[{"id": 8, "claim": "Two documents disagree"}]')["is_valid"]
+    assert not validate('{"@graph": [null]}')["is_valid"]
+    cycle = validate(json.dumps({"@graph": [
+        {"@id": "a", "str:specializes": "b"},
+        {"@id": "b", "str:specializes": "a"},
+    ]}))
+    assert not cycle["is_valid"]
+    assert {issue["rule_id"] for issue in cycle["issues"]} == {"DAG_CYCLE_DETECTED"}
+    assert validate(json.dumps({"@graph": [
+        {"@id": "a", "str:attacks": "b"},
+        {"@id": "b", "str:attacks": "a"},
+    ]}))["is_valid"]
+
+assert not blocked.intersection(sys.modules)
+"""
+    )
+    _run_worker_free(script, tmp_path)
 
 
 def test_worker_manifest_exposes_live_schema_and_evaluation_registry(

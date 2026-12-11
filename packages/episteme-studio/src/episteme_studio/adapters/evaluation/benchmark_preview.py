@@ -2,151 +2,147 @@
 
 from __future__ import annotations
 
-import json
-import logging
 from pathlib import Path
+from typing import Any
 
 import yaml
+from episteme_contracts.benchmarks import stnb_anchor
 
+from episteme_studio.adapters.evaluation.benchmark_formats import (
+    competency_queries,
+    graph_qa_reference,
+    parse_benchmark,
+    scierc_documents,
+    stnb_rows,
+)
 from episteme_studio.domain.evaluation import (
     BenchmarkDescriptor,
     BenchmarkPreviewRecord,
     BenchmarkPreviewResponse,
 )
 
-logger = logging.getLogger(__name__)
-
 
 def get_benchmark_preview(
     benchmarks: list[BenchmarkDescriptor], benchmark_id: str, limit: int = 50
 ) -> BenchmarkPreviewResponse:
-    """Fetch tabular preview records for a benchmark in Hugging Face style.
-
-    Parameters
-    ----------
-    benchmark_id : str
-        Benchmark identifier.
-    limit : int, default 50
-        Maximum number of records to return.
-
-    Returns
-    -------
-    BenchmarkPreviewResponse
-        Preview dataset rows and metadata.
-    """
-    target = next((b for b in benchmarks if b.id == benchmark_id), None)
-    if not target:
+    """Return bounded previews with counts from the underlying resource."""
+    target = next((entry for entry in benchmarks if entry.id == benchmark_id), None)
+    if target is None:
         raise ValueError(f"Benchmark '{benchmark_id}' not found.")
 
     records: list[BenchmarkPreviewRecord] = []
-    fmt = "jsonld"
-
-    gold_path = Path(target.gold_standard_path) if target.gold_standard_path else None
-    queries_path = Path(target.queries_path) if target.queries_path else None
-
-    if target.task_type == "retrieval" and queries_path and queries_path.is_file():
-        fmt = "yaml"
+    count = 0
+    limit = max(0, limit)
+    resource = target.splits.get(
+        "queries" if target.task_type == "retrieval" else "gold"
+    )
+    fmt = resource.format if resource else ""
+    if resource:
         try:
-            with open(queries_path, "r", encoding="utf-8") as f:
-                q_data = yaml.safe_load(f) or []
-            queries = q_data if isinstance(q_data, list) else q_data.get("queries", [])
-            for idx, q in enumerate(queries[:limit]):
-                if isinstance(q, dict):
-                    records.append(
-                        BenchmarkPreviewRecord(
-                            record_id=str(q.get("id", f"q_{idx}")),
-                            type="query",
-                            class_or_category=str(q.get("category", "retrieval")),
-                            label_or_text=str(q.get("text", q.get("query", ""))),
-                            source_doc=str(q.get("source_doc") or ""),
-                            extra={"target_nodes": q.get("target_nodes", [])},
-                        )
-                    )
-            return BenchmarkPreviewResponse(
-                benchmark_id=benchmark_id,
-                total_records=len(queries),
-                columns=[
-                    "record_id",
-                    "type",
-                    "class_or_category",
-                    "label_or_text",
-                    "extra",
-                ],
-                records=records,
-                format=fmt,
-            )
-        except Exception as e:  # noqa: BLE001 baseline
-            logger.error(f"Error parsing queries for preview: {e}")
-
-    if gold_path and gold_path.is_file():
-        fmt = gold_path.suffix.lstrip(".").lower()
-        try:
-            with open(gold_path, "r", encoding="utf-8") as f:
-                content = f.read()
-                data = (
-                    json.loads(content)
-                    if fmt in ["jsonld", "json"]
-                    else yaml.safe_load(content)
-                )
-
-            graph_items = (
-                data.get("@graph", [])
-                if isinstance(data, dict)
-                else (data if isinstance(data, list) else [])
-            )
-            for idx, item in enumerate(graph_items[:limit]):
-                if isinstance(item, dict):
-                    item_id = str(item.get("@id") or item.get("id") or f"rec_{idx}")
-                    is_rel = "source" in item and "target" in item
-                    rec_type = "relation" if is_rel else "atom"
-                    cls_name = str(
-                        item.get("predicate")
-                        if is_rel
-                        else (item.get("class_name") or item.get("type") or "Node")
-                    )
-                    label = str(
-                        item.get("label")
-                        or f"{item.get('source')} -> {item.get('target')}"
-                    )
-                    prov = item.get("provenance") or {}
-                    records.append(
-                        BenchmarkPreviewRecord(
-                            record_id=item_id,
-                            type=rec_type,
-                            class_or_category=cls_name,
-                            label_or_text=label,
-                            source_doc=prov.get("doc_id"),
-                            page=prov.get("page"),
-                            bbox=prov.get("bbox"),
-                            extra={
-                                k: v
-                                for k, v in item.items()
-                                if k
-                                not in ["@id", "id", "label", "provenance", "@type"]
-                            },
-                        )
-                    )
-            return BenchmarkPreviewResponse(
-                benchmark_id=benchmark_id,
-                total_records=len(graph_items),
-                columns=[
-                    "record_id",
-                    "type",
-                    "class_or_category",
-                    "label_or_text",
-                    "source_doc",
-                    "page",
-                ],
-                records=records,
-                format=fmt,
-            )
-        except Exception as e:  # noqa: BLE001 baseline
-            logger.error(f"Error parsing gold file for preview: {e}")
-
+            data = parse_benchmark(Path(resource.path).read_text(encoding="utf-8"))
+            records, count = _preview_records(target.task_type, data, limit)
+        except (OSError, TypeError, ValueError, yaml.YAMLError) as error:
+            raise ValueError(
+                f"Benchmark '{benchmark_id}' cannot be previewed: {error}"
+            ) from error
     return BenchmarkPreviewResponse(
         benchmark_id=benchmark_id,
-        total_records=0,
-        columns=["record_id", "type", "class_or_category", "label_or_text"],
-        records=[],
+        total_records=count,
+        columns=[
+            "record_id",
+            "type",
+            "class_or_category",
+            "label_or_text",
+            "source_doc",
+            "page",
+            "extra",
+        ],
+        records=records,
         format=fmt,
+    )
+
+
+def _preview_records(
+    task_type: str, data: Any, limit: int
+) -> tuple[list[BenchmarkPreviewRecord], int]:
+    """Project dataset rows using the task's source fields."""
+    if task_type == "retrieval":
+        queries = competency_queries(data)
+        return [
+            BenchmarkPreviewRecord(
+                record_id=query.id,
+                type="query",
+                class_or_category=query.category,
+                label_or_text=query.query,
+                source_doc=query.source_doc,
+                extra={"target_nodes": query.gold_target_ids},
+            )
+            for query in queries[:limit]
+        ], len(queries)
+    if task_type == "graph_qa":
+        reference = graph_qa_reference(data)
+        return [
+            BenchmarkPreviewRecord(
+                record_id=item.query_id,
+                type="query",
+                class_or_category=reference.corpus_regime,
+                label_or_text=item.query,
+                source_doc=item.document_id,
+                extra=item.model_dump(
+                    mode="json", exclude={"query_id", "query", "document_id"}
+                ),
+            )
+            for item in reference.items[:limit]
+        ], len(reference.items)
+    if task_type == "extraction":
+        docs = scierc_documents(data)
+        return [
+            BenchmarkPreviewRecord(
+                record_id=doc.doc_key,
+                type="document",
+                class_or_category="SciERC",
+                label_or_text=" ".join(
+                    " ".join(sentence) for sentence in doc.sentences
+                ),
+                source_doc=doc.doc_key,
+                extra=doc.model_dump(mode="json", exclude={"doc_key", "sentences"}),
+            )
+            for doc in docs[:limit]
+        ], len(docs)
+
+    rows = stnb_rows(data)
+    return [_stnb_record(item, index) for index, item in enumerate(rows[:limit])], len(
+        rows
+    )
+
+
+def _stnb_record(item: dict[str, Any], index: int) -> BenchmarkPreviewRecord:
+    """Project an STNB JSON-LD record or an explicit Studio relation row."""
+    identifier = str(item.get("@id") or item.get("id") or f"rec_{index}")
+    is_relation = "source" in item and "target" in item
+    fallback_label = (
+        f"{item['source']} -> {item['target']}" if is_relation else identifier
+    )
+    category = (
+        item.get("predicate") or item.get("relation") or "specializes"
+        if is_relation
+        else item.get("@type") or item.get("class_name") or item.get("type") or "Node"
+    )
+    provenance = item.get("provenance") or {}
+    anchor = stnb_anchor(item) or {}
+    return BenchmarkPreviewRecord(
+        record_id=identifier,
+        type="relation" if is_relation else "atom",
+        class_or_category=str(category),
+        label_or_text=str(
+            item.get("rdfs:label") or item.get("label") or fallback_label
+        ),
+        source_doc=anchor.get("sourceDocId") or provenance.get("doc_id"),
+        page=anchor.get("page") or provenance.get("page"),
+        bbox=anchor.get("bbox") or provenance.get("bbox"),
+        extra={
+            key: value
+            for key, value in item.items()
+            if key not in {"@id", "id", "rdfs:label", "label", "provenance", "@type"}
+        },
     )

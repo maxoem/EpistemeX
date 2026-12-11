@@ -10,6 +10,7 @@ from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Any, Literal
 
+from episteme_contracts.benchmarks import BenchmarkTier
 from episteme_contracts.evaluation import EvaluationDomain, EvaluationReport
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -572,6 +573,8 @@ class BenchmarkDescriptor(BaseModel):
         Methodological and domain description.
     task_type : str
         Target task ('structuralist', 'extraction', 'argumentation', 'retrieval').
+    tier : BenchmarkTier or None, optional
+        Suite 15 portfolio tier when known.
     gold_standard_path : str
         Filesystem path to gold reference annotations.
     queries_path : str or None, optional
@@ -605,6 +608,7 @@ class BenchmarkDescriptor(BaseModel):
     description: str
     task_type: str
     gold_standard_path: str
+    tier: BenchmarkTier | None = None
     queries_path: str | None = None
     available: bool = True
     version: str = "1.0.0"

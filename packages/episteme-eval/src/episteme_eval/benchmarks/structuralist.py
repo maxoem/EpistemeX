@@ -30,6 +30,7 @@ from typing import Any, Literal
 
 import epistemetrics as em
 import networkx as nx
+from episteme_contracts.benchmarks import iter_stnb_edges, stnb_anchor
 from episteme_contracts.domain import (
     L1Chunk,
     L1Document,
@@ -108,44 +109,6 @@ BOURBAKI_STNB_SCHEMA: SchemaConfig = SchemaConfig(
     inverse_relations={},
     functional_relations=frozenset(),
 )
-
-_EDGE_PROPERTY_MAP: tuple[tuple[str, str, str], ...] = (
-    ("reducesTo", "REDUCES_TO", "reducesTo"),
-    ("hasConstraint", "CONSTRAINS", "hasConstraint"),
-    ("hasActualModel", "HAS_ACTUAL_MODEL", "hasActualModel"),
-    ("hasPotentialModel", "HAS_POTENTIAL_MODEL", "hasPotentialModel"),
-    (
-        "hasPartialPotentialModel",
-        "HAS_PARTIAL_POTENTIAL_MODEL",
-        "hasPartialPotentialModel",
-    ),
-    ("hasParadigm", "HAS_PARADIGM", "hasParadigm"),
-    ("hasIntendedApplication", "HAS_PARADIGM", "hasIntendedApplication"),
-    ("presupposes", "PRESUPPOSES", "presupposes"),
-    ("attacks", "ATTACKS", "attacks"),
-    ("supports", "SUPPORTS_ARG", "supports"),
-    ("explains", "SUPPORTS_ARG", "explains"),
-)
-
-
-def _as_list(value: Any) -> list[str]:
-    """Normalize a scalar or list JSON-LD value into a list of strings."""
-    if value is None:
-        return []
-    if isinstance(value, list):
-        return [str(v) for v in value if v is not None]
-    if isinstance(value, str):
-        return [value]
-    return [str(value)]
-
-
-def _extract_anchor_dict(item: Mapping[str, Any]) -> Mapping[str, Any] | None:
-    """Resolve ``Episteme:textAnchor`` / ``glp:textAnchor`` / ``textAnchor`` cleanly."""
-    for key in ("Episteme:textAnchor", "glp:textAnchor", "textAnchor"):
-        cand = item.get(key)
-        if isinstance(cand, Mapping):
-            return cand
-    return None
 
 
 def _chunk_full_text(
@@ -345,7 +308,7 @@ def compute_stnb_human_ceiling(
             if not nid:
                 continue
             comp_type = str(node.get("@type") or "TheoryElement")
-            anchor = _extract_anchor_dict(node)
+            anchor = stnb_anchor(node)
             span_key: tuple[str, int, int] | None = None
             if anchor is not None:
                 c_start = anchor.get("charStart")
@@ -463,7 +426,7 @@ def build_stnb_digraph(benchmark_path: str | Path) -> nx.DiGraph:
             or item.get("formal_axiom")
             or ""
         )
-        anchor = _extract_anchor_dict(item)
+        anchor = stnb_anchor(item)
         gold_graph.add_node(
             node_id,
             label=label,
@@ -482,45 +445,12 @@ def build_stnb_digraph(benchmark_path: str | Path) -> nx.DiGraph:
         )
 
     for item in graph_nodes:
-        node_id = item.get("@id")
-        if not node_id:
-            continue
-        for target in _as_list(item.get("str:specializes") or item.get("specializes")):
-            gold_graph.add_edge(
-                target, node_id, label="specializes", relation="specializes", weight=1.0
-            )
-        for target in _as_list(
-            item.get("str:specializedBy")
-            or item.get("specializedBy")
-            or item.get("str:hasSpecialization")
-            or item.get("hasSpecialization")
-        ):
-            gold_graph.add_edge(
-                node_id, target, label="specializes", relation="specializes", weight=1.0
-            )
-        for rel_key, _canon_rel, rel_label in _EDGE_PROPERTY_MAP:
-            targets = _as_list(item.get(f"str:{rel_key}") or item.get(rel_key))
-            for target in targets:
+        for source, target, relation, label in iter_stnb_edges(item):
+            gold_graph.add_edge(source, target, label=label, relation=label, weight=1.0)
+            if relation == "EMPIRICALLY_EQUIVALENT":
                 gold_graph.add_edge(
-                    node_id, target, label=rel_label, relation=rel_label, weight=1.0
+                    target, source, label=label, relation=label, weight=1.0
                 )
-        for target in _as_list(
-            item.get("str:empiricallyEquivalent") or item.get("empiricallyEquivalent")
-        ):
-            gold_graph.add_edge(
-                node_id,
-                target,
-                label="empiricallyEquivalent",
-                relation="empiricallyEquivalent",
-                weight=1.0,
-            )
-            gold_graph.add_edge(
-                target,
-                node_id,
-                label="empiricallyEquivalent",
-                relation="empiricallyEquivalent",
-                weight=1.0,
-            )
     return gold_graph
 
 
@@ -638,7 +568,7 @@ def load_structuralist_benchmark(
             or item.get("formal_axiom")
             or ""
         )
-        anchor_dict = _extract_anchor_dict(item)
+        anchor_dict = stnb_anchor(item)
         text_anchor: TextAnchor | None = None
         chunk_id = chunks[0].id if chunks else f"chunk_{node_id}"
 
@@ -784,61 +714,15 @@ def load_structuralist_benchmark(
     # Second pass: directed structuralist & dialectical edges
     atom_ids = {a.id for a in atoms}
     for item in graph_nodes:
-        node_id = str(item.get("@id") or "")
-        if not node_id or node_id not in atom_ids:
-            continue
-        for target in _as_list(item.get("str:specializes") or item.get("specializes")):
-            if target in atom_ids:
+        for source, target, relation, label in iter_stnb_edges(item):
+            if source in atom_ids and target in atom_ids:
+                id_predicate = label if relation == "SPECIALIZES" else relation
                 relations.append(
                     TheoryRelation(
-                        id=f"rel::{target}->specializes->{node_id}",
-                        source_id=target,
-                        target_id=node_id,
-                        relation_type="SPECIALIZES",
-                        confidence=1.0,
-                        scope="global",
-                    )
-                )
-        for target in _as_list(
-            item.get("str:specializedBy")
-            or item.get("specializedBy")
-            or item.get("str:hasSpecialization")
-            or item.get("hasSpecialization")
-        ):
-            if target in atom_ids:
-                relations.append(
-                    TheoryRelation(
-                        id=f"rel::{node_id}->specializes->{target}",
-                        source_id=node_id,
+                        id=f"rel::{source}->{id_predicate}->{target}",
+                        source_id=source,
                         target_id=target,
-                        relation_type="SPECIALIZES",
-                        confidence=1.0,
-                        scope="global",
-                    )
-                )
-        for rel_key, canon_rel, _rel_label in _EDGE_PROPERTY_MAP:
-            for target in _as_list(item.get(f"str:{rel_key}") or item.get(rel_key)):
-                if target in atom_ids:
-                    relations.append(
-                        TheoryRelation(
-                            id=f"rel::{node_id}->{canon_rel}->{target}",
-                            source_id=node_id,
-                            target_id=target,
-                            relation_type=canon_rel,
-                            confidence=1.0,
-                            scope="global",
-                        )
-                    )
-        for target in _as_list(
-            item.get("str:empiricallyEquivalent") or item.get("empiricallyEquivalent")
-        ):
-            if target in atom_ids:
-                relations.append(
-                    TheoryRelation(
-                        id=f"rel::{node_id}->EMPIRICALLY_EQUIVALENT->{target}",
-                        source_id=node_id,
-                        target_id=target,
-                        relation_type="EMPIRICALLY_EQUIVALENT",
+                        relation_type=relation,
                         confidence=1.0,
                         scope="global",
                     )

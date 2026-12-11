@@ -890,7 +890,12 @@ async def validate_benchmark(
     BenchmarkValidationResult
         Validation outcome report.
     """
-    raw_content = request.get("content", "")
+    raw_content = request.get("content")
+    if not isinstance(raw_content, str):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Expected benchmark content as text.",
+        )
     return service.validate_benchmark(raw_content=raw_content)
 
 

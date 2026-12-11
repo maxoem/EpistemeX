@@ -2,14 +2,21 @@
 
 from __future__ import annotations
 
-import json
 import logging
 from pathlib import Path
 from typing import Any
 
 import networkx as nx
 import yaml
+from episteme_contracts.benchmarks import SCIERC_SCHEMA, iter_stnb_edges, stnb_anchor
 
+from episteme_studio.adapters.evaluation.benchmark_formats import (
+    competency_queries,
+    graph_qa_reference,
+    parse_benchmark,
+    scierc_documents,
+    stnb_rows,
+)
 from episteme_studio.domain.evaluation import (
     BenchmarkDescriptor,
     BenchmarkSplitResource,
@@ -47,7 +54,9 @@ def enrich_benchmark_descriptor(b: BenchmarkDescriptor) -> BenchmarkDescriptor:
         splits["gold"] = BenchmarkSplitResource(
             name="gold",
             path=str(gold_path),
-            format=gold_path.suffix.lstrip(".").lower() or "jsonld",
+            format="jsonl"
+            if b.task_type == "extraction"
+            else gold_path.suffix.lstrip(".").lower(),
             size_bytes=stat.st_size,
         )
 
@@ -97,23 +106,12 @@ def enrich_benchmark_descriptor(b: BenchmarkDescriptor) -> BenchmarkDescriptor:
         b.version = "v1.0"
     else:
         b.domain = "General Science"
-        b.level = 4 if b.task_type == "structuralist" else 1
+        b.level = {"structuralist": 4, "graph_qa": 2}.get(b.task_type, 1)
 
     if b.task_type == "structuralist" and gold_path and gold_path.is_file():
         try:
-            with open(gold_path, "r", encoding="utf-8") as f:
-                content = f.read()
-                data = (
-                    json.loads(content)
-                    if gold_path.suffix in [".jsonld", ".json"]
-                    else yaml.safe_load(content)
-                )
-
-            graph_items = (
-                data.get("@graph", [])
-                if isinstance(data, dict)
-                else (data if isinstance(data, list) else [])
-            )
+            data = parse_benchmark(gold_path.read_text(encoding="utf-8"))
+            graph_items = stnb_rows(data)
             if "gold" in b.splits:
                 b.splits["gold"].item_count = len(graph_items)
 
@@ -134,32 +132,37 @@ def enrich_benchmark_descriptor(b: BenchmarkDescriptor) -> BenchmarkDescriptor:
             for item in graph_items:
                 item_id = item.get("@id") or item.get("id") or ""
                 prov = item.get("provenance") or {}
-                if prov.get("doc_id") and not bound_doc:
-                    bound_doc = prov.get("doc_id")
-                if prov.get("page") and (
-                    bound_pages is None or prov.get("page") > bound_pages
-                ):
-                    bound_pages = prov.get("page")
-                if prov.get("bbox"):
+                anchor = stnb_anchor(item) or {}
+                bound_doc = bound_doc or anchor.get("sourceDocId") or prov.get("doc_id")
+                page = anchor.get("page") or prov.get("page")
+                if isinstance(page, int):
+                    bound_pages = max(bound_pages or 0, page)
+                if anchor.get("bbox") or prov.get("bbox"):
                     bbox_count += 1
+
+                for source, target, relation, label in iter_stnb_edges(item):
+                    total_relations += 1
+                    if relation == "SPECIALIZES":
+                        dag.add_edge(source, target, predicate=label)
 
                 if "source" in item and "target" in item:
                     total_relations += 1
                     pred = (
                         item.get("predicate") or item.get("relation") or "specializes"
                     )
-                    dag.add_edge(item["source"], item["target"], predicate=pred)
+                    if pred.upper() in {"SPECIALIZES", "SPECIALIZES_TO"}:
+                        dag.add_edge(item["source"], item["target"], predicate=pred)
                 else:
                     total_atoms += 1
                     cls_name = str(
-                        item.get("class_name")
+                        item.get("@type")
+                        or item.get("class_name")
                         or item.get("type")
-                        or item.get("@type")
                         or ""
                     )
                     nodes_by_id[item_id] = {
                         "id": item_id,
-                        "label": item.get("label") or item_id.split(":")[-1],
+                        "label": item.get("rdfs:label") or item.get("label") or item_id,
                         "class_name": cls_name,
                     }
                     if cls_name in ["Mp", "PotentialModel", "TheoryCore"]:
@@ -172,41 +175,43 @@ def enrich_benchmark_descriptor(b: BenchmarkDescriptor) -> BenchmarkDescriptor:
                         c_c += 1
                     elif cls_name in ["I", "IntendedApplication", "I0"]:
                         i_c += 1
-                    else:
-                        if "core" in item_id.lower() or "axiom" in item_id.lower():
-                            mp_c += 1
-                        elif "intended" in item_id.lower():
-                            i_c += 1
-                        else:
-                            m_c += 1
 
             is_dag = nx.is_directed_acyclic_graph(dag) if len(dag.edges) > 0 else True
             roots = (
                 [n for n in dag.nodes if dag.in_degree(n) == 0]
                 if len(dag.nodes) > 0
-                else list(nodes_by_id.keys())[:1]
+                else []
             )
-            depth = 0
-            if is_dag and len(dag.nodes) > 0:
-                try:
-                    depth = nx.dag_longest_path_length(dag)
-                except Exception:  # noqa: BLE001 baseline
-                    depth = 1
+            depth = nx.dag_longest_path_length(dag) if is_dag and dag else 0
 
             poset_nodes: list[PosetPreviewNode] = []
             poset_edges: list[PosetPreviewEdge] = []
-            for n_id, n_data in list(nodes_by_id.items())[:8]:
+            component_labels = {
+                "TheoryElement": "Mp",
+                "PotentialModel": "Mp",
+                "ActualModel": "M",
+                "PartialPotentialModel": "Mpp",
+                "Constraint": "C",
+                "Paradigm": "I",
+            }
+            poset_ids = list(dag)[:8]
+            visible_ids = set(poset_ids)
+            for node_id in poset_ids:
+                if node_id not in nodes_by_id:
+                    continue
+                node = nodes_by_id[node_id]
+                kind = node["class_name"]
                 poset_nodes.append(
                     PosetPreviewNode(
-                        id=n_id,
-                        label=n_data["label"],
-                        class_name=n_data["class_name"]
-                        if n_data["class_name"] in ["Mp", "M", "Mpp", "C", "I"]
-                        else "M",
-                        level=0 if n_id in roots else 1,
+                        id=node_id,
+                        label=node["label"],
+                        class_name=component_labels.get(kind, kind),
+                        level=0 if node_id in roots else 1,
                     )
                 )
-            for u, v, d in list(dag.edges(data=True))[:10]:
+            for u, v, d in list(
+                dag.subgraph(visible_ids & nodes_by_id.keys()).edges(data=True)
+            )[:10]:
                 poset_edges.append(
                     PosetPreviewEdge(
                         source=u,
@@ -218,7 +223,7 @@ def enrich_benchmark_descriptor(b: BenchmarkDescriptor) -> BenchmarkDescriptor:
             b.structuralist_details = StructuralistSpecialization(
                 formal_framework="bourbaki",
                 invariants=BourbakiInvariantsSummary(
-                    mp_count=mp_c or 1,
+                    mp_count=mp_c,
                     m_count=m_c,
                     mpp_count=mpp_c,
                     c_count=c_c,
@@ -230,8 +235,8 @@ def enrich_benchmark_descriptor(b: BenchmarkDescriptor) -> BenchmarkDescriptor:
                     specialization_depth=depth,
                 ),
                 poset_preview=PosetPreviewGraph(nodes=poset_nodes, edges=poset_edges),
-                bound_document_id=bound_doc or "treatise_source.pdf",
-                bound_document_pages=bound_pages or 1,
+                bound_document_id=bound_doc,
+                bound_document_pages=bound_pages,
                 annotated_bbox_count=bbox_count,
             )
             b.target_metrics = ["MCC", "AOR", "PFS", "GM-GBS"]
@@ -240,28 +245,21 @@ def enrich_benchmark_descriptor(b: BenchmarkDescriptor) -> BenchmarkDescriptor:
 
     if queries_path and queries_path.is_file():
         try:
-            with open(queries_path, "r", encoding="utf-8") as f:
-                q_data = yaml.safe_load(f) or []
-            queries = q_data if isinstance(q_data, list) else q_data.get("queries", [])
-            if "queries" in b.splits:
-                b.splits["queries"].item_count = len(queries)
-
-            cats = sorted(
-                {q.get("category", "General") for q in queries if isinstance(q, dict)}
+            queries = competency_queries(
+                parse_benchmark(queries_path.read_text(encoding="utf-8"))
             )
+            b.splits["queries"].item_count = len(queries)
             b.retrieval_details = RetrievalSpecialization(
                 query_count=len(queries),
-                query_categories=cats,
-                target_metrics=["mrr", "hits@1", "hits@10", "ndcg@10"],
+                query_categories=sorted({query.category for query in queries}),
                 sample_queries=[
                     {
-                        "id": q.get("id", f"q_{idx}"),
-                        "text": q.get("text", q.get("query", "")),
-                        "category": q.get("category", "General"),
-                        "target_nodes": q.get("target_nodes", []),
+                        "id": query.id,
+                        "text": query.query,
+                        "category": query.category,
+                        "target_nodes": query.gold_target_ids,
                     }
-                    for idx, q in enumerate(queries[:5])
-                    if isinstance(q, dict)
+                    for query in queries[:5]
                 ],
             )
             if b.task_type == "retrieval":
@@ -269,25 +267,29 @@ def enrich_benchmark_descriptor(b: BenchmarkDescriptor) -> BenchmarkDescriptor:
         except Exception as e:  # noqa: BLE001 baseline
             logger.warning(f"Failed to enrich retrieval queries for {b.id}: {e}")
 
-    if b.task_type == "extraction":
-        b.extraction_details = ExtractionSpecialization(
-            entity_types=[
-                "Task",
-                "Method",
-                "Metric",
-                "Material",
-                "OtherScientificTerm",
-            ],
-            relation_types=[
-                "USED-FOR",
-                "FEATURE-OF",
-                "EVALUATE-FOR",
-                "COMPARE",
-                "CONJUNCTION",
-            ],
-            document_count=500,
-            sentence_count=3200,
-        )
-        b.target_metrics = ["GM-GBS", "F1", "Precision", "Recall"]
+    if b.task_type == "extraction" and gold_path and "gold" in b.splits:
+        try:
+            docs = scierc_documents(
+                parse_benchmark(gold_path.read_text(encoding="utf-8"))
+            )
+            b.splits["gold"].item_count = len(docs)
+            b.extraction_details = ExtractionSpecialization(
+                entity_types=SCIERC_SCHEMA.node_types,
+                relation_types=SCIERC_SCHEMA.relation_types,
+                document_count=len(docs),
+                sentence_count=sum(len(doc.sentences) for doc in docs),
+            )
+            b.target_metrics = ["GM-GBS", "F1", "Precision", "Recall"]
+        except (OSError, TypeError, ValueError, yaml.YAMLError) as error:
+            logger.warning("Failed to enrich SciERC benchmark %s: %s", b.id, error)
+
+    if b.task_type == "graph_qa" and gold_path and "gold" in b.splits:
+        try:
+            reference = graph_qa_reference(
+                parse_benchmark(gold_path.read_text(encoding="utf-8"))
+            )
+            b.splits["gold"].item_count = len(reference.items)
+        except (OSError, TypeError, ValueError, yaml.YAMLError) as error:
+            logger.warning("Failed to enrich Graph-QA benchmark %s: %s", b.id, error)
 
     return b

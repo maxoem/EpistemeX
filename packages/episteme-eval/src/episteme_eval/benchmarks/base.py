@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any, Literal
 
+from episteme_contracts.benchmarks import BenchmarkTier
 from episteme_contracts.domain import (
     L1Chunk,
     L1Document,
@@ -29,8 +30,6 @@ from episteme_eval.hydration.views import (
     SnapshotKnowledgeGraphView,
     SnapshotTheoryNetView,
 )
-
-BenchmarkTier = Literal["tier1_external", "tier2_graph_qa", "tier3_stnb"]
 
 
 class HumanCeilingReport(BaseModel):

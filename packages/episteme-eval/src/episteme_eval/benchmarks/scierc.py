@@ -17,6 +17,11 @@ import json
 from pathlib import Path
 from typing import Any
 
+from episteme_contracts.benchmarks import (
+    SCIERC_ENTITY_DEFINITIONS,
+    SCIERC_RELATION_DEFINITIONS,
+    SCIERC_SCHEMA,
+)
 from episteme_contracts.domain import (
     L1Chunk,
     L1Document,
@@ -27,37 +32,6 @@ from episteme_contracts.domain import (
 from episteme_contracts.schema import SchemaConfig
 
 from episteme_eval.benchmarks.base import BenchmarkBundle, compute_bundle_fingerprint
-
-SCIERC_ENTITY_DEFINITIONS: dict[str, str] = {
-    "Task": "Scientific task, problem, or application objective.",
-    "Method": "Algorithm, model, framework, technique, or system.",
-    "Metric": "Quantitative evaluation measure or benchmark metric.",
-    "Material": "Dataset, corpus, resource, or experimental input material.",
-    "OtherScientificTerm": "General scientific concept or domain phenomenon.",
-    "Generic": "Anaphoric or generic reference (e.g., 'it', 'the method').",
-}
-
-SCIERC_RELATION_DEFINITIONS: dict[str, str] = {
-    "USED-FOR": "Method/material is used for a task or method.",
-    "FEATURE-OF": "Property or sub-feature belonging to a target concept.",
-    "HYPONYM-OF": "Specific term is a subtype or instance of a broader term.",
-    "PART-OF": "Component or part belonging to a larger system or object.",
-    "COMPARE": "Symmetric comparison or contrast between two entities.",
-    "CONJUNCTION": "Symmetric coordination or conjunction of entities.",
-    "EVALUATE-FOR": "Metric is used to evaluate a task or method.",
-}
-
-SCIERC_SCHEMA: SchemaConfig = SchemaConfig(
-    version="scierc-1.0",
-    node_types=list(SCIERC_ENTITY_DEFINITIONS.keys()),
-    relation_types=list(SCIERC_RELATION_DEFINITIONS.keys()),
-    node_definitions=dict(SCIERC_ENTITY_DEFINITIONS),
-    relation_definitions=dict(SCIERC_RELATION_DEFINITIONS),
-    relation_polarities={rel: 0 for rel in SCIERC_RELATION_DEFINITIONS},
-    symmetric_relations=frozenset({"COMPARE", "CONJUNCTION"}),
-    inverse_relations={},
-    functional_relations=frozenset(),
-)
 
 
 def _compute_token_char_offsets(
