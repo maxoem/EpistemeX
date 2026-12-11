@@ -8,6 +8,7 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
+from episteme_contracts.ablation import AblationArtifact, ablation_artifact_filename
 from episteme_contracts.evaluation import EvaluationReport
 
 from episteme_studio.domain.evaluation import (
@@ -41,6 +42,7 @@ from episteme_studio.adapters.evaluation.retrieval_diagnostics import (
     project_saved_retrieval,
 )
 from episteme_studio.ports.read import CatalogIndexPort
+from episteme_studio.security import resolve_safe_child
 
 
 class EvaluationReportReader:
@@ -236,6 +238,24 @@ class EvaluationReportReader:
                         )
 
         return None
+
+    def get_ablation_study(self, study_id: str) -> AblationArtifact | None:
+        """Read a canonical study by ID and reject invalid or mismatched artifacts."""
+        try:
+            path = resolve_safe_child(
+                self.reports_dir, ablation_artifact_filename(study_id)
+            )
+            study = AblationArtifact.model_validate_json(path.read_bytes())
+            if study.result.study_id != study_id:
+                raise ValueError(
+                    "Ablation artifact study ID does not match the request."
+                )
+        except FileNotFoundError:
+            return None
+        except (OSError, ValueError) as exc:
+            logger.warning("Unable to read ablation study %s: %s", study_id, exc)
+            raise ValueError("Unreadable ablation study artifact.") from exc
+        return study
 
     def build_graph_overlay(
         self,

@@ -11,14 +11,25 @@ deltas along with paired Oracle-Upstream vs. End-to-End Compounded comparisons
 
 from __future__ import annotations
 
+import logging
 import math
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
-from enum import StrEnum
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Any, Protocol, runtime_checkable
 
+from episteme_contracts.ablation import (
+    AblationArtifact,
+    AblationRunTelemetry,
+    AblationStudyResult,
+    AblationTableRow,
+    AblationVariantResult,
+    ComparisonAxis,
+    OracleVsCompoundedResult,
+    ablation_artifact_filename,
+)
 from episteme_contracts.evaluation import (
-    CostLatencyProfile,
     EvaluationComparison,
     EvaluationDomain,
     EvaluationReport,
@@ -26,12 +37,13 @@ from episteme_contracts.evaluation import (
 from episteme_contracts.fingerprint import stable_fingerprint
 from episteme_contracts.protocols.phase import PipelineInput
 from episteme_contracts.runs import ExecutionResult
-from pydantic import BaseModel, ConfigDict, Field
 
 from episteme_eval.hydration.loader import RunSnapshotLoader
 from episteme_eval.hydration.snapshot import RunSnapshot
 from episteme_eval.orchestration.comparison import EvaluationComparator
 from episteme_eval.orchestration.suite_builder import EvaluationSuite
+
+logger = logging.getLogger(__name__)
 
 
 @runtime_checkable
@@ -56,20 +68,6 @@ class RunnablePipeline(Protocol):
     ) -> ExecutionResult:
         """Execute or resume the workflow starting from ``stage_key``."""
         ...
-
-
-class ComparisonAxis(StrEnum):
-    """Canonical experimental axes varied in stage ablation studies."""
-
-    CSLS = "csls"
-    CONSOLIDATION = "consolidation"
-    CONFORMAL_ALPHA = "conformal_alpha"
-    REFINEMENT = "refinement"
-    PROMPT = "prompt"
-    MODEL = "model"
-    SCHEMA = "schema"
-    STAGE_METHOD = "stage_method"
-    OTHER = "other"
 
 
 @dataclass(frozen=True, slots=True)
@@ -109,78 +107,6 @@ class AblationVariantSpec:
     metadata: dict[str, Any] = field(default_factory=dict)
 
 
-class AblationVariantResult(BaseModel):
-    """Single-seed execution, hydration, and evaluation summary for one variant."""
-
-    model_config = ConfigDict(frozen=True)
-
-    variant_name: str
-    axis: ComparisonAxis
-    seed: int
-    run_id: str
-    parent_run_id: str
-    reused_phase_ordinals: tuple[int, ...] = ()
-    invalidated_phase_ordinals: tuple[int, ...] = ()
-    upstream_artifacts_verified: bool = True
-    empty_prediction_rate: float = 0.0
-    schema_parse_failure_rate: float = 0.0
-    cost_profile: CostLatencyProfile = Field(default_factory=CostLatencyProfile)
-    report: EvaluationReport
-
-
-class AblationTableRow(BaseModel):
-    """Multi-seed aggregated summary row for one variant in an ablation study."""
-
-    model_config = ConfigDict(frozen=True)
-
-    variant_name: str
-    axis: ComparisonAxis
-    is_baseline: bool = False
-    num_seeds: int
-    mean_metrics: dict[str, float] = Field(default_factory=dict)
-    std_metrics: dict[str, float] = Field(default_factory=dict)
-    marginal_deltas_vs_baseline: dict[str, float] = Field(default_factory=dict)
-    mean_wall_clock_seconds: float = 0.0
-    mean_billed_cost_usd: float = 0.0
-    mean_total_cost_usd: float = 0.0
-    mean_prompt_tokens: float = 0.0
-    mean_completion_tokens: float = 0.0
-    marginal_cost_usd_delta: float = 0.0
-    marginal_wall_clock_delta: float = 0.0
-    empty_prediction_rate: float = 0.0
-    schema_parse_failure_rate: float = 0.0
-    reused_phase_ordinals: tuple[int, ...] = ()
-
-
-class AblationStudyResult(BaseModel):
-    """Complete stage ablation study report with reuse verification and deltas."""
-
-    model_config = ConfigDict(frozen=True)
-
-    stage_key: str
-    dataset_id: str
-    seeds: tuple[int, ...]
-    base_run_ids_by_seed: dict[int, str] = Field(default_factory=dict)
-    variant_runs: tuple[AblationVariantResult, ...] = ()
-    table: tuple[AblationTableRow, ...] = ()
-    comparisons_vs_baseline: tuple[EvaluationComparison, ...] = ()
-
-
-class OracleVsCompoundedResult(BaseModel):
-    """Paired Oracle-Upstream vs. End-to-End Compounded error propagation report."""
-
-    model_config = ConfigDict(frozen=True)
-
-    stage_key: str
-    dataset_id: str
-    oracle_run_id: str
-    compounded_run_id: str
-    oracle_report: EvaluationReport
-    compounded_report: EvaluationReport
-    comparison: EvaluationComparison
-    propagation_loss_by_metric: dict[str, float] = Field(default_factory=dict)
-
-
 def _extract_guardrail_rates(
     snapshot: RunSnapshot, report: EvaluationReport
 ) -> tuple[float, float]:
@@ -208,8 +134,8 @@ def _verify_upstream_reuse(
     stage_key: str,
     is_post_forward: bool,
     expected_reused_ordinals: tuple[int, ...] | None,
-) -> tuple[int, ...]:
-    """Verify reused phase ordinals and byte-identical upstream ``output_fingerprint``s."""
+) -> tuple[tuple[int, ...], bool]:
+    """Check reported reuse and return whether all output fingerprints were present."""
     reused = tuple(sorted(variant_exec.report.reused_phase_ordinals))
     if expected_reused_ordinals is not None and reused != tuple(
         sorted(expected_reused_ordinals)
@@ -234,6 +160,7 @@ def _verify_upstream_reuse(
         for rec in variant_exec.manifest.phase_records
         if rec.refinement_pass == 0
     }
+    fingerprints_verified = True
     for ordinal in reused:
         base_rec = base_by_ordinal.get(ordinal)
         var_rec = var_by_ordinal.get(ordinal)
@@ -246,16 +173,49 @@ def _verify_upstream_reuse(
                 f"Phase ordinal {ordinal} listed in reused_phase_ordinals but "
                 "manifest phase_record.reused is False."
             )
-        if (
-            base_rec.output_fingerprint is not None
-            and var_rec.output_fingerprint is not None
-            and base_rec.output_fingerprint != var_rec.output_fingerprint
-        ):
+        if base_rec.output_fingerprint is None or var_rec.output_fingerprint is None:
+            fingerprints_verified = False
+        elif base_rec.output_fingerprint != var_rec.output_fingerprint:
             raise AssertionError(
                 f"Upstream phase ordinal {ordinal} output_fingerprint drifted: "
                 f"base={base_rec.output_fingerprint} vs variant={var_rec.output_fingerprint}."
             )
-    return reused
+    return reused, fingerprints_verified
+
+
+def _run_telemetry(snapshot: RunSnapshot) -> AblationRunTelemetry:
+    """Capture observed usage and timing without promoting profile defaults."""
+    manifest = snapshot.manifest
+    profile = snapshot.cost_profile
+    has_run_timing = (
+        manifest is not None
+        and manifest.started_at is not None
+        and manifest.completed_at is not None
+    )
+    return AblationRunTelemetry(
+        usage_summary=manifest.usage_summary if manifest is not None else None,
+        wall_clock_seconds=(
+            profile.wall_clock_seconds
+            if has_run_timing or profile.stage_latencies_seconds
+            else None
+        ),
+    )
+
+
+def _telemetry_mean(values: Sequence[float | None]) -> float | None:
+    """Use the full seed cohort for a mean, or signal incomplete telemetry."""
+    observed = [value for value in values if value is not None]
+    return sum(observed) / len(values) if len(observed) == len(values) else None
+
+
+def _telemetry_delta(value: float | None, baseline: float | None) -> float | None:
+    """Return a marginal difference when both cohorts have observations."""
+    return value - baseline if value is not None and baseline is not None else None
+
+
+def _round_telemetry(value: float | None, digits: int) -> float | None:
+    """Round an observed value with the study table's display precision."""
+    return round(value, digits) if value is not None else None
 
 
 def _mean_and_std(values: Sequence[float]) -> tuple[float, float]:
@@ -289,6 +249,9 @@ class StageAblationOrchestrator:
     verify_upstream_reuse : bool, default True
         When ``True``, asserts non-empty ``reused_phase_ordinals`` and identical
         upstream ``output_fingerprint``s when ``stage_key != "ingestion"``.
+    reports_dir : str or Path or None, optional
+        Studio reports directory for completed study artifacts. Reusing a study
+        ID atomically replaces its saved result after a successful execution.
     """
 
     def __init__(
@@ -298,12 +261,27 @@ class StageAblationOrchestrator:
         suite: EvaluationSuite,
         comparator: EvaluationComparator | None = None,
         verify_upstream_reuse: bool = True,
+        reports_dir: str | Path | None = None,
     ) -> None:
         """Initialize the stage ablation orchestrator."""
         self.snapshot_loader = snapshot_loader
         self.suite = suite
         self.comparator = comparator or EvaluationComparator()
         self.verify_upstream_reuse = bool(verify_upstream_reuse)
+        self.reports_dir = Path(reports_dir) if reports_dir is not None else None
+
+    def _persist(self, result: AblationStudyResult | OracleVsCompoundedResult) -> None:
+        """Publish the complete study atomically when a reports directory is set."""
+        if self.reports_dir is None:
+            return
+        artifact = AblationArtifact(schema_version=1, result=result)
+        self.reports_dir.mkdir(parents=True, exist_ok=True)
+        path = self.reports_dir / ablation_artifact_filename(result.study_id)
+        with TemporaryDirectory(dir=self.reports_dir) as staging:
+            temporary = Path(staging) / path.name
+            temporary.write_text(artifact.model_dump_json(indent=2), encoding="utf-8")
+            temporary.replace(path)
+        logger.info("Saved ablation study %s to %s", result.study_id, path)
 
     def fingerprint(self) -> dict[str, Any]:
         """Return deterministic JSON-serializable orchestrator fingerprint."""
@@ -347,7 +325,7 @@ class StageAblationOrchestrator:
         seeds : Sequence of int, default (42,)
             Deterministic seeds evaluated per variant.
         study_id : str or None, optional
-            Optional prefix for generated ``base_run_id`` and variant ``run_id``s.
+            Identifier for the saved study and prefix for generated run IDs.
 
         Returns
         -------
@@ -357,6 +335,13 @@ class StageAblationOrchestrator:
         if not variants:
             raise ValueError(
                 "run_ablation() requires at least one AblationVariantSpec."
+            )
+        if not seeds or len(set(seeds)) != len(seeds):
+            raise ValueError("Ablation seeds must be non-empty and distinct.")
+        variant_names = {variant.name for variant in variants}
+        if "base" in variant_names or len(variant_names) != len(variants):
+            raise ValueError(
+                "Ablation variant names must be distinct and exclude 'base'."
             )
         prefix = (
             study_id
@@ -393,7 +378,7 @@ class StageAblationOrchestrator:
                     )
 
                 if self.verify_upstream_reuse:
-                    reused = _verify_upstream_reuse(
+                    reused, verified = _verify_upstream_reuse(
                         base_exec=base_exec,
                         variant_exec=var_exec,
                         stage_key=stage_key,
@@ -402,6 +387,7 @@ class StageAblationOrchestrator:
                     )
                 else:
                     reused = tuple(sorted(var_exec.report.reused_phase_ordinals))
+                    verified = False
 
                 snapshot = await self.snapshot_loader.load_snapshot(
                     var_run_id, execution_result=var_exec
@@ -423,10 +409,11 @@ class StageAblationOrchestrator:
                     invalidated_phase_ordinals=tuple(
                         sorted(var_exec.report.invalidated_phase_ordinals)
                     ),
-                    upstream_artifacts_verified=self.verify_upstream_reuse,
+                    is_post_forward=variant.is_post_forward,
+                    upstream_artifacts_verified=verified,
                     empty_prediction_rate=empty_rate,
                     schema_parse_failure_rate=parse_rate,
-                    cost_profile=snapshot.cost_profile,
+                    telemetry=_run_telemetry(snapshot),
                     report=report,
                 )
                 variant_runs.append(var_res)
@@ -453,7 +440,10 @@ class StageAblationOrchestrator:
         # Aggregate multi-seed metrics per variant.
         raw_means: dict[str, dict[str, float]] = {}
         raw_stds: dict[str, dict[str, float]] = {}
-        cost_means: dict[str, tuple[float, float, float, float, float]] = {}
+        cost_means: dict[
+            str,
+            tuple[float | None, float | None, float | None, float | None, float | None],
+        ] = {}
 
         for variant in variants:
             v_runs = runs_by_variant[variant.name]
@@ -471,13 +461,27 @@ class StageAblationOrchestrator:
                 v_stds[key] = round(sd, 6)
             raw_means[variant.name] = v_means
             raw_stds[variant.name] = v_stds
-            n = float(len(v_runs))
+            usage = [r.telemetry.usage_summary for r in v_runs]
             cost_means[variant.name] = (
-                sum(r.cost_profile.wall_clock_seconds for r in v_runs) / n,
-                sum(r.cost_profile.estimated_billed_cost_usd for r in v_runs) / n,
-                sum(r.cost_profile.estimated_total_cost_usd for r in v_runs) / n,
-                sum(float(r.cost_profile.prompt_tokens) for r in v_runs) / n,
-                sum(float(r.cost_profile.completion_tokens) for r in v_runs) / n,
+                _telemetry_mean([r.telemetry.wall_clock_seconds for r in v_runs]),
+                _telemetry_mean(
+                    [
+                        u.estimated_billed_cost_usd if u is not None else None
+                        for u in usage
+                    ]
+                ),
+                _telemetry_mean(
+                    [
+                        u.estimated_total_cost_usd if u is not None else None
+                        for u in usage
+                    ]
+                ),
+                _telemetry_mean(
+                    [u.prompt_tokens if u is not None else None for u in usage]
+                ),
+                _telemetry_mean(
+                    [u.completion_tokens if u is not None else None for u in usage]
+                ),
             )
 
         base_means = raw_means[baseline_spec.name]
@@ -501,13 +505,17 @@ class StageAblationOrchestrator:
                     mean_metrics=v_means,
                     std_metrics=raw_stds[variant.name],
                     marginal_deltas_vs_baseline=deltas,
-                    mean_wall_clock_seconds=round(wall, 6),
-                    mean_billed_cost_usd=round(billed, 8),
-                    mean_total_cost_usd=round(total_c, 8),
-                    mean_prompt_tokens=round(p_tok, 2),
-                    mean_completion_tokens=round(c_tok, 2),
-                    marginal_cost_usd_delta=round(total_c - base_total_cost, 8),
-                    marginal_wall_clock_delta=round(wall - base_wall, 6),
+                    mean_wall_clock_seconds=_round_telemetry(wall, 6),
+                    mean_billed_cost_usd=_round_telemetry(billed, 8),
+                    mean_total_cost_usd=_round_telemetry(total_c, 8),
+                    mean_prompt_tokens=_round_telemetry(p_tok, 2),
+                    mean_completion_tokens=_round_telemetry(c_tok, 2),
+                    marginal_cost_usd_delta=_round_telemetry(
+                        _telemetry_delta(total_c, base_total_cost), 8
+                    ),
+                    marginal_wall_clock_delta=_round_telemetry(
+                        _telemetry_delta(wall, base_wall), 6
+                    ),
                     empty_prediction_rate=round(
                         sum(r.empty_prediction_rate for r in v_runs) / n, 6
                     ),
@@ -518,7 +526,8 @@ class StageAblationOrchestrator:
                 )
             )
 
-        return AblationStudyResult(
+        result = AblationStudyResult(
+            study_id=prefix,
             stage_key=stage_key,
             dataset_id=dataset_id,
             seeds=tuple(seeds),
@@ -527,6 +536,8 @@ class StageAblationOrchestrator:
             table=tuple(table_rows),
             comparisons_vs_baseline=tuple(comparisons),
         )
+        self._persist(result)
+        return result
 
     async def run_oracle_vs_compounded(
         self,
@@ -540,6 +551,7 @@ class StageAblationOrchestrator:
         dataset_id: str,
         oracle_run_id: str = "ablation-oracle-upstream",
         compounded_run_id: str = "ablation-compounded-e2e",
+        study_id: str | None = None,
     ) -> OracleVsCompoundedResult:
         """Compare isolated Oracle-Upstream execution against full Compounded execution.
 
@@ -547,7 +559,15 @@ class StageAblationOrchestrator:
         (Al-Khatib et al., 2020) as ``oracle_score - compounded_score`` (or
         ``compounded_score - oracle_score`` for ``higher_is_better=False`` error
         metrics).
+
+        Parameters
+        ----------
+        study_id : str or None, optional
+            Identifier for the saved comparison. Defaults to an identifier
+            derived from the dataset, stage, and both run IDs.
         """
+        if oracle_run_id == compounded_run_id:
+            raise ValueError("Oracle and compounded runs must have distinct IDs.")
         oracle_exec = await oracle_pipeline.run(oracle_input, run_id=oracle_run_id)
         compounded_exec = await compounded_pipeline.run(
             compounded_input, run_id=compounded_run_id
@@ -585,16 +605,25 @@ class StageAblationOrchestrator:
             )
             propagation_loss[key] = round(loss, 6)
 
-        return OracleVsCompoundedResult(
+        result = OracleVsCompoundedResult(
+            study_id=study_id
+            or "oracle-vs-compounded-"
+            + stable_fingerprint(
+                (stage_key, dataset_id, oracle_run_id, compounded_run_id)
+            ),
             stage_key=stage_key,
             dataset_id=dataset_id,
             oracle_run_id=oracle_run_id,
             compounded_run_id=compounded_run_id,
             oracle_report=oracle_report,
             compounded_report=compounded_report,
+            oracle_telemetry=_run_telemetry(oracle_snap),
+            compounded_telemetry=_run_telemetry(compounded_snap),
             comparison=comparison,
             propagation_loss_by_metric=propagation_loss,
         )
+        self._persist(result)
+        return result
 
 
 __all__ = [

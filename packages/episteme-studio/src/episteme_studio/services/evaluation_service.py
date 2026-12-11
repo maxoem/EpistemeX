@@ -12,6 +12,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from episteme_contracts.ablation import AblationArtifact
+
 logger = logging.getLogger(__name__)
 
 from episteme_studio.api.errors import (
@@ -897,6 +899,26 @@ class EvaluationService:
                 instance="/api/evaluation/stress-test",
             )
         return worker.execute_stress_test(request=request)
+
+    def get_ablation_study(self, study_id: str) -> AblationArtifact:
+        """Return a saved study and report unavailable artifacts explicitly."""
+        try:
+            artifact = self.reports.get_ablation_study(study_id)
+        except ValueError as exc:
+            raise StudioProblemException(
+                type="ablation-study-unreadable",
+                title="Ablation Study Unreadable",
+                status=500,
+                detail=f"The saved ablation study '{study_id}' could not be read.",
+            ) from exc
+        if artifact is None:
+            raise StudioProblemException(
+                type="ablation-study-not-found",
+                title="Ablation Study Not Found",
+                status=404,
+                detail=f"No saved ablation study exists for '{study_id}'.",
+            )
+        return artifact
 
     def get_robustness_report(self, evaluation_id: str) -> NoiseRobustnessReportDetail:
         """Retrieve previously executed noise robustness report.

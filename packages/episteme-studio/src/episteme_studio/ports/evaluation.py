@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any, Protocol
 
+from episteme_contracts.ablation import AblationArtifact
 from episteme_contracts.evaluation import EvaluationJudgment, EvaluationReport
 
 from episteme_studio.domain.evaluation import (
@@ -49,6 +50,10 @@ class EvaluationReadPort(Protocol):
 
     def get_report(self, evaluation_id: str) -> EvaluationReportDetail | None:
         """Load and parse the complete detailed report for an evaluation ID."""
+        ...
+
+    def get_ablation_study(self, study_id: str) -> AblationArtifact | None:
+        """Read a saved stage ablation or Oracle-vs-Compounded comparison."""
         ...
 
     def build_graph_overlay(

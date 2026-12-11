@@ -2,15 +2,27 @@
 
 from __future__ import annotations
 
+import json
 import subprocess
 import sys
 from pathlib import Path
 
+from episteme_contracts.ablation import (
+    AblationArtifact,
+    AblationRunTelemetry,
+    AblationStudyResult,
+    AblationTableRow,
+    AblationVariantResult,
+    ComparisonAxis,
+    OracleVsCompoundedResult,
+    ablation_artifact_filename,
+)
 from episteme_contracts.evaluation import (
     AlignmentStatus,
     ConfidenceInterval,
     ConfusionMatrixResult,
     EdgeAlignment,
+    EvaluationComparison,
     EvaluationDomain,
     EvaluationReport,
     EvaluationSliceResult,
@@ -20,6 +32,93 @@ from episteme_contracts.evaluation import (
     ProvenanceBinding,
 )
 from episteme_contracts.runs import RunManifest, RunUsageSummary
+
+
+def _save_ablation_fixtures(
+    reports: Path, report: EvaluationReport, usage: RunUsageSummary | None
+) -> None:
+    """Write both study kinds using shared contracts and no worker code."""
+    candidate = EvaluationReport(
+        evaluation_id="candidate-report",
+        dataset_id=report.dataset_id,
+        provenance=ProvenanceBinding(run_id="candidate-run"),
+    )
+    comparison = EvaluationComparison(
+        comparison_id="saved-pair",
+        baseline_run_id=report.provenance.run_id,
+        candidate_run_id=candidate.provenance.run_id,
+        dataset_id=report.dataset_id,
+        axis="csls",
+    )
+    baseline = AblationVariantResult(
+        variant_name="baseline",
+        axis=ComparisonAxis.CSLS,
+        seed=7,
+        run_id=report.provenance.run_id,
+        parent_run_id="base-run",
+        reused_phase_ordinals=(1, 2),
+        invalidated_phase_ordinals=(3,),
+        upstream_artifacts_verified=True,
+        telemetry=AblationRunTelemetry(usage_summary=usage, wall_clock_seconds=3.0),
+        report=report,
+    )
+    variant = AblationVariantResult(
+        variant_name="without-csls",
+        axis=ComparisonAxis.CSLS,
+        seed=7,
+        run_id=candidate.provenance.run_id,
+        parent_run_id="base-run",
+        reused_phase_ordinals=(1, 2),
+        upstream_artifacts_verified=False,
+        telemetry=AblationRunTelemetry(),
+        report=candidate,
+    )
+    study = AblationStudyResult(
+        study_id="saved-study",
+        stage_key="global_relations",
+        dataset_id=report.dataset_id,
+        seeds=(7,),
+        base_run_ids_by_seed={7: "base-run"},
+        variant_runs=(baseline, variant),
+        table=(
+            AblationTableRow(
+                variant_name=baseline.variant_name,
+                axis=baseline.axis,
+                is_baseline=True,
+                num_seeds=1,
+                mean_total_cost_usd=0.02,
+            ),
+            AblationTableRow(
+                variant_name=variant.variant_name,
+                axis=variant.axis,
+                num_seeds=1,
+                marginal_deltas_vs_baseline={"knowledge_graph.t_f1": -0.25},
+            ),
+        ),
+        comparisons_vs_baseline=(comparison,),
+    )
+    oracle = OracleVsCompoundedResult(
+        study_id="saved-oracle",
+        stage_key=study.stage_key,
+        dataset_id=study.dataset_id,
+        oracle_run_id=baseline.run_id,
+        compounded_run_id=variant.run_id,
+        oracle_report=report,
+        compounded_report=candidate,
+        oracle_telemetry=baseline.telemetry,
+        compounded_telemetry=variant.telemetry,
+        comparison=comparison.model_copy(update={"axis": "oracle_vs_compounded"}),
+        propagation_loss_by_metric={"knowledge_graph.t_f1": 0.25},
+    )
+    for result in (study, oracle):
+        artifact = AblationArtifact(schema_version=1, result=result)
+        (reports / ablation_artifact_filename(result.study_id)).write_text(
+            artifact.model_dump_json(), encoding="utf-8"
+        )
+    (reports / ablation_artifact_filename("unsupported-version")).write_text(
+        json.dumps({"schema_version": 2, "result": oracle.model_dump(mode="json")}),
+        encoding="utf-8",
+    )
 
 
 def test_read_plane_without_workers(tmp_path: Path) -> None:
@@ -203,6 +302,7 @@ def test_read_plane_without_workers(tmp_path: Path) -> None:
     (reports / "report_offline-run.json").write_text(
         report.model_dump_json(), encoding="utf-8"
     )
+    _save_ablation_fixtures(reports, report, manifest.usage_summary)
 
     summary_only = report.model_copy(
         update={
@@ -301,6 +401,40 @@ with TestClient(create_app(StudioSettings(
     assert point["coordinates"] == {"mrr": 0.25, "cost": 0.02, "duration": 3.0, "total_tokens": 15}
     for row in board["entries"]:
         assert row["pareto_missing_axes"] == ([] if row["is_pareto_optimal"] else ["mrr"])
+    ablation_path = "/api/evaluation/ablations/"
+    saved = get(ablation_path + "saved-study")
+    assert saved["schema_version"] == 1
+    study = saved["result"]
+    assert study["kind"] == "stage_ablation"
+    assert study["stage_key"] == "global_relations"
+    assert study["seeds"] == [7] and study["base_run_ids_by_seed"] == {"7": "base-run"}
+    baseline, candidate = study["variant_runs"]
+    assert baseline["seed"] == 7 and baseline["axis"] == "csls"
+    assert baseline["parent_run_id"] == "base-run"
+    assert baseline["reused_phase_ordinals"] == [1, 2]
+    assert baseline["invalidated_phase_ordinals"] == [3]
+    assert baseline["upstream_artifacts_verified"]
+    assert baseline["telemetry"]["usage_summary"]["estimated_total_cost_usd"] == 0.02
+    assert baseline["telemetry"]["wall_clock_seconds"] == 3.0
+    assert candidate["telemetry"] == {"usage_summary": None, "wall_clock_seconds": None}
+    assert study["table"][1]["mean_total_cost_usd"] is None
+    assert study["table"][1]["marginal_cost_usd_delta"] is None
+    assert study["table"][1]["marginal_deltas_vs_baseline"] == {"knowledge_graph.t_f1": -0.25}
+    assert study["comparisons_vs_baseline"][0]["candidate_run_id"] == candidate["run_id"]
+    oracle = get(ablation_path + "saved-oracle")["result"]
+    assert oracle["kind"] == "oracle_vs_compounded"
+    assert oracle["comparison"]["baseline_run_id"] == oracle["oracle_run_id"]
+    assert oracle["comparison"]["candidate_run_id"] == oracle["compounded_run_id"]
+    assert oracle["propagation_loss_by_metric"] == {"knowledge_graph.t_f1": 0.25}
+    assert oracle["compounded_telemetry"] == candidate["telemetry"]
+    for study_id, code, kind in (
+        ("offline-report", 404, "not-found"),
+        ("unsupported-version", 500, "unreadable"),
+    ):
+        response = client.get(ablation_path + study_id)
+        assert response.status_code == code, response.text
+        assert response.headers["content-type"] == "application/problem+json"
+        assert response.json()["type"] == f"ablation-study-{kind}"
     calibration = get(report_path + "/calibration")
     assert calibration["expected_calibration_error"] == 0.14
     assert calibration["brier_score"] == 0.19

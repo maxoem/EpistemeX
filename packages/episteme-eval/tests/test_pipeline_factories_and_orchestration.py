@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from episteme_contracts.ablation import AblationArtifact, ablation_artifact_filename
 from episteme_contracts.domain import (
     L1Chunk,
     L1Document,
@@ -456,7 +457,10 @@ async def test_stage_ablation_orchestrator_reuses_upstream_and_oracle_vs_compoun
         .with_evaluator(StrictExactTripleEvaluator(schema=DEFAULT_SCHEMA))
         .build()
     )
-    orchestrator = StageAblationOrchestrator(snapshot_loader=loader, suite=suite)
+    reports_dir = tmp_path / "reports"
+    orchestrator = StageAblationOrchestrator(
+        snapshot_loader=loader, suite=suite, reports_dir=reports_dir
+    )
 
     study = await orchestrator.run_ablation(
         stage_key="global_relations",
@@ -482,6 +486,7 @@ async def test_stage_ablation_orchestrator_reuses_upstream_and_oracle_vs_compoun
         references={EvaluationDomain.KNOWLEDGE_GRAPH: gold_kg},
         dataset_id="inertia_bench",
         seeds=(7,),
+        study_id="inertia-csls",
     )
 
     # Stage 1 and Stage 2 ran ONLY once (for base), never re-executed for variants!
@@ -493,6 +498,19 @@ async def test_stage_ablation_orchestrator_reuses_upstream_and_oracle_vs_compoun
     assert row_on.reused_phase_ordinals == (1, 2)
     assert row_off.reused_phase_ordinals == (1, 2)
     assert row_off.marginal_deltas_vs_baseline["knowledge_graph.t_f1"] < 0.0
+    study_path = reports_dir / ablation_artifact_filename(study.study_id)
+    saved_study = AblationArtifact.model_validate_json(study_path.read_bytes())
+    assert saved_study == AblationArtifact(schema_version=1, result=study)
+    assert study.base_run_ids_by_seed == {7: "inertia-csls-base-s7"}
+    assert all(row.upstream_artifacts_verified for row in study.variant_runs)
+    assert study.variant_runs[0].telemetry.usage_summary is None
+    assert row_on.mean_wall_clock_seconds is not None
+    assert row_on.mean_total_cost_usd is None
+    assert row_off.marginal_cost_usd_delta is None
+    assert (
+        study.comparisons_vs_baseline[0].candidate_run_id
+        == study.variant_runs[1].run_id
+    )
 
     # Paired Oracle-Upstream vs. End-to-End Compounded error propagation
     oracle_vs_comp = await orchestrator.run_oracle_vs_compounded(
@@ -505,6 +523,10 @@ async def test_stage_ablation_orchestrator_reuses_upstream_and_oracle_vs_compoun
         dataset_id="inertia_bench",
     )
     assert oracle_vs_comp.propagation_loss_by_metric["knowledge_graph.t_f1"] > 0.0
+    oracle_path = reports_dir / ablation_artifact_filename(oracle_vs_comp.study_id)
+    assert AblationArtifact.model_validate_json(oracle_path.read_bytes()) == (
+        AblationArtifact(schema_version=1, result=oracle_vs_comp)
+    )
 
     # Also verify additional ComparisonAxis variants (consolidation, conformal_alpha, refinement)
     multi_axis_study = await orchestrator.run_ablation(
@@ -549,6 +571,7 @@ async def test_stage_ablation_orchestrator_reuses_upstream_and_oracle_vs_compoun
         ComparisonAxis.REFINEMENT,
     ]
     assert multi_axis_study.table[2].reused_phase_ordinals == (1, 2, 3)
+    assert multi_axis_study.variant_runs[2].is_post_forward
 
     # Real ConformalCalibrator alpha swap via ObservableDecisionEngine must still reuse Stages 1-2
     class _DummyDecisionInner:

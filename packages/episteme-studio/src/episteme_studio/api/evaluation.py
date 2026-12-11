@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from episteme_contracts.ablation import AblationArtifact
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from fastapi.responses import PlainTextResponse
 from sse_starlette.sse import EventSourceResponse
@@ -75,6 +76,15 @@ async def list_evaluation_reports(
         Discovered evaluation report summaries.
     """
     return service.list_reports(run_id=run_id, outcome=outcome)
+
+
+@router.get("/ablations/{study_id}", response_model=AblationArtifact)
+async def get_ablation_study(
+    study_id: str,
+    service: EvaluationService = Depends(get_evaluation_service),
+) -> AblationArtifact:
+    """Serve saved ablation rows, run lineage, telemetry, and paired comparisons."""
+    return service.get_ablation_study(study_id)
 
 
 @router.get("/reports/{evaluation_id}", response_model=EvaluationReportDetail)
