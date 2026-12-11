@@ -19,6 +19,10 @@ from pydantic import TypeAdapter
 from episteme_studio.adapters.evaluation.adjudication_queue import (
     get_adjudication_queue,
 )
+from episteme_studio.adapters.evaluation.rubric_adjudication import (
+    build_rubric_adjudications,
+    validate_rubric_retry,
+)
 from episteme_studio.domain.errors import NodeAdjudicationConflictError
 from episteme_studio.domain.evaluation import (
     AdjudicationDecision,
@@ -30,12 +34,17 @@ from episteme_studio.domain.evaluation import (
     NodeAdjudicationItem,
     NodeAdjudicationRequest,
     NodeAdjudicationResponse,
+    RubricAdjudicationItem,
+    RubricAdjudicationRequest,
+    RubricAdjudicationResponse,
 )
 
 logger = logging.getLogger(__name__)
 
-type AdjudicationItem = EdgeAdjudicationItem | NodeAdjudicationItem
-_ADJUDICATIONS = TypeAdapter(list[EdgeAdjudicationItem | NodeAdjudicationItem])
+type AdjudicationItem = (
+    EdgeAdjudicationItem | NodeAdjudicationItem | RubricAdjudicationItem
+)
+_ADJUDICATIONS = TypeAdapter(list[AdjudicationItem])
 
 
 def _edge_parts(edge: dict[str, Any]) -> tuple[str, str, str]:
@@ -71,14 +80,20 @@ def _write_json(path: Path, payload: Any) -> None:
 
 def _adjudication_order(item: AdjudicationItem) -> tuple[datetime, str]:
     """Order reviews by time and use the ID to break timestamp ties."""
-    timestamp = item.adjudicated_at
+    timestamp = (
+        item.judgment.judged_at
+        if isinstance(item, RubricAdjudicationItem)
+        else item.adjudicated_at
+    )
     if timestamp.tzinfo is None:
         timestamp = timestamp.replace(tzinfo=UTC)
     return timestamp, item.adjudication_id
 
 
 def _evaluation_judgment(item: AdjudicationItem) -> EvaluationJudgment:
-    """Translate a review to an immutable judgment on its entity pair or edge."""
+    """Return the canonical judgment for a stored review."""
+    if isinstance(item, RubricAdjudicationItem):
+        return item.judgment
     if isinstance(item, NodeAdjudicationItem):
         return EvaluationJudgment(
             artifact_ref=stable_fingerprint([item.run_id, item.entity_ids]),
@@ -116,6 +131,8 @@ def _export_curation(
     ledger = EpistemicCurationLedger()
     ordered_items = sorted(stored_items, key=_adjudication_order)
     for item in ordered_items:
+        if isinstance(item, RubricAdjudicationItem):
+            continue
         if isinstance(item, NodeAdjudicationItem):
             if item.decision == "must_link":
                 ledger.cannot_link_entities.discard(item.entity_ids)
@@ -158,37 +175,30 @@ class EvaluationCurationBridge:
     def __init__(self, reports_dir: Path | str) -> None:
         """Bind the directory storing Studio curation artifacts."""
         self.directory = Path(reports_dir).parent / "adjudications"
+        self._adjudications_path = self.directory / "adjudications.json"
         self._lock = Lock()
 
-    def _get_adjudications_path(self) -> Path:
-        """Resolve the persistent adjudications storage file path."""
-        return self.directory / "adjudications.json"
-
     def list_adjudications(self) -> list[EdgeAdjudicationItem]:
-        """Retrieve all registered human-in-the-loop edge review adjudications.
-
-        Returns
-        -------
-        list of EdgeAdjudicationItem
-            Stored adjudication records.
-        """
-        return [
-            item
-            for item in self._read_adjudications()
-            if isinstance(item, EdgeAdjudicationItem)
-        ]
+        """Retrieve registered edge adjudications."""
+        return self._list_reviews(EdgeAdjudicationItem)
 
     def list_node_adjudications(self) -> list[NodeAdjudicationItem]:
         """Retrieve recorded node decisions with their reviewer provenance."""
+        return self._list_reviews(NodeAdjudicationItem)
+
+    def list_rubric_adjudications(self) -> list[RubricAdjudicationItem]:
+        """Retrieve persisted rubric judgments and their record IDs."""
+        return self._list_reviews(RubricAdjudicationItem)
+
+    def _list_reviews[T: AdjudicationItem](self, review_type: type[T]) -> list[T]:
+        """List the records for a single review type."""
         return [
-            item
-            for item in self._read_adjudications()
-            if isinstance(item, NodeAdjudicationItem)
+            item for item in self._read_adjudications() if isinstance(item, review_type)
         ]
 
     def _read_adjudications(self) -> list[AdjudicationItem]:
-        """Read the shared edge and node decision store."""
-        path = self._get_adjudications_path()
+        """Read the shared decision store."""
+        path = self._adjudications_path
         try:
             return _ADJUDICATIONS.validate_json(path.read_bytes())
         except FileNotFoundError:
@@ -208,10 +218,16 @@ class EvaluationCurationBridge:
         for item in updates:
             key = (type(item), item.adjudication_id)
             prior = existing.get(key)
-            if prior is not None:
+            if isinstance(item, RubricAdjudicationItem):
+                if isinstance(prior, RubricAdjudicationItem):
+                    validate_rubric_retry(item, prior)
+                    continue
+            elif isinstance(prior, (EdgeAdjudicationItem, NodeAdjudicationItem)):
                 retry = item
                 if "adjudicated_at" not in item.model_fields_set:
-                    retry = item.model_copy(update={"adjudicated_at": prior.adjudicated_at})
+                    retry = item.model_copy(
+                        update={"adjudicated_at": prior.adjudicated_at}
+                    )
                 if retry == prior:
                     continue
                 if isinstance(item, NodeAdjudicationItem):
@@ -224,18 +240,25 @@ class EvaluationCurationBridge:
     def _write_adjudications(self, items: list[AdjudicationItem]) -> None:
         """Atomically replace the current review records after publishing the revision."""
         _write_json(
-            self._get_adjudications_path(),
+            self._adjudications_path,
             [item.model_dump(mode="json") for item in items],
         )
+
+    def _publish_adjudications(
+        self, updates: Sequence[AdjudicationItem]
+    ) -> tuple[list[AdjudicationItem], EvaluationCurationExport]:
+        """Merge a batch and publish its revision under the shared write lock."""
+        with self._lock:
+            items = self._merge_adjudications(updates)
+            revision = _export_curation(self.directory, items)
+            self._write_adjudications(items)
+        return items, revision
 
     def save_node_adjudications(
         self, request: NodeAdjudicationRequest
     ) -> NodeAdjudicationResponse:
         """Publish node reviews to the same ledger as existing edge decisions."""
-        with self._lock:
-            items = self._merge_adjudications(request.items)
-            revision = _export_curation(self.directory, items)
-            self._write_adjudications(items)
+        items, revision = self._publish_adjudications(request.items)
         return NodeAdjudicationResponse(
             adjudicated_count=len(request.items),
             stored_items=[
@@ -244,19 +267,28 @@ class EvaluationCurationBridge:
             curation_export=revision,
         )
 
+    def save_rubric_adjudications(
+        self, request: RubricAdjudicationRequest
+    ) -> RubricAdjudicationResponse:
+        """Publish rubric reviews and return the judgments in their agreement scope."""
+        updates = build_rubric_adjudications(self.directory / "rubrics", request)
+        items, revision = self._publish_adjudications(updates)
+        fingerprint = updates[0].rubric_fingerprint
+        return RubricAdjudicationResponse(
+            adjudicated_count=len(updates),
+            stored_items=[
+                item
+                for item in sorted(items, key=_adjudication_order)
+                if isinstance(item, RubricAdjudicationItem)
+                and item.rubric_fingerprint == fingerprint
+                and item.judgment.criterion == request.criterion
+                and item.judgment.run_id == request.run_id
+            ],
+            curation_export=revision,
+        )
+
     def save_adjudications(self, request: AdjudicationRequest) -> AdjudicationResponse:
-        """Record human review adjudications and optionally export curated gold dataset.
-
-        Parameters
-        ----------
-        request : AdjudicationRequest
-            Submitted review items and target gold dataset destination.
-
-        Returns
-        -------
-        AdjudicationResponse
-            Summary of recorded adjudications and export status.
-        """
+        """Record edge reviews and optionally export a curated gold dataset."""
         with self._lock:
             return self._save_adjudications(request)
 
@@ -294,7 +326,6 @@ class EvaluationCurationBridge:
                     "@graph": [],
                 }
 
-            # Merge adjudications into gold standard graph
             for item in request.items:
                 if item.decision == AdjudicationDecision.TRUE_POSITIVE:
                     src, pred, tgt = _edge_parts(item.predicted_edge)
@@ -351,7 +382,11 @@ class EvaluationCurationBridge:
         )
 
     def get_judgments(
-        self, revision: EvaluationCurationExport, *, criterion: str | None = None
+        self,
+        revision: EvaluationCurationExport,
+        *,
+        criterion: str | None = None,
+        rubric_id: str | None = None,
     ) -> list[EvaluationJudgment]:
         """Read the immutable judgment snapshot for a published revision."""
         data = json.loads(Path(revision.judgments_path).read_text(encoding="utf-8"))
@@ -359,5 +394,6 @@ class EvaluationCurationBridge:
         return [
             judgment
             for judgment in judgments
-            if criterion is None or judgment.criterion == criterion
+            if (criterion is None or judgment.criterion == criterion)
+            and (rubric_id is None or judgment.rubric_id == rubric_id)
         ]

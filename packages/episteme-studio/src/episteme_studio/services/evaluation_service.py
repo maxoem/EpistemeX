@@ -14,6 +14,7 @@ from typing import Any
 from uuid import uuid4
 
 from episteme_contracts.ablation import AblationArtifact
+from episteme_contracts.robustness import RobustnessArtifact
 
 logger = logging.getLogger(__name__)
 
@@ -22,7 +23,12 @@ from episteme_studio.api.errors import (
     StudioProblemException,
     WorkerExtraRequiredException,
 )
-from episteme_studio.domain.errors import NodeAdjudicationConflictError
+from episteme_studio.domain.errors import (
+    InvalidRubricAdjudicationError,
+    InvalidStressTestError,
+    NodeAdjudicationConflictError,
+    RubricAdjudicationConflictError,
+)
 from episteme_studio.domain.evaluation import (
     ActiveLearningExportResponse,
     AdjudicateAndRecalculateRequest,
@@ -58,6 +64,9 @@ from episteme_studio.domain.evaluation import (
     NoiseRobustnessReportDetail,
     RegisterBenchmarkRequest,
     RetrievalDiagnosticsResponse,
+    RubricAdjudicationItem,
+    RubricAdjudicationRequest,
+    RubricAdjudicationResponse,
     StageAblationRequest,
     StressTestRequest,
 )
@@ -371,7 +380,9 @@ class EvaluationService:
         if saved.curation_export is not None and self.worker is not None:
             saved.curation_export.krippendorff_alpha = self.worker.compute_agreement(
                 self.ledger.get_judgments(
-                    saved.curation_export, criterion="edge_alignment"
+                    saved.curation_export,
+                    criterion="edge_alignment",
+                    rubric_id="studio.edge-alignment",
                 )
             )
         return saved
@@ -406,7 +417,9 @@ class EvaluationService:
         if self.worker is not None:
             saved.curation_export.krippendorff_alpha = self.worker.compute_agreement(
                 self.ledger.get_judgments(
-                    saved.curation_export, criterion="node_alignment"
+                    saved.curation_export,
+                    criterion="node_alignment",
+                    rubric_id="studio.node-alignment",
                 )
             )
         return saved
@@ -414,6 +427,40 @@ class EvaluationService:
     def list_node_adjudications(self) -> list[NodeAdjudicationItem]:
         """List the recorded node reviews."""
         return self.ledger.list_node_adjudications()
+
+    def save_rubric_adjudications(
+        self, request: RubricAdjudicationRequest
+    ) -> RubricAdjudicationResponse:
+        """Publish rubric reviews and optionally report nominal reviewer agreement."""
+        instance = "/api/evaluation/adjudications/rubrics"
+        self._require_adjudication_writes(instance)
+        try:
+            saved = self.ledger.save_rubric_adjudications(request)
+        except InvalidRubricAdjudicationError as exc:
+            raise StudioProblemException(
+                type="invalid-rubric-adjudication",
+                title="Invalid Rubric Adjudication",
+                status=exc.status_code,
+                detail=str(exc),
+                instance=instance,
+            ) from exc
+        except RubricAdjudicationConflictError as exc:
+            raise StudioProblemException(
+                type="rubric-adjudication-conflict",
+                title="Rubric Adjudication Conflict",
+                status=exc.status_code,
+                detail=str(exc),
+                instance=instance,
+            ) from exc
+        if self.worker is not None:
+            saved.curation_export.krippendorff_alpha = self.worker.compute_agreement(
+                [item.judgment for item in saved.stored_items]
+            )
+        return saved
+
+    def list_rubric_adjudications(self) -> list[RubricAdjudicationItem]:
+        """List recorded rubric judgments with reviewer, run, and artifact provenance."""
+        return self.ledger.list_rubric_adjudications()
 
     def list_adjudications(self) -> list[EdgeAdjudicationItem]:
         """List all previously recorded human review adjudications.
@@ -829,10 +876,6 @@ class EvaluationService:
         )
         if saved is not None:
             return saved
-        if self.worker is not None:
-            return self.worker.build_graph_overlay(
-                evaluation_id, include_ghosts, filter_status
-            )
         raise StudioProblemException(
             type="evaluation-overlay-unavailable",
             title="Evaluation Overlay Unavailable",
@@ -976,33 +1019,44 @@ class EvaluationService:
         """
         return self.reports.compute_leaderboard(request=request)
 
-    def execute_stress_test(
+    async def execute_stress_test(
         self,
         request: StressTestRequest,
-    ) -> NoiseRobustnessReportDetail:
-        """Trigger synthetic adversarial noise sweeps and calculate Robustness Degradation Factors.
-
-        Parameters
-        ----------
-        request : StressTestRequest
-            Target run, perturbation modalities, and noise rates.
-
-        Returns
-        -------
-        NoiseRobustnessReportDetail
-            Degradation series and RDF robustness score.
-        """
-
+    ) -> RobustnessArtifact:
+        """Run a measured study through the optional pipeline worker."""
         worker = self.require_worker()
+        if not worker.can_run_stage_ablation:
+            raise WorkerExtraRequiredException("Robustness sweep")
+        instance = "/api/evaluation/stress-test"
         if self.settings and self.settings.read_only:
             raise StudioProblemException(
                 type="read-only-mode",
                 title="Read-Only Mode",
                 status=403,
                 detail="Stress testing is disabled on this read-only instance.",
-                instance="/api/evaluation/stress-test",
+                instance=instance,
             )
-        return worker.execute_stress_test(request=request)
+        if self.settings and not self.settings.execution_enabled:
+            raise StudioProblemException(
+                type="execution-disabled",
+                title="Pipeline Execution Disabled",
+                status=403,
+                detail="Set EPISTEME_STUDIO_EXECUTION_ENABLED=true to enable robustness sweeps.",
+                instance=instance,
+            )
+        try:
+            async with self._semaphore:
+                return await worker.execute_stress_test(
+                    request, f"stress-{uuid4().hex}"
+                )
+        except InvalidStressTestError as exc:
+            raise StudioProblemException(
+                type="invalid-stress-test",
+                title="Invalid Stress Test",
+                status=exc.status_code,
+                detail=str(exc),
+                instance=instance,
+            ) from exc
 
     def get_ablation_study(self, study_id: str) -> AblationArtifact:
         """Return a saved study and report unavailable artifacts explicitly."""
@@ -1024,30 +1078,27 @@ class EvaluationService:
             )
         return artifact
 
-    def get_robustness_report(self, evaluation_id: str) -> NoiseRobustnessReportDetail:
-        """Retrieve previously executed noise robustness report.
-
-        Parameters
-        ----------
-        evaluation_id : str
-            Evaluation identifier.
-
-        Returns
-        -------
-        NoiseRobustnessReportDetail
-            Stored robustness report.
-        """
-        report = self.reports.get_robustness_report(evaluation_id)
-        if report is not None:
-            return report
-        if self.worker is None or (self.settings and self.settings.read_only):
+    def get_robustness_report(
+        self, evaluation_id: str
+    ) -> RobustnessArtifact | NoiseRobustnessReportDetail:
+        """Read an existing robustness result without triggering a sweep."""
+        try:
+            report = self.reports.get_robustness_report(evaluation_id)
+        except ValueError as exc:
+            raise StudioProblemException(
+                type="robustness-report-unreadable",
+                title="Robustness Report Unreadable",
+                status=500,
+                detail=f"The saved robustness report '{evaluation_id}' could not be read.",
+            ) from exc
+        if report is None:
             raise StudioProblemException(
                 type="robustness-report-not-found",
                 title="Robustness Report Not Found",
                 status=404,
                 detail=f"No saved robustness report exists for '{evaluation_id}'.",
             )
-        return self.worker.execute_stress_test(StressTestRequest(run_id=evaluation_id))
+        return report
 
     def get_retrieval_diagnostics(
         self,
@@ -1149,7 +1200,9 @@ class EvaluationService:
             (Export content string, MIME media type).
         """
         try:
-            return self.reports.export_report(evaluation_id=evaluation_id, format=format)
+            return self.reports.export_report(
+                evaluation_id=evaluation_id, format=format
+            )
         except FileNotFoundError as exc:
             raise EvaluationReportNotFoundException(evaluation_id) from exc
 

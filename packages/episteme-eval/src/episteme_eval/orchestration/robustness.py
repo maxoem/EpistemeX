@@ -18,10 +18,15 @@ from pathlib import Path
 from typing import Any, Protocol, runtime_checkable
 
 from episteme_contracts.domain import L1Chunk
-from episteme_contracts.evaluation import EvaluationDomain, EvaluationReport
+from episteme_contracts.evaluation import EvaluationDomain
 from episteme_contracts.fingerprint import Fingerprintable, stable_fingerprint
 from episteme_contracts.protocols.phase import PipelineInput
-from pydantic import BaseModel, ConfigDict, Field
+from episteme_contracts.robustness import (
+    RDFPoint,
+    RobustnessIntensityRun,
+    RobustnessSweepReport,
+)
+from episteme_contracts.runs import RunStatus
 
 from episteme_eval.hydration.loader import RunSnapshotLoader
 from episteme_eval.orchestration.ablation import RunnablePipeline
@@ -371,54 +376,6 @@ class DistractorProsePerturbator:
         )
 
 
-class RDFPoint(BaseModel):
-    """Single intensity point capturing direction-aware ``RDF(eta)`` and raw delta."""
-
-    model_config = ConfigDict(frozen=True)
-
-    metric_name: str
-    domain: EvaluationDomain
-    intensity: float
-    higher_is_better: bool = True
-    clean_value: float
-    perturbed_value: float
-    rdf: float | None = None
-    raw_delta: float
-    guard_reason: str | None = None
-
-
-class RobustnessIntensityRun(BaseModel):
-    """Evaluated end-to-end pipeline run at one perturbation intensity ``eta``."""
-
-    model_config = ConfigDict(frozen=True)
-
-    intensity: float
-    run_id: str
-    source_fingerprint: str | None = None
-    text_mutated: bool = False
-    fingerprint_changed_from_clean: bool = False
-    report: EvaluationReport
-    rdf_points: tuple[RDFPoint, ...] = ()
-
-
-class RobustnessSweepReport(BaseModel):
-    """Complete pre-Stage-1 perturbation sweep report with ``RDF(eta)`` and ``AUPC``."""
-
-    model_config = ConfigDict(frozen=True)
-
-    dataset_id: str
-    perturbator_name: str
-    perturbator_fingerprint: str
-    truth_preserving: bool
-    seed: int
-    intensities: tuple[float, ...]
-    clean_run_id: str
-    clean_source_fingerprint: str | None = None
-    runs: tuple[RobustnessIntensityRun, ...] = ()
-    aupc_by_metric: dict[str, float] = Field(default_factory=dict)
-    all_perturbed_fingerprints_distinct: bool = True
-
-
 def compute_rdf(
     *,
     metric_name: str,
@@ -566,7 +523,7 @@ class EndToEndRobustnessRunner:
         seed: int,
     ) -> tuple[PipelineInput, bool]:
         """Write perturbed copies of ``pipeline_input.source_paths`` before Stage 1."""
-        eta_dir = work_dir / f"eta_{intensity:.4f}_seed_{seed}"
+        eta_dir = work_dir / f"eta_{intensity!r}_seed_{seed}"
         eta_dir.mkdir(parents=True, exist_ok=True)
         new_paths: list[str] = []
         any_text_mutated = False
@@ -627,7 +584,7 @@ class EndToEndRobustnessRunner:
         series_by_metric: dict[str, list[tuple[float, float]]] = {}
 
         for eta in norm_intensities:
-            run_id = f"{run_prefix}-{perturbator.name}-eta-{round(eta * 1000):04d}"
+            run_id = f"{run_prefix}-{perturbator.name}-eta-{eta!r}"
             perturbed_input, text_mutated = self._write_perturbed_input(
                 pipeline_input,
                 work_dir=root_work,
@@ -637,6 +594,10 @@ class EndToEndRobustnessRunner:
             )
             pipe = pipeline_factory()
             exec_res = await pipe.run(perturbed_input, run_id=run_id)
+            if exec_res.manifest.status != RunStatus.COMPLETED:
+                raise RuntimeError(
+                    f"Robustness pipeline run '{run_id}' did not complete."
+                )
             src_fp = exec_res.manifest.source_fingerprint
             doc_fps = exec_res.manifest.document_fingerprints
             content_fps = (

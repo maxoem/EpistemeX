@@ -10,6 +10,10 @@ from typing import Any
 
 from episteme_contracts.ablation import AblationArtifact, ablation_artifact_filename
 from episteme_contracts.evaluation import EvaluationReport
+from episteme_contracts.robustness import (
+    RobustnessArtifact,
+    robustness_artifact_filename,
+)
 
 from episteme_studio.domain.evaluation import (
     CalibrationReportDetail,
@@ -22,6 +26,7 @@ from episteme_studio.domain.evaluation import (
     NoiseRobustnessReportDetail,
     RetrievalDiagnosticsResponse,
 )
+from episteme_studio.fixtures import get_fixture_reports_dir
 
 logger = logging.getLogger(__name__)
 
@@ -30,7 +35,10 @@ from episteme_studio.adapters.evaluation.calibration_diagnostics import (
     get_calibration_report,
 )
 from episteme_studio.adapters.evaluation.evidence_diagnostics import get_evidence_detail
-from episteme_studio.adapters.evaluation.graph_overlay import build_persisted_overlay
+from episteme_studio.adapters.evaluation.graph_overlay import (
+    build_persisted_overlay,
+    filter_overlay,
+)
 from episteme_studio.adapters.evaluation.report_export import export_report
 from episteme_studio.adapters.evaluation.report_leaderboard import compute_leaderboard
 from episteme_studio.adapters.evaluation.report_projection import (
@@ -66,8 +74,6 @@ class EvaluationReportReader:
             dirs.append(self.reports_dir)
         if self.include_fixtures:
             try:
-                from episteme_studio.fixtures import get_fixture_reports_dir
-
                 f_rep = get_fixture_reports_dir()
                 if f_rep.is_dir() and f_rep not in dirs:
                     dirs.append(f_rep)
@@ -145,6 +151,11 @@ class EvaluationReportReader:
         EvaluationReportDetail or None
             Detailed report if found, None otherwise.
         """
+        target_file = self._find_report_file(evaluation_id)
+        return self._read_report(target_file) if target_file is not None else None
+
+    def _find_report_file(self, evaluation_id: str) -> Path | None:
+        """Locate the selected report file using the configured directory precedence."""
         search_dirs = self._resolve_search_reports_dirs()
         if not search_dirs:
             return None
@@ -170,6 +181,8 @@ class EvaluationReportReader:
             # Fallback search across directory
             for s_dir in search_dirs:
                 for p in s_dir.glob("*.json"):
+                    if p.name.startswith("overlay_"):
+                        continue
                     try:
                         with open(p, "r", encoding="utf-8") as f:
                             d = json.load(f)
@@ -185,9 +198,10 @@ class EvaluationReportReader:
                 if target_file:
                     break
 
-        if not target_file:
-            return None
+        return target_file
 
+    def _read_report(self, target_file: Path) -> EvaluationReportDetail | None:
+        """Read a selected report and its companion Markdown file."""
         try:
             with open(target_file, "r", encoding="utf-8") as f:
                 data = json.load(f)
@@ -204,39 +218,44 @@ class EvaluationReportReader:
 
     def get_robustness_report(
         self, evaluation_id: str
+    ) -> RobustnessArtifact | NoiseRobustnessReportDetail | None:
+        """Read a measured study by ID, or a bundled demo curve in demo mode."""
+        try:
+            path = resolve_safe_child(
+                self.reports_dir, robustness_artifact_filename(evaluation_id)
+            )
+            artifact = RobustnessArtifact.model_validate_json(path.read_bytes())
+            if artifact.evaluation_id != evaluation_id:
+                raise ValueError("Robustness artifact ID does not match the request.")
+        except FileNotFoundError:
+            return (
+                self._read_demo_robustness(evaluation_id)
+                if self.include_fixtures
+                else None
+            )
+        except (OSError, ValueError) as exc:
+            logger.warning("Unable to read robustness study %s: %s", evaluation_id, exc)
+            raise ValueError("Unreadable robustness study artifact.") from exc
+        return artifact
+
+    def _read_demo_robustness(
+        self, evaluation_id: str
     ) -> NoiseRobustnessReportDetail | None:
-        """Retrieve previously executed noise robustness report.
-
-        Parameters
-        ----------
-        evaluation_id : str
-            Evaluation identifier.
-
-        Returns
-        -------
-        NoiseRobustnessReportDetail
-            Stored robustness report.
-        """
-        clean_id = evaluation_id.replace("report_", "").replace("eval_", "")
-        for s_dir in self._resolve_search_reports_dirs():
-            cand_paths = [
-                s_dir / f"robustness_{evaluation_id}.json",
-                s_dir / f"robustness_{clean_id}.json",
-                s_dir / f"robustness_eval_{clean_id}.json",
-                s_dir / f"robustness_eval_{evaluation_id}.json",
-            ]
-            for p in cand_paths:
-                if p.is_file():
-                    try:
-                        with open(p, "r", encoding="utf-8") as f:
-                            return NoiseRobustnessReportDetail.model_validate(
-                                json.load(f)
-                            )
-                    except Exception as e:  # noqa: BLE001 baseline
-                        logger.error(
-                            "Failed to read robustness report from %s: %s", p, e
-                        )
-
+        """Read an explicitly bundled, historical demo curve."""
+        root = get_fixture_reports_dir()
+        clean_id = evaluation_id.removeprefix("eval_")
+        for demo_id in dict.fromkeys((evaluation_id, clean_id, f"eval_{clean_id}")):
+            try:
+                path = resolve_safe_child(root, f"robustness_{demo_id}.json")
+                return NoiseRobustnessReportDetail.model_validate_json(
+                    path.read_bytes()
+                )
+            except FileNotFoundError:
+                continue
+            except (OSError, ValueError) as exc:
+                logger.warning(
+                    "Unable to read demo robustness curve %s: %s", demo_id, exc
+                )
         return None
 
     def get_ablation_study(self, study_id: str) -> AblationArtifact | None:
@@ -263,15 +282,37 @@ class EvaluationReportReader:
         include_ghosts: bool = True,
         filter_status: str | None = None,
     ) -> EvaluationGraphOverlay | None:
-        """Project the report's saved alignment when topology is available."""
-        report = self.get_report(evaluation_id)
-        if report is None or report.contract_report is None:
+        """Project saved alignment or the selected bundled demo overlay."""
+        path = self._find_report_file(evaluation_id)
+        if path is None:
             return None
-        return build_persisted_overlay(
-            report.contract_report,
-            include_ghosts=include_ghosts,
-            filter_status=filter_status,
-        )
+        report = self._read_report(path)
+        if report is None:
+            return None
+        if report.contract_report is not None:
+            return build_persisted_overlay(
+                report.contract_report,
+                include_ghosts=include_ghosts,
+                filter_status=filter_status,
+            )
+        if not self.include_fixtures or path.parent != get_fixture_reports_dir():
+            return None
+        overlay_path = path.with_name(f"overlay_{path.name.removeprefix('report_')}")
+        try:
+            overlay = EvaluationGraphOverlay.model_validate_json(
+                overlay_path.read_bytes()
+            )
+        except FileNotFoundError:
+            return None
+        except (OSError, ValueError) as exc:
+            logger.warning("Unable to read demo overlay %s: %s", overlay_path, exc)
+            return None
+        if (
+            overlay.evaluation_id != report.evaluation_id
+            or overlay.run_id not in report.run_ids
+        ):
+            return None
+        return filter_overlay(overlay, filter_status)
 
     def get_calibration_report(
         self, evaluation_id: str, min_confidence_filter: float = 0.85, limit: int = 50

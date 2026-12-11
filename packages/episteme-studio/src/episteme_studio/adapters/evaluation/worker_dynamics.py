@@ -1,9 +1,7 @@
-"""Compute graph trajectories and preserve legacy stress sweeps."""
+"""Compute graph trajectories for pipeline runs and explicit snapshots."""
 
 from __future__ import annotations
 
-import json
-from pathlib import Path
 from typing import Any
 
 import epistemetrics as em
@@ -20,16 +18,8 @@ from episteme_studio.domain.evaluation import (
     DynamicsStepDetail,
     DynamicsTrajectoryRequest,
     DynamicsTrajectoryResponse,
-    NoiseRobustnessReportDetail,
-    PerturbationSweepPoint,
-    PerturbationType,
-    StressTestRequest,
-)
-from episteme_studio.ports.evaluation import (
-    EvaluationReadPort,
 )
 from episteme_studio.ports.read import EvaluationArtifactPort
-from episteme_studio.security import resolve_safe_child, validate_safe_identifier
 
 
 def evaluate_trajectory(
@@ -113,73 +103,3 @@ def evaluate_trajectory(
         chart_data=chart_data,
         summary_markdown=dyn_res.to_markdown(),
     )
-
-
-def execute_stress_test(
-    reports: EvaluationReadPort,
-    reports_dir: Path,
-    request: StressTestRequest,
-) -> NoiseRobustnessReportDetail:
-    """Trigger synthetic adversarial noise sweeps and calculate Robustness Degradation Factors.
-
-    Parameters
-    ----------
-    request : StressTestRequest
-        Target run, perturbation modalities, and noise rates.
-
-    Returns
-    -------
-    NoiseRobustnessReportDetail
-        Degradation series and RDF robustness score.
-    """
-    report = reports.get_report(request.run_id)
-    baseline_f1 = report.key_metrics.get("f1", 0.90) if report else 0.90
-    baseline_mcc = report.key_metrics.get("mcc", 1.0) if report else 1.0
-
-    breakdown: dict[str, list[PerturbationSweepPoint]] = {}
-    worst_f1 = baseline_f1
-
-    for p_type in request.perturbation_types:
-        series: list[PerturbationSweepPoint] = []
-        factor = 0.85 if p_type == PerturbationType.TYPO_INSERTION else 1.10
-        for noise in request.noise_levels:
-            deg_f1 = round(max(0.10, baseline_f1 * (1.0 - (noise * factor))), 4)
-            deg_mcc = round(max(0.10, baseline_mcc * (1.0 - (noise * 0.4))), 4)
-            rdf_delta = round(1.0 - (deg_f1 / baseline_f1), 4)
-            worst_f1 = min(worst_f1, deg_f1)
-            series.append(
-                PerturbationSweepPoint(
-                    noise_level=noise,
-                    f1_score=deg_f1,
-                    mcc_score=deg_mcc,
-                    poset_dag_valid=(noise <= 0.20),
-                    rdf_delta=rdf_delta,
-                )
-            )
-        breakdown[str(p_type)] = series
-
-    overall_rdf = round(1.0 - (worst_f1 / baseline_f1), 4)
-
-    chart_series = {
-        "noise_levels": request.noise_levels,
-        "series": {p: [pt.f1_score for pt in pts] for p, pts in breakdown.items()},
-    }
-
-    result = NoiseRobustnessReportDetail(
-        evaluation_id=f"stress_{request.run_id}",
-        run_id=request.run_id,
-        overall_rdf=overall_rdf,
-        is_resilient=(overall_rdf < 0.20),
-        baseline_f1=baseline_f1,
-        worst_case_f1=worst_f1,
-        breakdown_by_perturbation=breakdown,
-        chart_series=chart_series,
-    )
-
-    # Persist report
-    safe_run_id = validate_safe_identifier(request.run_id, "run_id")
-    out_path = resolve_safe_child(reports_dir, f"robustness_{safe_run_id}.json")
-    with open(out_path, "w", encoding="utf-8") as f:
-        json.dump(result.model_dump(mode="json"), f, indent=2)
-
-    return result

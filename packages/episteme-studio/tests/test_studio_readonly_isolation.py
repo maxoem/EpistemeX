@@ -339,7 +339,9 @@ def test_read_plane_without_workers(tmp_path: Path) -> None:
     (reports / "report_offline-run.json").write_text(
         report.model_dump_json(), encoding="utf-8"
     )
-    (reports / "report_offline-run.md").write_text("# Offline report\n", encoding="utf-8")
+    (reports / "report_offline-run.md").write_text(
+        "# Offline report\n", encoding="utf-8"
+    )
     _save_ablation_fixtures(reports, report, manifest.usage_summary)
 
     summary_only = report.model_copy(
@@ -362,17 +364,20 @@ from unittest.mock import create_autospec
 from fastapi.testclient import TestClient
 from starlette.routing import Match
 from episteme_contracts.curation import EpistemicCurationLedger
-from episteme_contracts.evaluation import EvaluationJudgment, EvaluationReport, ProvenanceBinding
+from episteme_contracts.evaluation import (
+    EvaluationJudgment, EvaluationReport, EvaluationRubric, ProvenanceBinding,
+    RubricCriterion, RubricRatingLevel,
+)
 from episteme_contracts.fingerprint import stable_fingerprint
+from episteme_contracts.robustness import (
+    RobustnessArtifact, RobustnessIntensityRun, RobustnessSweepReport, robustness_artifact_filename,
+)
 from episteme_contracts.runs import CANONICAL_FORWARD_STAGES
 from pydantic import TypeAdapter
 from episteme_studio.adapters.evaluation.benchmark_catalog import BenchmarkCatalogReader
 from episteme_studio.api.evaluation import router
 from episteme_studio.app import create_app
-from episteme_studio.domain.evaluation import (
-    EvaluationGraphOverlay, EvaluationJobDescriptor, NoiseRobustnessReportDetail,
-    StressTestRequest,
-)
+from episteme_studio.domain.evaluation import EvaluationJobDescriptor, NoiseRobustnessReportDetail, StressTestRequest
 from episteme_studio.ports.evaluation import EvaluationExecutionPort
 from episteme_studio.ports.read import EvaluationArtifactPort
 from episteme_studio.settings import StudioSettings
@@ -400,12 +405,30 @@ manifest_file.write_text(json.dumps({
     "corpus": {"dataset_type": "structuralist", "gold_standard_path": "offline-reference.jsonld"},
 }), encoding="utf-8")
 (catalog_dir / "offline-reference.jsonld").write_text(gold, encoding="utf-8")
-robustness = NoiseRobustnessReportDetail(
-    evaluation_id="offline-report", run_id="offline-run", overall_rdf=0.1,
-    is_resilient=True, baseline_f1=0.8, worst_case_f1=0.7,
+robustness = RobustnessArtifact(
+    schema_version=1, evaluation_id="offline-report", sweeps=(RobustnessSweepReport(
+        dataset_id="offline-reference", perturbator_name="typo_insertion",
+        perturbator_fingerprint="fixture-operator", truth_preserving=True, seed=42,
+        intensities=(0.0,), clean_run_id="offline-run", clean_source_fingerprint="clean-fixture",
+        runs=(RobustnessIntensityRun(
+            intensity=0.0, run_id="offline-run", source_fingerprint="clean-fixture",
+            report=EvaluationReport.model_validate_json(
+                (settings.reports_dir / "report_offline-run.json").read_bytes()
+            ),
+        ),),
+    ),),
 )
-(settings.reports_dir / "robustness_offline-report.json").write_text(
+(settings.reports_dir / robustness_artifact_filename("offline-report")).write_text(
     robustness.model_dump_json(), encoding="utf-8"
+)
+legacy_robustness = NoiseRobustnessReportDetail(
+    evaluation_id="legacy", run_id="legacy", overall_rdf=0.1, is_resilient=True,
+    baseline_f1=0.8, worst_case_f1=0.7,
+)
+(settings.reports_dir / "robustness_legacy.json").write_text(legacy_robustness.model_dump_json())
+(settings.reports_dir / robustness_artifact_filename("mismatched")).write_text(robustness.model_dump_json())
+(settings.reports_dir / robustness_artifact_filename("unsupported")).write_text(
+    json.dumps(dict(robustness.model_dump(mode="json"), schema_version=99))
 )
 jobs = root / ".evaluation_jobs"
 jobs.mkdir()
@@ -489,6 +512,10 @@ with TestClient(app, follow_redirects=False) as client:
     assert get(report_path + "/robustness") == robustness.model_dump(mode="json")
     unsaved_report_path = "/api/evaluation/reports/summary-only"
     problem(client.get(unsaved_report_path + "/robustness"), 404, "robustness-report-not-found")
+    problem(client.get("/api/evaluation/reports/legacy/robustness"), 404, "robustness-report-not-found")
+    for invalid_study in ("mismatched", "unsupported"):
+        problem(client.get(f"/api/evaluation/reports/{invalid_study}/robustness"),
+                500, "robustness-report-unreadable")
 
     benchmarks_path = "/api/evaluation/benchmarks"
     benchmarks = {row["id"]: row for row in get(benchmarks_path)}
@@ -701,6 +728,112 @@ with TestClient(app, follow_redirects=False) as client:
     problem(client.post(nodes_path, json=conflicting_batch), 409, "node-adjudication-conflict")
     assert get(nodes_path) == saved_nodes["stored_items"]
 
+    rubric_path = "/api/evaluation/adjudications/rubrics"
+    assert get(rubric_path) == []
+    rubric_dir = root / "adjudications" / "rubrics"
+    rubric_dir.mkdir()
+    levels = (
+        RubricRatingLevel(level="complete", label="Complete", description="All evidence", score=0.9),
+        RubricRatingLevel(level="partial", label="Partial", description="Some evidence", score=0.4),
+    )
+    rubric = EvaluationRubric(rubric_id="evidence", name="Evidence review", criteria=(
+        RubricCriterion(name="grounding", description="Source grounding", levels=levels),
+        RubricCriterion(name="node_alignment", description="Label quality", levels=levels),
+    ))
+
+    def define_rubric(definition):
+        (rubric_dir / f"{definition.rubric_id}.json").write_text(
+            definition.model_dump_json(exclude={"created_at"}), encoding="utf-8"
+        )
+
+    define_rubric(rubric)
+    rating = {
+        "adjudication_id": "rubric-review", "artifact_ref": "artifact:offline-source",
+        "reviewer_id": "rubric-reviewer", "level": "complete", "notes": "Source checked",
+    }
+    rubric_request = {
+        "rubric_id": "evidence", "criterion": "grounding", "run_id": "offline-run",
+        "items": [rating],
+    }
+    for invalid in (
+        dict(rubric_request, rubric_id="undefined"),
+        dict(rubric_request, criterion="undefined"),
+        dict(rubric_request, items=[rating, dict(rating, level="undefined")]),
+    ):
+        problem(client.post(rubric_path, json=invalid), 422, "invalid-rubric-adjudication")
+    for malformed in (
+        rubric.model_copy(update={"criteria": (rubric.criteria[0], rubric.criteria[0])}),
+        rubric.model_copy(update={"criteria": (rubric.criteria[0].model_copy(
+            update={"levels": (levels[0], levels[0])}
+        ),)}),
+    ):
+        define_rubric(malformed)
+        problem(client.post(rubric_path, json=rubric_request), 422, "invalid-rubric-adjudication")
+    define_rubric(rubric)
+    for invalid in (
+        dict(rubric_request, rubric_id="../evidence"),
+        dict(rubric_request, rubric_id="studio.node-alignment"),
+        dict(rubric_request, run_id=" "),
+        dict(rubric_request, items=[dict(rating, reviewer_id=" ")]),
+        dict(rubric_request, items=[dict(rating, artifact_ref=" ")]),
+        dict(rubric_request, items=[dict(rating, score=1)]),
+    ):
+        assert client.post(rubric_path, json=invalid).status_code == 422
+    assert get(rubric_path) == []
+
+    saved_rubric = check("POST", rubric_path, json=rubric_request).json()
+    assert saved_rubric["adjudicated_count"] == 1
+    assert get(rubric_path) == saved_rubric["stored_items"]
+    rubric_record = saved_rubric["stored_items"][0]
+    assert rubric_record["adjudication_id"] == rating["adjudication_id"]
+    assert rubric_record["rubric_fingerprint"] == stable_fingerprint(
+        rubric.model_dump(mode="json", exclude={"created_at"})
+    )
+    judgment = EvaluationJudgment.model_validate(rubric_record["judgment"])
+    assert (judgment.rubric_id, judgment.criterion, judgment.level, judgment.score) == (
+        "evidence", "grounding", "complete", 0.9,
+    )
+    assert (judgment.reviewer_id, judgment.run_id, judgment.artifact_ref, judgment.notes) == (
+        "rubric-reviewer", "offline-run", "artifact:offline-source", "Source checked",
+    )
+    rubric_revision = saved_rubric["curation_export"]
+    assert rubric_revision["krippendorff_alpha"] is None
+    assert rubric_revision["ledger_path"] == node_revision["ledger_path"]
+    assert rubric_revision["curation_ledger_fingerprint"] == node_revision["curation_ledger_fingerprint"]
+    assert json.loads(node_ledger_path.read_bytes()) == node_ledger_data
+    rubric_judgments_path = Path(rubric_revision["judgments_path"])
+    rubric_snapshot = rubric_judgments_path.read_bytes()
+    mixed_judgments = TypeAdapter(list[EvaluationJudgment]).validate_json(rubric_snapshot)
+    assert judgment in mixed_judgments
+    assert {j.criterion for j in mixed_judgments} == {"grounding", "node_alignment", "edge_alignment"}
+    assert len(mixed_judgments) == 5
+    assert check("POST", rubric_path, json=rubric_request).json() == saved_rubric
+    conflicting_ratings = dict(rubric_request, items=[
+        dict(rating, adjudication_id="uncommitted-rubric-review"),
+        dict(rating, level="partial"),
+    ])
+    curation_directory = rubric_dir.parent
+    before_conflict = {p.name: p.read_bytes() for p in curation_directory.glob("*.json")}
+    problem(client.post(rubric_path, json=conflicting_ratings), 409, "rubric-adjudication-conflict")
+    assert {p.name: p.read_bytes() for p in curation_directory.glob("*.json")} == before_conflict
+    assert get(rubric_path) == [rubric_record]
+    assert get(nodes_path) == saved_nodes["stored_items"]
+    assert get("/api/evaluation/adjudications")[0]["adjudication_id"] == "offline-review"
+
+    # Populate neighboring scopes using the same artifact and overlapping labels.
+    define_rubric(rubric.model_copy(update={"rubric_id": "other-rubric"}))
+    for suffix, scope in (
+        ("rubric", {"rubric_id": "other-rubric"}),
+        ("criterion", {"criterion": "node_alignment"}),
+        ("run", {"run_id": "other-run"}),
+    ):
+        outside = dict(rating, adjudication_id=f"other-{suffix}", reviewer_id=f"other-{suffix}")
+        check("POST", rubric_path, json=dict(rubric_request, items=[outside], **scope))
+    define_rubric(rubric.model_copy(update={"description": "Revised rubric"}))
+    outside = dict(rating, adjudication_id="other-version", reviewer_id="other-version")
+    check("POST", rubric_path, json=dict(rubric_request, items=[outside]))
+    define_rubric(rubric)
+
     comparison_report = EvaluationReport(
         evaluation_id="candidate-report", dataset_id="offline-dataset",
         provenance=ProvenanceBinding(run_id="candidate-run"),
@@ -709,6 +842,7 @@ with TestClient(app, follow_redirects=False) as client:
         comparison_report.model_dump_json(), encoding="utf-8",
     )
     run_request = {"run_id": "offline-run", "benchmark_id": "offline-reference"}
+    stress_request = {"benchmark_id": "offline-reference", "source_paths": [str(source)]}
     manifest_request = {"manifest_path": str(manifest_file)}
     snapshot = {"core_axioms": {"str:law": "Synthetic law"}, "auxiliary_hypotheses": [], "anomalies": []}
     trajectory_request = {"snapshots": [
@@ -723,7 +857,7 @@ with TestClient(app, follow_redirects=False) as client:
         ("/api/evaluation/manifest", manifest_request),
         ("/api/evaluation/compare", {"run_id_a": "offline-run", "run_id_b": "candidate-run"}),
         ("/api/evaluation/dynamics/trajectory", trajectory_request),
-        ("/api/evaluation/stress-test", run_request),
+        ("/api/evaluation/stress-test", stress_request),
         (report_path + "/adjudicate-and-recalculate", body),
         ("/api/evaluation/jobs/run", run_request),
         ("/api/evaluation/jobs/manifest", manifest_request),
@@ -749,16 +883,38 @@ with TestClient(app, follow_redirects=False) as client:
     assert get(overlay_path) == overlay
     assert get(report_path + "/robustness") == robustness.model_dump(mode="json")
     assert worker.mock_calls == []
-    worker.build_graph_overlay.return_value = EvaluationGraphOverlay(
-        evaluation_id="summary-only", run_id="offline-run",
-    )
-    assert get(unsaved_report_path + "/graph-overlay")["run_id"] == "offline-run"
-    worker.build_graph_overlay.assert_called_once_with("summary-only", True, None)
-    worker.execute_stress_test.return_value = robustness.model_copy(
-        update={"evaluation_id": "summary-only"}
-    )
-    assert get(unsaved_report_path + "/robustness")["evaluation_id"] == "summary-only"
-    worker.execute_stress_test.assert_called_once_with(StressTestRequest(run_id="summary-only"))
+    for path in (
+        unsaved_report_path + "/graph-overlay",
+        "/api/evaluation/reports/missing-report/graph-overlay",
+        "/api/runs/missing-run/evaluation/graph-overlay",
+    ):
+        problem(client.get(path), 404, "evaluation-overlay-unavailable")
+    assert worker.mock_calls == []
+    saved_robustness_paths = set(settings.reports_dir.glob("robustness_*.json"))
+    problem(client.get(unsaved_report_path + "/robustness"), 404, "robustness-report-not-found")
+    assert set(settings.reports_dir.glob("robustness_*.json")) == saved_robustness_paths
+    worker.execute_stress_test.assert_not_called()
+    worker.can_run_stage_ablation = False
+    stress_path = "/api/evaluation/stress-test"
+    problem(client.post(stress_path, json=stress_request), 501, "worker-extra-required")
+    worker.can_run_stage_ablation = True
+    settings.execution_enabled = False
+    problem(client.post(stress_path, json=stress_request), 403, "execution-disabled")
+    settings.execution_enabled = True
+    settings.read_only = True
+    problem(client.post(stress_path, json=stress_request), 403, "read-only-mode")
+    settings.read_only = False
+    worker.execute_stress_test.assert_not_awaited()
+
+    def complete_stress(request, evaluation_id):
+        assert evaluation_id.startswith("stress-")
+        assert request == StressTestRequest.model_validate(stress_request)
+        return robustness.model_copy(update={"evaluation_id": evaluation_id})
+
+    worker.execute_stress_test.side_effect = complete_stress
+    result = check("POST", stress_path, 201, json=stress_request).json()
+    assert result["sweeps"] == robustness.model_dump(mode="json")["sweeps"]
+    worker.execute_stress_test.assert_awaited_once()
 
     overlapping = {"items": [dict(body["items"][0],
         adjudication_id="overlapping-review", adjudicated_by="second-reviewer")]}
@@ -793,6 +949,33 @@ with TestClient(app, follow_redirects=False) as client:
     assert revised_export["curation_ledger_fingerprint"] != node_revision["curation_ledger_fingerprint"]
     assert json.loads(node_ledger_path.read_bytes()) == node_ledger_data
 
+    worker.compute_agreement.reset_mock()
+    worker.compute_agreement.return_value = 0.5
+    second_rating = dict(
+        rating, adjudication_id="second-rubric-review", reviewer_id="second-rubric-reviewer",
+        level="partial", judged_at="2025-11-01T12:00:00Z",
+    )
+    overlapping_ratings = dict(rubric_request, items=[second_rating])
+    revised_rubric = check("POST", rubric_path, json=overlapping_ratings).json()
+    rubric_export = revised_rubric["curation_export"]
+    assert rubric_export["krippendorff_alpha"] == 0.5
+    assert rubric_export["curation_ledger_fingerprint"] == revised_export["curation_ledger_fingerprint"]
+    worker.compute_agreement.assert_called_once()
+    rubric_judgments = worker.compute_agreement.call_args.args[0]
+    assert len(rubric_judgments) == 2
+    assert {j.reviewer_id: j.score for j in rubric_judgments} == {
+        "rubric-reviewer": 0.9, "second-rubric-reviewer": 0.4,
+    }
+    assert {(j.rubric_id, j.criterion, j.run_id, j.artifact_ref) for j in rubric_judgments} == {
+        ("evidence", "grounding", "offline-run", "artifact:offline-source"),
+    }
+    assert rubric_judgments_path.read_bytes() == rubric_snapshot
+    worker.compute_agreement.reset_mock()
+    assert check("POST", rubric_path, json=overlapping_ratings).json() == revised_rubric
+    worker.compute_agreement.assert_called_once()
+    saved_ratings = get(rubric_path)
+    assert len(saved_ratings) == 6
+
     service.worker = None
     settings.read_only = True
     denied_benchmark = dict(registration, id="denied-offline")
@@ -801,6 +984,11 @@ with TestClient(app, follow_redirects=False) as client:
     problem(client.post("/api/evaluation/adjudications", json=denied_review), 403, "read-only-mode")
     denied_node = dict(node_review, adjudication_id="denied-node-review")
     problem(client.post(nodes_path, json={"items": [denied_node]}), 403, "read-only-mode")
+    denied_rating = dict(rating, adjudication_id="denied-rubric-review")
+    before_denial = {p.name: p.read_bytes() for p in curation_directory.glob("*.json")}
+    problem(client.post(rubric_path, json=dict(rubric_request, items=[denied_rating])), 403, "read-only-mode")
+    assert {p.name: p.read_bytes() for p in curation_directory.glob("*.json")} == before_denial
+    assert get(rubric_path) == saved_ratings
     assert get(nodes_path) == revised_nodes["stored_items"]
     assert not (catalog_dir / "denied-offline.jsonld").exists()
     assert {item["adjudication_id"] for item in get("/api/evaluation/adjudications")} == {
@@ -809,6 +997,39 @@ with TestClient(app, follow_redirects=False) as client:
 
 with TestClient(create_app(settings)) as reopened:
     assert reopened.get(nodes_path).json() == revised_nodes["stored_items"]
+    assert reopened.get(rubric_path).json() == saved_ratings
+    assert reopened.get("/api/evaluation/reports/eval_run-demo-festinger1959/graph-overlay").status_code == 404
+    assert reopened.get(report_path + "/robustness").json() == robustness.model_dump(mode="json")
+
+demo_settings = settings.model_copy(update={"demo_mode": True})
+demo_run = "run-demo-festinger1959"
+demo_id = f"eval_{demo_run}"
+demo_path = f"/api/evaluation/reports/{demo_id}/graph-overlay"
+with TestClient(create_app(demo_settings)) as demo:
+    demo_robustness = demo.get(f"/api/evaluation/reports/{demo_id}/robustness")
+    assert demo_robustness.status_code == 200 and "baseline_f1" in demo_robustness.json()
+    response = demo.get(demo_path, params={"include_ghosts": "false"})
+    assert response.status_code == 200, response.text
+    demo_overlay = response.json()
+    assert demo_overlay["evaluation_id"] == demo_id and demo_overlay["run_id"] == demo_run
+    assert demo_overlay["benchmark_id"] == "stnb_festinger_carlsmith_1959"
+    assert len(demo_overlay["nodes"]) == 9 and len(demo_overlay["edges"]) == 8
+    assert sum(edge["predicate"] == "attacks" for edge in demo_overlay["edges"]) == 2
+    assert demo.get(f"/api/runs/{demo_run}/evaluation/graph-overlay").json() == demo_overlay
+    filtered = demo.get(demo_path, params={"filter_status": "false_negative"}).json()
+    assert filtered["nodes"] == filtered["edges"] == []
+    assert filtered["summary_counts"] == demo_overlay["summary_counts"]
+    psychology_path = "/api/evaluation/reports/eval_run-demo-psychology/graph-overlay"
+    assert demo.get(psychology_path).status_code == 404
+
+    local_report = EvaluationReport(
+        evaluation_id=demo_id, dataset_id="local",
+        provenance=ProvenanceBinding(run_id=demo_run),
+    )
+    (demo_settings.reports_dir / f"report_{demo_run}.json").write_text(
+        local_report.model_dump_json(), encoding="utf-8",
+    )
+    assert demo.get(demo_path).status_code == 404
 
 assert not blocked.intersection(sys.modules)
 """

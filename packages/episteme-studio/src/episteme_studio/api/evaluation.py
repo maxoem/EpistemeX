@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from episteme_contracts.ablation import AblationArtifact
+from episteme_contracts.robustness import RobustnessArtifact
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from fastapi.responses import PlainTextResponse
 from sse_starlette.sse import EventSourceResponse
@@ -44,6 +45,9 @@ from episteme_studio.domain.evaluation import (
     NoiseRobustnessReportDetail,
     RegisterBenchmarkRequest,
     RetrievalDiagnosticsResponse,
+    RubricAdjudicationItem,
+    RubricAdjudicationRequest,
+    RubricAdjudicationResponse,
     StageAblationRequest,
     StressTestRequest,
 )
@@ -377,6 +381,23 @@ async def record_node_adjudications(
 ) -> NodeAdjudicationResponse:
     """Record entity-pair reviews and publish a new curation ledger revision."""
     return service.save_node_adjudications(request)
+
+
+@router.get("/adjudications/rubrics", response_model=list[RubricAdjudicationItem])
+async def list_rubric_adjudications(
+    service: EvaluationService = Depends(get_evaluation_service),
+) -> list[RubricAdjudicationItem]:
+    """List saved rubric judgments and their provenance."""
+    return service.list_rubric_adjudications()
+
+
+@router.post("/adjudications/rubrics", response_model=RubricAdjudicationResponse)
+async def record_rubric_adjudications(
+    request: RubricAdjudicationRequest,
+    service: EvaluationService = Depends(get_evaluation_service),
+) -> RubricAdjudicationResponse:
+    """Validate and publish human rubric judgments."""
+    return service.save_rubric_adjudications(request)
 
 
 @router.post(
@@ -808,14 +829,14 @@ async def get_benchmark_leaderboard_get(
 
 @router.post(
     "/stress-test",
-    response_model=NoiseRobustnessReportDetail,
+    response_model=RobustnessArtifact,
     status_code=status.HTTP_201_CREATED,
 )
 async def execute_stress_test(
     request: StressTestRequest,
     service: EvaluationService = Depends(get_evaluation_service),
-) -> NoiseRobustnessReportDetail:
-    """Trigger synthetic adversarial noise sweeps and calculate Robustness Degradation Factors.
+) -> RobustnessArtifact:
+    """Run a pre-Stage-1 perturbation experiment and publish its measured results.
 
     Parameters
     ----------
@@ -826,19 +847,20 @@ async def execute_stress_test(
 
     Returns
     -------
-    NoiseRobustnessReportDetail
-        Degradation curve series and RDF scores.
+    RobustnessArtifact
+        Measured evaluation reports, degradation factors, and AUPC.
     """
-    return service.execute_stress_test(request)
+    return await service.execute_stress_test(request)
 
 
 @router.get(
-    "/reports/{evaluation_id}/robustness", response_model=NoiseRobustnessReportDetail
+    "/reports/{evaluation_id}/robustness",
+    response_model=RobustnessArtifact | NoiseRobustnessReportDetail,
 )
 async def get_robustness_report(
     evaluation_id: str,
     service: EvaluationService = Depends(get_evaluation_service),
-) -> NoiseRobustnessReportDetail:
+) -> RobustnessArtifact | NoiseRobustnessReportDetail:
     """Retrieve previously executed noise robustness report.
 
     Parameters
@@ -850,8 +872,8 @@ async def get_robustness_report(
 
     Returns
     -------
-    NoiseRobustnessReportDetail
-        Noise robustness degradation report.
+    RobustnessArtifact or NoiseRobustnessReportDetail
+        Saved experiment or bundled demo curve.
     """
     return service.get_robustness_report(evaluation_id=evaluation_id)
 

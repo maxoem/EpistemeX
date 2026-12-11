@@ -7,6 +7,7 @@ from typing import Any, Protocol
 
 from episteme_contracts.ablation import AblationArtifact
 from episteme_contracts.evaluation import EvaluationJudgment, EvaluationReport
+from episteme_contracts.robustness import RobustnessArtifact
 
 from episteme_studio.domain.evaluation import (
     AdjudicateAndRecalculateRequest,
@@ -35,6 +36,9 @@ from episteme_studio.domain.evaluation import (
     NoiseRobustnessReportDetail,
     RegisterBenchmarkRequest,
     RetrievalDiagnosticsResponse,
+    RubricAdjudicationItem,
+    RubricAdjudicationRequest,
+    RubricAdjudicationResponse,
     StageAblationRequest,
     StressTestRequest,
 )
@@ -95,8 +99,8 @@ class EvaluationReadPort(Protocol):
 
     def get_robustness_report(
         self, evaluation_id: str
-    ) -> NoiseRobustnessReportDetail | None:
-        """Retrieve previously executed noise robustness report."""
+    ) -> RobustnessArtifact | NoiseRobustnessReportDetail | None:
+        """Retrieve a saved measured study or a bundled demo curve."""
         ...
 
     def get_retrieval_diagnostics(
@@ -177,10 +181,24 @@ class CurationLedgerPort(Protocol):
         """Retrieve persisted node reviews."""
         ...
 
+    def save_rubric_adjudications(
+        self, request: RubricAdjudicationRequest
+    ) -> RubricAdjudicationResponse:
+        """Validate and publish rubric reviews to the curation revision."""
+        ...
+
+    def list_rubric_adjudications(self) -> list[RubricAdjudicationItem]:
+        """Retrieve persisted rubric reviews."""
+        ...
+
     def get_judgments(
-        self, revision: EvaluationCurationExport, *, criterion: str | None = None
+        self,
+        revision: EvaluationCurationExport,
+        *,
+        criterion: str | None = None,
+        rubric_id: str | None = None,
     ) -> list[EvaluationJudgment]:
-        """Read canonical judgments for a revision, optionally by criterion."""
+        """Read canonical judgments for a revision, optionally by rubric and criterion."""
         ...
 
 
@@ -252,15 +270,6 @@ class EvaluationExecutionPort(Protocol):
         """Evaluate longitudinal diachronic theory evolution and Lakatosian degeneration."""
         ...
 
-    def build_graph_overlay(
-        self,
-        evaluation_id: str,
-        include_ghosts: bool = True,
-        filter_status: str | None = None,
-    ) -> EvaluationGraphOverlay:
-        """Construct interactive graph canvas overlay projecting evaluation alignment and errors."""
-        ...
-
     def adjudicate_and_recalculate(
         self,
         evaluation_id: str,
@@ -269,9 +278,10 @@ class EvaluationExecutionPort(Protocol):
         """Register expert decisions and dynamically recalculate evaluation report metrics."""
         ...
 
-    def execute_stress_test(
+    async def execute_stress_test(
         self,
         request: StressTestRequest,
-    ) -> NoiseRobustnessReportDetail:
-        """Trigger synthetic adversarial noise sweeps and calculate Robustness Degradation Factors."""
+        evaluation_id: str,
+    ) -> RobustnessArtifact:
+        """Run pre-Stage-1 perturbation experiments and publish measured results."""
         ...

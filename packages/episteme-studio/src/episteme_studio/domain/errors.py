@@ -80,3 +80,21 @@ class NodeAdjudicationConflictError(StudioDomainError):
     """Raised when an existing node adjudication ID is reused for a new review."""
 
     status_code: int = 409
+
+
+class RubricAdjudicationConflictError(StudioDomainError):
+    """Raised when a rubric adjudication ID is reused for a different judgment."""
+
+    status_code: int = 409
+
+
+class InvalidRubricAdjudicationError(StudioDomainError):
+    """Raised when ratings cannot be validated against the requested rubric."""
+
+    status_code: int = 422
+
+
+class InvalidStressTestError(StudioDomainError):
+    """Raised when source files or the gold benchmark cannot support a sweep."""
+
+    status_code: int = 422

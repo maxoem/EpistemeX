@@ -10,18 +10,15 @@ from episteme_contracts.evaluation import (
     EvaluationDomain,
     EvaluationJudgment,
 )
+from episteme_contracts.robustness import RobustnessArtifact
 
 from episteme_studio.adapters.evaluation.worker_comparison import compare_runs
 from episteme_studio.adapters.evaluation.worker_curation import (
     adjudicate_and_recalculate,
     compute_agreement,
 )
-from episteme_studio.adapters.evaluation.worker_dynamics import (
-    evaluate_trajectory,
-    execute_stress_test,
-)
+from episteme_studio.adapters.evaluation.worker_dynamics import evaluate_trajectory
 from episteme_studio.adapters.evaluation.worker_manifest import evaluate_manifest
-from episteme_studio.adapters.evaluation.worker_overlay import build_graph_overlay
 from episteme_studio.adapters.evaluation.worker_scoring import evaluate_run
 from episteme_studio.domain.evaluation import (
     AdjudicateAndRecalculateRequest,
@@ -29,9 +26,7 @@ from episteme_studio.domain.evaluation import (
     ComparativeEvaluationResponse,
     DynamicsTrajectoryRequest,
     DynamicsTrajectoryResponse,
-    EvaluationGraphOverlay,
     EvaluationReportDetail,
-    NoiseRobustnessReportDetail,
     StageAblationRequest,
     StressTestRequest,
 )
@@ -201,22 +196,6 @@ class EvaluationWorker:
         """Evaluate longitudinal diachronic theory evolution and Lakatosian degeneration."""
         return evaluate_trajectory(request, reader)
 
-    def build_graph_overlay(
-        self,
-        evaluation_id: str,
-        include_ghosts: bool = True,
-        filter_status: str | None = None,
-    ) -> EvaluationGraphOverlay:
-        """Construct interactive graph canvas overlay projecting evaluation alignment and errors."""
-        return build_graph_overlay(
-            self.reports,
-            self.benchmarks,
-            self.eval_data_dir,
-            evaluation_id,
-            include_ghosts,
-            filter_status,
-        )
-
     def adjudicate_and_recalculate(
         self,
         evaluation_id: str,
@@ -227,9 +206,16 @@ class EvaluationWorker:
             self.reports, self.ledger, self.reports_dir, evaluation_id, request
         )
 
-    def execute_stress_test(
+    async def execute_stress_test(
         self,
         request: StressTestRequest,
-    ) -> NoiseRobustnessReportDetail:
-        """Trigger synthetic adversarial noise sweeps and calculate Robustness Degradation Factors."""
-        return execute_stress_test(self.reports, self.reports_dir, request)
+        evaluation_id: str,
+    ) -> RobustnessArtifact:
+        """Execute and publish a measured robustness experiment."""
+        from episteme_studio.adapters.evaluation.worker_robustness import (
+            execute_stress_test,
+        )
+
+        return await execute_stress_test(
+            request, evaluation_id, self.benchmarks, self.settings
+        )

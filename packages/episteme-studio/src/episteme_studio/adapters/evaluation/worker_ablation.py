@@ -9,37 +9,21 @@ from functools import partial
 from pathlib import Path
 
 from episteme_contracts.ablation import ComparisonAxis
-from episteme_contracts.evaluation import EvaluationDomain
 from episteme_contracts.protocols.phase import PipelineInput
 from episteme_contracts.runs import CANONICAL_FORWARD_STAGES
 from episteme_eval import (
     AblationVariantSpec,
-    EvaluationSuiteBuilder,
-    OptimalBipartiteTripleAligner,
-    OptimalStructuralistAligner,
-    RunSnapshotLoader,
     StageAblationOrchestrator,
-    StrictExactTripleEvaluator,
 )
-from episteme_eval.evaluators.theory_net import (
-    SpecializationPosetEvaluator,
-    StructuralistSubsumptionEvaluator,
-)
-from episteme_eval.pipelines import (
-    build_kg_benchmark_pipeline,
-    build_theorynet_benchmark_pipeline,
-)
-from episteme_pipeline.artifacts.store import JsonArtifactStore
-from episteme_pipeline.config import ExecutionConfig, PipelineConfig
-from episteme_pipeline.events.bus import SimpleEventEmitter
 from episteme_pipeline.llm.cache import DiskCachedStructuredLLM, default_cache_dir
 from episteme_pipeline.llm.structured import ensure_structured_llm
 from episteme_pipeline.pipeline import Pipeline
-from episteme_pipeline.runs.persistence import JsonRunManifestStore
-from episteme_pipeline.runtime.ports import StoragePorts
 from episteme_pipeline.runtime.runner import build_model_ports
 
-from episteme_studio.adapters.evaluation.worker_benchmarks import _load_benchmark_bundle
+from episteme_studio.adapters.evaluation.worker_benchmark_experiment import (
+    prepare_benchmark_experiment,
+    resolve_experiment_benchmark,
+)
 from episteme_studio.domain.evaluation import StageAblationRequest
 from episteme_studio.ports.evaluation import BenchmarkCatalogPort
 from episteme_studio.settings import StudioSettings
@@ -52,69 +36,18 @@ async def run_stage_ablation(
     settings: StudioSettings,
 ) -> None:
     """Resolve references and run same-backbone variants with verified upstream reuse."""
-    benchmark = next(
-        (b for b in benchmarks.discover_benchmarks() if b.id == request.benchmark_id),
-        None,
+    gold_path, dataset_type = resolve_experiment_benchmark(
+        benchmarks, request.benchmark_id
     )
-    if benchmark is None or not benchmark.available or not benchmark.gold_standard_path:
-        raise ValueError(f"Gold benchmark '{request.benchmark_id}' is unavailable.")
-
-    gold_path = Path(benchmark.gold_standard_path)
-    if benchmark.task_type == "structuralist":
-        dataset_type = "structuralist"
-    elif benchmark.id == "scierc_scientific_ie":
-        dataset_type = "scierc"
-        if request.stage_key == "argument_mining":
-            raise ValueError("The SciERC KG pipeline ends before argument mining.")
-    else:
-        raise ValueError(
-            f"Benchmark '{benchmark.id}' has no supported stage-ablation reference."
-        )
+    if dataset_type == "scierc" and request.stage_key == "argument_mining":
+        raise ValueError("The SciERC KG pipeline ends before argument mining.")
     paths = [Path(path).resolve() for path in request.source_paths]
     for path in paths:
         if not path.is_file():
             raise ValueError(f"Corpus file '{path}' does not exist.")
 
-    gold = _load_benchmark_bundle(gold_path, dataset_type=dataset_type)
-    schema = gold.schema_config
-    emitter = SimpleEventEmitter()
-    manifests = JsonRunManifestStore(settings.runs_dir)
-    artifacts = JsonArtifactStore(settings.artifacts_dir)
-    storage = StoragePorts(
-        manifest_store=manifests, artifact_store=artifacts, event_emitter=emitter
-    )
-    loader = RunSnapshotLoader(
-        manifest_reader=manifests, artifact_reader=artifacts, schema=schema
-    )
-    suite = (
-        EvaluationSuiteBuilder()
-        .with_snapshot_loader(loader)
-        .with_event_emitter(emitter)
-    )
-    if dataset_type == "structuralist":
-        build_pipeline = build_theorynet_benchmark_pipeline
-        references = {EvaluationDomain.THEORY_NET: gold.to_theory_net_view()}
-        aligner = OptimalStructuralistAligner(schema=schema)
-        suite.with_aligner(aligner)
-        suite.with_evaluator(
-            StructuralistSubsumptionEvaluator(schema=schema, aligner=aligner)
-        )
-        suite.with_evaluator(
-            SpecializationPosetEvaluator(schema=schema, aligner=aligner)
-        )
-    else:
-        build_pipeline = build_kg_benchmark_pipeline
-        references = {EvaluationDomain.KNOWLEDGE_GRAPH: gold.to_knowledge_graph_view()}
-        suite.with_aligner(OptimalBipartiteTripleAligner(schema=schema))
-        suite.with_evaluator(StrictExactTripleEvaluator(schema=schema))
-
-    config = PipelineConfig.from_env(
-        graph_schema=schema,
-        execution=ExecutionConfig(
-            runs_dir=str(settings.runs_dir),
-            artifacts_dir=str(settings.artifacts_dir),
-        ),
-    )
+    experiment = prepare_benchmark_experiment(gold_path, dataset_type, settings)
+    config = experiment.config
 
     models_by_seed = {
         seed: await asyncio.to_thread(build_model_ports, config, seed=seed)
@@ -143,7 +76,9 @@ async def run_stage_ablation(
             / f"s{seed}"
             / name,
         )
-        return build_pipeline(cfg, replace(models, llm=cached_llm), storage=storage)
+        return experiment.build_pipeline(
+            cfg, replace(models, llm=cached_llm), storage=experiment.storage
+        )
 
     stages = [key for _, key, _ in CANONICAL_FORWARD_STAGES]
     expected_reuse = tuple(range(1, stages.index(request.stage_key) + 1))
@@ -164,14 +99,16 @@ async def run_stage_ablation(
         make_pipeline, name="base", use_csls=request.variants[0].use_csls
     )
     await StageAblationOrchestrator(
-        snapshot_loader=loader, suite=suite.build(), reports_dir=settings.reports_dir
+        snapshot_loader=experiment.loader,
+        suite=experiment.suite,
+        reports_dir=settings.reports_dir,
     ).run_ablation(
         stage_key=request.stage_key,
         pipeline_input=PipelineInput(source_paths=[str(path) for path in paths]),
         base_pipeline_factory=base_factory,
         variants=variants,
-        references=references,
-        dataset_id=benchmark.id,
+        references=experiment.references,
+        dataset_id=request.benchmark_id,
         seeds=request.seeds,
         study_id=study_id,
     )

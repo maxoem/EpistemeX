@@ -207,6 +207,22 @@ def report_alignments(report: EvaluationReport) -> Iterator[GraphAlignment]:
         yield alignment
 
 
+def filter_overlay(
+    overlay: EvaluationGraphOverlay, filter_status: str | None
+) -> EvaluationGraphOverlay:
+    """Filter the displayed elements while retaining edge endpoints and summary counts."""
+    if not filter_status:
+        return overlay
+    edges = [edge for edge in overlay.edges if edge.alignment_status == filter_status]
+    endpoints = {endpoint for edge in edges for endpoint in (edge.source, edge.target)}
+    nodes = [
+        node
+        for node in overlay.nodes
+        if node.alignment_status == filter_status or node.id in endpoints
+    ]
+    return overlay.model_copy(update={"nodes": nodes, "edges": edges})
+
+
 def build_persisted_overlay(
     report: EvaluationReport,
     *,
@@ -221,17 +237,7 @@ def build_persisted_overlay(
         if projection is None:
             continue
         nodes, edges, counts = projection
-        if filter_status:
-            edges = [edge for edge in edges if edge.alignment_status == filter_status]
-            endpoints = {
-                endpoint for edge in edges for endpoint in (edge.source, edge.target)
-            }
-            nodes = [
-                node
-                for node in nodes
-                if node.alignment_status == filter_status or node.id in endpoints
-            ]
-        return EvaluationGraphOverlay(
+        overlay = EvaluationGraphOverlay(
             evaluation_id=report.evaluation_id,
             run_id=report.provenance.run_id,
             benchmark_id=report.dataset_id,
@@ -241,4 +247,5 @@ def build_persisted_overlay(
             edges=edges,
             summary_counts=counts,
         )
+        return filter_overlay(overlay, filter_status)
     return None

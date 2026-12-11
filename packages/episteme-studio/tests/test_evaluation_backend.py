@@ -1312,30 +1312,21 @@ class TestEvaluationWorkbenchEndpoints:
             "run_id": "run_bench_test_01",
         }
 
-    def test_graph_overlay_endpoints(self, test_env):
-        """Verify graph canvas overlay endpoint returns classified nodes and ghost nodes (ISSUE-026)."""
+    def test_graph_overlay_requires_saved_topology(self, test_env):
+        """Reject summary-only topology with an evaluation worker installed."""
         client = test_env["client"]
         eval_id = test_env["eval_id"]
         run_id = test_env["run_id"]
-
-        # Test evaluation report overlay
-        resp = client.get(
-            f"/api/evaluation/reports/{eval_id}/graph-overlay?include_ghosts=true"
-        )
-        assert resp.status_code == 200
-        overlay = resp.json()
-        assert overlay["evaluation_id"] == eval_id
-        assert len(overlay["nodes"]) >= 2
-        assert len(overlay["edges"]) >= 1
-        assert overlay["summary_counts"]["fn_nodes"] >= 1
-        ghost_node = next((n for n in overlay["nodes"] if n["is_ghost"]), None)
-        assert ghost_node is not None
-        assert ghost_node["alignment_status"] == "false_negative"
-
-        # Test run-centric overlay endpoint
-        resp_run = client.get(f"/api/runs/{run_id}/evaluation/graph-overlay")
-        assert resp_run.status_code == 200
-        assert resp_run.json()["evaluation_id"] == run_id
+        assert client.app.state.evaluation_service.worker is not None
+        assert client.get(f"/api/evaluation/reports/{eval_id}").status_code == 200
+        for path in (
+            f"/api/evaluation/reports/{eval_id}/graph-overlay",
+            f"/api/runs/{run_id}/evaluation/graph-overlay",
+        ):
+            response = client.get(path)
+            assert response.status_code == 404
+            assert response.headers["content-type"] == "application/problem+json"
+            assert response.json()["type"] == "evaluation-overlay-unavailable"
 
     def test_adjudication_queue_and_recalculate(self, test_env):
         """Verify HITL adjudication queue and live metric recalculation (ISSUE-027)."""
@@ -1439,29 +1430,28 @@ class TestEvaluationWorkbenchEndpoints:
         assert resp_get.status_code == 200
         assert resp_get.json()["total_runs"] >= 2
 
-    def test_noise_robustness_stress_test(self, test_env):
-        """Verify adversarial noise robustness stress test and curves (ISSUE-031)."""
+    def test_noise_robustness_requires_measurable_inputs(self, test_env):
+        """Reject the old simulated request and invalid measured sweep shapes."""
         client = test_env["client"]
-        test_env["eval_id"]
         run_id = test_env["run_id"]
-
-        stress_req = {
-            "run_id": run_id,
-            "perturbation_types": ["typo_insertion", "synonym_replacement"],
-            "noise_levels": [0.05, 0.10, 0.20],
-        }
-        resp = client.post("/api/evaluation/stress-test", json=stress_req)
-        assert resp.status_code == 201
-        stress_data = resp.json()
-        assert stress_data["run_id"] == run_id
-        assert stress_data["overall_rdf"] >= 0.0
-        assert "typo_insertion" in stress_data["breakdown_by_perturbation"]
-        assert len(stress_data["breakdown_by_perturbation"]["typo_insertion"]) == 3
-
-        # Retrieve report
-        resp_get = client.get(f"/api/evaluation/reports/{run_id}/robustness")
-        assert resp_get.status_code == 200
-        assert resp_get.json()["run_id"] == run_id
+        valid = {"benchmark_id": "stnb_cpm_pilot", "source_paths": ["corpus.md"]}
+        for request in (
+            {"run_id": run_id},
+            dict(valid, perturbation_types=["synonym_replacement"]),
+            dict(valid, perturbation_types=["typo_insertion", "typo_insertion"]),
+            dict(valid, noise_levels=[0.0]),
+            dict(valid, noise_levels=[1.01]),
+            dict(valid, source_paths=[]),
+        ):
+            assert (
+                client.post("/api/evaluation/stress-test", json=request).status_code
+                == 422
+            )
+        assert (
+            client.get(f"/api/evaluation/reports/{run_id}/robustness").status_code
+            == 404
+        )
+        assert not list(test_env["reports_dir"].glob("robustness_*.json"))
 
     def test_retrieval_diagnostics(self, test_env):
         """Verify competency question per-query diagnostics endpoint (ISSUE-032)."""
@@ -1746,8 +1736,8 @@ class TestStudioDemoModeEvaluation:
         assert diag["queries"][0]["query_id"] == "fc_q01"
         assert diag["queries"][0]["first_hit_rank"] == 1
 
-    def test_noise_robustness_stress_test(self, demo_client: TestClient):
-        """Verify noise robustness report retrieval and stress test execution."""
+    def test_noise_robustness_demo_curve(self, demo_client: TestClient):
+        """Keep bundled demo curves readable."""
         rob_resp = demo_client.get(
             "/api/evaluation/reports/eval_run-demo-festinger1959/robustness"
         )
@@ -1756,20 +1746,6 @@ class TestStudioDemoModeEvaluation:
 
         assert rob["overall_rdf"] >= 0.0
         assert "typo_insertion" in rob["breakdown_by_perturbation"]
-
-        # Run synthetic stress test
-        stress_payload = {
-            "run_id": "run-demo-festinger1959",
-            "perturbation_types": ["typo_insertion", "synonym_replacement"],
-            "noise_levels": [0.05, 0.10, 0.20],
-        }
-        stress_resp = demo_client.post(
-            "/api/evaluation/stress-test",
-            json=stress_payload,
-        )
-        assert stress_resp.status_code == 201
-        stress_res = stress_resp.json()
-        assert len(stress_res["breakdown_by_perturbation"]) == 2
 
     def test_multi_run_leaderboard(self, demo_client: TestClient):
         """Verify multi-run benchmark leaderboard matrix and Pareto frontier calculation."""

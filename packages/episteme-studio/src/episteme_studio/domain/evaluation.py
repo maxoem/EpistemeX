@@ -12,7 +12,11 @@ from typing import Annotated, Any, Literal
 from uuid import uuid4
 
 from episteme_contracts.benchmarks import BenchmarkTier
-from episteme_contracts.evaluation import EvaluationDomain, EvaluationReport
+from episteme_contracts.evaluation import (
+    EvaluationDomain,
+    EvaluationJudgment,
+    EvaluationReport,
+)
 from pydantic import (
     AwareDatetime,
     BaseModel,
@@ -1004,6 +1008,56 @@ class NodeAdjudicationResponse(BaseModel):
     curation_export: EvaluationCurationExport
 
 
+class RubricRatingSubmission(BaseModel):
+    """A reviewer-selected level for an artifact, with a client-supplied record ID."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    adjudication_id: _NonEmptyReviewText
+    artifact_ref: _NonEmptyReviewText
+    reviewer_id: _NonEmptyReviewText
+    level: _NonEmptyReviewText
+    notes: str = ""
+    judged_at: AwareDatetime | None = None
+
+
+class RubricAdjudicationRequest(BaseModel):
+    """Submit ratings for one criterion of a server-local rubric and one run."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    rubric_id: _NonEmptyReviewText
+    criterion: _NonEmptyReviewText
+    run_id: _NonEmptyReviewText
+    items: list[RubricRatingSubmission] = Field(min_length=1)
+
+    @field_validator("rubric_id")
+    @classmethod
+    def _validate_rubric_id(cls, rubric_id: str) -> str:
+        """Require a rubric ID that can identify one local definition file."""
+        if rubric_id in {"studio.edge-alignment", "studio.node-alignment"}:
+            raise ValueError("This rubric ID is reserved for graph adjudication.")
+        return validate_safe_identifier(rubric_id, "rubric_id")
+
+
+class RubricAdjudicationItem(BaseModel):
+    """An immutable judgment bound to its record ID and rubric definition."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    adjudication_id: str
+    rubric_fingerprint: str
+    judgment: EvaluationJudgment
+
+
+class RubricAdjudicationResponse(BaseModel):
+    """Return reviews in the submitted scope and the published curation revision."""
+
+    adjudicated_count: int
+    stored_items: list[RubricAdjudicationItem]
+    curation_export: EvaluationCurationExport
+
+
 class EvaluationJobStatus(StrEnum):
     """Lifecycle state of an asynchronous evaluation job.
 
@@ -1719,27 +1773,6 @@ class LeaderboardResponse(BaseModel):
     summary_markdown: str = ""
 
 
-class PerturbationType(StrEnum):
-    """Category of synthetic adversarial noise applied to primary text inputs.
-
-    Attributes
-    ----------
-    TYPO_INSERTION : str
-        Character-level typographical insertions and deletions.
-    SYNONYM_REPLACEMENT : str
-        Domain synonym substitution causing terminology drift.
-    SENTENCE_SHUFFLE : str
-        Discourse sentence order permutations.
-    COMPOSITE : str
-        Mixed multi-perturbation stress test.
-    """
-
-    TYPO_INSERTION = "typo_insertion"
-    SYNONYM_REPLACEMENT = "synonym_replacement"
-    SENTENCE_SHUFFLE = "sentence_shuffle"
-    COMPOSITE = "composite"
-
-
 class PerturbationSweepPoint(BaseModel):
     """Evaluated metric score at a specific adversarial noise rate.
 
@@ -1800,29 +1833,28 @@ class NoiseRobustnessReportDetail(BaseModel):
 
 
 class StressTestRequest(BaseModel):
-    """Payload to trigger adversarial noise perturbation sweeps against a run.
+    """Run clean and perturbed versions of a local text corpus against a benchmark."""
 
-    Parameters
-    ----------
-    run_id : str
-        Target run identifier to stress test.
-    benchmark_id : str or None, optional
-        Target benchmark dataset.
-    perturbation_types : list of PerturbationType
-        Types of noise to apply.
-    noise_levels : list of float, default [0.05, 0.10, 0.20]
-        Noise rates to evaluate.
-    """
+    model_config = ConfigDict(extra="forbid")
 
-    run_id: str
-    benchmark_id: str | None = None
-    perturbation_types: list[PerturbationType] = Field(
-        default_factory=lambda: [
-            PerturbationType.TYPO_INSERTION,
-            PerturbationType.SYNONYM_REPLACEMENT,
-        ]
+    benchmark_id: _NonEmptyReviewText
+    source_paths: list[_NonEmptyReviewText] = Field(min_length=1)
+    perturbation_types: list[Literal["typo_insertion", "sentence_shuffle"]] = Field(
+        default_factory=lambda: ["typo_insertion"], min_length=1
     )
-    noise_levels: list[float] = Field(default_factory=lambda: [0.05, 0.10, 0.20])
+    noise_levels: list[Annotated[float, Field(ge=0.0, le=1.0)]] = Field(
+        default_factory=lambda: [0.05, 0.10, 0.20], min_length=1
+    )
+    seed: int = 42
+
+    @model_validator(mode="after")
+    def validate_sweep(self) -> StressTestRequest:
+        """Require distinct operators and at least one positive noise rate."""
+        if len(set(self.perturbation_types)) != len(self.perturbation_types):
+            raise ValueError("Perturbation types must be distinct.")
+        if max(self.noise_levels) == 0.0:
+            raise ValueError("Specify at least one positive noise level.")
+        return self
 
 
 class RetrievedCandidateItem(BaseModel):

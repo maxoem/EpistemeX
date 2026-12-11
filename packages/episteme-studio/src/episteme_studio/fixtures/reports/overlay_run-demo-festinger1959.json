@@ -1,0 +1,137 @@
+{
+  "evaluation_id": "eval_run-demo-festinger1959",
+  "run_id": "run-demo-festinger1959",
+  "benchmark_id": "stnb_festinger_carlsmith_1959",
+  "nodes": [
+    {
+      "id": "str:TE_DissF",
+      "label": "T(DissF) - Forced Compliance Domain Core",
+      "class_name": "theory_elements",
+      "symbol": "T",
+      "gold_id": "str:TE_DissF"
+    },
+    {
+      "id": "str:TE_DissF6",
+      "label": "T(DissF6) - Festinger-Carlsmith Forced Compliance Reward Model",
+      "class_name": "theory_elements",
+      "symbol": "T",
+      "gold_id": "str:TE_DissF6"
+    },
+    {
+      "id": "str:MP_DissF6",
+      "label": "M_p(DissF6) - Potential Models of Forced Compliance",
+      "class_name": "potential_models",
+      "symbol": "Mp",
+      "gold_id": "str:MP_DissF6"
+    },
+    {
+      "id": "str:M_DissF6_RatioLaw",
+      "label": "M(DissF6) - Dissonance Magnitude Ratio Law",
+      "class_name": "actual_models",
+      "symbol": "M",
+      "gold_id": "str:M_DissF6_RatioLaw"
+    },
+    {
+      "id": "str:M_DissF6_InverseRewardLaw",
+      "label": "M(DissF6) - Inverse Reward Prediction Law",
+      "class_name": "actual_models",
+      "symbol": "M",
+      "gold_id": "str:M_DissF6_InverseRewardLaw"
+    },
+    {
+      "id": "str:M_DissF6_Corroboration",
+      "label": "M(DissF6) - Experimental Corroboration Law",
+      "class_name": "actual_models",
+      "symbol": "M",
+      "gold_id": "str:M_DissF6_Corroboration"
+    },
+    {
+      "id": "str:I0_Carlsmith1959",
+      "label": "I_0(Carlsmith1959) - $1/$20 Forced Compliance Experimental Paradigm",
+      "class_name": "paradigms",
+      "symbol": "I0",
+      "gold_id": "str:I0_Carlsmith1959"
+    },
+    {
+      "id": "str:TE_Alternative_Rehearsal",
+      "label": "Hypothesis: Janis-King Mental Rehearsal Alternative Explanation",
+      "class_name": "hypotheses",
+      "symbol": "H",
+      "gold_id": "str:TE_Alternative_Rehearsal"
+    },
+    {
+      "id": "str:EV_Rehearsal_Defeated",
+      "label": "Evidence: Table 2 Observer Ratings Defeating Mental Rehearsal",
+      "class_name": "evidence",
+      "symbol": "E",
+      "gold_id": "str:EV_Rehearsal_Defeated"
+    }
+  ],
+  "edges": [
+    {
+      "id": "edge_1",
+      "source": "str:TE_DissF",
+      "target": "str:TE_DissF6",
+      "predicate": "specializes",
+      "gold_predicate": "specializes"
+    },
+    {
+      "id": "edge_2",
+      "source": "str:TE_DissF6",
+      "target": "str:M_DissF6_RatioLaw",
+      "predicate": "hasActualModel",
+      "gold_predicate": "hasActualModel"
+    },
+    {
+      "id": "edge_3",
+      "source": "str:TE_DissF6",
+      "target": "str:M_DissF6_InverseRewardLaw",
+      "predicate": "hasActualModel",
+      "gold_predicate": "hasActualModel"
+    },
+    {
+      "id": "edge_4",
+      "source": "str:TE_DissF6",
+      "target": "str:M_DissF6_Corroboration",
+      "predicate": "hasActualModel",
+      "gold_predicate": "hasActualModel"
+    },
+    {
+      "id": "edge_5",
+      "source": "str:TE_DissF6",
+      "target": "str:MP_DissF6",
+      "predicate": "hasPotentialModel",
+      "gold_predicate": "hasPotentialModel"
+    },
+    {
+      "id": "edge_6",
+      "source": "str:TE_DissF6",
+      "target": "str:I0_Carlsmith1959",
+      "predicate": "hasParadigm",
+      "gold_predicate": "hasParadigm"
+    },
+    {
+      "id": "edge_7",
+      "source": "str:TE_Alternative_Rehearsal",
+      "target": "str:TE_DissF6",
+      "predicate": "attacks",
+      "gold_predicate": "attacks"
+    },
+    {
+      "id": "edge_8",
+      "source": "str:EV_Rehearsal_Defeated",
+      "target": "str:TE_Alternative_Rehearsal",
+      "predicate": "attacks",
+      "gold_predicate": "attacks"
+    }
+  ],
+  "summary_counts": {
+    "tp_nodes": 9,
+    "fp_nodes": 0,
+    "fn_nodes": 0,
+    "tp_edges": 8,
+    "fp_edges": 0,
+    "fn_edges": 0,
+    "conflict_edges": 0
+  }
+}
