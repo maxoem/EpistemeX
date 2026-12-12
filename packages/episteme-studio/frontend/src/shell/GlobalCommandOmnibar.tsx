@@ -1,4 +1,4 @@
-import React, {useEffect, useState} from "react";
+import React, {useEffect, useRef, useState} from "react";
 import {createPortal} from "react-dom";
 import {Command} from "cmdk";
 import {
@@ -27,7 +27,7 @@ interface GlobalCommandOmnibarProps {
   onSelectNode: (node: StudioNode) => void;
   activeTab: "runs" | "graph" | "cypher" | "config" | "engine" | "evaluation";
   setActiveTab: (tab: "runs" | "graph" | "cypher" | "config" | "engine" | "evaluation") => void;
-  onOpenSettings: () => void;
+  onOpenSettings: (opener: HTMLButtonElement | null) => void;
   onOpenCreds: () => void;
   className?: string;
 }
@@ -74,6 +74,7 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
   className,
 }) => {
   const [isOpen, setIsOpen] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const [paletteMode, setPaletteMode] = useState<"all" | "runs">("all");
   const [search, setSearch] = useState("");
   const {
@@ -90,6 +91,8 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
   // Keyboard shortcut listener for Cmd+K, Cmd+P, or '/'
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.target instanceof Element && e.target.closest('[aria-modal="true"]')) return;
+
       if ((e.key === "p" || e.key === "P") && (e.metaKey || e.ctrlKey) && !e.shiftKey) {
         e.preventDefault();
         setPaletteMode("runs");
@@ -136,6 +139,7 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
     <>
       {/* Collapsed Omnipresent Command Trigger: Borderless with Search icon + ⌘K */}
       <button
+        ref={triggerRef}
         type="button"
         onClick={() => setIsOpen(true)}
         className={
@@ -483,7 +487,7 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
                     value="Studio Preferences Theme Appearance Physics Graph Settings"
                     onSelect={() => {
                       setIsOpen(false);
-                      onOpenSettings();
+                      onOpenSettings(triggerRef.current);
                     }}
                     className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-xs text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-app-hover data-[selected=true]:text-app-heading transition-colors"
                   >

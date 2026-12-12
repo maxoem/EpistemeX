@@ -1,4 +1,4 @@
-import React, {useEffect, useState} from "react";
+import React, {useCallback, useEffect, useRef, useState} from "react";
 import {useRunsStore} from "../store/runsStore";
 import {useProjectSettingsStore} from "../store/projectSettingsStore";
 import {AppLogo} from "./AppLogo";
@@ -63,6 +63,7 @@ export const AppShell: React.FC<AppShellProps> = ({
 }) => {
   const { capabilities, selectedRunDetail, searchableNodes, setFocusedNodeId } = useRunsStore();
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const settingsReturnFocus = useRef<HTMLElement | null>(null);
   const [isCredsModalOpen, setIsCredsModalOpen] = useState(false);
   const { fetchLangfuseStatus } = useProjectSettingsStore();
 
@@ -70,17 +71,27 @@ export const AppShell: React.FC<AppShellProps> = ({
     fetchLangfuseStatus();
   }, [fetchLangfuseStatus]);
 
+  const openSettings = useCallback((opener: HTMLElement | null) => {
+    settingsReturnFocus.current = opener;
+    setIsSettingsOpen(true);
+  }, []);
+
   // Keyboard shortcut for settings (Cmd+, or Ctrl+,)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key === ",") {
         e.preventDefault();
-        setIsSettingsOpen((prev) => !prev);
+        if (isSettingsOpen) {
+          setIsSettingsOpen(false);
+        } else {
+          const focused = document.activeElement;
+          openSettings(focused instanceof HTMLElement ? focused : null);
+        }
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, []);
+  }, [isSettingsOpen, openSettings]);
 
   return (
     <div className="flex flex-col h-screen w-screen bg-app-bg text-app-text">
@@ -135,7 +146,7 @@ export const AppShell: React.FC<AppShellProps> = ({
             }}
             activeTab={activeTab}
             setActiveTab={setActiveTab}
-            onOpenSettings={() => setIsSettingsOpen(true)}
+            onOpenSettings={openSettings}
             onOpenCreds={() => setIsCredsModalOpen(true)}
           />
         </div>
@@ -147,7 +158,7 @@ export const AppShell: React.FC<AppShellProps> = ({
           )}
           <ConnectionProvenancePill
             onOpenCreds={() => setIsCredsModalOpen(true)}
-            onOpenSettings={() => setIsSettingsOpen(true)}
+            onOpenSettings={openSettings}
           />
         </div>
       </header>
@@ -158,7 +169,8 @@ export const AppShell: React.FC<AppShellProps> = ({
             {/* Preferences Modal */}
             <StudioSettingsModal
                 isOpen={isSettingsOpen}
-                onClose={() => setIsSettingsOpen(false)}
+                onOpenChange={setIsSettingsOpen}
+                returnFocusRef={settingsReturnFocus}
             />
 
             {/* Project Infrastructure & Telemetry Settings Modal */}

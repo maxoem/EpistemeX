@@ -1,4 +1,4 @@
-import React, {useEffect, useState} from "react";
+import React, {useId, useState} from "react";
 import {ThemePreference, useThemeStore} from "../store/themeStore";
 import {useRunsStore} from "../store/runsStore";
 import {useGraphSettingsStore} from "../store/graphSettingsStore";
@@ -15,20 +15,25 @@ import {
     RotateCcw,
     SlidersHorizontal,
     Sun,
-    X,
 } from "lucide-react";
 import {APP_CONFIG} from "@/config/app.ts";
+import {Button} from "@/ui/Button";
+import {Dialog, DialogClose} from "@/ui/Dialog";
+import {Field, Input} from "@/ui/Field";
 
 interface StudioSettingsModalProps {
   isOpen: boolean;
-  onClose: () => void;
+  onOpenChange: (open: boolean) => void;
+  returnFocusRef: React.RefObject<HTMLElement>;
 }
 
 export const StudioSettingsModal: React.FC<StudioSettingsModalProps> = ({
   isOpen,
-  onClose,
+  onOpenChange,
+  returnFocusRef,
 }) => {
   const [activeTab, setActiveTab] = useState<"general" | "graph">("general");
+  const themeGroup = useId();
   const { themePreference, setThemePreference, theme } = useThemeStore();
   const { capabilities } = useRunsStore();
   const { settings, updateSettings, resetSettings } = useGraphSettingsStore();
@@ -38,19 +43,6 @@ export const StudioSettingsModal: React.FC<StudioSettingsModalProps> = ({
     confidenceProgressionInterval,
     setConfidenceProgressionInterval,
   } = useProjectSettingsStore();
-
-  // Close on Escape key
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && isOpen) {
-        onClose();
-      }
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen, onClose]);
-
-  if (!isOpen) return null;
 
   const themeOptions: {
     id: ThemePreference;
@@ -79,63 +71,35 @@ export const StudioSettingsModal: React.FC<StudioSettingsModalProps> = ({
   ];
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-app-scrim select-none animate-in fade-in duration-150"
-      onClick={onClose}
+    <Dialog
+      open={isOpen}
+      onOpenChange={onOpenChange}
+      returnFocusRef={returnFocusRef}
+      title="Studio Preferences"
+      description="Personalize workbench appearance & graph physics"
+      icon={<SlidersHorizontal className="size-4 text-app-heading" aria-hidden="true" />}
     >
-      <div
-        className="w-full max-w-xl bg-app-surface border border-app-border rounded-lg shadow-2xl overflow-hidden flex flex-col max-h-[90vh] text-xs text-app-text"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Header */}
-        <div className="flex items-center justify-between px-5 py-3 border-b border-app-border bg-app-surface shrink-0">
-          <div className="flex items-center space-x-2">
-            <SlidersHorizontal className="w-4 h-4 text-app-heading" />
-            <div>
-              <h2 className="text-sm font-semibold text-app-heading leading-tight">Studio Preferences</h2>
-              <span className="font-mono text-[10px] text-app-muted">Personalize workbench appearance & graph physics</span>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <span className="text-[10px] font-mono text-app-muted">ESC</span>
-            <button
-              onClick={onClose}
-              className="p-1 rounded text-app-muted hover:text-app-heading hover:bg-app-subtle transition-colors cursor-pointer"
-              title="Close (Esc)"
-              aria-label="Close"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
-
-        {/* Tabbed Navigation */}
-        <div className="flex border-b border-app-border px-5 bg-app-surface text-xs gap-6 shrink-0">
-          <button
-            type="button"
+        <div
+          role="group"
+          aria-label="Preferences sections"
+          className="flex shrink-0 flex-wrap gap-2 border-b border-app-border px-5 py-1.5"
+        >
+          <Button
+            variant="ghost"
+            aria-pressed={activeTab === "general"}
             onClick={() => setActiveTab("general")}
-            className={`py-2.5 text-xs transition-colors cursor-pointer relative flex items-center gap-1.5 ${
-              activeTab === "general"
-                ? "text-app-heading font-medium after:absolute after:bottom-0 after:left-0 after:right-0 after:h-0.5 after:bg-app-heading"
-                : "text-app-muted hover:text-app-heading"
-            }`}
           >
-            <SlidersHorizontal className="w-3.5 h-3.5" />
+            <SlidersHorizontal className="size-3.5" aria-hidden="true" />
             <span>General & Subsystems</span>
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
+            variant="ghost"
+            aria-pressed={activeTab === "graph"}
             onClick={() => setActiveTab("graph")}
-            className={`py-2.5 text-xs transition-colors cursor-pointer relative flex items-center gap-1.5 ${
-              activeTab === "graph"
-                ? "text-app-heading font-medium after:absolute after:bottom-0 after:left-0 after:right-0 after:h-0.5 after:bg-app-heading"
-                : "text-app-muted hover:text-app-heading"
-            }`}
           >
-            <Network className="w-3.5 h-3.5" />
+            <Network className="size-3.5" aria-hidden="true" />
             <span>Graph Canvas Design</span>
-          </button>
+          </Button>
         </div>
 
         {/* Modal Body */}
@@ -153,40 +117,46 @@ export const StudioSettingsModal: React.FC<StudioSettingsModalProps> = ({
                   </span>
                 </div>
 
-                <div className="divide-y divide-app-border-subtle">
+                <fieldset className="divide-y divide-app-border-subtle">
+                  <legend className="sr-only">Theme preference</legend>
                   {themeOptions.map((opt) => {
                     const isSelected = themePreference === opt.id;
 
                     return (
-                      <div
+                      <label
                         key={opt.id}
-                        onClick={() => setThemePreference(opt.id)}
-                        className="py-2.5 flex items-center justify-between hover:bg-app-subtle/40 px-2 -mx-2 rounded-xs cursor-pointer group transition-colors"
+                        className="group flex cursor-pointer items-center justify-between gap-2 rounded-cell px-2 py-2 hover:bg-app-subtle"
                       >
-                        <div className="flex items-center gap-3">
-                          <div className="p-1 text-app-muted group-hover:text-app-heading">
+                        <span className="flex items-center gap-2">
+                          <Input
+                            type="radio"
+                            name={themeGroup}
+                            checked={isSelected}
+                            onChange={() => setThemePreference(opt.id)}
+                          />
+                          <span aria-hidden="true" className="p-1 text-app-muted group-hover:text-app-heading">
                             {opt.icon}
-                          </div>
-                          <div>
+                          </span>
+                          <span>
                             <span className="font-medium text-app-heading text-xs block">
                               {opt.label}
                             </span>
                             <span className="text-[11px] text-app-muted block">
                               {opt.description}
                             </span>
-                          </div>
-                        </div>
+                          </span>
+                        </span>
 
                         {isSelected && (
-                          <div className="flex items-center gap-1 text-[11px] font-mono text-app-heading font-medium">
+                          <span aria-hidden="true" className="flex items-center gap-1 text-[11px] font-mono text-app-heading font-medium">
                             <Check className="w-3.5 h-3.5" />
                             <span>Active</span>
-                          </div>
+                          </span>
                         )}
-                      </div>
+                      </label>
                     );
                   })}
-                </div>
+                </fieldset>
               </div>
 
               {/* Section: Subsystems & Capability Status */}
@@ -276,12 +246,12 @@ export const StudioSettingsModal: React.FC<StudioSettingsModalProps> = ({
               <div className="space-y-2">
                 <div className="pb-1 border-b border-app-border flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                    <BarChart3 className="w-3.5 h-3.5 text-blue-500" />
+                    <BarChart3 className="w-3.5 h-3.5 text-app-muted" />
                     <span className="text-xs font-semibold text-app-heading">
                       Advanced Visualizations & Progression
                     </span>
                   </div>
-                  <span className="text-[9px] font-mono uppercase px-1.5 py-0.5 rounded bg-blue-500/10 text-blue-500 border border-blue-500/20">
+                  <span className="text-[9px] font-mono uppercase px-1.5 py-0.5 rounded-cell bg-app-subtle text-app-muted border border-app-border">
                     Analytics
                   </span>
                 </div>
@@ -289,51 +259,47 @@ export const StudioSettingsModal: React.FC<StudioSettingsModalProps> = ({
                   Enables progression replayer controls for completed stages and configures data point snapshot granularity.
                 </p>
 
-                <div className="p-3 rounded bg-app-bg border border-app-border space-y-3">
-                  <div className="flex items-center justify-between gap-3">
-                    <div>
-                      <label className="text-[11px] font-medium text-app-heading block">
-                        Advanced Visualizations
-                      </label>
-                      <span className="text-[10px] text-app-muted block">
-                        Enable confidence progression replay scrubber on finished phases
-                      </span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setAdvancedVisualizations(!advancedVisualizations)}
-                      className={`w-9 h-5 flex items-center rounded-full p-0.5 transition-colors cursor-pointer ${
-                        advancedVisualizations ? "bg-blue-600 justify-end" : "bg-app-border justify-start"
-                      }`}
-                      role="switch"
-                      aria-checked={advancedVisualizations}
-                    >
-                      <span className="w-4 h-4 rounded-full bg-white shadow-xs" />
-                    </button>
-                  </div>
+                <div className="space-y-3 rounded-panel border border-app-border bg-app-bg p-3">
+                  <Field
+                    label="Advanced Visualizations"
+                    description="Enable confidence progression replay scrubber on finished phases"
+                    className="flex items-center justify-between gap-3"
+                  >
+                    {(controlProps) => (
+                      <Button
+                        {...controlProps}
+                        variant="ghost"
+                        onClick={() => setAdvancedVisualizations(!advancedVisualizations)}
+                        className="group h-5 w-9 shrink-0 justify-start rounded-full border-app-control-border bg-app-subtle p-0.5 aria-checked:justify-end aria-checked:bg-app-heading"
+                        role="switch"
+                        aria-checked={advancedVisualizations}
+                      >
+                        <span className="size-3.5 rounded-full bg-app-heading group-aria-checked:bg-app-bg" />
+                      </Button>
+                    )}
+                  </Field>
 
-                  <div className="pt-2 border-t border-app-border-subtle flex items-center justify-between gap-3">
-                    <div>
-                      <label className="text-[11px] font-medium text-app-heading block">
-                        Progression Snapshot Interval
-                      </label>
-                      <span className="text-[10px] text-app-muted block">
-                        Sample snapshot every N data points (default: 20)
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <input
-                        type="number"
-                        min={5}
-                        max={200}
-                        step={5}
-                        value={confidenceProgressionInterval}
-                        onChange={(e) => setConfidenceProgressionInterval(Number(e.target.value))}
-                        className="w-16 h-7 px-2 text-right rounded bg-app-surface text-app-heading border border-app-border text-xs font-mono focus:outline-none focus:border-blue-500"
-                      />
-                      <span className="text-xs text-app-muted font-mono">pts</span>
-                    </div>
-                  </div>
+                  <Field
+                    label="Progression Snapshot Interval"
+                    description="Sample snapshot every N data points (default: 20)"
+                    className="flex items-center justify-between gap-3 border-t border-app-border-subtle pt-2"
+                  >
+                    {(controlProps) => (
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        <Input
+                          {...controlProps}
+                          type="number"
+                          min={5}
+                          max={200}
+                          step={5}
+                          value={confidenceProgressionInterval}
+                          onChange={(e) => setConfidenceProgressionInterval(Number(e.target.value))}
+                          className="h-7 w-16 rounded-control border border-app-control-border bg-app-surface px-2 text-right font-mono text-xs text-app-heading"
+                        />
+                        <span className="font-mono text-xs text-app-muted">pts</span>
+                      </div>
+                    )}
+                  </Field>
                 </div>
               </div>
 
@@ -359,15 +325,14 @@ export const StudioSettingsModal: React.FC<StudioSettingsModalProps> = ({
                     Physics parameters, ontological separation, and relationship edge styling
                   </p>
                 </div>
-                <button
-                  type="button"
+                <Button
+                  variant="ghost"
                   onClick={resetSettings}
-                  className="flex items-center gap-1 text-[11px] font-mono text-app-muted hover:text-app-heading transition-colors cursor-pointer"
                   title="Reset all graph visualization settings to research defaults"
                 >
                   <RotateCcw className="w-3 h-3" />
                   <span>Reset Defaults</span>
-                </button>
+                </Button>
               </div>
 
               {/* Group 1: Layout & Distances */}
@@ -380,116 +345,136 @@ export const StudioSettingsModal: React.FC<StudioSettingsModalProps> = ({
 
                 <div className="divide-y divide-app-border-subtle font-mono text-[11px]">
                   {/* Link Distance */}
-                  <div className="grid grid-cols-12 gap-3 py-2 items-center">
-                    <div className="col-span-5 text-right font-sans">
-                      <span className="font-medium text-app-heading text-xs block">Link Distance</span>
-                      <span className="text-[10px] text-app-muted block">Spring base length</span>
-                    </div>
-                    <div className="col-span-7 space-y-1">
-                      <div className="flex justify-between text-[10px]">
-                        <span className="text-app-muted">40px</span>
-                        <span className="font-bold text-app-heading tabular-nums">{settings.linkDistance}px</span>
-                        <span className="text-app-muted">300px</span>
+                  <Field
+                    label="Link Distance"
+                    description="Spring base length"
+                    className="grid grid-cols-12 items-center gap-3 py-2"
+                    labelClassName="col-span-5 text-right font-sans"
+                  >
+                    {(controlProps) => (
+                      <div className="col-span-7 space-y-1">
+                        <div className="flex justify-between text-[10px]">
+                          <span className="text-app-muted">40px</span>
+                          <span className="font-bold text-app-heading tabular-nums">{settings.linkDistance}px</span>
+                          <span className="text-app-muted">300px</span>
+                        </div>
+                        <Input
+                          {...controlProps}
+                          type="range"
+                          min={40}
+                          max={300}
+                          step={5}
+                          value={settings.linkDistance}
+                          onChange={(e) => updateSettings({ linkDistance: Number(e.target.value) })}
+                          className="h-3 w-full cursor-pointer rounded-control"
+                        />
                       </div>
-                      <input
-                        type="range"
-                        min={40}
-                        max={300}
-                        step={5}
-                        value={settings.linkDistance}
-                        onChange={(e) => updateSettings({ linkDistance: Number(e.target.value) })}
-                        className="w-full accent-blue-500 cursor-pointer h-1 bg-app-subtle rounded-lg"
-                      />
-                    </div>
-                  </div>
+                    )}
+                  </Field>
 
                   {/* Node Repulsion */}
-                  <div className="grid grid-cols-12 gap-3 py-2 items-center">
-                    <div className="col-span-5 text-right font-sans">
-                      <span className="font-medium text-app-heading text-xs block">Repulsion Strength</span>
-                      <span className="text-[10px] text-app-muted block">Dispersive force</span>
-                    </div>
-                    <div className="col-span-7 space-y-1">
-                      <div className="flex justify-between text-[10px]">
-                        <span className="text-app-muted">-500</span>
-                        <span className="font-bold text-app-heading tabular-nums">{settings.nodeRepulsion}</span>
-                        <span className="text-app-muted">-30</span>
+                  <Field
+                    label="Repulsion Strength"
+                    description="Dispersive force"
+                    className="grid grid-cols-12 items-center gap-3 py-2"
+                    labelClassName="col-span-5 text-right font-sans"
+                  >
+                    {(controlProps) => (
+                      <div className="col-span-7 space-y-1">
+                        <div className="flex justify-between text-[10px]">
+                          <span className="text-app-muted">-500</span>
+                          <span className="font-bold text-app-heading tabular-nums">{settings.nodeRepulsion}</span>
+                          <span className="text-app-muted">-30</span>
+                        </div>
+                        <Input
+                          {...controlProps}
+                          type="range"
+                          min={-500}
+                          max={-30}
+                          step={10}
+                          value={settings.nodeRepulsion}
+                          onChange={(e) => updateSettings({ nodeRepulsion: Number(e.target.value) })}
+                          className="h-3 w-full cursor-pointer rounded-control"
+                        />
                       </div>
-                      <input
-                        type="range"
-                        min={-500}
-                        max={-30}
-                        step={10}
-                        value={settings.nodeRepulsion}
-                        onChange={(e) => updateSettings({ nodeRepulsion: Number(e.target.value) })}
-                        className="w-full accent-blue-500 cursor-pointer h-1 bg-app-subtle rounded-lg"
-                      />
-                    </div>
-                  </div>
+                    )}
+                  </Field>
 
                   {/* Hierarchical Rank Separation */}
-                  <div className="grid grid-cols-12 gap-3 py-2 items-center">
-                    <div className="col-span-5 text-right font-sans">
-                      <span className="font-medium text-app-heading text-xs block">Layer Spacing</span>
-                      <span className="text-[10px] text-app-muted block">Dagre rank separation</span>
-                    </div>
-                    <div className="col-span-7 space-y-1">
-                      <div className="flex justify-between text-[10px]">
-                        <span className="text-app-muted">30px</span>
-                        <span className="font-bold text-app-heading tabular-nums">{settings.hierarchicalRankSep}px</span>
-                        <span className="text-app-muted">250px</span>
+                  <Field
+                    label="Layer Spacing"
+                    description="Dagre rank separation"
+                    className="grid grid-cols-12 items-center gap-3 py-2"
+                    labelClassName="col-span-5 text-right font-sans"
+                  >
+                    {(controlProps) => (
+                      <div className="col-span-7 space-y-1">
+                        <div className="flex justify-between text-[10px]">
+                          <span className="text-app-muted">30px</span>
+                          <span className="font-bold text-app-heading tabular-nums">{settings.hierarchicalRankSep}px</span>
+                          <span className="text-app-muted">250px</span>
+                        </div>
+                        <Input
+                          {...controlProps}
+                          type="range"
+                          min={30}
+                          max={250}
+                          step={5}
+                          value={settings.hierarchicalRankSep}
+                          onChange={(e) => updateSettings({ hierarchicalRankSep: Number(e.target.value) })}
+                          className="h-3 w-full cursor-pointer rounded-control"
+                        />
                       </div>
-                      <input
-                        type="range"
-                        min={30}
-                        max={250}
-                        step={5}
-                        value={settings.hierarchicalRankSep}
-                        onChange={(e) => updateSettings({ hierarchicalRankSep: Number(e.target.value) })}
-                        className="w-full accent-blue-500 cursor-pointer h-1 bg-app-subtle rounded-lg"
-                      />
-                    </div>
-                  </div>
+                    )}
+                  </Field>
 
                   {/* Live Physics Animation */}
-                  <div className="grid grid-cols-12 gap-3 py-2 items-center">
-                    <div className="col-span-5 text-right font-sans">
-                      <span className="font-medium text-app-heading text-xs block">Live Animation</span>
-                      <span className="text-[10px] text-app-muted block">Interactive tick updates</span>
-                    </div>
-                    <div className="col-span-7">
-                      <input
-                        type="checkbox"
-                        checked={settings.forceLayoutAnimated}
-                        onChange={(e) => updateSettings({ forceLayoutAnimated: e.target.checked })}
-                        className="rounded border-app-border text-app-heading focus:ring-blue-500 cursor-pointer"
-                      />
-                    </div>
-                  </div>
+                  <Field
+                    label="Live Animation"
+                    description="Interactive tick updates"
+                    className="grid grid-cols-12 items-center gap-3 py-2"
+                    labelClassName="col-span-5 text-right font-sans"
+                  >
+                    {(controlProps) => (
+                      <div className="col-span-7">
+                        <Input
+                          {...controlProps}
+                          type="checkbox"
+                          checked={settings.forceLayoutAnimated}
+                          onChange={(e) => updateSettings({ forceLayoutAnimated: e.target.checked })}
+                          className="cursor-pointer"
+                        />
+                      </div>
+                    )}
+                  </Field>
 
                   {/* Force Iterations */}
-                  <div className="grid grid-cols-12 gap-3 py-2 items-center">
-                    <div className="col-span-5 text-right font-sans">
-                      <span className="font-medium text-app-heading text-xs block">Simulation Steps</span>
-                      <span className="text-[10px] text-app-muted block">Ticks before settle</span>
-                    </div>
-                    <div className="col-span-7 space-y-1">
-                      <div className="flex justify-between text-[10px]">
-                        <span className="text-app-muted">30</span>
-                        <span className="font-bold text-app-heading tabular-nums">{settings.forceIterations}</span>
-                        <span className="text-app-muted">200</span>
+                  <Field
+                    label="Simulation Steps"
+                    description="Ticks before settle"
+                    className="grid grid-cols-12 items-center gap-3 py-2"
+                    labelClassName="col-span-5 text-right font-sans"
+                  >
+                    {(controlProps) => (
+                      <div className="col-span-7 space-y-1">
+                        <div className="flex justify-between text-[10px]">
+                          <span className="text-app-muted">30</span>
+                          <span className="font-bold text-app-heading tabular-nums">{settings.forceIterations}</span>
+                          <span className="text-app-muted">200</span>
+                        </div>
+                        <Input
+                          {...controlProps}
+                          type="range"
+                          min={30}
+                          max={200}
+                          step={5}
+                          value={settings.forceIterations}
+                          onChange={(e) => updateSettings({ forceIterations: Number(e.target.value) })}
+                          className="h-3 w-full cursor-pointer rounded-control"
+                        />
                       </div>
-                      <input
-                        type="range"
-                        min={30}
-                        max={200}
-                        step={5}
-                        value={settings.forceIterations}
-                        onChange={(e) => updateSettings({ forceIterations: Number(e.target.value) })}
-                        className="w-full accent-blue-500 cursor-pointer h-1 bg-app-subtle rounded-lg"
-                      />
-                    </div>
-                  </div>
+                    )}
+                  </Field>
                 </div>
               </div>
 
@@ -503,92 +488,108 @@ export const StudioSettingsModal: React.FC<StudioSettingsModalProps> = ({
 
                 <div className="divide-y divide-app-border-subtle font-mono text-[11px]">
                   {/* Node Size Multiplier */}
-                  <div className="grid grid-cols-12 gap-3 py-2 items-center">
-                    <div className="col-span-5 text-right font-sans">
-                      <span className="font-medium text-app-heading text-xs block">Diameter Scale</span>
-                      <span className="text-[10px] text-app-muted block">Uniform node scaling</span>
-                    </div>
-                    <div className="col-span-7 space-y-1">
-                      <div className="flex justify-between text-[10px]">
-                        <span className="text-app-muted">0.6x</span>
-                        <span className="font-bold text-app-heading tabular-nums">{settings.nodeSizeMultiplier.toFixed(1)}x</span>
-                        <span className="text-app-muted">2.0x</span>
+                  <Field
+                    label="Diameter Scale"
+                    description="Uniform node scaling"
+                    className="grid grid-cols-12 items-center gap-3 py-2"
+                    labelClassName="col-span-5 text-right font-sans"
+                  >
+                    {(controlProps) => (
+                      <div className="col-span-7 space-y-1">
+                        <div className="flex justify-between text-[10px]">
+                          <span className="text-app-muted">0.6x</span>
+                          <span className="font-bold text-app-heading tabular-nums">{settings.nodeSizeMultiplier.toFixed(1)}x</span>
+                          <span className="text-app-muted">2.0x</span>
+                        </div>
+                        <Input
+                          {...controlProps}
+                          type="range"
+                          min={0.6}
+                          max={2.0}
+                          step={0.1}
+                          value={settings.nodeSizeMultiplier}
+                          onChange={(e) => updateSettings({ nodeSizeMultiplier: Number(e.target.value) })}
+                          className="h-3 w-full cursor-pointer rounded-control"
+                        />
                       </div>
-                      <input
-                        type="range"
-                        min={0.6}
-                        max={2.0}
-                        step={0.1}
-                        value={settings.nodeSizeMultiplier}
-                        onChange={(e) => updateSettings({ nodeSizeMultiplier: Number(e.target.value) })}
-                        className="w-full accent-blue-500 cursor-pointer h-1 bg-app-subtle rounded-lg"
-                      />
-                    </div>
-                  </div>
+                    )}
+                  </Field>
 
                   {/* Label Max Length */}
-                  <div className="grid grid-cols-12 gap-3 py-2 items-center">
-                    <div className="col-span-5 text-right font-sans">
-                      <span className="font-medium text-app-heading text-xs block">Truncation</span>
-                      <span className="text-[10px] text-app-muted block">Max characters</span>
-                    </div>
-                    <div className="col-span-7 space-y-1">
-                      <div className="flex justify-between text-[10px]">
-                        <span className="text-app-muted">10</span>
-                        <span className="font-bold text-app-heading tabular-nums">{settings.labelMaxLength}</span>
-                        <span className="text-app-muted">60</span>
+                  <Field
+                    label="Truncation"
+                    description="Max characters"
+                    className="grid grid-cols-12 items-center gap-3 py-2"
+                    labelClassName="col-span-5 text-right font-sans"
+                  >
+                    {(controlProps) => (
+                      <div className="col-span-7 space-y-1">
+                        <div className="flex justify-between text-[10px]">
+                          <span className="text-app-muted">10</span>
+                          <span className="font-bold text-app-heading tabular-nums">{settings.labelMaxLength}</span>
+                          <span className="text-app-muted">60</span>
+                        </div>
+                        <Input
+                          {...controlProps}
+                          type="range"
+                          min={10}
+                          max={60}
+                          step={2}
+                          value={settings.labelMaxLength}
+                          onChange={(e) => updateSettings({ labelMaxLength: Number(e.target.value) })}
+                          className="h-3 w-full cursor-pointer rounded-control"
+                        />
                       </div>
-                      <input
-                        type="range"
-                        min={10}
-                        max={60}
-                        step={2}
-                        value={settings.labelMaxLength}
-                        onChange={(e) => updateSettings({ labelMaxLength: Number(e.target.value) })}
-                        className="w-full accent-blue-500 cursor-pointer h-1 bg-app-subtle rounded-lg"
-                      />
-                    </div>
-                  </div>
+                    )}
+                  </Field>
 
                   {/* Label Font Size */}
-                  <div className="grid grid-cols-12 gap-3 py-2 items-center">
-                    <div className="col-span-5 text-right font-sans">
-                      <span className="font-medium text-app-heading text-xs block">Font Size</span>
-                      <span className="text-[10px] text-app-muted block">Node text size</span>
-                    </div>
-                    <div className="col-span-7 space-y-1">
-                      <div className="flex justify-between text-[10px]">
-                        <span className="text-app-muted">8px</span>
-                        <span className="font-bold text-app-heading tabular-nums">{settings.labelFontSize}px</span>
-                        <span className="text-app-muted">16px</span>
+                  <Field
+                    label="Font Size"
+                    description="Node text size"
+                    className="grid grid-cols-12 items-center gap-3 py-2"
+                    labelClassName="col-span-5 text-right font-sans"
+                  >
+                    {(controlProps) => (
+                      <div className="col-span-7 space-y-1">
+                        <div className="flex justify-between text-[10px]">
+                          <span className="text-app-muted">8px</span>
+                          <span className="font-bold text-app-heading tabular-nums">{settings.labelFontSize}px</span>
+                          <span className="text-app-muted">16px</span>
+                        </div>
+                        <Input
+                          {...controlProps}
+                          type="range"
+                          min={8}
+                          max={16}
+                          step={1}
+                          value={settings.labelFontSize}
+                          onChange={(e) => updateSettings({ labelFontSize: Number(e.target.value) })}
+                          className="h-3 w-full cursor-pointer rounded-control"
+                        />
                       </div>
-                      <input
-                        type="range"
-                        min={8}
-                        max={16}
-                        step={1}
-                        value={settings.labelFontSize}
-                        onChange={(e) => updateSettings({ labelFontSize: Number(e.target.value) })}
-                        className="w-full accent-blue-500 cursor-pointer h-1 bg-app-subtle rounded-lg"
-                      />
-                    </div>
-                  </div>
+                    )}
+                  </Field>
 
                   {/* Adaptive Label Occlusion */}
-                  <div className="grid grid-cols-12 gap-3 py-2 items-center">
-                    <div className="col-span-5 text-right font-sans">
-                      <span className="font-medium text-app-heading text-xs block">Adaptive Occlusion</span>
-                      <span className="text-[10px] text-app-muted block">Hide dense overlaps</span>
-                    </div>
-                    <div className="col-span-7">
-                      <input
-                        type="checkbox"
-                        checked={settings.autoAdaptLabels}
-                        onChange={(e) => updateSettings({ autoAdaptLabels: e.target.checked })}
-                        className="rounded border-app-border text-app-heading focus:ring-blue-500 cursor-pointer"
-                      />
-                    </div>
-                  </div>
+                  <Field
+                    label="Adaptive Occlusion"
+                    description="Hide dense overlaps"
+                    className="grid grid-cols-12 items-center gap-3 py-2"
+                    labelClassName="col-span-5 text-right font-sans"
+                  >
+                    {(controlProps) => (
+                      <div className="col-span-7">
+                        <Input
+                          {...controlProps}
+                          type="checkbox"
+                          checked={settings.autoAdaptLabels}
+                          onChange={(e) => updateSettings({ autoAdaptLabels: e.target.checked })}
+                          className="cursor-pointer"
+                        />
+                      </div>
+                    )}
+                  </Field>
                 </div>
               </div>
 
@@ -602,44 +603,52 @@ export const StudioSettingsModal: React.FC<StudioSettingsModalProps> = ({
 
                 <div className="divide-y divide-app-border-subtle font-mono text-[11px]">
                   {/* Edge Thickness */}
-                  <div className="grid grid-cols-12 gap-3 py-2 items-center">
-                    <div className="col-span-5 text-right font-sans">
-                      <span className="font-medium text-app-heading text-xs block">Stroke Width</span>
-                      <span className="text-[10px] text-app-muted block">Line thickness scale</span>
-                    </div>
-                    <div className="col-span-7 space-y-1">
-                      <div className="flex justify-between text-[10px]">
-                        <span className="text-app-muted">0.5x</span>
-                        <span className="font-bold text-app-heading tabular-nums">{settings.edgeThicknessMultiplier.toFixed(2)}x</span>
-                        <span className="text-app-muted">3.0x</span>
+                  <Field
+                    label="Stroke Width"
+                    description="Line thickness scale"
+                    className="grid grid-cols-12 items-center gap-3 py-2"
+                    labelClassName="col-span-5 text-right font-sans"
+                  >
+                    {(controlProps) => (
+                      <div className="col-span-7 space-y-1">
+                        <div className="flex justify-between text-[10px]">
+                          <span className="text-app-muted">0.5x</span>
+                          <span className="font-bold text-app-heading tabular-nums">{settings.edgeThicknessMultiplier.toFixed(2)}x</span>
+                          <span className="text-app-muted">3.0x</span>
+                        </div>
+                        <Input
+                          {...controlProps}
+                          type="range"
+                          min={0.5}
+                          max={3.0}
+                          step={0.25}
+                          value={settings.edgeThicknessMultiplier}
+                          onChange={(e) => updateSettings({ edgeThicknessMultiplier: Number(e.target.value) })}
+                          className="h-3 w-full cursor-pointer rounded-control"
+                        />
                       </div>
-                      <input
-                        type="range"
-                        min={0.5}
-                        max={3.0}
-                        step={0.25}
-                        value={settings.edgeThicknessMultiplier}
-                        onChange={(e) => updateSettings({ edgeThicknessMultiplier: Number(e.target.value) })}
-                        className="w-full accent-blue-500 cursor-pointer h-1 bg-app-subtle rounded-lg"
-                      />
-                    </div>
-                  </div>
+                    )}
+                  </Field>
 
                   {/* Show Edge Labels */}
-                  <div className="grid grid-cols-12 gap-3 py-2 items-center">
-                    <div className="col-span-5 text-right font-sans">
-                      <span className="font-medium text-app-heading text-xs block">Predicate Labels</span>
-                      <span className="text-[10px] text-app-muted block">Display edge types</span>
-                    </div>
-                    <div className="col-span-7">
-                      <input
-                        type="checkbox"
-                        checked={settings.showEdgeLabels}
-                        onChange={(e) => updateSettings({ showEdgeLabels: e.target.checked })}
-                        className="rounded border-app-border text-app-heading focus:ring-blue-500 cursor-pointer"
-                      />
-                    </div>
-                  </div>
+                  <Field
+                    label="Predicate Labels"
+                    description="Display edge types"
+                    className="grid grid-cols-12 items-center gap-3 py-2"
+                    labelClassName="col-span-5 text-right font-sans"
+                  >
+                    {(controlProps) => (
+                      <div className="col-span-7">
+                        <Input
+                          {...controlProps}
+                          type="checkbox"
+                          checked={settings.showEdgeLabels}
+                          onChange={(e) => updateSettings({ showEdgeLabels: e.target.checked })}
+                          className="cursor-pointer"
+                        />
+                      </div>
+                    )}
+                  </Field>
                 </div>
               </div>
             </>
@@ -649,14 +658,10 @@ export const StudioSettingsModal: React.FC<StudioSettingsModalProps> = ({
         {/* Modal Footer */}
         <div className="px-5 py-2.5 border-t border-app-border bg-app-surface flex items-center justify-between text-[11px] text-app-muted shrink-0">
           <span className="font-mono text-[10px]">{APP_CONFIG.version} · Theory Graph Workbench</span>
-          <button
-            onClick={onClose}
-            className="px-3 py-1 rounded bg-app-heading text-app-surface font-medium hover:opacity-90 transition-opacity cursor-pointer text-xs"
-          >
-            Done
-          </button>
+          <DialogClose asChild>
+            <Button variant="primary" className="px-3">Done</Button>
+          </DialogClose>
         </div>
-      </div>
-    </div>
+    </Dialog>
   );
 };

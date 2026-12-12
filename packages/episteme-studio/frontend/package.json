@@ -15,6 +15,7 @@
     "@fontsource/jetbrains-mono": "^5.3.0",
     "@langfuse/client": "^5.11.1",
     "@neo4j-cypher/react-codemirror": "^2.0.0-next.40",
+    "@radix-ui/react-dialog": "^1.1.23",
     "@tailwindcss/vite": "^4.3.3",
     "@tanstack/react-table": "^9.2.4",
     "@tanstack/react-virtual": "^3.14.10",

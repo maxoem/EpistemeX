@@ -108,3 +108,9 @@ Add `packages/episteme-studio/frontend/scripts/style-guard.mjs` integrated into 
 
 - The 8 px base radius now drives the cell, control, overlay, and panel roles. Shared shell styles cover neutral button variants, keyboard focus, selection, disabled and busy controls, modal scrims, and panel surfaces. The About modal and command palette exercise the styles in the existing shell.
 - The frontend typecheck and Vite build passed. The control border has at least **3.63:1** contrast in Dark and **3.55:1** in Paper-Light against ground, raised, and hover surfaces. Browser appearance and focus behavior remain unverified.
+
+### WP-3A §2.2 Studio Preferences
+
+- Studio Preferences uses shared `Button`, `IconButton`, `Field`, `Input`, and `Dialog` components. Radix provides the modal focus scope and dismissal. The dialog targets the command palette trigger, the environment trigger, or the previously focused element when opened by shortcut. Native radio buttons expose the theme preference to keyboard users, and labels and descriptions are associated with the settings controls.
+- An isolated offline `npm ci`, the frontend typecheck, and the Vite production build passed using the tracked lockfile. Server-rendered markup checks covered the button's busy and disabled attributes, the icon button label, and unique field label and description associations. A source comparison verified the existing graph and replay settings bindings and numerical bounds.
+- Browser verification was omitted. Modal focus trapping and return, Escape and outside-click dismissal, keyboard navigation, and visual layout remain unverified.

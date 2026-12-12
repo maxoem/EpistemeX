@@ -8,7 +8,7 @@ import {Activity, Check, ChevronDown, Database, HardDrive, Key, Laptop, Lock, Mo
 
 interface ConnectionProvenancePillProps {
   onOpenCreds: () => void;
-  onOpenSettings?: () => void;
+  onOpenSettings?: (opener: HTMLButtonElement | null) => void;
 }
 
 export const ConnectionProvenancePill: React.FC<ConnectionProvenancePillProps> = ({
@@ -17,6 +17,7 @@ export const ConnectionProvenancePill: React.FC<ConnectionProvenancePillProps> =
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const pillRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const { themePreference, setThemePreference } = useThemeStore();
 
   const {
@@ -104,9 +105,10 @@ export const ConnectionProvenancePill: React.FC<ConnectionProvenancePillProps> =
     <div className="relative shrink-0" ref={pillRef}>
       {/* Global Environment (Right): Workspace tenant (Primary) and active role profile (Researcher) */}
       <button
+        ref={triggerRef}
         type="button"
         onClick={() => setIsOpen(!isOpen)}
-        className={`h-7 px-2 inline-flex items-center gap-2 rounded-sm border border-transparent hover:border-app-border hover:bg-app-subtle/50 font-sans text-xs transition-colors cursor-pointer select-none outline-none shrink-0 ${
+        className={`app-control h-7 px-2 inline-flex items-center gap-2 rounded-control border border-transparent hover:border-app-border hover:bg-app-subtle/50 font-sans text-xs transition-colors cursor-pointer select-none shrink-0 ${
           isOpen
             ? "bg-app-subtle border-app-border text-app-heading font-medium"
             : "text-app-muted hover:text-app-heading font-normal"
@@ -363,7 +365,7 @@ export const ConnectionProvenancePill: React.FC<ConnectionProvenancePillProps> =
                 type="button"
                 onClick={() => {
                   setIsOpen(false);
-                  onOpenSettings();
+                  onOpenSettings(triggerRef.current);
                 }}
                 className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-sm text-xs text-app-text hover:text-app-heading hover:bg-app-subtle transition-colors cursor-pointer font-sans border border-transparent hover:border-app-border-subtle"
               >
