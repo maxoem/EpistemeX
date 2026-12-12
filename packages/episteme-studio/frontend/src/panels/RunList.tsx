@@ -204,7 +204,7 @@ export const RunList: React.FC = () => {
       {selectedRunDetail && (
         <div
           onClick={handleOpenRunSwitcher}
-          className="px-3 py-1.5 border-b border-app-border bg-app-subtle/50 hover:bg-app-subtle transition-colors cursor-pointer flex items-center justify-between gap-2 shrink-0 group font-mono text-[10px]"
+          className="px-3 py-1.5 border-b border-app-border bg-app-subtle/50 hover:bg-app-subtle transition-colors cursor-pointer flex items-center justify-between gap-2 shrink-0 group text-fine"
           title="Click or press ⌘P to switch run"
         >
           <div className="flex items-center gap-2 min-w-0 flex-1 truncate">
@@ -226,8 +226,8 @@ export const RunList: React.FC = () => {
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0 text-app-muted">
-            {activeDur && <span className="tabular-nums">{activeDur}</span>}
-            <kbd className="text-[9px] font-mono text-app-muted bg-app-surface px-1 py-0.2 rounded border border-app-border group-hover:border-blue-500/40 group-hover:text-blue-500 transition-colors">
+            {activeDur && <span className="u-num">{activeDur}</span>}
+            <kbd className="text-fine font-mono text-app-muted bg-app-surface px-1 py-0.2 rounded border border-app-border group-hover:border-blue-500/40 group-hover:text-blue-500 transition-colors">
               ⌘P
             </kbd>
             <button
@@ -285,7 +285,7 @@ export const RunList: React.FC = () => {
                 value={searchFilter}
                 onChange={(e) => setSearchFilter(e.target.value)}
                 placeholder="Filter doc or hash..."
-                className="w-full h-6 pl-7 pr-6 rounded bg-app-subtle text-app-heading placeholder-app-muted border border-app-border text-[11px] font-mono focus:outline-none focus:border-blue-500"
+                className="w-full h-6 pl-7 pr-6 rounded bg-app-subtle text-app-heading placeholder-app-muted border border-app-border text-small focus:outline-none focus:border-blue-500"
               />
               {searchFilter && (
                 <button
@@ -299,7 +299,7 @@ export const RunList: React.FC = () => {
             </div>
 
             {/* Status Toggle Pill Track */}
-            <div className="p-0.5 inline-flex items-center bg-app-subtle rounded border border-app-border gap-0.5 text-[9px] font-mono w-full">
+            <div className="p-0.5 inline-flex items-center bg-app-subtle rounded border border-app-border gap-0.5 text-fine w-full">
               <button
                 type="button"
                 onClick={() => setStatusFilter("all")}
@@ -350,9 +350,9 @@ export const RunList: React.FC = () => {
           {/* Runs List: Flush 32px Tabular List */}
           <div className="flex-1 overflow-y-auto divide-y divide-app-border/80">
             {isLoadingRuns && runs.length === 0 ? (
-              <div className="p-4 text-center text-xs text-app-muted">Loading runs...</div>
+              <div className="p-4 text-center text-small text-app-muted">Loading runs...</div>
             ) : filteredRuns.length === 0 ? (
-              <div className="p-4 text-center text-xs text-app-muted font-mono">
+              <div className="p-4 text-center text-small text-app-muted">
                 No matching runs.
               </div>
             ) : (
@@ -372,7 +372,7 @@ export const RunList: React.FC = () => {
                     onClick={() => {
                       selectRun(run.run_id);
                     }}
-                    className={`h-9 px-3 cursor-pointer transition-colors text-xs flex items-center justify-between relative group ${
+                    className={`h-9 px-3 cursor-pointer transition-colors text-small flex items-center justify-between relative group ${
                       isSelected
                         ? "bg-app-subtle font-medium"
                         : "bg-transparent hover:bg-app-subtle"
@@ -390,7 +390,7 @@ export const RunList: React.FC = () => {
                         (run.reused_phase_count ?? 0) > 0
                       )}
                       <span
-                        className={`truncate text-[11px] font-sans min-w-0 ${
+                        className={`truncate min-w-0 ${
                           isSelected
                             ? "font-semibold text-app-heading"
                             : "text-app-muted"
@@ -399,15 +399,15 @@ export const RunList: React.FC = () => {
                       >
                         {docName}
                       </span>
-                      <span className="text-[10px] font-mono text-app-muted shrink-0 select-all">
+                      <span className="text-fine font-mono text-app-muted shrink-0 select-all">
                         #{shortHash}
                       </span>
                     </div>
 
                     {/* Right: Tabular Artifacts + Duration */}
-                    <div className="flex items-center gap-2 shrink-0 font-mono text-[10px] tabular-nums text-app-muted">
+                    <div className="flex items-center gap-2 shrink-0 text-fine u-num text-app-muted">
                       <span>{run.artifact_count.toLocaleString()} art</span>
-                      <span className="w-10 text-right">
+                      <span className="min-w-10 text-right whitespace-nowrap">
                         {durStr || (run.status === "running" ? "live" : "—")}
                       </span>
 
@@ -436,7 +436,7 @@ export const RunList: React.FC = () => {
       {/* ─────────────────────────────────────────────────────────────────── */}
       {/* Bottom Footer: Legal, Credits & Licensing                          */}
       {/* ─────────────────────────────────────────────────────────────────── */}
-      <div className="px-3 py-1.5 border-t border-app-border bg-app-surface flex items-center justify-between text-[10px] font-mono text-app-muted select-none shrink-0">
+      <div className="px-3 py-1.5 border-t border-app-border bg-app-surface flex items-center justify-between text-fine text-app-muted select-none shrink-0">
         <button
           type="button"
           onClick={() => setIsAboutOpen(true)}
@@ -444,7 +444,7 @@ export const RunList: React.FC = () => {
           title="About Episteme, framework citations & licensing"
         >
           <Scale className="w-3 h-3" />
-          <span>Episteme {APP_CONFIG.version}</span>
+          <span>Episteme <span className="font-mono">{APP_CONFIG.version}</span></span>
         </button>
         <button
           type="button"

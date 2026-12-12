@@ -96,14 +96,14 @@ export const AppShell: React.FC<AppShellProps> = ({
   return (
     <div className="flex flex-col h-screen w-screen bg-app-bg text-app-text">
       {/* Global Header: Fixed 48px height, 1px bottom border coordinate axis */}
-      <header className="h-12 px-4 border-b border-app-border bg-app-surface select-none flex items-center justify-between shrink-0 z-30 whitespace-nowrap relative shadow-none font-sans text-[13px]">
+      <header className="h-12 px-4 border-b border-app-border bg-app-surface select-none flex items-center justify-between shrink-0 z-30 whitespace-nowrap relative shadow-none font-sans text-body">
         {/* Left Zone: Origin & Navigation Path */}
         <div className="flex items-center h-full shrink-0 min-w-0">
           <AppLogo />
 
           {/* Primary Navigation: Borderless Naked Text Labels with left spacing */}
           <nav
-            className="flex items-center gap-5 text-xs ml-8"
+            className="flex items-center gap-5 ml-8"
             aria-label="Workspace Navigation"
           >
                         {NAV_TABS.map((tab) => {
@@ -113,7 +113,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                                     key={tab.id}
                                     type="button"
                                     onClick={() => setActiveTab(tab.id)}
-                                    className={`py-1 text-xs font-sans transition-colors cursor-pointer inline-flex items-center gap-1.5 border-0 bg-transparent outline-none leading-none ${
+                                    className={`py-1 text-small transition-colors cursor-pointer inline-flex items-center gap-1.5 border-0 bg-transparent outline-none ${
                                         active
                                             ? "font-[600]"
                                             : "text-app-muted hover:text-app-heading font-[400]"

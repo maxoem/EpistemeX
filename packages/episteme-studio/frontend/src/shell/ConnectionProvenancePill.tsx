@@ -108,7 +108,7 @@ export const ConnectionProvenancePill: React.FC<ConnectionProvenancePillProps> =
         ref={triggerRef}
         type="button"
         onClick={() => setIsOpen(!isOpen)}
-        className={`app-control h-7 px-2 inline-flex items-center gap-2 rounded-control border border-transparent hover:border-app-border hover:bg-app-subtle/50 font-sans text-xs transition-colors cursor-pointer select-none shrink-0 ${
+        className={`app-control h-7 px-2 inline-flex items-center gap-2 rounded-control border border-transparent hover:border-app-border hover:bg-app-subtle/50 text-small transition-colors cursor-pointer select-none shrink-0 ${
           isOpen
             ? "bg-app-subtle border-app-border text-app-heading font-medium"
             : "text-app-muted hover:text-app-heading font-normal"

@@ -83,7 +83,7 @@ export const LayerRollupView: React.FC<LayerRollupViewProps> = ({
                   )}
                 </span>
                 <span
-                  className="font-mono text-[10px] font-bold px-1.5 py-0.2 rounded"
+                  className="font-mono text-fine font-bold px-1.5 py-0.2 rounded"
                   style={{
                     color: layerMeta.color,
                     backgroundColor: layerMeta.lightBg,
@@ -91,17 +91,17 @@ export const LayerRollupView: React.FC<LayerRollupViewProps> = ({
                 >
                   {layerId}
                 </span>
-                <span className="text-[11px] font-semibold text-app-heading tracking-tight">
+                <span className="text-small font-semibold text-app-heading tracking-tight">
                   {layerMeta.name}
                 </span>
-                <span className="text-[10px] font-mono text-app-muted">
+                <span className="text-fine u-num text-app-muted">
                   ({layerNodes.length} phases)
                 </span>
               </div>
 
-              <div className="flex items-center gap-2 font-mono text-[10px] tabular-nums text-app-muted">
+              <div className="flex items-center gap-2 text-fine u-num text-app-muted">
                 <span>n={totalYield.toLocaleString()}</span>
-                <span className="w-10 text-right">{formatDuration(totalDuration)}</span>
+                <span className="min-w-10 text-right whitespace-nowrap">{formatDuration(totalDuration)}</span>
               </div>
             </div>
 
@@ -123,7 +123,7 @@ export const LayerRollupView: React.FC<LayerRollupViewProps> = ({
                     <div
                       key={node.key}
                       onClick={() => onSelectPhase(node.key)}
-                      className={`h-7 px-4 pl-8 flex items-center justify-between cursor-pointer transition-colors text-xs ${
+                      className={`h-7 px-4 pl-8 flex items-center justify-between cursor-pointer transition-colors text-small ${
                         isSelected
                           ? "bg-app-subtle text-app-heading font-semibold border-l-2 border-l-blue-600"
                           : "hover:bg-app-subtle/30 text-app-muted border-l-2 border-l-transparent"
@@ -134,14 +134,14 @@ export const LayerRollupView: React.FC<LayerRollupViewProps> = ({
                           className="w-1.5 h-1.5 rounded-full shrink-0"
                           style={{ backgroundColor: layerMeta.color }}
                         />
-                        <span className="truncate min-w-0 text-[11px]" title={node.phaseName}>
+                        <span className="truncate min-w-0" title={node.phaseName}>
                           {getShortStageLabel(node.phaseName, node.ordinal)}
                         </span>
                       </div>
 
-                      <div className="flex items-center gap-2 font-mono text-[10px] tabular-nums text-app-muted">
+                      <div className="flex items-center gap-2 text-fine u-num text-app-muted">
                         <span>n={yieldCount.toLocaleString()}</span>
-                        <span className="w-10 text-right">{formatDuration(duration)}</span>
+                        <span className="min-w-10 text-right whitespace-nowrap">{formatDuration(duration)}</span>
                       </div>
                     </div>
                   );

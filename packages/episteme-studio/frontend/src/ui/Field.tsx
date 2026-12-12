@@ -27,9 +27,9 @@ export function Field({label, description, className, labelClassName, children}:
   return (
     <div className={className}>
       <div className={labelClassName}>
-        <label htmlFor={id} className="block text-xs font-medium text-app-heading">{label}</label>
+        <label htmlFor={id} className="block text-small font-medium text-app-heading">{label}</label>
         {description && (
-          <span id={descriptionId} className="block text-[10px] text-app-muted">{description}</span>
+          <span id={descriptionId} className="block text-fine text-app-muted">{description}</span>
         )}
       </div>
       {children({id, "aria-describedby": descriptionId})}

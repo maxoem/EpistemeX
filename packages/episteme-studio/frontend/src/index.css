@@ -1,5 +1,5 @@
-@import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&display=swap');
 @import "tailwindcss";
+@import "@fontsource-variable/geist";
 @import "@fontsource/inter/400.css";
 @import "@fontsource/inter/500.css";
 @import "@fontsource/inter/600.css";
@@ -8,6 +8,9 @@
 @import "@fontsource/jetbrains-mono/500.css";
 
 @custom-variant dark (&:where(.dark, .dark *));
+
+/* Include the page-heading role in the compiled scale alongside the shell roles. */
+@source inline("text-display");
 
 :root {
   color-scheme: dark;
@@ -49,9 +52,24 @@
 }
 
 @theme {
-  --font-display: "Manrope", -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-display: var(--font-sans);
+  --font-sans: "Geist Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  --text-fine: 0.6875rem;
+  --text-fine--line-height: 0.875rem;
+  --text-small: 0.75rem;
+  --text-small--line-height: 1rem;
+  --text-body: 0.8125rem;
+  --text-body--line-height: 1.125rem;
+  --text-title: 1rem;
+  --text-title--line-height: 1.5rem;
+  --text-display: 1.5rem;
+  --text-display--line-height: 2rem;
+}
+
+@utility u-num {
+  font-variant-numeric: tabular-nums;
 }
 
 @theme inline {
@@ -74,7 +92,6 @@
   --radius-panel: calc(var(--radius) * 1.4);
 }
 
-/* Global font defaults: apply the app's Inter (font-sans) everywhere it is not overridden. */
 @layer base {
   :root, body {
     font-family: var(--font-sans);
@@ -91,7 +108,7 @@
   }
 
   .app-button {
-    @apply inline-flex items-center justify-center gap-1.5 rounded-control border border-transparent px-2.5 py-1 text-xs font-medium;
+    @apply inline-flex items-center justify-center gap-1.5 rounded-control border border-transparent px-2.5 py-1 text-small font-medium;
     cursor: pointer;
     color: var(--e-text);
   }

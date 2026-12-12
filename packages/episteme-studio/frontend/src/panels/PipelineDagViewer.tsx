@@ -274,14 +274,14 @@ export const PipelineDagViewer: React.FC<PipelineDagViewerProps> = ({
         <div className="h-8 px-2.5 border-b border-app-border flex items-center justify-between shrink-0 bg-app-bg">
           <div className="flex items-center gap-1.5">
             <GitBranch className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-            <span className="text-[11px] font-semibold tracking-tight text-app-heading font-sans">
+            <span className="text-small font-semibold tracking-tight text-app-heading font-sans">
               Topology
             </span>
           </div>
 
           <div className="flex items-center gap-1.5">
             {/* View Mode Toggle: Topological vs Layer Rollup */}
-            <div className="inline-flex p-0.5 rounded bg-app-subtle border border-app-border text-[9px] font-mono">
+            <div className="inline-flex p-0.5 rounded bg-app-subtle border border-app-border text-fine">
               <button
                 type="button"
                 onClick={() => setViewPerspective("topological")}
@@ -319,7 +319,7 @@ export const PipelineDagViewer: React.FC<PipelineDagViewerProps> = ({
                     onSelectPhase(livePhaseKey);
                   }
                 }}
-                className={`text-[9px] font-mono px-1.5 py-0.5 rounded border transition-colors flex items-center gap-1 cursor-pointer ${
+                className={`text-fine px-1.5 py-0.5 rounded border transition-colors flex items-center gap-1 cursor-pointer ${
                   autoFollow
                     ? "bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 border-blue-200 dark:border-blue-800"
                     : "bg-app-subtle text-app-muted border-app-border"
@@ -340,7 +340,7 @@ export const PipelineDagViewer: React.FC<PipelineDagViewerProps> = ({
           <button
             type="button"
             onClick={() => onSelectPhase(null)}
-            className={`h-7 px-2.5 flex items-center justify-between text-[11px] font-sans border-b border-app-border transition-colors cursor-pointer shrink-0 ${
+            className={`h-7 px-2.5 flex items-center justify-between text-small font-sans border-b border-app-border transition-colors cursor-pointer shrink-0 ${
               isOverviewSelected
                 ? "bg-app-subtle text-app-heading font-semibold border-l-2 border-l-blue-600"
                 : "bg-app-bg hover:bg-app-subtle/50 text-app-muted border-l-2 border-l-transparent"
@@ -350,13 +350,13 @@ export const PipelineDagViewer: React.FC<PipelineDagViewerProps> = ({
               <Layers className={`w-3.5 h-3.5 ${isOverviewSelected ? "text-blue-600 dark:text-blue-400" : "text-app-muted"}`} />
               <span>Cumulative Overview</span>
             </div>
-            <span className="text-[9px] font-mono text-app-muted">L1–L4</span>
+            <span className="text-fine text-app-muted">L1–L4</span>
           </button>
 
           <button
             type="button"
             onClick={() => onSelectPhase("generations")}
-            className={`h-7 px-2.5 flex items-center justify-between text-[11px] font-sans border-b border-app-border transition-colors cursor-pointer shrink-0 ${
+            className={`h-7 px-2.5 flex items-center justify-between text-small font-sans border-b border-app-border transition-colors cursor-pointer shrink-0 ${
               selectedPhaseKey === "generations"
                 ? "bg-app-subtle text-app-heading font-semibold border-l-2 border-l-blue-600"
                 : "bg-app-bg hover:bg-app-subtle/50 text-app-muted border-l-2 border-l-transparent"
@@ -366,7 +366,7 @@ export const PipelineDagViewer: React.FC<PipelineDagViewerProps> = ({
               <Coins className={`w-3.5 h-3.5 ${selectedPhaseKey === "generations" ? "text-blue-600 dark:text-blue-400" : "text-app-muted"}`} />
               <span>Generation & Costs</span>
             </div>
-            <span className="text-[9px] font-mono text-app-muted">Tokens</span>
+            <span className="text-fine text-app-muted">Tokens</span>
           </button>
         </div>
       )}
@@ -457,14 +457,14 @@ export const PipelineDagViewer: React.FC<PipelineDagViewerProps> = ({
       )}
 
       {/* Epistemic Status / Lineage Bar */}
-      <div className="h-6 px-2.5 bg-app-bg border-t border-app-border text-[9px] shrink-0 font-mono flex items-center justify-between text-app-muted">
+      <div className="h-6 px-2.5 bg-app-bg border-t border-app-border text-fine shrink-0 flex items-center justify-between text-app-muted">
         {activeNode ? (
           <div className="flex items-center justify-between w-full">
-            <span className="truncate">
+            <span className="truncate font-mono">
               IN: {activeNode.parents.length > 0 ? activeNode.parents.join(",") : "—"}
             </span>
             <ArrowRight className="w-2.5 h-2.5 opacity-40 mx-1 shrink-0" />
-            <span className="truncate">
+            <span className="truncate font-mono">
               OUT: {activeNode.children.length > 0 ? activeNode.children.join(",") : "—"}
             </span>
           </div>

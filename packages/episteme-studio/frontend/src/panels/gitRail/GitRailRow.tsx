@@ -85,7 +85,7 @@ export const GitRailRow: React.FC<GitRailRowProps> = ({
   ) : isExecuted ? (
     durationStr
   ) : (
-    <span className="text-app-muted/50 text-[10px] font-mono">
+    <span className="text-app-muted/50">
       —
     </span>
   );
@@ -94,7 +94,7 @@ export const GitRailRow: React.FC<GitRailRowProps> = ({
     <div
       ref={nodeRef}
       onClick={() => onSelect(node.key)}
-      className={`group relative h-8 px-2 flex items-center justify-between border-b border-app-border/80 cursor-pointer transition-colors select-none text-xs ${
+      className={`group relative h-8 px-2 flex items-center justify-between border-b border-app-border/80 cursor-pointer transition-colors select-none text-small ${
         isDimmed ? "opacity-70 hover:opacity-100" : "opacity-100"
       } ${
         isSelected
@@ -119,14 +119,14 @@ export const GitRailRow: React.FC<GitRailRowProps> = ({
       <div className="flex items-center gap-1.5 min-w-0 flex-1 pr-2">
         {/* Ontological Micro Prefix: neutral slate muted monospace micro-badge */}
         <span
-          className="font-mono text-[9px] font-medium px-1 py-0.2 rounded shrink-0 tracking-tight text-app-muted bg-app-subtle border border-app-border"
+          className="font-mono text-fine font-medium px-1 py-0.2 rounded shrink-0 tracking-tight text-app-muted bg-app-subtle border border-app-border"
         >
           {microPrefix}
         </span>
 
         {/* Phase Name: Elevated to medium-contrast zinc-600 when not selected */}
         <span
-          className={`truncate min-w-0 text-[11px] font-sans ${
+          className={`truncate min-w-0 ${
             isSelected
               ? "font-semibold text-app-heading"
               : "font-medium text-app-text"
@@ -138,7 +138,7 @@ export const GitRailRow: React.FC<GitRailRowProps> = ({
         {/* Dual-Process System 1 Triage Badge */}
         {phaseDecision && phaseDecision.total_decisions > 0 && (
           <span
-            className="inline-flex items-center gap-0.5 px-1 py-0.2 rounded text-[9px] font-mono font-medium bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/25 shrink-0"
+            className="inline-flex items-center gap-0.5 px-1 py-0.2 rounded text-fine u-num font-medium bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/25 shrink-0"
             title={`${phaseDecision.fast_exit_count} Fast-Exits, ${phaseDecision.llm_escalation_count} LLM Escalations (${Math.round((phaseDecision.fast_exit_count / Math.max(phaseDecision.total_decisions, 1)) * 100)}% S1)`}
           >
             <Zap className="w-2 h-2 text-emerald-500" />
@@ -148,7 +148,7 @@ export const GitRailRow: React.FC<GitRailRowProps> = ({
 
         {/* Epistemic Delta / Yield delta in micro-typography strictly reserved for secondary deltas */}
         {node.deltaLabel && (
-          <span className="hidden xl:inline text-[10px] font-mono text-app-muted truncate">
+          <span className="hidden xl:inline text-fine u-num text-app-muted truncate">
             {node.deltaLabel}
           </span>
         )}
@@ -156,7 +156,7 @@ export const GitRailRow: React.FC<GitRailRowProps> = ({
         {/* Cached Glyph: Stack/Diamond with hover footprint */}
         {node.cacheHit && (
           <span
-            className="inline-flex items-center text-[10px] font-mono text-cyan-700 dark:text-cyan-400 px-1 py-0.2 rounded bg-cyan-500/10 border border-cyan-500/20 shrink-0"
+            className="inline-flex items-center text-fine text-cyan-700 dark:text-cyan-400 px-1 py-0.2 rounded bg-cyan-500/10 border border-cyan-500/20 shrink-0"
             title="Artifact cached from upstream / hydrated run"
           >
             ⟐
@@ -181,18 +181,18 @@ export const GitRailRow: React.FC<GitRailRowProps> = ({
       </div>
 
       {/* Right Column: Tabular Metrics Column (Yield + Duration) in medium-contrast zinc-600 */}
-      <div className="flex items-center gap-2 shrink-0 font-mono text-[11px] tabular-nums text-app-muted font-medium">
+      <div className="flex items-center gap-2 shrink-0 text-fine u-num text-app-muted font-medium">
         {node.confidencePct !== undefined && (
-          <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-semibold hidden 2xl:inline">
+          <span className="text-emerald-600 dark:text-emerald-400 font-semibold hidden 2xl:inline">
             {node.confidencePct.toFixed(1)}%
           </span>
         )}
 
-        <span className="text-[10px] tracking-tight">
+        <span className="tracking-tight">
           n={yieldCount.toLocaleString()}
         </span>
 
-        <span className="w-16 text-right text-app-muted text-[10px]">
+        <span className="w-16 text-right">
           {displayDuration}
         </span>
       </div>

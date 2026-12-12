@@ -24,7 +24,7 @@ export function Dialog({
           <div className="grid min-h-full place-items-center p-4">
             <DialogPrimitive.Content
               aria-modal="true"
-              className="app-dialog-panel flex max-h-[90vh] w-full max-w-xl flex-col overflow-hidden text-xs shadow-2xl"
+              className="app-dialog-panel flex max-h-[90vh] w-full max-w-xl flex-col overflow-hidden text-small shadow-2xl"
               onCloseAutoFocus={(event) => {
                 const opener = returnFocusRef.current;
                 if (opener?.isConnected) {
@@ -37,10 +37,10 @@ export function Dialog({
                 <div className="flex items-center gap-2">
                   {icon}
                   <div>
-                    <DialogPrimitive.Title className="text-sm font-semibold leading-tight text-app-heading">
+                    <DialogPrimitive.Title className="text-title font-semibold text-app-heading">
                       {title}
                     </DialogPrimitive.Title>
-                    <DialogPrimitive.Description className="text-[10px] text-app-muted">
+                    <DialogPrimitive.Description className="text-fine text-app-muted">
                       {description}
                     </DialogPrimitive.Description>
                   </div>

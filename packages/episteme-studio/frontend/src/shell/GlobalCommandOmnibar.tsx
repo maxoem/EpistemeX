@@ -150,7 +150,7 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
         aria-label="Command Palette"
       >
         <Search className="w-3.5 h-3.5 text-app-heading transition-colors shrink-0" />
-        <span className="font-mono text-[10px] text-app-muted/80 tracking-tight leading-none select-none">
+        <span className="font-mono text-fine text-app-muted/80 tracking-tight select-none">
           ⌘K
         </span>
       </button>
@@ -178,14 +178,14 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
                         ? "Switch active run by document or hash (↑ ↓ to navigate, ↵ to switch)..."
                         : "Type a command, Cypher query, node label, or run ID..."
                     }
-                    className="flex-1 min-w-0 w-full py-3 bg-transparent text-app-heading text-xs placeholder:text-app-muted focus:outline-none font-sans"
+                    className="flex-1 min-w-0 w-full py-3 bg-transparent text-app-heading text-body placeholder:text-app-muted focus:outline-none font-sans"
                     autoFocus
                   />
                   <div className="flex items-center gap-1 shrink-0">
                     <button
                       type="button"
                       onClick={() => setPaletteMode("all")}
-                      className={`px-2 py-0.5 rounded text-[10px] font-mono transition-colors cursor-pointer ${
+                      className={`px-2 py-0.5 rounded text-fine transition-colors cursor-pointer ${
                         paletteMode === "all"
                           ? "bg-app-heading text-app-bg font-semibold"
                           : "text-app-muted hover:text-app-heading bg-app-subtle/50 border border-app-border"
@@ -196,7 +196,7 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
                     <button
                       type="button"
                       onClick={() => setPaletteMode("runs")}
-                      className={`px-2 py-0.5 rounded text-[10px] font-mono transition-colors cursor-pointer ${
+                      className={`px-2 py-0.5 rounded text-fine transition-colors cursor-pointer ${
                         paletteMode === "runs"
                           ? "bg-app-heading text-app-bg font-semibold"
                           : "text-app-muted hover:text-app-heading bg-app-subtle/50 border border-app-border"
@@ -207,7 +207,7 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
                   </div>
                   <kbd
                     onClick={() => setIsOpen(false)}
-                    className="text-[10px] text-app-muted font-mono bg-app-subtle px-1.5 py-0.5 rounded border border-app-border cursor-pointer hover:text-app-heading ml-1 shrink-0"
+                    className="text-fine text-app-muted font-mono bg-app-subtle px-1.5 py-0.5 rounded border border-app-border cursor-pointer hover:text-app-heading ml-1 shrink-0"
                   >
                     ESC
                   </kbd>
@@ -215,7 +215,7 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
 
               {/* Categorical Results & Actions List */}
               <Command.List className="max-h-96 overflow-y-auto p-2 scrollbar-thin">
-                <Command.Empty className="p-6 text-center text-xs text-app-muted">
+                <Command.Empty className="p-6 text-center text-small text-app-muted">
                   No matching results or actions found.
                 </Command.Empty>
 
@@ -223,10 +223,10 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
                 {paletteMode === "runs" && (
                   <Command.Group
                     heading={`Switch Active Pipeline Run (${switcherRuns.length} available)`}
-                    className="text-[10px] font-semibold text-app-muted uppercase tracking-wider px-2 py-1.5 [&_[cmdk-group-heading]]:text-[10px] [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:text-app-muted [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:mb-1.5"
+                    className="px-2 py-1.5 [&_[cmdk-group-heading]]:text-fine [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:text-app-muted [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:mb-1.5"
                   >
                     {/* Linear-style Grid Column Headers */}
-                    <div className="px-3 py-1 text-[10px] font-mono uppercase text-app-muted flex items-center justify-between border-b border-app-border mb-1">
+                    <div className="px-3 py-1 text-fine uppercase text-app-muted flex items-center justify-between border-b border-app-border mb-1">
                       <div className="flex items-center gap-2 flex-1">
                         <span>Target Document / Run</span>
                       </div>
@@ -258,24 +258,24 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
                             }
                             setIsOpen(false);
                           }}
-                          className="flex items-center justify-between px-3 py-2 rounded-md cursor-pointer text-xs text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-app-hover data-[selected=true]:text-app-heading transition-colors"
+                          className="flex items-center justify-between px-3 py-2 rounded-md cursor-pointer text-small text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-app-hover data-[selected=true]:text-app-heading transition-colors"
                         >
                           <div className="flex items-center gap-2.5 min-w-0 flex-1">
                             {getStatusPip(r.status)}
-                            <span className="font-medium text-[12px] truncate max-w-[240px] text-app-heading">
+                            <span className="font-medium truncate max-w-[240px] text-app-heading">
                               {docName}
                             </span>
-                            <span className="font-mono text-[11px] text-app-muted shrink-0">
+                            <span className="font-mono text-fine text-app-muted shrink-0">
                               #{r.run_id.slice(0, 8)}
                             </span>
                             {isSelected && (
-                              <span className="px-1.5 py-0.2 rounded text-[9px] font-mono bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20 shrink-0">
+                              <span className="px-1.5 py-0.2 rounded text-fine bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20 shrink-0">
                                 active
                               </span>
                             )}
                           </div>
 
-                          <div className="flex items-center gap-4 font-mono text-[11px] tabular-nums shrink-0 text-right">
+                          <div className="flex items-center gap-4 text-fine u-num shrink-0 text-right">
                             <span className="w-16 text-app-muted">
                               {r.artifact_count.toLocaleString()} art
                             </span>
@@ -291,7 +291,7 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
                             </span>
                             <div className="w-20 flex justify-center">
                               <span
-                                className={`px-1.5 py-0.5 rounded text-[10px] uppercase font-semibold border ${
+                                className={`px-1.5 py-0.5 rounded text-fine uppercase font-semibold border ${
                                   r.status === "completed"
                                     ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30"
                                     : r.status === "running"
@@ -318,7 +318,7 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
                 {/* Categorical Header: System Actions */}
                 <Command.Group
                   heading="Actions & Workflows"
-                  className="text-[10px] font-semibold text-app-muted uppercase tracking-wider px-2 py-1.5 [&_[cmdk-group-heading]]:text-[10px] [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:text-app-muted [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:mb-1.5"
+                  className="px-2 py-1.5 [&_[cmdk-group-heading]]:text-fine [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:text-app-muted [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:mb-1.5"
                 >
                   <Command.Item
                     value="Launch Staged Pipeline Run New Run Execution"
@@ -329,13 +329,13 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
                       }
                       window.dispatchEvent(new CustomEvent("glp-launch-run"));
                     }}
-                    className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-xs text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-app-hover data-[selected=true]:text-app-heading transition-colors"
+                    className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-small text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-app-hover data-[selected=true]:text-app-heading transition-colors"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
                       <Play className="w-3.5 h-3.5 text-blue-500 shrink-0" />
                       <span className="font-medium truncate">Run Pipeline / Launch Execution</span>
                     </div>
-                    <span className="text-[10px] font-mono text-app-muted shrink-0">
+                    <span className="text-fine text-app-muted shrink-0">
                       Action
                     </span>
                   </Command.Item>
@@ -348,13 +348,13 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
                         new CustomEvent("glp-export-graph", { detail: { format: "graphml" } })
                       );
                     }}
-                    className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-xs text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-app-hover data-[selected=true]:text-app-heading transition-colors"
+                    className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-small text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-app-hover data-[selected=true]:text-app-heading transition-colors"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
                       <FileCode className="w-3.5 h-3.5 text-purple-400 shrink-0" />
                       <span className="font-medium truncate">Export Graph ML (.graphml)</span>
                     </div>
-                    <span className="text-[10px] font-mono text-app-muted shrink-0">
+                    <span className="text-fine text-app-muted shrink-0">
                       Gephi/yEd
                     </span>
                   </Command.Item>
@@ -367,13 +367,13 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
                         new CustomEvent("glp-export-graph", { detail: { format: "gexf" } })
                       );
                     }}
-                    className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-xs text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-app-hover data-[selected=true]:text-app-heading transition-colors"
+                    className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-small text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-app-hover data-[selected=true]:text-app-heading transition-colors"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
                       <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                       <span className="font-medium truncate">Export Graph GEXF (.gexf)</span>
                     </div>
-                    <span className="text-[10px] font-mono text-app-muted shrink-0">
+                    <span className="text-fine text-app-muted shrink-0">
                       NetworkX
                     </span>
                   </Command.Item>
@@ -386,13 +386,13 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
                         new CustomEvent("glp-export-graph", { detail: { format: "json" } })
                       );
                     }}
-                    className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-xs text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-app-hover data-[selected=true]:text-app-heading transition-colors"
+                    className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-small text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-app-hover data-[selected=true]:text-app-heading transition-colors"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
                       <Download className="w-3.5 h-3.5 text-app-muted shrink-0" />
                       <span className="font-medium truncate">Export Raw Node/Edge JSON</span>
                     </div>
-                    <span className="text-[10px] font-mono text-app-muted shrink-0">
+                    <span className="text-fine text-app-muted shrink-0">
                       Native
                     </span>
                   </Command.Item>
@@ -405,13 +405,13 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
                         new CustomEvent("glp-export-graph", { detail: { format: "png" } })
                       );
                     }}
-                    className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-xs text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-app-hover data-[selected=true]:text-app-heading transition-colors"
+                    className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-small text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-app-hover data-[selected=true]:text-app-heading transition-colors"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
                       <Image className="w-3.5 h-3.5 text-amber-400 shrink-0" />
                       <span className="font-medium truncate">Export High-Res PNG Render</span>
                     </div>
-                    <span className="text-[10px] font-mono text-app-muted shrink-0">
+                    <span className="text-fine text-app-muted shrink-0">
                       Raster
                     </span>
                   </Command.Item>
@@ -424,13 +424,13 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
                         new CustomEvent("glp-export-graph", { detail: { format: "svg" } })
                       );
                     }}
-                    className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-xs text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-app-hover data-[selected=true]:text-app-heading transition-colors"
+                    className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-small text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-app-hover data-[selected=true]:text-app-heading transition-colors"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
                       <Image className="w-3.5 h-3.5 text-pink-400 shrink-0" />
                       <span className="font-medium truncate">Export Vector SVG Render</span>
                     </div>
-                    <span className="text-[10px] font-mono text-app-muted shrink-0">
+                    <span className="text-fine text-app-muted shrink-0">
                       Vector
                     </span>
                   </Command.Item>
@@ -447,7 +447,7 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
                         setActiveDataSource(isUsingNeo4j ? "artifacts" : "neo4j");
                       }
                     }}
-                    className={`flex items-center justify-between px-2.5 py-2 rounded-md text-xs text-app-text transition-colors ${
+                    className={`flex items-center justify-between px-2.5 py-2 rounded-md text-small text-app-text transition-colors ${
                       selectedRunDetail?.status === "running"
                         ? "opacity-50 cursor-not-allowed"
                         : "cursor-pointer hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-app-hover data-[selected=true]:text-app-heading"
@@ -461,7 +461,7 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
                           : `Switch Data Source: ${isUsingNeo4j ? "Artifact Store" : "Neo4j Live"}`}
                       </span>
                     </div>
-                    <span className="text-[10px] font-mono text-app-muted shrink-0">
+                    <span className="text-fine text-app-muted shrink-0">
                       Storage
                     </span>
                   </Command.Item>
@@ -472,13 +472,13 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
                       setIsOpen(false);
                       openProjectSettings();
                     }}
-                    className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-xs text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-app-hover data-[selected=true]:text-app-heading transition-colors"
+                    className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-small text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-app-hover data-[selected=true]:text-app-heading transition-colors"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
                       <Activity className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                       <span className="font-medium truncate">Project Infrastructure & Telemetry Settings</span>
                     </div>
-                    <span className="text-[10px] font-mono text-app-muted shrink-0">
+                    <span className="text-fine text-app-muted shrink-0">
                       Settings
                     </span>
                   </Command.Item>
@@ -489,13 +489,13 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
                       setIsOpen(false);
                       onOpenSettings(triggerRef.current);
                     }}
-                    className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-xs text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-app-hover data-[selected=true]:text-app-heading transition-colors"
+                    className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-small text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-app-hover data-[selected=true]:text-app-heading transition-colors"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
                       <Settings className="w-3.5 h-3.5 text-app-muted shrink-0" />
                       <span className="font-medium truncate">Studio Preferences & Visual Physics</span>
                     </div>
-                    <span className="text-[10px] font-mono text-app-muted shrink-0">
+                    <span className="text-fine font-mono text-app-muted shrink-0">
                       ⌘,
                     </span>
                   </Command.Item>
@@ -506,13 +506,13 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
                       setIsOpen(false);
                       onOpenCreds();
                     }}
-                    className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-xs text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-app-hover data-[selected=true]:text-app-heading transition-colors"
+                    className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-small text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-app-hover data-[selected=true]:text-app-heading transition-colors"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
                       <Database className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
                       <span className="font-medium truncate">Configure Neo4j Connection & Credentials</span>
                     </div>
-                    <span className="text-[10px] font-mono text-app-muted shrink-0">
+                    <span className="text-fine text-app-muted shrink-0">
                       Auth
                     </span>
                   </Command.Item>
@@ -521,7 +521,7 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
                 {/* Categorical Header: Navigation Modules */}
                 <Command.Group
                   heading="Workspace Navigation"
-                  className="text-[10px] font-semibold text-app-muted uppercase tracking-wider px-2 py-1.5 mt-2 [&_[cmdk-group-heading]]:text-[10px] [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:text-app-muted [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:mb-1.5"
+                  className="px-2 py-1.5 mt-2 [&_[cmdk-group-heading]]:text-fine [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:text-app-muted [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:mb-1.5"
                 >
                   <Command.Item
                     value="Go to Explorer Graph Network Visualization"
@@ -529,13 +529,13 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
                       setActiveTab("graph");
                       setIsOpen(false);
                     }}
-                    className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-xs text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-app-hover data-[selected=true]:text-app-heading transition-colors"
+                    className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-small text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-app-hover data-[selected=true]:text-app-heading transition-colors"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
                       <Network className="w-3.5 h-3.5 text-blue-500 shrink-0" />
                       <span className="font-medium truncate">Explorer</span>
                     </div>
-                    <span className="text-[10px] font-mono text-app-muted shrink-0">
+                    <span className="text-fine text-app-muted shrink-0">
                       Navigate
                     </span>
                   </Command.Item>
@@ -546,13 +546,13 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
                       setActiveTab("runs");
                       setIsOpen(false);
                     }}
-                    className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-xs text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-app-hover data-[selected=true]:text-app-heading transition-colors"
+                    className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-small text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-app-hover data-[selected=true]:text-app-heading transition-colors"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
                       <Layers className="w-3.5 h-3.5 text-purple-400 shrink-0" />
                       <span className="font-medium truncate">Corpus & Runs</span>
                     </div>
-                    <span className="text-[10px] font-mono text-app-muted shrink-0">
+                    <span className="text-fine text-app-muted shrink-0">
                       Navigate
                     </span>
                   </Command.Item>
@@ -563,13 +563,13 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
                       setActiveTab("cypher");
                       setIsOpen(false);
                     }}
-                    className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-xs text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-app-hover data-[selected=true]:text-app-heading transition-colors"
+                    className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-small text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-app-hover data-[selected=true]:text-app-heading transition-colors"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
                       <Database className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
                       <span className="font-medium truncate">Cypher Console</span>
                     </div>
-                    <span className="text-[10px] font-mono text-app-muted shrink-0">
+                    <span className="text-fine text-app-muted shrink-0">
                       Navigate
                     </span>
                   </Command.Item>
@@ -580,13 +580,13 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
                       setActiveTab("config");
                       setIsOpen(false);
                     }}
-                    className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-xs text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-app-hover data-[selected=true]:text-app-heading transition-colors"
+                    className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-small text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-app-hover data-[selected=true]:text-app-heading transition-colors"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
                       <BringToFront className="w-3.5 h-3.5 text-red-400 shrink-0" />
                       <span className="font-medium truncate">PerceptLab</span>
                     </div>
-                    <span className="text-[10px] font-mono text-app-muted shrink-0">
+                    <span className="text-fine text-app-muted shrink-0">
                       Navigate
                     </span>
                   </Command.Item>
@@ -597,13 +597,13 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
                       setActiveTab("engine");
                       setIsOpen(false);
                     }}
-                    className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-xs text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-app-hover data-[selected=true]:text-app-heading transition-colors"
+                    className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-small text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-app-hover data-[selected=true]:text-app-heading transition-colors"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
                       <Cpu className="w-3.5 h-3.5 text-blue-400 shrink-0" />
                       <span className="font-medium truncate">Engine Settings</span>
                     </div>
-                    <span className="text-[10px] font-mono text-app-muted shrink-0">
+                    <span className="text-fine text-app-muted shrink-0">
                       Navigate
                     </span>
                   </Command.Item>
@@ -614,13 +614,13 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
                       setActiveTab("evaluation");
                       setIsOpen(false);
                     }}
-                    className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-xs text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-app-hover data-[selected=true]:text-app-heading transition-colors"
+                    className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-small text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-app-hover data-[selected=true]:text-app-heading transition-colors"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
                       <Activity className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                       <span className="font-medium truncate">Evaluation Workbench</span>
                     </div>
-                    <span className="text-[10px] font-mono text-app-muted shrink-0">
+                    <span className="text-fine text-app-muted shrink-0">
                       Navigate
                     </span>
                   </Command.Item>
@@ -630,7 +630,7 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
                 {recentRuns.length > 0 && (
                   <Command.Group
                     heading="Pipeline Runs"
-                    className="text-[10px] font-semibold text-app-muted uppercase tracking-wider px-2 py-1.5 mt-2 [&_[cmdk-group-heading]]:text-[10px] [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:text-app-muted [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:mb-1.5"
+                    className="px-2 py-1.5 mt-2 [&_[cmdk-group-heading]]:text-fine [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:text-app-muted [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:mb-1.5"
                   >
                     {recentRuns.map((r: RunSummary) => {
                       const docName = r.primary_input
@@ -651,18 +651,18 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
                             }
                             setIsOpen(false);
                           }}
-                          className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-xs text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-app-hover data-[selected=true]:text-app-heading transition-colors"
+                          className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-small text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-app-hover data-[selected=true]:text-app-heading transition-colors"
                         >
                           <div className="flex items-center gap-2 min-w-0 flex-1">
                             {getStatusPip(r.status)}
-                            <span className="font-mono text-[11px] text-app-muted shrink-0">
+                            <span className="font-mono text-fine text-app-muted shrink-0">
                               #{r.run_id.slice(0, 8)}
                             </span>
                             <span className="font-medium truncate max-w-[200px] text-app-heading">
                               {docName}
                             </span>
                           </div>
-                          <div className="flex items-center gap-3 font-mono text-[10px] tabular-nums shrink-0">
+                          <div className="flex items-center gap-3 text-fine u-num shrink-0">
                             <span className="text-app-muted">
                               {r.artifact_count.toLocaleString()} art
                             </span>
@@ -692,7 +692,7 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
                 {l3Nodes.length > 0 && (
                   <Command.Group
                     heading="TheoryNet & Arguments (L3)"
-                    className="text-[10px] font-semibold text-app-muted uppercase tracking-wider px-2 py-1.5 mt-2 [&_[cmdk-group-heading]]:text-[10px] [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:text-app-muted [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:mb-1.5"
+                    className="px-2 py-1.5 mt-2 [&_[cmdk-group-heading]]:text-fine [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:text-app-muted [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:mb-1.5"
                   >
                     {l3Nodes.slice(0, 20).map((node) => (
                       <Command.Item
@@ -702,18 +702,18 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
                           onSelectNode(node);
                           setIsOpen(false);
                         }}
-                        className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-xs text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-app-hover data-[selected=true]:text-app-heading transition-colors"
+                        className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-small text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-app-hover data-[selected=true]:text-app-heading transition-colors"
                       >
                         <div className="flex items-center gap-2 min-w-0">
                           <Circle className="w-2.5 h-2.5 fill-emerald-400 text-emerald-400 shrink-0" />
                           <span className="font-medium truncate">
                             {node.label || node.id}
                           </span>
-                          <span className="text-[10px] font-mono text-app-muted bg-app-bg px-1 py-0.2 rounded border border-app-border shrink-0">
+                          <span className="text-fine font-mono text-app-muted bg-app-bg px-1 py-0.2 rounded border border-app-border shrink-0">
                             {node.type}
                           </span>
                         </div>
-                        <div className="flex items-center gap-1 text-[11px] text-app-muted font-mono shrink-0">
+                        <div className="flex items-center gap-1 text-fine text-app-muted font-mono shrink-0">
                           <span className="truncate max-w-[120px]">{node.id}</span>
                           <ArrowRight className="w-3 h-3 text-app-muted" />
                         </div>
@@ -726,7 +726,7 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
                 {l2Nodes.length > 0 && (
                   <Command.Group
                     heading="Entities & Concepts (L2)"
-                    className="text-[10px] font-semibold text-app-muted uppercase tracking-wider px-2 py-1.5 mt-2 [&_[cmdk-group-heading]]:text-[10px] [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:text-app-muted [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:mb-1.5"
+                    className="px-2 py-1.5 mt-2 [&_[cmdk-group-heading]]:text-fine [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:text-app-muted [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:mb-1.5"
                   >
                     {l2Nodes.slice(0, 20).map((node) => (
                       <Command.Item
@@ -736,18 +736,18 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
                           onSelectNode(node);
                           setIsOpen(false);
                         }}
-                        className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-xs text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-app-hover data-[selected=true]:text-app-heading transition-colors"
+                        className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-small text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-app-hover data-[selected=true]:text-app-heading transition-colors"
                       >
                         <div className="flex items-center gap-2 min-w-0">
                           <Circle className="w-2.5 h-2.5 fill-purple-400 text-purple-400 shrink-0" />
                           <span className="font-medium truncate">
                             {node.label || node.id}
                           </span>
-                          <span className="text-[10px] font-mono text-app-muted bg-app-bg px-1 py-0.2 rounded border border-app-border shrink-0">
+                          <span className="text-fine font-mono text-app-muted bg-app-bg px-1 py-0.2 rounded border border-app-border shrink-0">
                             {node.type}
                           </span>
                         </div>
-                        <div className="flex items-center gap-1 text-[11px] text-app-muted font-mono shrink-0">
+                        <div className="flex items-center gap-1 text-fine text-app-muted font-mono shrink-0">
                           <span className="truncate max-w-[120px]">{node.id}</span>
                           <ArrowRight className="w-3 h-3 text-app-muted" />
                         </div>
@@ -760,7 +760,7 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
                 {l1Nodes.length > 0 && (
                   <Command.Group
                     heading="Evidence Chunks (L1)"
-                    className="text-[10px] font-semibold text-app-muted uppercase tracking-wider px-2 py-1.5 mt-2 [&_[cmdk-group-heading]]:text-[10px] [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:text-app-muted [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:mb-1.5"
+                    className="px-2 py-1.5 mt-2 [&_[cmdk-group-heading]]:text-fine [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:text-app-muted [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:mb-1.5"
                   >
                     {l1Nodes.slice(0, 20).map((node) => (
                       <Command.Item
@@ -770,7 +770,7 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
                           onSelectNode(node);
                           setIsOpen(false);
                         }}
-                        className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-xs text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-app-hover data-[selected=true]:text-app-heading transition-colors"
+                        className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-small text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-app-hover data-[selected=true]:text-app-heading transition-colors"
                       >
                         <div className="flex items-center gap-2 min-w-0">
                           <Circle className="w-2.5 h-2.5 fill-blue-400 text-blue-400 shrink-0" />
@@ -778,7 +778,7 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
                             {node.label || node.id}
                           </span>
                         </div>
-                        <div className="flex items-center gap-1 text-[11px] text-app-muted font-mono shrink-0">
+                        <div className="flex items-center gap-1 text-fine text-app-muted font-mono shrink-0">
                           <span className="truncate max-w-[120px]">{node.id}</span>
                           <ArrowRight className="w-3 h-3 text-app-muted" />
                         </div>
@@ -791,7 +791,7 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
               </Command.List>
 
               {/* Palette Footer */}
-              <div className="flex items-center justify-between px-3.5 py-2.5 border-t border-app-border bg-app-bg text-[10px] text-app-muted font-mono">
+              <div className="flex items-center justify-between px-3.5 py-2.5 border-t border-app-border bg-app-bg text-fine text-app-muted">
                 <span className="flex items-center gap-2">
                   <span>Navigate: ↑ ↓</span>
                   <span>·</span>
@@ -799,7 +799,7 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
                   <span>·</span>
                   <span>Close: Esc</span>
                 </span>
-                <span className="flex items-center gap-2">
+                <span className="flex items-center gap-2 u-num">
                   <span>{runs.length} runs</span>
                   <span>·</span>
                   <span>{nodes.length} nodes</span>

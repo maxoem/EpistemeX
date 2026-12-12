@@ -103,16 +103,16 @@ export const StudioSettingsModal: React.FC<StudioSettingsModalProps> = ({
         </div>
 
         {/* Modal Body */}
-        <div className="flex-1 overflow-y-auto p-5 space-y-5 text-xs select-text">
+        <div className="flex-1 overflow-y-auto p-5 space-y-5 text-small select-text">
           {activeTab === "general" ? (
             <>
               {/* Section: Appearance / Theme */}
               <div className="space-y-2">
                 <div className="pb-1 border-b border-app-border flex items-center justify-between">
-                  <span className="text-xs font-semibold text-app-heading">
+                  <span className="text-body font-semibold text-app-heading">
                     Appearance & Theme
                   </span>
-                  <span className="font-mono text-[10px] text-app-muted">
+                  <span className="text-fine text-app-muted">
                     Active: {theme}
                   </span>
                 </div>
@@ -138,17 +138,17 @@ export const StudioSettingsModal: React.FC<StudioSettingsModalProps> = ({
                             {opt.icon}
                           </span>
                           <span>
-                            <span className="font-medium text-app-heading text-xs block">
+                            <span className="font-medium text-app-heading text-small block">
                               {opt.label}
                             </span>
-                            <span className="text-[11px] text-app-muted block">
+                            <span className="text-fine text-app-muted block">
                               {opt.description}
                             </span>
                           </span>
                         </span>
 
                         {isSelected && (
-                          <span aria-hidden="true" className="flex items-center gap-1 text-[11px] font-mono text-app-heading font-medium">
+                          <span aria-hidden="true" className="flex items-center gap-1 text-fine text-app-heading font-medium">
                             <Check className="w-3.5 h-3.5" />
                             <span>Active</span>
                           </span>
@@ -162,7 +162,7 @@ export const StudioSettingsModal: React.FC<StudioSettingsModalProps> = ({
               {/* Section: Subsystems & Capability Status */}
               <div className="space-y-2 pt-2 border-t border-app-border-subtle">
                 <div className="pb-1 border-b border-app-border">
-                  <span className="text-xs font-semibold text-app-heading">
+                  <span className="text-body font-semibold text-app-heading">
                     Connected Subsystems
                   </span>
                 </div>
@@ -173,16 +173,16 @@ export const StudioSettingsModal: React.FC<StudioSettingsModalProps> = ({
                     <div className="flex items-center gap-2.5">
                       <HardDrive className="w-3.5 h-3.5 text-app-muted" />
                       <div>
-                        <span className="font-medium text-app-heading text-xs block">
+                        <span className="font-medium text-app-heading text-small block">
                           Artifacts Store
                         </span>
-                        <span className="text-[10px] text-app-muted font-mono block">
+                        <span className="text-fine text-app-muted block">
                           Local disk cache & parquet storage
                         </span>
                       </div>
                     </div>
                     <span
-                      className={`font-mono text-[10px] font-medium ${
+                      className={`text-fine font-medium ${
                         capabilities?.artifacts
                           ? "text-emerald-600 dark:text-emerald-400"
                           : "text-rose-600 dark:text-rose-400"
@@ -197,16 +197,16 @@ export const StudioSettingsModal: React.FC<StudioSettingsModalProps> = ({
                     <div className="flex items-center gap-2.5">
                       <Database className="w-3.5 h-3.5 text-app-muted" />
                       <div>
-                        <span className="font-medium text-app-heading text-xs block">
+                        <span className="font-medium text-app-heading text-small block">
                           Neo4j Graph Store
                         </span>
-                        <span className="text-[10px] text-app-muted font-mono block">
+                        <span className="text-fine text-app-muted block">
                           Property graph database backend
                         </span>
                       </div>
                     </div>
                     <span
-                      className={`font-mono text-[10px] font-medium ${
+                      className={`text-fine font-medium ${
                         capabilities?.neo4j
                           ? "text-emerald-600 dark:text-emerald-400"
                           : "text-app-muted"
@@ -221,16 +221,16 @@ export const StudioSettingsModal: React.FC<StudioSettingsModalProps> = ({
                     <div className="flex items-center gap-2.5">
                       <Cpu className="w-3.5 h-3.5 text-app-muted" />
                       <div>
-                        <span className="font-medium text-app-heading text-xs block">
+                        <span className="font-medium text-app-heading text-small block">
                           Pipeline Engine
                         </span>
-                        <span className="text-[10px] text-app-muted font-mono block">
+                        <span className="text-fine text-app-muted block">
                           8-phase runner & model router
                         </span>
                       </div>
                     </div>
                     <span
-                      className={`font-mono text-[10px] font-medium ${
+                      className={`text-fine font-medium ${
                         capabilities?.execution !== false
                           ? "text-emerald-600 dark:text-emerald-400"
                           : "text-app-muted"
@@ -247,15 +247,15 @@ export const StudioSettingsModal: React.FC<StudioSettingsModalProps> = ({
                 <div className="pb-1 border-b border-app-border flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <BarChart3 className="w-3.5 h-3.5 text-app-muted" />
-                    <span className="text-xs font-semibold text-app-heading">
+                    <span className="text-body font-semibold text-app-heading">
                       Advanced Visualizations & Progression
                     </span>
                   </div>
-                  <span className="text-[9px] font-mono uppercase px-1.5 py-0.5 rounded-cell bg-app-subtle text-app-muted border border-app-border">
+                  <span className="text-fine uppercase px-1.5 py-0.5 rounded-cell bg-app-subtle text-app-muted border border-app-border">
                     Analytics
                   </span>
                 </div>
-                <p className="text-[11px] text-app-muted leading-relaxed">
+                <p className="text-fine text-app-muted">
                   Enables progression replayer controls for completed stages and configures data point snapshot granularity.
                 </p>
 
@@ -294,9 +294,9 @@ export const StudioSettingsModal: React.FC<StudioSettingsModalProps> = ({
                           step={5}
                           value={confidenceProgressionInterval}
                           onChange={(e) => setConfidenceProgressionInterval(Number(e.target.value))}
-                          className="h-7 w-16 rounded-control border border-app-control-border bg-app-surface px-2 text-right font-mono text-xs text-app-heading"
+                          className="h-7 w-16 rounded-control border border-app-control-border bg-app-surface px-2 text-right text-small u-num text-app-heading"
                         />
-                        <span className="font-mono text-xs text-app-muted">pts</span>
+                        <span className="text-fine text-app-muted">pts</span>
                       </div>
                     )}
                   </Field>
@@ -305,10 +305,10 @@ export const StudioSettingsModal: React.FC<StudioSettingsModalProps> = ({
 
               {/* Section: Workbench Architecture Summary */}
               <div className="py-2 border-l border-app-border pl-3 space-y-1">
-                <span className="font-medium text-app-heading text-xs block">
+                <span className="font-medium text-app-heading text-small block">
                   Episteme Studio — Theory Graph Workbench
                 </span>
-                <p className="text-app-muted text-[11px] leading-relaxed">
+                <p className="text-app-muted text-fine leading-relaxed">
                   Constructs epistemic theory graphs from scientific literature using argument mining and relation learning. Preferences are persisted locally in browser storage.
                 </p>
               </div>
@@ -318,10 +318,10 @@ export const StudioSettingsModal: React.FC<StudioSettingsModalProps> = ({
               {/* Tab: Graph Canvas Design Header */}
               <div className="flex items-center justify-between pb-1 border-b border-app-border">
                 <div>
-                  <h3 className="text-xs font-semibold text-app-heading">
+                  <h3 className="text-body font-semibold text-app-heading">
                     Graph Layout & Visuals
                   </h3>
-                  <p className="text-[11px] text-app-muted">
+                  <p className="text-fine text-app-muted">
                     Physics parameters, ontological separation, and relationship edge styling
                   </p>
                 </div>
@@ -338,12 +338,12 @@ export const StudioSettingsModal: React.FC<StudioSettingsModalProps> = ({
               {/* Group 1: Layout & Distances */}
               <div className="space-y-2">
                 <div className="pb-1 border-b border-app-border-subtle">
-                  <span className="text-xs font-semibold text-app-heading">
+                  <span className="text-body font-semibold text-app-heading">
                     1. Force Layout & Edge Distances
                   </span>
                 </div>
 
-                <div className="divide-y divide-app-border-subtle font-mono text-[11px]">
+                <div className="divide-y divide-app-border-subtle">
                   {/* Link Distance */}
                   <Field
                     label="Link Distance"
@@ -353,9 +353,9 @@ export const StudioSettingsModal: React.FC<StudioSettingsModalProps> = ({
                   >
                     {(controlProps) => (
                       <div className="col-span-7 space-y-1">
-                        <div className="flex justify-between text-[10px]">
+                        <div className="flex justify-between text-fine u-num">
                           <span className="text-app-muted">40px</span>
-                          <span className="font-bold text-app-heading tabular-nums">{settings.linkDistance}px</span>
+                          <span className="font-bold text-app-heading">{settings.linkDistance}px</span>
                           <span className="text-app-muted">300px</span>
                         </div>
                         <Input
@@ -381,9 +381,9 @@ export const StudioSettingsModal: React.FC<StudioSettingsModalProps> = ({
                   >
                     {(controlProps) => (
                       <div className="col-span-7 space-y-1">
-                        <div className="flex justify-between text-[10px]">
+                        <div className="flex justify-between text-fine u-num">
                           <span className="text-app-muted">-500</span>
-                          <span className="font-bold text-app-heading tabular-nums">{settings.nodeRepulsion}</span>
+                          <span className="font-bold text-app-heading">{settings.nodeRepulsion}</span>
                           <span className="text-app-muted">-30</span>
                         </div>
                         <Input
@@ -409,9 +409,9 @@ export const StudioSettingsModal: React.FC<StudioSettingsModalProps> = ({
                   >
                     {(controlProps) => (
                       <div className="col-span-7 space-y-1">
-                        <div className="flex justify-between text-[10px]">
+                        <div className="flex justify-between text-fine u-num">
                           <span className="text-app-muted">30px</span>
-                          <span className="font-bold text-app-heading tabular-nums">{settings.hierarchicalRankSep}px</span>
+                          <span className="font-bold text-app-heading">{settings.hierarchicalRankSep}px</span>
                           <span className="text-app-muted">250px</span>
                         </div>
                         <Input
@@ -457,9 +457,9 @@ export const StudioSettingsModal: React.FC<StudioSettingsModalProps> = ({
                   >
                     {(controlProps) => (
                       <div className="col-span-7 space-y-1">
-                        <div className="flex justify-between text-[10px]">
+                        <div className="flex justify-between text-fine u-num">
                           <span className="text-app-muted">30</span>
-                          <span className="font-bold text-app-heading tabular-nums">{settings.forceIterations}</span>
+                          <span className="font-bold text-app-heading">{settings.forceIterations}</span>
                           <span className="text-app-muted">200</span>
                         </div>
                         <Input
@@ -481,12 +481,12 @@ export const StudioSettingsModal: React.FC<StudioSettingsModalProps> = ({
               {/* Group 2: Node Appearance */}
               <div className="space-y-2 pt-2 border-t border-app-border-subtle">
                 <div className="pb-1 border-b border-app-border-subtle">
-                  <span className="text-xs font-semibold text-app-heading">
+                  <span className="text-body font-semibold text-app-heading">
                     2. Node Appearance & Typography
                   </span>
                 </div>
 
-                <div className="divide-y divide-app-border-subtle font-mono text-[11px]">
+                <div className="divide-y divide-app-border-subtle">
                   {/* Node Size Multiplier */}
                   <Field
                     label="Diameter Scale"
@@ -496,9 +496,9 @@ export const StudioSettingsModal: React.FC<StudioSettingsModalProps> = ({
                   >
                     {(controlProps) => (
                       <div className="col-span-7 space-y-1">
-                        <div className="flex justify-between text-[10px]">
+                        <div className="flex justify-between text-fine u-num">
                           <span className="text-app-muted">0.6x</span>
-                          <span className="font-bold text-app-heading tabular-nums">{settings.nodeSizeMultiplier.toFixed(1)}x</span>
+                          <span className="font-bold text-app-heading">{settings.nodeSizeMultiplier.toFixed(1)}x</span>
                           <span className="text-app-muted">2.0x</span>
                         </div>
                         <Input
@@ -524,9 +524,9 @@ export const StudioSettingsModal: React.FC<StudioSettingsModalProps> = ({
                   >
                     {(controlProps) => (
                       <div className="col-span-7 space-y-1">
-                        <div className="flex justify-between text-[10px]">
+                        <div className="flex justify-between text-fine u-num">
                           <span className="text-app-muted">10</span>
-                          <span className="font-bold text-app-heading tabular-nums">{settings.labelMaxLength}</span>
+                          <span className="font-bold text-app-heading">{settings.labelMaxLength}</span>
                           <span className="text-app-muted">60</span>
                         </div>
                         <Input
@@ -552,9 +552,9 @@ export const StudioSettingsModal: React.FC<StudioSettingsModalProps> = ({
                   >
                     {(controlProps) => (
                       <div className="col-span-7 space-y-1">
-                        <div className="flex justify-between text-[10px]">
+                        <div className="flex justify-between text-fine u-num">
                           <span className="text-app-muted">8px</span>
-                          <span className="font-bold text-app-heading tabular-nums">{settings.labelFontSize}px</span>
+                          <span className="font-bold text-app-heading">{settings.labelFontSize}px</span>
                           <span className="text-app-muted">16px</span>
                         </div>
                         <Input
@@ -596,12 +596,12 @@ export const StudioSettingsModal: React.FC<StudioSettingsModalProps> = ({
               {/* Group 3: Edge Appearance & Labels */}
               <div className="space-y-2 pt-2 border-t border-app-border-subtle">
                 <div className="pb-1 border-b border-app-border-subtle">
-                  <span className="text-xs font-semibold text-app-heading">
+                  <span className="text-body font-semibold text-app-heading">
                     3. Relationship & Edge Styling
                   </span>
                 </div>
 
-                <div className="divide-y divide-app-border-subtle font-mono text-[11px]">
+                <div className="divide-y divide-app-border-subtle">
                   {/* Edge Thickness */}
                   <Field
                     label="Stroke Width"
@@ -611,9 +611,9 @@ export const StudioSettingsModal: React.FC<StudioSettingsModalProps> = ({
                   >
                     {(controlProps) => (
                       <div className="col-span-7 space-y-1">
-                        <div className="flex justify-between text-[10px]">
+                        <div className="flex justify-between text-fine u-num">
                           <span className="text-app-muted">0.5x</span>
-                          <span className="font-bold text-app-heading tabular-nums">{settings.edgeThicknessMultiplier.toFixed(2)}x</span>
+                          <span className="font-bold text-app-heading">{settings.edgeThicknessMultiplier.toFixed(2)}x</span>
                           <span className="text-app-muted">3.0x</span>
                         </div>
                         <Input
@@ -656,8 +656,8 @@ export const StudioSettingsModal: React.FC<StudioSettingsModalProps> = ({
         </div>
 
         {/* Modal Footer */}
-        <div className="px-5 py-2.5 border-t border-app-border bg-app-surface flex items-center justify-between text-[11px] text-app-muted shrink-0">
-          <span className="font-mono text-[10px]">{APP_CONFIG.version} · Theory Graph Workbench</span>
+        <div className="px-5 py-2.5 border-t border-app-border bg-app-surface flex items-center justify-between text-fine text-app-muted shrink-0">
+          <span><span className="font-mono">{APP_CONFIG.version}</span> · Theory Graph Workbench</span>
           <DialogClose asChild>
             <Button variant="primary" className="px-3">Done</Button>
           </DialogClose>
