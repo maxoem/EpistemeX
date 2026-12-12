@@ -5,12 +5,14 @@ from __future__ import annotations
 import uuid
 from pathlib import Path
 from typing import Any
+from unittest.mock import AsyncMock
 
 import pytest
 from episteme_contracts.domain import (
     L1Chunk,
     L2Entity,
     L2Triple,
+    SearchResult,
     TextAnchor,
     TheoryAtom,
     TheoryNet,
@@ -218,6 +220,7 @@ async def test_calibration_evaluator_invariant_to_random_uuids_and_excludes_owa_
 @pytest.mark.asyncio
 async def test_subgraph_retrieval_requires_embedding_model_resolves_uuids_and_span_containment(
     mock_embedding_model: Any,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Verify SubgraphRetrievalEvaluator rejects None EmbeddingModel, resolves runtime UUIDs, and scores chunk span containment."""
     with pytest.raises(ValueError, match="requires an explicit EmbeddingModel"):
@@ -266,6 +269,41 @@ async def test_subgraph_retrieval_requires_embedding_model_resolves_uuids_and_sp
     assert am["mrr"] == 1.0
     assert am["ndcg_at_10"] == 1.0
     assert am["recall_at_10"] == 1.0
+
+    monkeypatch.setattr(
+        reader_atoms,
+        "vector_search",
+        AsyncMock(
+            return_value=[
+                SearchResult(
+                    node_id="miss",
+                    node_name="Distractor",
+                    node_label="TheoryAtom",
+                    score=0.9,
+                ),
+                SearchResult(
+                    node_id=rand_atom_id,
+                    node_name=atom.text,
+                    node_label="TheoryAtom",
+                    score=0.8,
+                ),
+            ]
+        ),
+    )
+    ranked = _metric_map(
+        await ret_ev.evaluate(view_atoms, queries, alignment=alignment)
+    )
+    assert ranked["mrr"] == 0.5
+    assert ranked["hit_rate_at_1"] == 0.0
+    assert ranked["hit_rate_at_3"] == ranked["hit_rate_at_10"] == 1.0
+    shorter = SubgraphRetrievalEvaluator(embedding_model=mock_embedding_model, top_k=2)
+    restricted = _metric_map(
+        await shorter.evaluate(view_atoms, queries, alignment=alignment)
+    )
+    assert {key for key in restricted if key.startswith("hit_rate_at_")} == {
+        "hit_rate_at_1",
+        "hit_rate_at_2",
+    }
 
     # 2. Passage-level chunk baseline (400-char chunk enclosing 30-char gold span:
     # raw IoU = 30/400 = 0.075 < 0.5, yet span containment = 30/30 = 1.0 >= 0.8!)

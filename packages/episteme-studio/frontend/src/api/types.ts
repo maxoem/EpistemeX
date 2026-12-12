@@ -1165,7 +1165,7 @@ export interface CalibrationReportDetail {
   expected_calibration_error: number;
   maximum_calibration_error: number;
   brier_score: number;
-  is_well_calibrated: boolean;
+  is_well_calibrated: boolean | null;
   num_samples: number;
   bins: CalibrationBinDetail[];
   high_confidence_hallucinations: MiscalibratedAssertionItem[];

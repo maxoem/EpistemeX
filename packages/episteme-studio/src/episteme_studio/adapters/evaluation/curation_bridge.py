@@ -305,8 +305,6 @@ class EvaluationCurationBridge:
         target_dest = request.export_dataset_path or request.gold_standard_path
         if target_dest:
             dest_file = Path(target_dest)
-            dest_file.parent.mkdir(parents=True, exist_ok=True)
-
             gold_data: dict[str, Any] = {}
             if (
                 request.gold_standard_path
@@ -349,7 +347,7 @@ class EvaluationCurationBridge:
                 ):
                     _, pred, _ = _edge_parts(item.predicted_edge)
                     if pred and isinstance(gold_data.get("@context"), dict):
-                        gold_data["@context"][str(pred)] = str(item.alias_target)
+                        gold_data["@context"][pred] = item.alias_target
 
             _write_json(dest_file, gold_data)
             exported_path = str(dest_file)

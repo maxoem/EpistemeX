@@ -15,9 +15,16 @@ from pathlib import Path
 from stat import S_IMODE
 
 import pytest
-from episteme_contracts.evaluation import EvaluationReport
+from episteme_contracts.evaluation import (
+    EvaluationDomain,
+    EvaluationReport,
+    EvaluationSliceResult,
+    MetricValue,
+    ProvenanceBinding,
+)
 from episteme_eval.benchmarks.scierc import load_scierc
 from episteme_eval.evaluators.knowledge_graph import GraphEditRateScorer
+from episteme_eval.orchestration.comparison import EvaluationComparator
 from episteme_studio.adapters.artifact_reader import ArtifactReader
 from episteme_studio.adapters.evaluation.benchmark_catalog import BenchmarkCatalogReader
 from episteme_studio.adapters.evaluation.curation_bridge import EvaluationCurationBridge
@@ -561,7 +568,10 @@ class TestEvaluationAdapter:
             "queries:\n"
             "  - id: base-law\n"
             "    query: Classical Particle Mechanics Base\n"
-            "    gold_target_ids: ['str:T_CPM_Base']\n",
+            "    gold_target_ids: ['str:T_CPM_Base']\n"
+            "  - id: missing-law\n"
+            "    query: Missing theory element\n"
+            "    gold_target_ids: ['str:Absent']\n",
             encoding="utf-8",
         )
 
@@ -585,12 +595,46 @@ class TestEvaluationAdapter:
         assert saved.contract_report == detail.contract_report
         assert saved.retrieval_detail == detail.retrieval_detail
         diagnostics = reports.get_retrieval_diagnostics(run_id)
-        assert diagnostics is not None and diagnostics.total_queries == 1
-        query = diagnostics.queries[0]
+        assert diagnostics is not None and diagnostics.total_queries == 2
+        contract_report = saved.contract_report
+        assert contract_report is not None
+        canonical_mrr = contract_report.metric_by_name("mrr", slice_name="retrieval")
+        canonical_hit_rate = contract_report.metric_by_name(
+            "hit_rate_at_10", slice_name="retrieval"
+        )
+        assert (
+            canonical_mrr is not None and diagnostics.mrr == canonical_mrr.value == 0.5
+        )
+        assert canonical_hit_rate is not None
+        assert diagnostics.hits_at_10 == canonical_hit_rate.value == 0.5
+        assert diagnostics.hits_at_1 == 0.5
+        assert saved.retrieval_detail is not None
+        assert (
+            saved.retrieval_detail.hits_at_1 == saved.retrieval_detail.hits_at_3 == 0.5
+        )
+        query, miss = diagnostics.queries
         assert query.query_id == "base-law"
         assert query.first_hit_rank == 1
         assert query.retrieved_candidates[0].node_id == "str:T_CPM_Base"
         assert query.retrieved_candidates[0].is_gold_target
+        assert miss.first_hit_rank is None
+
+        failures = reports.get_retrieval_diagnostics(run_id, failed_only=True, limit=1)
+        assert failures is not None and failures.hits_at_10 == diagnostics.hits_at_10
+        assert [item.query_id for item in failures.queries] == ["missing-law"]
+
+        # A report with only the failed query's details still carries the full score.
+        report_data = contract_report.model_dump(mode="json")
+        for result in report_data["slices"]:
+            if result["slice_name"] == "retrieval":
+                result["metadata"]["per_query"] = result["metadata"]["per_query"][1:]
+        (reports_dir / f"report_{run_id}.json").write_text(
+            json.dumps(report_data), encoding="utf-8"
+        )
+        diagnostics = reports.get_retrieval_diagnostics(run_id)
+        assert diagnostics is not None and diagnostics.hits_at_10 == 0.5
+        assert diagnostics.hits_at_1 == 0.5
+        assert [item.query_id for item in diagnostics.queries] == ["missing-law"]
 
 
 class TestEvaluationAPI:
@@ -793,6 +837,62 @@ class TestEvaluationAPI:
         assert f1_delta["value_pipeline"] == 0.90
         assert f1_delta["delta"] == 0.10
         assert f1_delta["winner"] == "cmp_run_b"
+
+    def test_compare_runs_uses_canonical_metric_definitions(self, client: TestClient):
+        """Compare saved direction, and skip incompatible unit and direction pairs."""
+        reports_dir = client.app.state.settings.reports_dir
+        domain = EvaluationDomain.KNOWLEDGE_GRAPH
+        baseline = MetricValue(
+            name="custom_error", domain=domain, value=0.5, higher_is_better=False
+        )
+        candidate = baseline.model_copy(update={"value": 0.25})
+        for run_id, metric, unit, opposite in (
+            ("canonical_a", baseline, "ratio", True),
+            ("canonical_b", candidate, "count", False),
+        ):
+            report = EvaluationReport(
+                evaluation_id=f"eval_{run_id}",
+                dataset_id="comparison-fixture",
+                provenance=ProvenanceBinding(run_id=run_id),
+                slices=(
+                    EvaluationSliceResult(
+                        evaluator_name="fixture",
+                        evaluator_fingerprint="fixture",
+                        domain=domain,
+                        metrics=(
+                            metric,
+                            metric.model_copy(update={"name": "units", "unit": unit}),
+                            metric.model_copy(
+                                update={
+                                    "name": "direction",
+                                    "higher_is_better": opposite,
+                                }
+                            ),
+                        ),
+                    ),
+                ),
+            )
+            (reports_dir / f"report_{run_id}.json").write_text(
+                report.model_dump_json(), encoding="utf-8"
+            )
+
+        response = client.post(
+            "/api/evaluation/compare",
+            json={"run_id_a": "canonical_a", "run_id_b": "canonical_b"},
+        )
+        assert response.status_code == 200, response.text
+        canonical = EvaluationComparator().compare_metrics(baseline, candidate)
+        assert canonical.winner == "candidate"
+        assert response.json()["deltas"] == [
+            {
+                "metric_name": canonical.metric_name,
+                "value_baseline": canonical.baseline_value,
+                "value_pipeline": canonical.candidate_value,
+                "delta": canonical.delta,
+                "favorable": True,
+                "winner": "canonical_b",
+            }
+        ]
 
     def test_evaluate_run_endpoint(self, client: TestClient):
         """Verify POST /api/evaluation/run executes in-memory evaluation and returns 201."""

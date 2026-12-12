@@ -1,0 +1,298 @@
+{
+  "cpm": {
+    "total_queries": 3,
+    "mrr": 0.5,
+    "hits_at_1": 0.3333,
+    "hits_at_10": 0.6667,
+    "queries": [
+      {
+        "query_id": "q_cpm_01",
+        "query_text": "What physical law relates force directly to acceleration in Classical Mechanics?",
+        "target_category": "fundamental_laws",
+        "expected_gold_nodes": [
+          "str:CPM_Axiom_2_Force"
+        ],
+        "retrieved_candidates": [
+          {
+            "rank": 1,
+            "node_id": "str:CPM_Axiom_2_Force",
+            "label": "Fundamental Law of Motion (F=ma)",
+            "class_name": null,
+            "similarity_score": 0.94,
+            "is_gold_target": true
+          },
+          {
+            "rank": 2,
+            "node_id": "str:CPM_Axiom_1_Inertia",
+            "label": "Law of Inertia",
+            "class_name": null,
+            "similarity_score": 0.72,
+            "is_gold_target": false
+          }
+        ],
+        "first_hit_rank": 1,
+        "reciprocal_rank": 1.0,
+        "hits_at_1": true,
+        "hits_at_3": true,
+        "hits_at_10": true,
+        "failure_mode": null
+      },
+      {
+        "query_id": "q_cpm_02",
+        "query_text": "How is centripetal attraction derived for planetary elliptical orbits?",
+        "target_category": "intended_applications",
+        "expected_gold_nodes": [
+          "str:Gravitational_Force_Law"
+        ],
+        "retrieved_candidates": [
+          {
+            "rank": 1,
+            "node_id": "str:Centripetal_Force_Axiom",
+            "label": "Centripetal Acceleration",
+            "class_name": null,
+            "similarity_score": 0.81,
+            "is_gold_target": false
+          },
+          {
+            "rank": 2,
+            "node_id": "str:Gravitational_Force_Law",
+            "label": "Universal Gravitation Law",
+            "class_name": null,
+            "similarity_score": 0.79,
+            "is_gold_target": true
+          }
+        ],
+        "first_hit_rank": 2,
+        "reciprocal_rank": 0.5,
+        "hits_at_1": false,
+        "hits_at_3": true,
+        "hits_at_10": true,
+        "failure_mode": "rank_cutoff"
+      },
+      {
+        "query_id": "q_cpm_03",
+        "query_text": "Where is the conservation of linear momentum formulated as an action-reaction balance?",
+        "target_category": "dialectical_balance",
+        "expected_gold_nodes": [
+          "str:CPM_Axiom_3_ActionReaction"
+        ],
+        "retrieved_candidates": [
+          {
+            "rank": 1,
+            "node_id": "str:Conservation_of_Energy",
+            "label": "Energy Conservation",
+            "class_name": null,
+            "similarity_score": 0.65,
+            "is_gold_target": false
+          }
+        ],
+        "first_hit_rank": null,
+        "reciprocal_rank": 0.0,
+        "hits_at_1": false,
+        "hits_at_3": false,
+        "hits_at_10": false,
+        "failure_mode": "omitted_node"
+      }
+    ]
+  },
+  "festinger": {
+    "total_queries": 6,
+    "mrr": 1.0,
+    "hits_at_1": 1.0,
+    "hits_at_10": 1.0,
+    "queries": [
+      {
+        "query_id": "fc_q01",
+        "query_text": "What governing law establishes the inverse relationship between financial reward and magnitude of opinion change in forced compliance?",
+        "target_category": "core_law",
+        "expected_gold_nodes": [
+          "str:M_DissF6_InverseRewardLaw"
+        ],
+        "retrieved_candidates": [
+          {
+            "rank": 1,
+            "node_id": "str:M_DissF6_InverseRewardLaw",
+            "label": "M(DissF6) - Inverse Reward Prediction Law",
+            "class_name": null,
+            "similarity_score": 0.96,
+            "is_gold_target": true
+          },
+          {
+            "rank": 2,
+            "node_id": "str:M_DissF6_RatioLaw",
+            "label": "M(DissF6) - Dissonance Magnitude Ratio Law",
+            "class_name": null,
+            "similarity_score": 0.74,
+            "is_gold_target": false
+          }
+        ],
+        "first_hit_rank": 1,
+        "reciprocal_rank": 1.0,
+        "hits_at_1": true,
+        "hits_at_3": true,
+        "hits_at_10": true,
+        "failure_mode": null
+      },
+      {
+        "query_id": "fc_q02",
+        "query_text": "How is the total magnitude of dissonance formalized as a ratio of dissonant to consonant cognitive elements?",
+        "target_category": "core_law",
+        "expected_gold_nodes": [
+          "str:M_DissF6_RatioLaw"
+        ],
+        "retrieved_candidates": [
+          {
+            "rank": 1,
+            "node_id": "str:M_DissF6_RatioLaw",
+            "label": "M(DissF6) - Dissonance Magnitude Ratio Law",
+            "class_name": null,
+            "similarity_score": 0.95,
+            "is_gold_target": true
+          },
+          {
+            "rank": 2,
+            "node_id": "str:MP_DissF6",
+            "label": "M_p(DissF6) - Potential Models of Forced Compliance",
+            "class_name": null,
+            "similarity_score": 0.78,
+            "is_gold_target": false
+          }
+        ],
+        "first_hit_rank": 1,
+        "reciprocal_rank": 1.0,
+        "hits_at_1": true,
+        "hits_at_3": true,
+        "hits_at_10": true,
+        "failure_mode": null
+      },
+      {
+        "query_id": "fc_q03",
+        "query_text": "Which actual model formalizes the experimental corroboration that $1 subjects show greater private opinion change than $20 subjects?",
+        "target_category": "empirical_corroboration",
+        "expected_gold_nodes": [
+          "str:M_DissF6_Corroboration"
+        ],
+        "retrieved_candidates": [
+          {
+            "rank": 1,
+            "node_id": "str:M_DissF6_Corroboration",
+            "label": "M(DissF6) - Experimental Corroboration Law",
+            "class_name": null,
+            "similarity_score": 0.93,
+            "is_gold_target": true
+          },
+          {
+            "rank": 2,
+            "node_id": "str:I0_Carlsmith1959",
+            "label": "I_0(Carlsmith1959) - $1/$20 Forced Compliance Experimental Paradigm",
+            "class_name": null,
+            "similarity_score": 0.71,
+            "is_gold_target": false
+          }
+        ],
+        "first_hit_rank": 1,
+        "reciprocal_rank": 1.0,
+        "hits_at_1": true,
+        "hits_at_3": true,
+        "hits_at_10": true,
+        "failure_mode": null
+      },
+      {
+        "query_id": "fc_q04",
+        "query_text": "What experimental paradigm was designed to test derivations of forced compliance using peg-turning and spool-packing tasks?",
+        "target_category": "paradigm",
+        "expected_gold_nodes": [
+          "str:I0_Carlsmith1959"
+        ],
+        "retrieved_candidates": [
+          {
+            "rank": 1,
+            "node_id": "str:I0_Carlsmith1959",
+            "label": "I_0(Carlsmith1959) - $1/$20 Forced Compliance Experimental Paradigm",
+            "class_name": null,
+            "similarity_score": 0.92,
+            "is_gold_target": true
+          },
+          {
+            "rank": 2,
+            "node_id": "str:TE_DissF6",
+            "label": "T(DissF6) - Festinger-Carlsmith Forced Compliance Reward Model",
+            "class_name": null,
+            "similarity_score": 0.69,
+            "is_gold_target": false
+          }
+        ],
+        "first_hit_rank": 1,
+        "reciprocal_rank": 1.0,
+        "hits_at_1": true,
+        "hits_at_3": true,
+        "hits_at_10": true,
+        "failure_mode": null
+      },
+      {
+        "query_id": "fc_q05",
+        "query_text": "Which alternative hypothesis argued that opinion change results from mental rehearsal and self-persuasion rather than dissonance?",
+        "target_category": "competing_hypothesis",
+        "expected_gold_nodes": [
+          "str:TE_Alternative_Rehearsal"
+        ],
+        "retrieved_candidates": [
+          {
+            "rank": 1,
+            "node_id": "str:TE_Alternative_Rehearsal",
+            "label": "Hypothesis: Janis-King Mental Rehearsal Alternative Explanation",
+            "class_name": null,
+            "similarity_score": 0.91,
+            "is_gold_target": true
+          },
+          {
+            "rank": 2,
+            "node_id": "str:EV_Rehearsal_Defeated",
+            "label": "Evidence: Table 2 Observer Ratings Defeating Mental Rehearsal",
+            "class_name": null,
+            "similarity_score": 0.76,
+            "is_gold_target": false
+          }
+        ],
+        "first_hit_rank": 1,
+        "reciprocal_rank": 1.0,
+        "hits_at_1": true,
+        "hits_at_3": true,
+        "hits_at_10": true,
+        "failure_mode": null
+      },
+      {
+        "query_id": "fc_q06",
+        "query_text": "What empirical evidence from Table 2 observer ratings defeats the Janis-King mental rehearsal counter-explanation?",
+        "target_category": "refuting_evidence",
+        "expected_gold_nodes": [
+          "str:EV_Rehearsal_Defeated"
+        ],
+        "retrieved_candidates": [
+          {
+            "rank": 1,
+            "node_id": "str:EV_Rehearsal_Defeated",
+            "label": "Evidence: Table 2 Observer Ratings Defeating Mental Rehearsal",
+            "class_name": null,
+            "similarity_score": 0.94,
+            "is_gold_target": true
+          },
+          {
+            "rank": 2,
+            "node_id": "str:TE_Alternative_Rehearsal",
+            "label": "Hypothesis: Janis-King Mental Rehearsal Alternative Explanation",
+            "class_name": null,
+            "similarity_score": 0.73,
+            "is_gold_target": false
+          }
+        ],
+        "first_hit_rank": 1,
+        "reciprocal_rank": 1.0,
+        "hits_at_1": true,
+        "hits_at_3": true,
+        "hits_at_10": true,
+        "failure_mode": null
+      }
+    ]
+  }
+}

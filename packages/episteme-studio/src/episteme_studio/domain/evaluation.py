@@ -1549,8 +1549,8 @@ class CalibrationReportDetail(BaseModel):
         Maximum Calibration Error (MCE).
     brier_score : float
         Mean squared probability error.
-    is_well_calibrated : bool
-        Whether ECE satisfies threshold constraints (e.g. ECE < 0.05).
+    is_well_calibrated : bool or None
+        Saved ECE threshold result, if available.
     num_samples : int
         Total samples evaluated.
     bins : list of CalibrationBinDetail
@@ -1566,7 +1566,7 @@ class CalibrationReportDetail(BaseModel):
     expected_calibration_error: float
     maximum_calibration_error: float
     brier_score: float
-    is_well_calibrated: bool
+    is_well_calibrated: bool | None
     num_samples: int
     bins: list[CalibrationBinDetail] = Field(default_factory=list)
     high_confidence_hallucinations: list[MiscalibratedAssertionItem] = Field(

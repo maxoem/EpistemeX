@@ -608,6 +608,7 @@ with TestClient(app, follow_redirects=False) as client:
     calibration = get(report_path + "/calibration")
     assert calibration["expected_calibration_error"] == 0.14
     assert calibration["brier_score"] == 0.19
+    assert calibration["is_well_calibrated"] is None
     assert calibration["chart_series"]["counts"] == [4]
     assert calibration["high_confidence_hallucinations"] == []
     assert get("/api/runs/offline-run/evaluation/calibration")["bins"] == calibration["bins"]

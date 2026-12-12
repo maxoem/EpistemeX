@@ -14,6 +14,7 @@ from episteme_studio.adapters.evaluation.report_projection import (
 from episteme_studio.domain.evaluation import (
     ComparativeEvaluationResponse,
     ComparativeMetricDelta,
+    EvaluationReportDetail,
 )
 from episteme_studio.ports.evaluation import (
     EvaluationReadPort,
@@ -38,6 +39,27 @@ _LOWER_IS_BETTER_METRICS: frozenset[str] = frozenset(
         "directionality_inversion_rate",
     }
 )
+
+
+def _report_metrics(report: EvaluationReportDetail | None) -> dict[str, MetricValue]:
+    """Read canonical metric contracts or interpret a summary-only report."""
+    if report is None:
+        return {}
+    if report.contract_report is not None:
+        metrics: dict[str, MetricValue] = {}
+        for result in report.contract_report.slices:
+            for metric in result.metrics:
+                metrics.setdefault(metric.name, metric)
+        return metrics
+    return {
+        name: MetricValue(
+            name=name,
+            domain=_infer_metric_domain(name, report),
+            value=value,
+            higher_is_better=name.lower() not in _LOWER_IS_BETTER_METRICS,
+        )
+        for name, value in report.key_metrics.items()
+    }
 
 
 def _format_comparison_markdown(
@@ -85,35 +107,26 @@ def compare_runs(
         Pairwise deltas and formatted summary table.
     """
 
-    from episteme_eval.orchestration.comparison import EvaluationComparator
+    from episteme_eval.orchestration.comparison import (
+        ComparisonCommensurabilityError,
+        EvaluationComparator,
+    )
 
     rep_a = reports.get_report(run_id_a)
     rep_b = reports.get_report(run_id_b)
 
-    metrics_a = rep_a.key_metrics if rep_a else {}
-    metrics_b = rep_b.key_metrics if rep_b else {}
+    metrics_a = _report_metrics(rep_a)
+    metrics_b = _report_metrics(rep_b)
 
     comparator = EvaluationComparator()
     deltas: list[ComparativeMetricDelta] = []
     for metric_name in sorted(metrics_a.keys() & metrics_b.keys()):
-        domain_a = _infer_metric_domain(metric_name, rep_a)
-        domain_b = _infer_metric_domain(metric_name, rep_b)
-        if domain_a != domain_b:
+        try:
+            cmp_res = comparator.compare_metrics(
+                metrics_a[metric_name], metrics_b[metric_name]
+            )
+        except ComparisonCommensurabilityError:
             continue
-        higher = metric_name.lower() not in _LOWER_IS_BETTER_METRICS
-        mv_a = MetricValue(
-            name=metric_name,
-            domain=domain_a,
-            value=float(metrics_a[metric_name]),
-            higher_is_better=higher,
-        )
-        mv_b = MetricValue(
-            name=metric_name,
-            domain=domain_b,
-            value=float(metrics_b[metric_name]),
-            higher_is_better=higher,
-        )
-        cmp_res = comparator.compare_metrics(mv_a, mv_b)
         winner = (
             run_id_b
             if cmp_res.winner == "candidate"

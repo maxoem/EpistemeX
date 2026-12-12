@@ -15,6 +15,7 @@ from episteme_contracts.evaluation import (
 )
 from episteme_contracts.protocols.evaluation import RetrievalView
 from episteme_contracts.protocols.models import EmbeddingModel
+from epistemetrics.retrieval import hit_rate_at
 from pydantic import BaseModel, ConfigDict, Field
 
 from episteme_eval.evaluators._metrics import (
@@ -103,6 +104,9 @@ class SubgraphRetrievalEvaluator:
             )
         self.embedding_model = embedding_model
         self.top_k = max(1, int(top_k))
+        self.hit_rate_cutoffs = tuple(
+            sorted(k for k in {1, 3, 10, self.top_k} if k <= self.top_k)
+        )
         self.span_containment_threshold = float(span_containment_threshold)
         self.name = name
 
@@ -114,6 +118,7 @@ class SubgraphRetrievalEvaluator:
             "domain": self.domain.value,
             "embedding_model": self.embedding_model.fingerprint(),
             "top_k": self.top_k,
+            "hit_rate_cutoffs": self.hit_rate_cutoffs,
             "span_containment_threshold": self.span_containment_threshold,
         }
 
@@ -179,8 +184,11 @@ class SubgraphRetrievalEvaluator:
                 make_metric("mrr", self.domain, 1.0, sample_size=0),
                 make_metric(f"ndcg_at_{self.top_k}", self.domain, 1.0, sample_size=0),
                 make_metric(f"recall_at_{self.top_k}", self.domain, 1.0, sample_size=0),
-                make_metric(
-                    f"hit_rate_at_{self.top_k}", self.domain, 1.0, sample_size=0
+                *(
+                    make_metric(
+                        f"hit_rate_at_{cutoff}", self.domain, 1.0, sample_size=0
+                    )
+                    for cutoff in self.hit_rate_cutoffs
                 ),
                 make_metric(
                     "mean_retrieved_count",
@@ -214,7 +222,7 @@ class SubgraphRetrievalEvaluator:
         ndcg_scores: list[float] = []
         ndcg_10_scores: list[float] = []
         recall_scores: list[float] = []
-        hit_scores: list[float] = []
+        first_hit_ranks: list[int | None] = []
         retrieved_counts: list[int] = []
         per_query_details: list[dict[str, Any]] = []
 
@@ -271,7 +279,6 @@ class SubgraphRetrievalEvaluator:
                 raw_ideal_gains = span_gains
 
             rr = 1.0 / float(first_hit_rank) if first_hit_rank is not None else 0.0
-            hit = 1.0 if first_hit_rank is not None else 0.0
             rec = (
                 min(1.0, float(len(covered_targets)) / float(expected_total))
                 if expected_total > 0
@@ -289,7 +296,7 @@ class SubgraphRetrievalEvaluator:
             rr_scores.append(rr)
             ndcg_scores.append(ndcg_k)
             recall_scores.append(rec)
-            hit_scores.append(hit)
+            first_hit_ranks.append(first_hit_rank)
             if self.top_k >= 10:
                 idcg_10 = _dcg(ideal_gains[:10])
                 ndcg_10 = (
@@ -315,7 +322,6 @@ class SubgraphRetrievalEvaluator:
         mean_mrr = sum(rr_scores) / float(n_q)
         mean_ndcg = sum(ndcg_scores) / float(n_q)
         mean_recall = sum(recall_scores) / float(n_q)
-        mean_hit = sum(hit_scores) / float(n_q)
         mean_ret = sum(retrieved_counts) / float(n_q)
 
         metrics: list[MetricValue] = [
@@ -326,8 +332,14 @@ class SubgraphRetrievalEvaluator:
             make_metric(
                 f"recall_at_{self.top_k}", self.domain, mean_recall, sample_size=n_q
             ),
-            make_metric(
-                f"hit_rate_at_{self.top_k}", self.domain, mean_hit, sample_size=n_q
+            *(
+                make_metric(
+                    f"hit_rate_at_{cutoff}",
+                    self.domain,
+                    hit_rate_at(first_hit_ranks, cutoff),
+                    sample_size=n_q,
+                )
+                for cutoff in self.hit_rate_cutoffs
             ),
             make_metric(
                 "mean_retrieved_count",
