@@ -12,7 +12,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({isOpen, onClose}) => {
 
     return (
         <div
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 animate-in fade-in duration-150">
+            className="fixed inset-0 z-50 flex items-center justify-center bg-app-scrim p-4 animate-in fade-in duration-150">
             <div
                 className="w-full max-w-lg bg-app-surface border border-app-border rounded-xl shadow-2xl overflow-hidden flex flex-col text-xs text-app-text select-none animate-in zoom-in-95 duration-150"
                 onClick={(e) => e.stopPropagation()}
@@ -21,7 +21,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({isOpen, onClose}) => {
                 <div className="flex items-center justify-between px-5 py-3 border-b border-app-border bg-app-surface">
                     <div className="flex items-center gap-2.5">
                         <div
-                            className="flex items-center justify-center w-7 h-7 rounded-lg bg-blue-500/10 border border-blue-500/20 text-blue-600 dark:text-blue-400">
+                            className="flex items-center justify-center w-7 h-7 rounded-lg bg-app-subtle border border-app-border text-app-heading">
                             <Scale className="w-4 h-4"/>
                         </div>
                         <div>
@@ -55,7 +55,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({isOpen, onClose}) => {
                         <div className="flex items-center justify-between text-[11px]">
                             <span className="font-semibold text-app-heading">License</span>
                             <span
-                                className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20 font-medium">
+                                className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-app-subtle text-app-heading border border-app-border font-medium">
                 MIT License
               </span>
                         </div>

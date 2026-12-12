@@ -95,3 +95,11 @@ Add `packages/episteme-studio/frontend/scripts/style-guard.mjs` integrated into 
 - **Frontend Guard, Tests & Build:** `cd packages/episteme-studio/frontend && npm test && npm run build`.
 - **Palette Parity Test:** Python $\leftrightarrow$ TS 64-bit FNV-1a test vectors across ASCII and UTF-8 DE/EN entity labels.
 - **Architecture Suite:** `rtk uv run pytest tests/architecture` (`test_schema_single_source_of_truth.py` green).
+
+### WP-3A §2.1 Theme Bootstrap and Shell Colors
+
+- The inline head bootstrap and the Zustand store use `episteme.theme` for `dark`, `light`, and `system`. Missing, invalid, and inaccessible storage resolve to Dark. The head script sets `data-theme`, the resolved theme class, and `color-scheme` before the shell stylesheet and app module. Tailwind's `dark:` variant follows the resolved root class.
+- Achromatic `--e-*` surface and text tokens supply the shell's existing `app-*` utilities. The run rail, navigation, command palette, and modal chrome use these tokens. G6 and ECharts still receive the resolved theme through Zustand, with their epistemic and graph data palettes preserved. [G6 theme effect](../../packages/episteme-studio/frontend/src/graph/hooks/useG6Instance.ts) · [ECharts option effects](../../packages/episteme-studio/frontend/src/panels/EpistemicCharts.tsx)
+- `rtk npm run build -- --outDir /private/tmp/episteme-wp3a-theme-build` passed from `frontend/`, including `tsc` and Vite. Vite reported workerpool module externalization and chunk-size warnings. The temporary output directory preserved the local Studio static build.
+- Node checks with stubbed DOM, storage, and media queries passed for eight startup cases and runtime preference changes. These covered OS changes in System, explicit preferences ignoring OS changes, persistence, and store subscribers seeing updated DOM markers. Built asset checks confirmed the bootstrap ordering and the class-based dark selector. The lowest calculated contrast across opaque shell text and surface token pairs was **5.95:1** in Dark and **5.07:1** in Paper-Light.
+- Browser verification was omitted for this slice. Actual first-paint timing and absence of a theme flash, native OS theme events, live G6 and ECharts repainting, and rendered WCAG AA conformance remain unverified. The acceptance checkbox remains open.

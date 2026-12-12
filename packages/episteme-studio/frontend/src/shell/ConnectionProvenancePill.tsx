@@ -143,7 +143,7 @@ export const ConnectionProvenancePill: React.FC<ConnectionProvenancePillProps> =
 
       {/* Popover / Dropdown Menu: Flat hairline containment, zero drop shadow, 340px Cartesian coordinate compartment */}
       {isOpen && (
-        <div className="absolute right-0 top-full mt-1.5 w-[340px] bg-app-surface border border-app-border rounded-md shadow-none z-50 text-xs select-none overflow-hidden backdrop-blur-md divide-y divide-app-border-subtle animate-in fade-in zoom-in-95 duration-100 font-sans">
+        <div className="absolute right-0 top-full mt-1.5 w-[340px] bg-app-surface border border-app-border rounded-md shadow-none z-50 text-xs select-none overflow-hidden divide-y divide-app-border-subtle animate-in fade-in zoom-in-95 duration-100 font-sans">
           {/* Section 0: Context & Identity Banner */}
           <div className="flex items-center justify-between px-3.5 py-2.5 bg-app-surface">
             <div className="flex items-center gap-2 min-w-0">
@@ -210,13 +210,13 @@ export const ConnectionProvenancePill: React.FC<ConnectionProvenancePillProps> =
                   <span className="flex items-center gap-1.5 font-sans text-xs font-medium">
                     <HardDrive
                       className={`w-3.5 h-3.5 ${
-                        activeDataSource === "artifacts" ? "text-blue-500" : "text-app-muted"
+                        activeDataSource === "artifacts" ? "text-app-heading" : "text-app-muted"
                       }`}
                     />
                     Artifacts
                   </span>
                   {activeDataSource === "artifacts" && (
-                    <Check className="w-3.5 h-3.5 text-blue-500" />
+                    <Check className="w-3.5 h-3.5 text-app-heading" />
                   )}
                 </div>
                 <span className="text-[10px] font-mono text-app-muted leading-tight">
@@ -244,13 +244,13 @@ export const ConnectionProvenancePill: React.FC<ConnectionProvenancePillProps> =
                   <span className="flex items-center gap-1.5 font-sans text-xs font-medium">
                     <Database
                       className={`w-3.5 h-3.5 ${
-                        activeDataSource === "neo4j" ? "text-blue-500" : "text-app-muted"
+                        activeDataSource === "neo4j" ? "text-app-heading" : "text-app-muted"
                       }`}
                     />
                     Neo4j DB
                   </span>
                   {activeDataSource === "neo4j" && (
-                    <Check className="w-3.5 h-3.5 text-blue-500" />
+                    <Check className="w-3.5 h-3.5 text-app-heading" />
                   )}
                 </div>
                 <span className="text-[10px] font-mono text-app-muted leading-tight">

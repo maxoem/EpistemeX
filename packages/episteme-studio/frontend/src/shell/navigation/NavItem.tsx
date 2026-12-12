@@ -31,7 +31,7 @@ export const NavItem: React.FC<NavItemProps> = ({ item, depth = 0 }) => {
       aria-current={item.active ? "page" : undefined}
       className={`w-full group flex items-center justify-between pr-3 py-1.5 text-xs font-sans rounded-md transition-colors cursor-pointer select-none text-left border border-transparent ${paddingLeftClass} ${
         item.active
-          ? "bg-blue-600/10 text-blue-600 dark:text-blue-400 font-medium border-blue-600/20"
+          ? "bg-app-hover text-app-heading font-medium border-app-border"
           : item.disabled
           ? "opacity-40 cursor-not-allowed text-app-muted"
           : "text-app-muted hover:text-app-heading hover:bg-app-subtle font-normal"
@@ -42,7 +42,7 @@ export const NavItem: React.FC<NavItemProps> = ({ item, depth = 0 }) => {
           <Icon
             className={`w-3.5 h-3.5 shrink-0 transition-colors ${
               item.active
-                ? "text-blue-600 dark:text-blue-400"
+                ? "text-app-heading"
                 : "text-app-muted group-hover:text-app-heading"
             }`}
           />

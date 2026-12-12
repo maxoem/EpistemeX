@@ -80,7 +80,7 @@ export const StudioSettingsModal: React.FC<StudioSettingsModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs select-none animate-in fade-in duration-150"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-app-scrim select-none animate-in fade-in duration-150"
       onClick={onClose}
     >
       <div
@@ -117,7 +117,7 @@ export const StudioSettingsModal: React.FC<StudioSettingsModalProps> = ({
             onClick={() => setActiveTab("general")}
             className={`py-2.5 text-xs transition-colors cursor-pointer relative flex items-center gap-1.5 ${
               activeTab === "general"
-                ? "text-app-heading font-medium after:absolute after:bottom-0 after:left-0 after:right-0 after:h-0.5 after:bg-blue-500"
+                ? "text-app-heading font-medium after:absolute after:bottom-0 after:left-0 after:right-0 after:h-0.5 after:bg-app-heading"
                 : "text-app-muted hover:text-app-heading"
             }`}
           >
@@ -129,7 +129,7 @@ export const StudioSettingsModal: React.FC<StudioSettingsModalProps> = ({
             onClick={() => setActiveTab("graph")}
             className={`py-2.5 text-xs transition-colors cursor-pointer relative flex items-center gap-1.5 ${
               activeTab === "graph"
-                ? "text-app-heading font-medium after:absolute after:bottom-0 after:left-0 after:right-0 after:h-0.5 after:bg-blue-500"
+                ? "text-app-heading font-medium after:absolute after:bottom-0 after:left-0 after:right-0 after:h-0.5 after:bg-app-heading"
                 : "text-app-muted hover:text-app-heading"
             }`}
           >
@@ -178,7 +178,7 @@ export const StudioSettingsModal: React.FC<StudioSettingsModalProps> = ({
                         </div>
 
                         {isSelected && (
-                          <div className="flex items-center gap-1 text-[11px] font-mono text-blue-600 dark:text-blue-400 font-medium">
+                          <div className="flex items-center gap-1 text-[11px] font-mono text-app-heading font-medium">
                             <Check className="w-3.5 h-3.5" />
                             <span>Active</span>
                           </div>

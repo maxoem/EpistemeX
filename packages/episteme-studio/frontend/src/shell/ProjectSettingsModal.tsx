@@ -51,7 +51,7 @@ export const ProjectSettingsModal: React.FC = () => {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs select-none animate-in fade-in duration-150"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-app-scrim select-none animate-in fade-in duration-150"
       onClick={closeProjectSettings}
     >
       <div

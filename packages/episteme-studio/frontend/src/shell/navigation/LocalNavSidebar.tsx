@@ -43,7 +43,7 @@ const RailItemWithTooltip: React.FC<RailItemWithTooltipProps> = ({ item }) => {
         aria-current={item.active ? "page" : undefined}
         className={`w-9 h-9 flex items-center justify-center rounded-md relative group cursor-pointer transition-colors border ${
           item.active
-            ? "bg-blue-600/10 text-blue-600 dark:text-blue-400 font-semibold border-blue-600/25"
+            ? "bg-app-hover text-app-heading font-semibold border-app-border"
             : item.disabled
             ? "opacity-40 cursor-not-allowed text-app-muted border-transparent"
             : "text-app-muted hover:text-app-heading hover:bg-app-subtle border-transparent"
@@ -181,7 +181,7 @@ const RailGroupWithFlyout: React.FC<RailGroupWithFlyoutProps> = ({ group }) => {
         aria-expanded={isOpen}
         className={`w-9 h-9 flex items-center justify-center rounded-md relative group cursor-pointer transition-colors border ${
           isGroupActive
-            ? "bg-blue-600/10 text-blue-600 dark:text-blue-400 font-semibold border-blue-600/25"
+            ? "bg-app-hover text-app-heading font-semibold border-app-border"
             : "text-app-muted hover:text-app-heading hover:bg-app-subtle border-transparent"
         }`}
       >
@@ -192,7 +192,7 @@ const RailGroupWithFlyout: React.FC<RailGroupWithFlyoutProps> = ({ group }) => {
           </span>
         )}
         {hasActiveChild && (group.badge === undefined || group.badge === null) && (
-          <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-blue-500 ring-2 ring-app-surface" />
+          <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-app-heading ring-2 ring-app-surface" />
         )}
       </button>
 
@@ -239,7 +239,7 @@ const RailGroupWithFlyout: React.FC<RailGroupWithFlyoutProps> = ({ group }) => {
                     disabled={child.disabled}
                     className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-md transition-colors cursor-pointer text-left ${
                       child.active
-                        ? "bg-blue-600/10 text-blue-600 dark:text-blue-400 font-medium border border-blue-600/20"
+                        ? "bg-app-hover text-app-heading font-medium border border-app-border"
                         : child.disabled
                         ? "opacity-40 cursor-not-allowed text-app-muted border border-transparent"
                         : "text-app-text hover:bg-app-subtle border border-transparent"
@@ -250,7 +250,7 @@ const RailGroupWithFlyout: React.FC<RailGroupWithFlyoutProps> = ({ group }) => {
                         <ChildIcon
                           className={`w-3.5 h-3.5 shrink-0 ${
                             child.active
-                              ? "text-blue-600 dark:text-blue-400"
+                              ? "text-app-heading"
                               : "text-app-muted"
                           }`}
                         />

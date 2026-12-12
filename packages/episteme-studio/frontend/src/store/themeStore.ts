@@ -11,56 +11,54 @@ interface ThemeState {
   toggleTheme: () => void;
 }
 
-const resolveSystemTheme = (): Theme => {
-  if (typeof window === "undefined") return "dark";
-  return window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
-};
+// Keep the synchronous bootstrap in index.html aligned with these defaults.
+const THEME_KEY = "episteme.theme";
+const systemThemeQuery = typeof window === "undefined"
+  ? undefined
+  : window.matchMedia?.("(prefers-color-scheme: light)");
 
+/** Resolve a preference using the current OS color scheme. */
+const resolveTheme = (preference: ThemePreference): Theme =>
+  preference === "light" || (preference === "system" && systemThemeQuery?.matches)
+    ? "light"
+    : "dark";
+
+/** Apply the resolved theme before notifying store subscribers. */
 const applyThemeToDOM = (theme: Theme) => {
   if (typeof document === "undefined") return;
-  document.documentElement.setAttribute("data-theme", theme);
-  if (theme === "light") {
-    document.documentElement.classList.add("light");
-    document.documentElement.classList.remove("dark");
-  } else {
-    document.documentElement.classList.add("dark");
-    document.documentElement.classList.remove("light");
-  }
-  document.documentElement.style.colorScheme = theme;
+  const root = document.documentElement;
+  root.dataset.theme = theme;
+  root.classList.toggle("dark", theme === "dark");
+  root.classList.toggle("light", theme === "light");
+  root.style.colorScheme = theme;
 };
 
+/** Read the persisted preference, defaulting to dark. */
 const getInitialPreference = (): ThemePreference => {
-  if (typeof window === "undefined") return "dark";
   try {
-    const stored = localStorage.getItem("glp-studio-theme-pref") as ThemePreference | null;
-    if (stored === "dark" || stored === "light" || stored === "system") return stored;
-    const legacy = localStorage.getItem("glp-studio-theme") as Theme | null;
-    if (legacy === "dark" || legacy === "light") return legacy;
-    return "dark";
+    const stored = typeof window === "undefined" ? null : window.localStorage.getItem(THEME_KEY);
+    return stored === "light" || stored === "system" ? stored : "dark";
   } catch {
     return "dark";
   }
 };
 
 const initialPref = getInitialPreference();
-const initialResolved: Theme = initialPref === "system" ? resolveSystemTheme() : initialPref;
+const initialResolved = resolveTheme(initialPref);
 applyThemeToDOM(initialResolved);
 
 export const useThemeStore = create<ThemeState>((set, get) => {
-  // Listen for system theme changes if preference is "system"
-  if (typeof window !== "undefined") {
-    const media = window.matchMedia("(prefers-color-scheme: light)");
-    const handler = (e: MediaQueryListEvent) => {
-      if (get().themePreference === "system") {
-        const next: Theme = e.matches ? "light" : "dark";
-        applyThemeToDOM(next);
-        set({ theme: next });
-      }
+  if (systemThemeQuery) {
+    const handler = (event: MediaQueryListEvent) => {
+      if (get().themePreference !== "system") return;
+      const next: Theme = event.matches ? "light" : "dark";
+      applyThemeToDOM(next);
+      set({ theme: next });
     };
-    if (media.addEventListener) {
-      media.addEventListener("change", handler);
+    if (systemThemeQuery.addEventListener) {
+      systemThemeQuery.addEventListener("change", handler);
     } else {
-      media.addListener(handler);
+      systemThemeQuery.addListener(handler);
     }
   }
 
@@ -70,15 +68,12 @@ export const useThemeStore = create<ThemeState>((set, get) => {
 
     setThemePreference: (pref: ThemePreference) => {
       try {
-        localStorage.setItem("glp-studio-theme-pref", pref);
-        if (pref !== "system") {
-          localStorage.setItem("glp-studio-theme", pref);
-        }
+        window.localStorage.setItem(THEME_KEY, pref);
       } catch {
         // ignore storage errors
       }
 
-      const resolved: Theme = pref === "system" ? resolveSystemTheme() : pref;
+      const resolved = resolveTheme(pref);
       applyThemeToDOM(resolved);
       set({ themePreference: pref, theme: resolved });
     },

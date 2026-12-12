@@ -114,7 +114,7 @@ export const App: React.FC = () => {
                 collapsible={true}
                 collapseThreshold={120}
                 showFooter={false}
-                className="!bg-[#F8FAFC] dark:!bg-app-rail !border-r !border-[#E2E8F0] dark:!border-app-border"
+                className="bg-app-rail! border-r! border-app-border!"
               >
                 <RunList />
               </ResizablePanel>

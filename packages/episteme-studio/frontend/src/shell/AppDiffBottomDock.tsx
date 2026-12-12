@@ -64,7 +64,7 @@ export const AppDiffBottomDock: React.FC<AppDiffBottomDockProps> = ({
   const configDiffCount = diffData.config_diff.length;
 
   return (
-    <footer className="h-13 px-4 border-t border-app-border bg-app-surface/95 dark:bg-zinc-900/95 backdrop-blur-md shadow-2xl flex items-center justify-between gap-3 shrink-0 select-none z-40 animate-in fade-in slide-in-from-bottom-2 duration-150">
+    <footer className="h-13 px-4 border-t border-app-border bg-app-surface shadow-2xl flex items-center justify-between gap-3 shrink-0 select-none z-40 animate-in fade-in slide-in-from-bottom-2 duration-150">
       {/* Left Zone: Identity and Active Pair */}
       <div className="flex items-center gap-2 min-w-0">
         <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-blue-500/10 border border-blue-500/30 text-blue-400">
