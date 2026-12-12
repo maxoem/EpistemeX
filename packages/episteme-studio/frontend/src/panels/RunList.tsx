@@ -142,15 +142,20 @@ export const RunList: React.FC = () => {
   const activeDur = formatDuration(selectedRunDetail?.duration_seconds);
 
   // Trigger global Command Omnibar in Run Switcher mode (Cmd + P)
-  const handleOpenRunSwitcher = useCallback(() => {
-    window.dispatchEvent(new CustomEvent("glp-open-run-switcher"));
+  /** Open the shared palette and return focus to the rail's run switcher on close. */
+  const handleOpenRunSwitcher = useCallback((event: React.MouseEvent<HTMLButtonElement>) => {
+    window.dispatchEvent(new CustomEvent("glp-open-run-switcher", {detail: event.currentTarget}));
   }, []);
 
   // Keyboard navigation: j / k triage for stages or run catalog
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      const tag = (e.target as HTMLElement)?.tagName?.toLowerCase();
-      if (tag === "input" || tag === "textarea" || tag === "select" || (e.target as HTMLElement)?.isContentEditable) {
+      const target = e.target instanceof HTMLElement ? e.target : null;
+      if (
+        e.defaultPrevented ||
+        target?.closest('input, textarea, select, [aria-modal="true"]') ||
+        target?.isContentEditable
+      ) {
         return;
       }
 
@@ -202,40 +207,43 @@ export const RunList: React.FC = () => {
       {/* Execution Terminal Status Bar: run · target · eval                  */}
       {/* ─────────────────────────────────────────────────────────────────── */}
       {selectedRunDetail && (
-        <div
-          onClick={handleOpenRunSwitcher}
-          className="px-3 py-1.5 border-b border-app-border bg-app-subtle/50 hover:bg-app-subtle transition-colors cursor-pointer flex items-center justify-between gap-2 shrink-0 group text-fine"
-          title="Click or press ⌘P to switch run"
-        >
-          <div className="flex items-center gap-2 min-w-0 flex-1 truncate">
-            {getStatusDot(
-              selectedRunDetail.status,
-              (selectedRunDetail.reused_phase_count ?? 0) > 0
-            )}
-            <div className="flex items-center gap-1.5 truncate">
-              <span className="text-app-muted">target:</span>
-              <span className="text-app-heading font-medium truncate">
-                {activeDocName}
+        <div className="px-3 py-1.5 border-b border-app-border bg-app-subtle/50 hover:bg-app-subtle transition-colors flex items-center gap-1.5 shrink-0 text-fine">
+          <button
+            type="button"
+            onClick={handleOpenRunSwitcher}
+            className="app-control group flex flex-1 min-w-0 items-center justify-between gap-2 text-left cursor-pointer"
+            title="Switch active run (⌘P)"
+            aria-haspopup="dialog"
+          >
+            <span className="flex items-center gap-2 min-w-0 flex-1 truncate">
+              {getStatusDot(
+                selectedRunDetail.status,
+                (selectedRunDetail.reused_phase_count ?? 0) > 0
+              )}
+              <span className="flex items-center gap-1.5 truncate">
+                <span className="text-app-muted">target:</span>
+                <span className="text-app-heading font-medium truncate">
+                  {activeDocName}
+                </span>
+                <span className="text-app-muted">|</span>
+                <span className="text-app-muted">eval:</span>
+                <span className="text-emerald-600 dark:text-emerald-400 font-semibold">
+                  L1–L4
+                </span>
               </span>
-              <span className="text-app-muted">|</span>
-              <span className="text-app-muted">eval:</span>
-              <span className="text-emerald-600 dark:text-emerald-400 font-semibold">
-                L1–L4
-              </span>
-            </div>
-          </div>
+            </span>
+            <span className="flex items-center gap-1.5 shrink-0 text-app-muted">
+              {activeDur && <span className="u-num">{activeDur}</span>}
+              <kbd className="text-fine font-mono text-app-muted bg-app-surface px-1 py-0.2 rounded border border-app-border group-hover:border-blue-500/40 group-hover:text-blue-500 transition-colors">
+                ⌘P
+              </kbd>
+            </span>
+          </button>
 
           <div className="flex items-center gap-1.5 shrink-0 text-app-muted">
-            {activeDur && <span className="u-num">{activeDur}</span>}
-            <kbd className="text-fine font-mono text-app-muted bg-app-surface px-1 py-0.2 rounded border border-app-border group-hover:border-blue-500/40 group-hover:text-blue-500 transition-colors">
-              ⌘P
-            </kbd>
             <button
               type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                setNavMode((prev) => (prev === "stages" ? "catalog" : "stages"));
-              }}
+              onClick={() => setNavMode((prev) => (prev === "stages" ? "catalog" : "stages"))}
               className="p-1 rounded hover:bg-app-subtle text-app-muted hover:text-app-heading transition-colors cursor-pointer"
               title={navMode === "stages" ? "Browse Run Catalog" : "Inspect Active Stages"}
             >
@@ -243,10 +251,7 @@ export const RunList: React.FC = () => {
             </button>
             <button
               type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                fetchRuns();
-              }}
+              onClick={() => fetchRuns()}
               className="p-1 rounded hover:bg-app-subtle text-app-muted hover:text-app-heading transition-colors cursor-pointer inline-flex items-center justify-center"
               title="Refresh run manifests"
             >

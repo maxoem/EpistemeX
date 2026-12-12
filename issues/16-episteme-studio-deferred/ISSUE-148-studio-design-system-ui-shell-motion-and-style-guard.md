@@ -122,3 +122,10 @@ Add `packages/episteme-studio/frontend/scripts/style-guard.mjs` integrated into 
 - `rtk bypass npm exec -- tsc --noEmit` and `rtk npm run build -- --outDir /private/tmp/episteme-wp3a-typography.C3PkL7` passed from `frontend/`. Vite reported workerpool module externalization and large-chunk warnings. A frozen pnpm lockfile-only check passed with `--trust-lockfile`. The offline pnpm registry metadata check could not run without a cached Geist manifest.
 - The generated HTML links to the local stylesheet. The stylesheet contains all five role rules and `.u-num`, with no runtime CSS imports or Google Fonts URLs. Its font sources resolved to valid WOFF headers in 5 Geist files, 18 JetBrains Mono files, 6 inlined JetBrains Mono sources, and 56 Inter files.
 - Browser verification was omitted. Live font requests, glyph and numeral rendering, and wrapping or truncation at narrow widths remain unverified.
+
+### WP-3A §2.2 Command Palette Dialog
+
+- The command palette uses the shared Radix `Dialog` with a compact, top-aligned layout and a keyboard-operable close button. `cmdk` still provides result search and selection. The run rail opens the run switcher from a focusable button.
+- The shared dialog focuses search on open and returns focus to the active opener on close. The palette defers opening Studio Preferences, project settings, or credentials until the palette closes. The Preferences command and shortcut pass the original opener through to Preferences.
+- `rtk bypass npm exec -- tsc --noEmit` and `rtk npm run build -- --outDir /private/tmp/episteme-wp3a-palette.dNkPjV/build` passed from `frontend/`. Vite reported workerpool module externalization and large-chunk warnings. Stubbed handler tests covered shortcut modes, initial and return focus, fallback when an opener disappears, Enter on toolbar buttons, and deferred Preferences handoff from both the command and the shortcut.
+- Live Tab containment, Escape and outside-click dismissal, focus transfer, and layout remain unverified in a browser.

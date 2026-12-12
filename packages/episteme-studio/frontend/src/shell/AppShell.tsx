@@ -79,14 +79,16 @@ export const AppShell: React.FC<AppShellProps> = ({
   // Keyboard shortcut for settings (Cmd+, or Ctrl+,)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key === ",") {
+      if (e.defaultPrevented || !(e.metaKey || e.ctrlKey) || e.key !== ",") return;
+
+      if (isSettingsOpen) {
         e.preventDefault();
-        if (isSettingsOpen) {
-          setIsSettingsOpen(false);
-        } else {
-          const focused = document.activeElement;
-          openSettings(focused instanceof HTMLElement ? focused : null);
-        }
+        setIsSettingsOpen(false);
+      } else {
+        const focused = document.activeElement;
+        if (focused?.closest('[aria-modal="true"]')) return;
+        e.preventDefault();
+        openSettings(focused instanceof HTMLElement ? focused : null);
       }
     };
     window.addEventListener("keydown", handleKeyDown);

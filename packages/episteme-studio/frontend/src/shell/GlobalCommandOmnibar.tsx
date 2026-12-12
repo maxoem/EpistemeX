@@ -1,6 +1,7 @@
-import React, {useEffect, useRef, useState} from "react";
-import {createPortal} from "react-dom";
+import React, {useCallback, useEffect, useRef, useState} from "react";
 import {Command} from "cmdk";
+import {Button} from "@/ui/Button";
+import {Dialog, DialogClose} from "@/ui/Dialog";
 import {
     Activity,
     ArrowRight,
@@ -27,7 +28,7 @@ interface GlobalCommandOmnibarProps {
   onSelectNode: (node: StudioNode) => void;
   activeTab: "runs" | "graph" | "cypher" | "config" | "engine" | "evaluation";
   setActiveTab: (tab: "runs" | "graph" | "cypher" | "config" | "engine" | "evaluation") => void;
-  onOpenSettings: (opener: HTMLButtonElement | null) => void;
+  onOpenSettings: (opener: HTMLElement | null) => void;
   onOpenCreds: () => void;
   className?: string;
 }
@@ -75,6 +76,9 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const returnFocusRef = useRef<HTMLElement | null>(null);
+  const afterCloseRef = useRef<(() => void) | null>(null);
   const [paletteMode, setPaletteMode] = useState<"all" | "runs">("all");
   const [search, setSearch] = useState("");
   const {
@@ -88,41 +92,72 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
   } = useRunsStore();
   const { openProjectSettings } = useProjectSettingsStore();
 
-  // Keyboard shortcut listener for Cmd+K, Cmd+P, or '/'
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.target instanceof Element && e.target.closest('[aria-modal="true"]')) return;
+  /** Open another dialog after Radix releases the palette's focus scope. */
+  const closeAndOpen = useCallback((openDialog: () => void) => {
+    afterCloseRef.current = openDialog;
+    setIsOpen(false);
+  }, []);
 
+  const openPreferences = useCallback(() => {
+    const opener = returnFocusRef.current;
+    onOpenSettings(opener?.isConnected ? opener : triggerRef.current);
+  }, [onOpenSettings]);
+
+  useEffect(() => {
+    const openFrom = (mode: "all" | "runs", opener: Element | null) => {
+      if (!isOpen) {
+        returnFocusRef.current = opener instanceof HTMLElement && opener !== document.body
+          ? opener
+          : triggerRef.current;
+      }
+      setPaletteMode(mode);
+      setIsOpen(true);
+    };
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const target = e.target instanceof HTMLElement ? e.target : null;
+      const modal = target?.closest('[aria-modal="true"]');
+      if (e.defaultPrevented || (modal && !modal.contains(searchInputRef.current))) return;
+
+      const searchInput = searchInputRef.current;
       if ((e.key === "p" || e.key === "P") && (e.metaKey || e.ctrlKey) && !e.shiftKey) {
         e.preventDefault();
-        setPaletteMode("runs");
-        setIsOpen(true);
+        openFrom("runs", document.activeElement);
+        searchInput?.focus();
       } else if (
         (e.key === "k" && (e.metaKey || e.ctrlKey)) ||
         (e.key === "/" &&
           !isOpen &&
+          !target?.isContentEditable &&
           !(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement))
       ) {
         e.preventDefault();
-        setPaletteMode("all");
-        setIsOpen((prev) => !prev);
-      } else if (e.key === "Escape" && isOpen) {
-        setIsOpen(false);
+        if (isOpen) {
+          setPaletteMode("all");
+          setIsOpen(false);
+        } else {
+          openFrom("all", document.activeElement);
+        }
+      } else if (isOpen && (e.metaKey || e.ctrlKey) && e.key === ",") {
+        e.preventDefault();
+        closeAndOpen(openPreferences);
       }
     };
 
-    const handleOpenRunSwitcher = () => {
-      setPaletteMode("runs");
-      setIsOpen(true);
+    const handleOpenRunSwitcher = (event: Event) => {
+      const opener = event instanceof CustomEvent && event.detail instanceof HTMLElement
+        ? event.detail
+        : document.activeElement;
+      openFrom("runs", opener);
     };
 
-    window.addEventListener("keydown", handleKeyDown);
+    window.addEventListener("keydown", handleKeyDown, true);
     window.addEventListener("glp-open-run-switcher", handleOpenRunSwitcher);
     return () => {
-      window.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener("keydown", handleKeyDown, true);
       window.removeEventListener("glp-open-run-switcher", handleOpenRunSwitcher);
     };
-  }, [isOpen]);
+  }, [closeAndOpen, isOpen, openPreferences]);
 
   // Group nodes by layer for structured search results
   const l3Nodes = nodes.filter((n) => n.layer === 3);
@@ -141,13 +176,18 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
       <button
         ref={triggerRef}
         type="button"
-        onClick={() => setIsOpen(true)}
+        onClick={() => {
+          returnFocusRef.current = triggerRef.current;
+          setIsOpen(true);
+        }}
         className={
           className ||
           "app-control h-7 px-2 inline-flex items-center gap-1.5 text-app-muted hover:text-app-heading rounded-control border-0 bg-transparent hover:bg-app-subtle/50 transition-colors cursor-pointer shrink-0 select-none"
         }
         title="Command Palette (⌘K)"
         aria-label="Command Palette"
+        aria-haspopup="dialog"
+        aria-expanded={isOpen}
       >
         <Search className="w-3.5 h-3.5 text-app-heading transition-colors shrink-0" />
         <span className="font-mono text-fine text-app-muted/80 tracking-tight select-none">
@@ -155,22 +195,38 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
         </span>
       </button>
 
-      {/* Floating Command Palette Modal rendered via Portal */}
-      {isOpen &&
-        createPortal(
-          <div
-            className="fixed inset-0 bg-app-scrim z-50 flex items-start justify-center pt-20 px-4 select-none"
-            onClick={() => setIsOpen(false)}
-          >
-            <div
-              className="w-full max-w-2xl bg-app-surface border border-app-border rounded-overlay overflow-hidden flex flex-col shadow-none animate-in fade-in zoom-in-95 duration-100"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <Command className="w-full flex flex-col" loop>
+      <Dialog
+        variant="palette"
+        open={isOpen}
+        onOpenChange={setIsOpen}
+        returnFocusRef={returnFocusRef}
+        initialFocusRef={searchInputRef}
+        title="Command Palette"
+        description="Search for commands, runs, and graph nodes."
+        onCloseAutoFocus={(event) => {
+          const openDialog = afterCloseRef.current;
+          if (openDialog) {
+            afterCloseRef.current = null;
+            event.preventDefault();
+            openDialog();
+          } else if (!returnFocusRef.current?.isConnected) {
+            returnFocusRef.current = triggerRef.current;
+          }
+        }}
+      >
+              <Command className="w-full min-h-0 flex flex-col" label="Command search" loop>
                 {/* Search Input Bar */}
-                <div className="flex items-center px-4 border-b border-app-border bg-app-surface gap-2">
+                <div
+                  className="flex shrink-0 items-center px-4 border-b border-app-border bg-app-surface gap-2"
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" && event.target instanceof HTMLButtonElement) {
+                      event.stopPropagation();
+                    }
+                  }}
+                >
                   <Search className="w-4 h-4 text-app-heading shrink-0" />
                   <Command.Input
+                    ref={searchInputRef}
                     value={search}
                     onValueChange={setSearch}
                     placeholder={
@@ -179,11 +235,11 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
                         : "Type a command, Cypher query, node label, or run ID..."
                     }
                     className="flex-1 min-w-0 w-full py-3 bg-transparent text-app-heading text-body placeholder:text-app-muted focus:outline-none font-sans"
-                    autoFocus
                   />
                   <div className="flex items-center gap-1 shrink-0">
                     <button
                       type="button"
+                      aria-pressed={paletteMode === "all"}
                       onClick={() => setPaletteMode("all")}
                       className={`px-2 py-0.5 rounded text-fine transition-colors cursor-pointer ${
                         paletteMode === "all"
@@ -195,6 +251,7 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
                     </button>
                     <button
                       type="button"
+                      aria-pressed={paletteMode === "runs"}
                       onClick={() => setPaletteMode("runs")}
                       className={`px-2 py-0.5 rounded text-fine transition-colors cursor-pointer ${
                         paletteMode === "runs"
@@ -205,16 +262,15 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
                       Runs (⌘P)
                     </button>
                   </div>
-                  <kbd
-                    onClick={() => setIsOpen(false)}
-                    className="text-fine text-app-muted font-mono bg-app-subtle px-1.5 py-0.5 rounded border border-app-border cursor-pointer hover:text-app-heading ml-1 shrink-0"
-                  >
-                    ESC
-                  </kbd>
+                  <DialogClose asChild>
+                    <Button variant="ghost" aria-label="Close command palette" className="ml-1 shrink-0 border-app-border bg-app-subtle px-1.5 py-0.5 font-mono text-fine text-app-muted">
+                      Esc
+                    </Button>
+                  </DialogClose>
                 </div>
 
               {/* Categorical Results & Actions List */}
-              <Command.List className="max-h-96 overflow-y-auto p-2 scrollbar-thin">
+              <Command.List className="min-h-0 max-h-96 overflow-y-auto p-2 scrollbar-thin">
                 <Command.Empty className="p-6 text-center text-small text-app-muted">
                   No matching results or actions found.
                 </Command.Empty>
@@ -468,10 +524,7 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
 
                   <Command.Item
                     value="Configure Project Infrastructure & Langfuse Telemetry"
-                    onSelect={() => {
-                      setIsOpen(false);
-                      openProjectSettings();
-                    }}
+                    onSelect={() => closeAndOpen(openProjectSettings)}
                     className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-small text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-app-hover data-[selected=true]:text-app-heading transition-colors"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
@@ -485,10 +538,7 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
 
                   <Command.Item
                     value="Studio Preferences Theme Appearance Physics Graph Settings"
-                    onSelect={() => {
-                      setIsOpen(false);
-                      onOpenSettings(triggerRef.current);
-                    }}
+                    onSelect={() => closeAndOpen(openPreferences)}
                     className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-small text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-app-hover data-[selected=true]:text-app-heading transition-colors"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
@@ -502,10 +552,7 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
 
                   <Command.Item
                     value="Configure Neo4j Database Connection Credentials Bolt"
-                    onSelect={() => {
-                      setIsOpen(false);
-                      onOpenCreds();
-                    }}
+                    onSelect={() => closeAndOpen(onOpenCreds)}
                     className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-small text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-app-hover data-[selected=true]:text-app-heading transition-colors"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
@@ -791,7 +838,7 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
               </Command.List>
 
               {/* Palette Footer */}
-              <div className="flex items-center justify-between px-3.5 py-2.5 border-t border-app-border bg-app-bg text-fine text-app-muted">
+              <div className="flex shrink-0 items-center justify-between px-3.5 py-2.5 border-t border-app-border bg-app-bg text-fine text-app-muted">
                 <span className="flex items-center gap-2">
                   <span>Navigate: ↑ ↓</span>
                   <span>·</span>
@@ -806,10 +853,7 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
                 </span>
               </div>
             </Command>
-          </div>
-        </div>,
-        document.body
-      )}
+      </Dialog>
     </>
   );
 };
