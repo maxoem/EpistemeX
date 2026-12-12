@@ -140,7 +140,7 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
         onClick={() => setIsOpen(true)}
         className={
           className ||
-          "h-7 px-2 inline-flex items-center gap-1.5 text-app-muted hover:text-app-heading rounded-sm border-0 bg-transparent hover:bg-app-subtle/50 transition-colors cursor-pointer shrink-0 outline-none select-none"
+          "app-control h-7 px-2 inline-flex items-center gap-1.5 text-app-muted hover:text-app-heading rounded-control border-0 bg-transparent hover:bg-app-subtle/50 transition-colors cursor-pointer shrink-0 select-none"
         }
         title="Command Palette (⌘K)"
         aria-label="Command Palette"
@@ -159,7 +159,7 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
             onClick={() => setIsOpen(false)}
           >
             <div
-              className="w-full max-w-2xl bg-app-surface border border-app-border rounded-lg overflow-hidden flex flex-col shadow-none animate-in fade-in zoom-in-95 duration-100"
+              className="w-full max-w-2xl bg-app-surface border border-app-border rounded-overlay overflow-hidden flex flex-col shadow-none animate-in fade-in zoom-in-95 duration-100"
               onClick={(e) => e.stopPropagation()}
             >
               <Command className="w-full flex flex-col" loop>

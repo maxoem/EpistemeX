@@ -103,3 +103,8 @@ Add `packages/episteme-studio/frontend/scripts/style-guard.mjs` integrated into 
 - `rtk npm run build -- --outDir /private/tmp/episteme-wp3a-theme-build` passed from `frontend/`, including `tsc` and Vite. Vite reported workerpool module externalization and chunk-size warnings. The temporary output directory preserved the local Studio static build.
 - Node checks with stubbed DOM, storage, and media queries passed for eight startup cases and runtime preference changes. These covered OS changes in System, explicit preferences ignoring OS changes, persistence, and store subscribers seeing updated DOM markers. Built asset checks confirmed the bootstrap ordering and the class-based dark selector. The lowest calculated contrast across opaque shell text and surface token pairs was **5.95:1** in Dark and **5.07:1** in Paper-Light.
 - Browser verification was omitted for this slice. Actual first-paint timing and absence of a theme flash, native OS theme events, live G6 and ECharts repainting, and rendered WCAG AA conformance remain unverified. The acceptance checkbox remains open.
+
+### WP-3A §2.1 Control and Overlay Styles
+
+- The 8 px base radius now drives the cell, control, overlay, and panel roles. Shared shell styles cover neutral button variants, keyboard focus, selection, disabled and busy controls, modal scrims, and panel surfaces. The About modal and command palette exercise the styles in the existing shell.
+- The frontend typecheck and Vite build passed. The control border has at least **3.63:1** contrast in Dark and **3.55:1** in Paper-Light against ground, raised, and hover surfaces. Browser appearance and focus behavior remain unverified.

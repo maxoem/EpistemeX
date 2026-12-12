@@ -12,6 +12,7 @@
 :root {
   color-scheme: dark;
   background: var(--e-bg);
+  --radius: 0.5rem;
 
   /* Dark shell */
   --e-bg: #0a0a0a;
@@ -21,6 +22,7 @@
   --e-hover: #2b2b2b;
   --e-border: #333333;
   --e-border-subtle: #242424;
+  --e-control-border: #818181;
   --e-text: #ededed;
   --e-muted: #a8a8a8;
   --e-scrim: rgb(0 0 0 / 60%);
@@ -39,6 +41,7 @@
   --e-hover: #e5e5e5;
   --e-border: #d4d4d4;
   --e-border-subtle: #e8e8e8;
+  --e-control-border: #777777;
   --e-text: #171717;
   --e-muted: #5f5f5f;
   --scrollbar-thumb: #cecece;
@@ -63,6 +66,12 @@
   --color-app-heading: var(--e-text);
   --color-app-rail: var(--e-rail);
   --color-app-scrim: var(--e-scrim);
+  --color-app-control-border: var(--e-control-border);
+
+  --radius-cell: calc(var(--radius) * 0.8);
+  --radius-control: var(--radius);
+  --radius-overlay: var(--radius);
+  --radius-panel: calc(var(--radius) * 1.4);
 }
 
 /* Global font defaults: apply the app's Inter (font-sans) everywhere it is not overridden. */
@@ -72,6 +81,59 @@
   }
   code, kbd, samp, pre {
     font-family: var(--font-mono);
+  }
+}
+
+@layer components {
+  .app-control:focus-visible {
+    outline: 2px solid var(--e-text);
+    outline-offset: 2px;
+  }
+
+  .app-button {
+    @apply inline-flex items-center justify-center gap-1.5 rounded-control border border-transparent px-2.5 py-1 text-xs font-medium;
+    cursor: pointer;
+    color: var(--e-text);
+  }
+
+  .app-button[data-variant="primary"] {
+    background: var(--e-text);
+    color: var(--e-bg);
+  }
+
+  .app-button[data-variant="primary"]:where(:hover):not(:disabled, [aria-disabled="true"]) {
+    background: color-mix(in srgb, var(--e-text) 90%, var(--e-bg));
+  }
+
+  .app-button[data-variant="secondary"] {
+    border-color: var(--e-control-border);
+    background: var(--e-surface);
+  }
+
+  .app-button:where([data-variant="secondary"], [data-variant="ghost"]):where(:hover):not(:disabled, [aria-disabled="true"]),
+  .app-button:where([aria-pressed="true"], [aria-selected="true"]) {
+    background: var(--e-hover);
+  }
+
+  .app-button:where([aria-pressed="true"], [aria-selected="true"]) {
+    border-color: var(--e-control-border);
+  }
+
+  .app-control:where(:disabled, [aria-disabled="true"]) {
+    cursor: not-allowed;
+    opacity: 0.55;
+  }
+
+  .app-control[aria-busy="true"] {
+    cursor: wait;
+  }
+
+  .app-dialog-overlay {
+    background: var(--e-scrim);
+  }
+
+  .app-dialog-panel {
+    @apply rounded-panel border border-app-border bg-app-surface text-app-text;
   }
 }
 
