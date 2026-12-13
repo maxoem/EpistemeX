@@ -958,6 +958,18 @@ export const EngineSettingsPage: React.FC<EngineSettingsPageProps> = ({
               </button>
             )}
 
+            {hideLeftRail && (
+              <button
+                type="button"
+                onClick={handleReset}
+                className="h-7 px-2.5 rounded-[4px] border border-app-border bg-app-bg hover:bg-app-subtle text-app-muted hover:text-app-text dark:hover:text-app-heading text-xs font-sans font-medium transition-colors cursor-pointer inline-flex items-center gap-1"
+                title="Reset engine settings to factory defaults"
+              >
+                <RotateCcw className="w-3 h-3" />
+                <span>Defaults</span>
+              </button>
+            )}
+
             {hasUnsavedChanges && (
               <button
                 type="button"
@@ -971,6 +983,66 @@ export const EngineSettingsPage: React.FC<EngineSettingsPageProps> = ({
             )}
           </div>
         </div>
+
+        {hideLeftRail && (activeCategory === "ontology" || activeCategory === "unmapped") && (
+          <div className="px-4 py-1.5 border-b border-app-border bg-app-rail/60 flex items-center gap-1.5 overflow-x-auto shrink-0 select-none">
+            {activeCategory === "ontology" ? (
+              <>
+                {(
+                  [
+                    { id: "nodes", label: "Entity Types", count: draftSchema.node_types?.length || 0 },
+                    { id: "relations", label: "Domain Relations", count: draftSchema.relation_types?.length || 0 },
+                    { id: "components", label: "Theory Components", count: draftSchema.component_types?.length || 0 },
+                    { id: "arg_relations", label: "Argument Relations", count: draftSchema.argument_relation_types?.length || 0 },
+                  ] as const
+                ).map((tab) => {
+                  const active = ontologySubTab === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setOntologySubTab(tab.id)}
+                      className={`px-2.5 py-1 rounded text-xs font-medium whitespace-nowrap transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
+                        active
+                          ? "bg-app-surface text-app-heading border border-app-border shadow-2xs"
+                          : "text-app-muted hover:text-app-heading hover:bg-app-subtle/60"
+                      }`}
+                    >
+                      <span>{tab.label}</span>
+                      <span className="text-[10px] font-mono text-app-muted">{tab.count}</span>
+                    </button>
+                  );
+                })}
+              </>
+            ) : (
+              <>
+                {(
+                  [
+                    { id: "discovered", label: "Discovered Predicates", count: unmappedPredicates.length },
+                    { id: "aliases", label: "Predicate Aliases", count: totalAliasesCount },
+                  ] as const
+                ).map((tab) => {
+                  const active = unmappedSubTab === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setUnmappedSubTab(tab.id)}
+                      className={`px-2.5 py-1 rounded text-xs font-medium whitespace-nowrap transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
+                        active
+                          ? "bg-app-surface text-app-heading border border-app-border shadow-2xs"
+                          : "text-app-muted hover:text-app-heading hover:bg-app-subtle/60"
+                      }`}
+                    >
+                      <span>{tab.label}</span>
+                      <span className="text-[10px] font-mono text-app-muted">{tab.count}</span>
+                    </button>
+                  );
+                })}
+              </>
+            )}
+          </div>
+        )}
 
         {/* Scrollable Center Canvas (Edge-to-Edge Docked) */}
         <div className="flex-1 overflow-y-auto select-text bg-app-bg">
@@ -1650,6 +1722,7 @@ export const EngineSettingsPage: React.FC<EngineSettingsPageProps> = ({
       {/* ─────────────────────────────────────────────────────────────────── */}
       {/* RAIL 3: Right Rail (Resizable — Contextual Inspector & Guardrail)    */}
       {/* ─────────────────────────────────────────────────────────────────── */}
+      {(mode !== "ontology" || selectedItem !== null) && (
       <ResizablePanel
         side="right"
         storageKey="episteme.engine-right-width"
@@ -1683,6 +1756,7 @@ export const EngineSettingsPage: React.FC<EngineSettingsPageProps> = ({
           activeCategory={activeCategory}
         />
       </ResizablePanel>
+      )}
       {/* ─────────────────────────────────────────────────────────────────── */}
       {/* ADD ITEM MODAL (Linear / Retool Style Dialog)                       */}
       {/* ─────────────────────────────────────────────────────────────────── */}

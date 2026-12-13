@@ -203,11 +203,12 @@ export const RunDetailView: React.FC<RunDetailViewProps> = ({
   }, [selectedPhaseKey, triplesWithOverrides, graphData]);
 
   // State for active stage triple inspection synchronized across center canvas and right inspector
+  const [overviewViewMode, setOverviewViewMode] = useState<"overview" | "assertions" | "graph">("overview");
   const [activeTriple, setActiveTriple] = useState<StageTripleItem | null>(null);
   const [selectedPredicate, setSelectedPredicate] = useState<PredicateSchemaRow | null>(null);
   const [selectionNonce, setSelectionNonce] = useState<number>(0);
   const [inspectorRailTab, setInspectorRailTab] = useState<"assertion" | "predicate" | "invariants" | "telemetry" | "decisions">(
-    "assertion"
+    "telemetry"
   );
 
   const handleSelectPredicate = (pred: PredicateSchemaRow) => {
@@ -223,16 +224,33 @@ export const RunDetailView: React.FC<RunDetailViewProps> = ({
     setSelectionNonce((n) => n + 1);
   };
 
+  const handleOverviewViewModeChange = (mode: "overview" | "assertions" | "graph") => {
+    setOverviewViewMode(mode);
+    if (mode === "overview") {
+      if (!selectedPredicate) {
+        setInspectorRailTab("telemetry");
+      }
+    } else if (triplesWithOverrides.length > 0) {
+      if (!activeTriple) {
+        setActiveTriple(triplesWithOverrides[0]);
+      }
+      setInspectorRailTab("assertion");
+    }
+  };
+
   React.useEffect(() => {
     const sourceList = selectedPhaseKey ? phaseTriples : triplesWithOverrides;
-    if (sourceList.length > 0) {
-      if (!activeTriple || !sourceList.some((t) => t.id === activeTriple.id)) {
-        setActiveTriple(sourceList[0]);
-      }
-    } else {
+    if (sourceList.length === 0) {
+      setActiveTriple(null);
+      return;
+    }
+    const shouldAutoSelect = selectedPhaseKey !== null || overviewViewMode !== "overview";
+    if (shouldAutoSelect && (!activeTriple || !sourceList.some((t) => t.id === activeTriple.id))) {
+      setActiveTriple(sourceList[0]);
+    } else if (activeTriple && !sourceList.some((t) => t.id === activeTriple.id)) {
       setActiveTriple(null);
     }
-  }, [selectedPhaseKey, phaseTriples, triplesWithOverrides]);
+  }, [selectedPhaseKey, overviewViewMode, phaseTriples, triplesWithOverrides]);
 
   const handleUpdateTripleStatus = (tripleId: string, nextStatus: "valid" | "flagged" | "quarantine") => {
     setStatusOverrides((prev) => ({ ...prev, [tripleId]: nextStatus }));
@@ -853,6 +871,9 @@ export const RunDetailView: React.FC<RunDetailViewProps> = ({
                 totalArtifactCount={selectedRunDetail.artifact_count}
                 sizeBytes={selectedRunDetail.size_bytes}
                 durationSeconds={selectedRunDetail.duration_seconds}
+                phases={selectedRunDetail.phase_records}
+                reusedCount={reusedCount}
+                totalPhaseCount={totalCount}
                 onDrilldownToGraph={handleDrilldownToGraph}
                 onSelectPhase={(key) => setSelectedPhaseKey(key)}
                 llmModel={llmModel}
@@ -862,6 +883,8 @@ export const RunDetailView: React.FC<RunDetailViewProps> = ({
                 triples={triplesWithOverrides}
                 activeTriple={activeTriple}
                 selectedPredicate={selectedPredicate}
+                viewMode={overviewViewMode}
+                onViewModeChange={handleOverviewViewModeChange}
                 onSelectPredicate={handleSelectPredicate}
                 onSelectTriple={handleSelectTriple}
                 onUpdateTripleStatus={handleUpdateTripleStatus}

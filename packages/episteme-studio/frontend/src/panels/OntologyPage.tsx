@@ -1,7 +1,8 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect } from "react";
 import { useEngineSchema, useEngineSettingsStore } from "../store/engineSettingsStore";
 import { EngineSettingsPage } from "./engine/EngineSettingsPage";
 import { OntologySchemaGraph } from "../graph/OntologySchemaGraph";
+import { ResizablePanel } from "./ResizablePanel";
 import type { OntologySectionParam, OntologyViewParam } from "../router/searchParams";
 
 export interface OntologyPageProps {
@@ -22,10 +23,41 @@ export const OntologyPage: React.FC<OntologyPageProps> = ({
   section = "classes",
   onChangeSearch,
 }) => {
-  const { setActiveCategory, setOntologySubTab, setUnmappedSubTab } =
-    useEngineSettingsStore();
+  const {
+    selectedItem,
+    setSelectedItem,
+    setActiveCategory,
+    setOntologySubTab,
+    setUnmappedSubTab,
+  } = useEngineSettingsStore();
   const { schema } = useEngineSchema();
-  const [selectedClassId, setSelectedClassId] = useState<string | null>(null);
+
+  const selectedClassId =
+    selectedItem && (selectedItem.type === "node" || selectedItem.type === "component")
+      ? selectedItem.id
+      : null;
+
+  const handleSelectClass = useCallback(
+    (classId: string | null) => {
+      if (!classId) {
+        if (selectedItem?.type === "node" || selectedItem?.type === "component") {
+          setSelectedItem(null);
+        }
+        return;
+      }
+      const isNodeType = schema?.node_types?.includes(classId);
+      const isComponentType = !isNodeType && schema?.component_types?.includes(classId);
+      setActiveCategory("ontology");
+      if (isComponentType) {
+        setOntologySubTab("components");
+        setSelectedItem({ type: "component", id: classId });
+      } else {
+        setOntologySubTab("nodes");
+        setSelectedItem({ type: "node", id: classId });
+      }
+    },
+    [schema, selectedItem, setActiveCategory, setOntologySubTab, setSelectedItem],
+  );
 
   useEffect(() => {
     if (section === "unmapped") {
@@ -47,11 +79,6 @@ export const OntologyPage: React.FC<OntologyPageProps> = ({
           <span className="text-small font-semibold text-app-heading">
             TBox Ontology &amp; Polarity Matrix
           </span>
-          {selectedClassId && (
-            <span className="text-fine font-mono px-1.5 py-0.5 rounded bg-app-subtle border border-app-border text-app-heading">
-              {selectedClassId}
-            </span>
-          )}
           <div className="inline-flex items-center p-0.5 rounded bg-app-bg border border-app-border gap-0.5">
             {(
               [
@@ -101,16 +128,29 @@ export const OntologyPage: React.FC<OntologyPageProps> = ({
 
       <div className="flex-1 flex min-h-0 overflow-hidden">
         {view === "diagram" && (
-          <div className="w-1/2 p-3 min-w-0 border-r border-app-border">
-            <OntologySchemaGraph
-              schema={schema}
-              selectedClassId={selectedClassId}
-              onSelectClass={setSelectedClassId}
-            />
-          </div>
+          <ResizablePanel
+            side="left"
+            storageKey="episteme.ontology-graph-width"
+            defaultWidth={440}
+            minWidth={300}
+            maxWidth={760}
+            collapsible={true}
+            collapsedWidth={40}
+            collapsedLabel="TBox Schema"
+            showFooter={false}
+            className="!bg-app-bg !border-r !border-app-border"
+          >
+            <div className="h-full w-full p-2.5 min-w-0">
+              <OntologySchemaGraph
+                schema={schema}
+                selectedClassId={selectedClassId}
+                onSelectClass={handleSelectClass}
+              />
+            </div>
+          </ResizablePanel>
         )}
-        <div className={view === "table" ? "flex-1 min-w-0 overflow-auto" : "w-1/2 min-w-0 overflow-auto"}>
-          <EngineSettingsPage mode="ontology" />
+        <div className="flex-1 min-w-0 overflow-hidden">
+          <EngineSettingsPage mode="ontology" hideLeftRail />
         </div>
       </div>
     </div>

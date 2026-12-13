@@ -1,12 +1,10 @@
 import React, {useEffect, useMemo, useRef, useState} from "react";
 import {
-    Activity,
     AlertTriangle,
     ArrowRight,
+    BarChart3,
     Check,
     CheckCircle2,
-    Clock,
-    Cpu,
     ExternalLink,
     FileText,
     GitMerge,
@@ -15,18 +13,14 @@ import {
     Network,
     Search,
     ShieldCheck,
-    Sparkles,
-    TrendingDown,
     X,
     Zap,
 } from "lucide-react";
-import * as echarts from "./echarts";
 import {useRunsStore} from "../store/runsStore";
-import {useThemeStore} from "../store/themeStore";
-import {GraphView} from "../api/types";
+import {GraphView, PhaseStatus} from "../api/types";
 import {formatPredicate, StageTripleItem} from "./StageArtifactsView";
 import {LocalEgoGraph} from "./LocalEgoGraph";
-import {computeCrossLayerHeatmap, computeDegreeDistribution, computePredicateRows,} from "./assertionTransformer";
+import {computePredicateRows} from "./assertionTransformer";
 
 export interface PredicateSchemaRow {
   predicate: string;
@@ -42,6 +36,9 @@ export interface RunOverviewViewProps {
   totalArtifactCount: number;
   sizeBytes: number;
   durationSeconds?: number | null;
+  phases?: PhaseStatus[];
+  reusedCount?: number;
+  totalPhaseCount?: number;
   onDrilldownToGraph?: (lensId: string) => void;
   onSelectPhase?: (phaseKey: string) => void;
   llmModel?: string;
@@ -51,123 +48,54 @@ export interface RunOverviewViewProps {
   triples?: StageTripleItem[];
   activeTriple?: StageTripleItem | null;
   selectedPredicate?: PredicateSchemaRow | null;
+  viewMode?: "overview" | "assertions" | "graph";
+  onViewModeChange?: (mode: "overview" | "assertions" | "graph") => void;
   onSelectTriple?: (triple: StageTripleItem) => void;
   onSelectPredicate?: (predicate: PredicateSchemaRow) => void;
   onUpdateTripleStatus?: (tripleId: string, status: "valid" | "flagged" | "quarantine") => void;
 }
 
-const INITIAL_PREDICATES: PredicateSchemaRow[] = [
-  {
-    predicate: "part_of",
-    ontologyMapping: "Canonical Schema",
-    frequency: 342,
-    epistemicRole: "Hierarchical",
-    averageConfidence: 0.94,
-    status: "Valid",
-  },
-  {
-    predicate: "subclass_of",
-    ontologyMapping: "Canonical Schema",
-    frequency: 289,
-    epistemicRole: "Hierarchical",
-    averageConfidence: 0.92,
-    status: "Valid",
-  },
-  {
-    predicate: "supports",
-    ontologyMapping: "Canonical Schema",
-    frequency: 215,
-    epistemicRole: "Dialectical",
-    averageConfidence: 0.88,
-    status: "Valid",
-  },
-  {
-    predicate: "undermines",
-    ontologyMapping: "Canonical Schema",
-    frequency: 178,
-    epistemicRole: "Dialectical",
-    averageConfidence: 0.86,
-    status: "Valid",
-  },
-  {
-    predicate: "implies",
-    ontologyMapping: "Canonical Schema",
-    frequency: 164,
-    epistemicRole: "Causal",
-    averageConfidence: 0.89,
-    status: "Valid",
-  },
-  {
-    predicate: "causes",
-    ontologyMapping: "Canonical Schema",
-    frequency: 142,
-    epistemicRole: "Causal",
-    averageConfidence: 0.84,
-    status: "Valid",
-  },
-  {
-    predicate: "historical_influence",
-    ontologyMapping: "Canonical Schema",
-    frequency: 98,
-    epistemicRole: "Associative",
-    averageConfidence: 0.81,
-    status: "Valid",
-  },
-  {
-    predicate: "connects_to",
-    ontologyMapping: "Open-Vocabulary Drift",
-    frequency: 34,
-    epistemicRole: "Unmapped",
-    averageConfidence: 0.52,
-    status: "Flagged",
-  },
-  {
-    predicate: "mentions_concept",
-    ontologyMapping: "Open-Vocabulary Drift",
-    frequency: 28,
-    epistemicRole: "Associative",
-    averageConfidence: 0.58,
-    status: "Flagged",
-  },
-  {
-    predicate: "loosely_links",
-    ontologyMapping: "Open-Vocabulary Drift",
-    frequency: 19,
-    epistemicRole: "Unmapped",
-    averageConfidence: 0.44,
-    status: "Unmapped",
-  },
-  {
-    predicate: "intertwined_with",
-    ontologyMapping: "Open-Vocabulary Drift",
-    frequency: 12,
-    epistemicRole: "Associative",
-    averageConfidence: 0.49,
-    status: "Unmapped",
-  },
-];
+interface LayerBucket {
+  layer: "L1" | "L2" | "L3" | "L4";
+  title: string;
+  steps: Array<{
+    id: string;
+    ordinal: number;
+    name: string;
+    count: number;
+    unit: string;
+    layer: "L1" | "L2" | "L3" | "L4";
+    status?: PhaseStatus["status"];
+    durationSeconds: number | null;
+    reused: boolean;
+  }>;
+  totalYield: number;
+}
+
+const LAYER_META: Record<"L1" | "L2" | "L3" | "L4", { title: string; accent: string }> = {
+  L1: { title: "Foundation", accent: "text-app-muted" },
+  L2: { title: "Knowledge Graph", accent: "text-app-muted" },
+  L3: { title: "Argument Web", accent: "text-app-muted" },
+  L4: { title: "TheoryNet", accent: "text-app-muted" },
+};
 
 export const RunOverviewView: React.FC<RunOverviewViewProps> = ({
   artifactCountsByKind,
   totalArtifactCount,
-  sizeBytes,
-  durationSeconds,
+  phases = [],
   onDrilldownToGraph,
   onSelectPhase,
-  llmModel = "openai/gpt-4o-mini",
-  embModel = "sentence-transformers/all-MiniLM-L6-v2",
-  primaryInput,
   graphData,
   triples = [],
   activeTriple,
   selectedPredicate: externalSelectedPredicate,
+  viewMode: controlledViewMode,
+  onViewModeChange,
   onSelectTriple,
   onSelectPredicate: externalOnSelectPredicate,
-  onUpdateTripleStatus,
 }) => {
-  const { theme } = useThemeStore();
-  const isDark = theme !== "light";
   const { selectedRunDetail, liveDecisionCounters } = useRunsStore();
+  const predicateSectionRef = useRef<HTMLElement | null>(null);
 
   const decisionMetrics = useMemo(() => {
     if (selectedRunDetail?.decision_metrics && selectedRunDetail.decision_metrics.total_decisions > 0) {
@@ -200,15 +128,20 @@ export const RunOverviewView: React.FC<RunOverviewViewProps> = ({
   const [internalSelectedPredicate, setInternalSelectedPredicate] = useState<PredicateSchemaRow | null>(null);
   const activePredicate = externalSelectedPredicate !== undefined ? externalSelectedPredicate : internalSelectedPredicate;
 
-  // Top-level View Mode Switcher
-  const [viewMode, setViewMode] = useState<"overview" | "assertions" | "graph">("overview");
+  // Top-level View Mode Switcher (controlled by RunDetailView when provided)
+  const [internalViewMode, setInternalViewMode] = useState<"overview" | "assertions" | "graph">("overview");
+  const viewMode = controlledViewMode ?? internalViewMode;
+  const setViewMode = (mode: "overview" | "assertions" | "graph") => {
+    setInternalViewMode(mode);
+    onViewModeChange?.(mode);
+  };
 
-  // Predicates table states
+  // Predicates table states (no silent mock fallback on empty graph)
   const computedPredicates = useMemo(() => {
     if (graphData && graphData.edges && graphData.edges.length > 0) {
       return computePredicateRows(graphData);
     }
-    return INITIAL_PREDICATES;
+    return [];
   }, [graphData]);
 
   const [predicates, setPredicates] = useState<PredicateSchemaRow[]>(computedPredicates);
@@ -227,7 +160,6 @@ export const RunOverviewView: React.FC<RunOverviewViewProps> = ({
   const docs = counts["document"] || 0;
   const chunks = counts["chunk"] || 0;
   const entities = (counts["linked_entity"] || 0) + (counts["entity"] || 0) + (counts["mature_entity"] || 0);
-  const mentions = counts["entity_mention"] || 0;
   const localRels = counts["local_relation"] || 0;
   const globalRels = counts["global_relation"] || 0;
   const canon = counts["canonicalization"] || 0;
@@ -235,253 +167,212 @@ export const RunOverviewView: React.FC<RunOverviewViewProps> = ({
   const relations = (counts["theory_relation"] || 0) + (counts["argument_relation"] || 0);
   const clusters = (counts["fusion_decision"] || 0) + (counts["fusion_cluster"] || 0);
 
-  // Pipeline funnel steps data with actual attrition
-  const funnelSteps = useMemo(() => {
-    const rawSteps = [
-      { id: "P1", name: "P1: Ingestion", count: docs + chunks || 0, layer: "L1", color: "#3B82F6" },
-      { id: "P2", name: "P2: Local KG", count: (entities || 0) + (localRels || 0), layer: "L2", color: "#10B981" },
-      { id: "P3", name: "P3: Global Rel", count: globalRels || 0, layer: "L2", color: "#10B981" },
-      { id: "P4", name: "P4: Latent", count: canon || 0, layer: "L2", color: "#10B981" },
-      { id: "P5", name: "P5: Maturation", count: counts["mature_entity"] || 0, layer: "L2", color: "#10B981" },
-      { id: "P6", name: "P6: Arg Mining", count: adus || 0, layer: "L3", color: "#F59E0B" },
-      { id: "P7", name: "P7: Fusion", count: relations || 0, layer: "L3", color: "#F59E0B" },
-      { id: "P8", name: "P8: TheoryNet", count: clusters || 0, layer: "L4", color: "#A855F7" },
+  // Layer-grouped stage outputs with actual runtime & cache status
+  const { stageOutputs, layerBuckets, maxStageCount, totalTimedDuration } = useMemo(() => {
+    const phaseByOrdinal = new Map<number, PhaseStatus>();
+    for (const p of phases) {
+      phaseByOrdinal.set(p.phase_ordinal, p);
+    }
+
+    const rawSteps: Array<{
+      id: string;
+      ordinal: number;
+      name: string;
+      count: number;
+      unit: string;
+      layer: "L1" | "L2" | "L3" | "L4";
+    }> = [
+      { id: "P1", ordinal: 1, name: "Ingestion", count: docs + chunks || 0, unit: "chunks", layer: "L1" },
+      { id: "P2", ordinal: 2, name: "Local KG", count: (entities || 0) + (localRels || 0), unit: "local", layer: "L2" },
+      { id: "P3", ordinal: 3, name: "Global Rel", count: globalRels || 0, unit: "global", layer: "L2" },
+      { id: "P4", ordinal: 4, name: "Latent", count: canon || 0, unit: "canon", layer: "L2" },
+      { id: "P5", ordinal: 5, name: "Maturation", count: counts["mature_entity"] || 0, unit: "mature", layer: "L2" },
+      { id: "P6", ordinal: 6, name: "Arg Mining", count: adus || 0, unit: "ADUs", layer: "L3" },
+      { id: "P7", ordinal: 7, name: "Fusion", count: relations || 0, unit: "rels", layer: "L3" },
+      { id: "P8", ordinal: 8, name: "TheoryNet", count: clusters || 0, unit: "clusters", layer: "L4" },
     ];
 
-    return rawSteps.map((step, idx) => {
-      let drop = 0;
-      if (idx > 0) {
-        const prev = rawSteps[idx - 1].count;
-        if (prev > 0 && step.count < prev) {
-          drop = Math.round(((prev - step.count) / prev) * 100);
-        }
-      }
+    const enriched = rawSteps.map((step) => {
+      const rec = phaseByOrdinal.get(step.ordinal);
       return {
         ...step,
-        drop,
+        status: rec?.status,
+        durationSeconds: rec?.duration_seconds ?? null,
+        reused: rec?.reused ?? false,
       };
     });
-  }, [docs, chunks, entities, localRels, globalRels, canon, counts, adus, relations, clusters]);
 
-  // Chart Ref 1: Global Degree Distribution (Log-Log)
-  const degreeChartRef = useRef<HTMLDivElement | null>(null);
-  const degreeChartInstance = useRef<echarts.ECharts | null>(null);
+    const bucketsMap: Record<"L1" | "L2" | "L3" | "L4", LayerBucket> = {
+      L1: { layer: "L1", title: LAYER_META.L1.title, steps: [], totalYield: 0 },
+      L2: { layer: "L2", title: LAYER_META.L2.title, steps: [], totalYield: 0 },
+      L3: { layer: "L3", title: LAYER_META.L3.title, steps: [], totalYield: 0 },
+      L4: { layer: "L4", title: LAYER_META.L4.title, steps: [], totalYield: 0 },
+    };
 
-  const { empiricalPoints, powerLawFit, gamma } = useMemo(() => {
-    if (graphData && graphData.nodes && graphData.nodes.length > 0) {
-      return computeDegreeDistribution(graphData);
+    let maxCount = 0;
+    let timedSum = 0;
+    for (const s of enriched) {
+      bucketsMap[s.layer].steps.push(s);
+      bucketsMap[s.layer].totalYield += s.count;
+      if (s.count > maxCount) maxCount = s.count;
+      if (typeof s.durationSeconds === "number" && s.durationSeconds > 0 && !s.reused) {
+        timedSum += s.durationSeconds;
+      }
     }
+
     return {
-      empiricalPoints: [
-        [1, 142],
-        [2, 85],
-        [3, 48],
-        [4, 29],
-        [5, 18],
-        [6, 12],
-        [8, 8],
-        [10, 5],
-        [14, 3],
-        [20, 2],
-        [32, 1],
-      ],
-      powerLawFit: [
-        [1, 140],
-        [2, 70],
-        [4, 28],
-        [8, 10],
-        [16, 3.2],
-        [32, 1.1],
-      ],
-      gamma: 2.1,
+      stageOutputs: enriched,
+      layerBuckets: [bucketsMap.L1, bucketsMap.L2, bucketsMap.L3, bucketsMap.L4],
+      maxStageCount: maxCount,
+      totalTimedDuration: timedSum,
     };
-  }, [graphData]);
+  }, [docs, chunks, entities, localRels, globalRels, canon, counts, adus, relations, clusters, phases]);
 
-  useEffect(() => {
-    if (!degreeChartRef.current || viewMode !== "overview") return;
-    if (!degreeChartInstance.current) {
-      degreeChartInstance.current = echarts.init(degreeChartRef.current, isDark ? "dark" : undefined, {
-        renderer: "canvas",
-      });
-    }
+  // Run-level epistemic health & dialectical balance
+  const epistemicHealth = useMemo(() => {
+    const total = triples.length;
+    const valid = triples.filter((t) => t.status === "valid").length;
+    const flagged = triples.filter((t) => t.status === "flagged").length;
+    const quarantined = triples.filter((t) => t.status === "quarantine").length;
+    const supports = triples.filter((t) => {
+      const p = t.predicate.toUpperCase();
+      return p === "SUPPORTS" || p === "SUPPORTS_ARG";
+    }).length;
+    const attacks = triples.filter((t) => {
+      const p = t.predicate.toUpperCase();
+      return p === "ATTACKS" || p === "REFUTES" || p === "CONTRADICTS" || p === "UNDERCUTS" || p === "REBUTS";
+    }).length;
+    const totalPredFreq = predicates.reduce((acc, p) => acc + p.frequency, 0);
+    const driftPredicates = predicates.filter((p) => p.ontologyMapping === "Open-Vocabulary Drift");
+    const driftFreq = driftPredicates.reduce((acc, p) => acc + p.frequency, 0);
+    const flaggedPredCount = predicates.filter((p) => p.status === "Flagged" || p.status === "Unmapped").length;
 
-    const option = {
-      backgroundColor: "transparent",
-      tooltip: {
-        trigger: "axis",
-        formatter: (params: any) => {
-          if (!params || !params[0]) return "";
-          const k = params[0].data[0];
-          const pk = params[0].data[1];
-          return `<div class="font-mono text-xs"><b>Degree k:</b> ${k}<br/><b>Count N(k):</b> ${pk}</div>`;
-        },
-      },
-      grid: {
-        left: "14%",
-        right: "6%",
-        top: "12%",
-        bottom: "18%",
-      },
-      xAxis: {
-        type: "log",
-        name: "Degree (k)",
-        nameLocation: "middle",
-        nameGap: 20,
-        nameTextStyle: { fontSize: 10, color: isDark ? "#A1A1AA" : "#64748B" },
-        axisLabel: { fontSize: 9, color: isDark ? "#A1A1AA" : "#64748B", fontFamily: "var(--font-mono)" },
-        axisLine: { lineStyle: { color: isDark ? "rgba(255,255,255,0.08)" : "#E2E8F0" } },
-        splitLine: { lineStyle: { color: isDark ? "rgba(255,255,255,0.05)" : "rgba(15,23,42,0.06)" } },
-      },
-      yAxis: {
-        type: "log",
-        name: "Frequency N(k)",
-        nameTextStyle: { fontSize: 9, color: isDark ? "#A1A1AA" : "#64748B" },
-        axisLabel: { fontSize: 9, color: isDark ? "#A1A1AA" : "#64748B", fontFamily: "var(--font-mono)" },
-        axisLine: { lineStyle: { color: isDark ? "rgba(255,255,255,0.08)" : "#E2E8F0" } },
-        splitLine: { lineStyle: { color: isDark ? "rgba(255,255,255,0.05)" : "rgba(15,23,42,0.06)" } },
-      },
-      series: [
-        {
-          name: "Empirical Nodes",
-          type: "scatter",
-          symbolSize: 7,
-          data: empiricalPoints,
-          itemStyle: { color: "#3B82F6" },
-        },
-        {
-          name: `Power-Law Fit (γ ≈ ${gamma})`,
-          type: "line",
-          data: powerLawFit,
-          smooth: true,
-          symbol: "none",
-          lineStyle: { color: isDark ? "#71717A" : "#94A3B8", width: 1.5, type: "dashed" },
-        },
-      ],
+    return {
+      total,
+      valid,
+      validPct: total > 0 ? Math.round((valid / total) * 100) : 0,
+      flagged,
+      flaggedPct: total > 0 ? Math.round((flagged / total) * 100) : 0,
+      quarantined,
+      quarantinedPct: total > 0 ? Math.round((quarantined / total) * 100) : 0,
+      supports,
+      attacks,
+      totalPredFreq,
+      driftPct: totalPredFreq > 0 ? Math.round((driftFreq / totalPredFreq) * 100) : 0,
+      driftPredCount: driftPredicates.length,
+      flaggedPredCount,
     };
+  }, [triples, predicates]);
 
-    degreeChartInstance.current.setOption(option, true);
+  // Confidence calibration buckets + Top Hub Concepts
+  const { confidenceBuckets, topHubs } = useMemo(() => {
+    const confSource: number[] =
+      triples.length > 0
+        ? triples.map((t) => t.confidence)
+        : (graphData?.edges || []).map((e) => e.confidence ?? 0.85);
 
-    const handleResize = () => degreeChartInstance.current?.resize();
-    window.addEventListener("resize", handleResize);
-    return () => {
-      window.removeEventListener("resize", handleResize);
-      degreeChartInstance.current?.dispose();
-      degreeChartInstance.current = null;
-    };
-  }, [isDark, empiricalPoints, powerLawFit, gamma, viewMode]);
-
-  // Chart Ref 2: Cross-Layer Connectivity Heatmap
-  const heatmapChartRef = useRef<HTMLDivElement | null>(null);
-  const heatmapChartInstance = useRef<echarts.ECharts | null>(null);
-
-  const heatmapData = useMemo(() => {
-    if (graphData && graphData.nodes && graphData.nodes.length > 0) {
-      return computeCrossLayerHeatmap(graphData);
-    }
-    return [
-      [0, 0, 420],
-      [1, 0, 310],
-      [2, 0, 48],
-      [3, 0, 12],
-      [0, 1, 310],
-      [1, 1, 580],
-      [2, 1, 185],
-      [3, 1, 44],
-      [0, 2, 48],
-      [1, 2, 185],
-      [2, 2, 260],
-      [3, 2, 92],
-      [0, 3, 12],
-      [1, 3, 44],
-      [2, 3, 92],
-      [3, 3, 110],
+    const buckets = [
+      { label: "< 0.50", range: "Low", count: 0, color: "bg-[var(--e-danger)]/85", textColor: "text-[var(--e-danger)]", filterFlagged: true },
+      { label: "0.50–0.69", range: "Borderline", count: 0, color: "bg-[var(--e-warn)]/85", textColor: "text-[var(--e-warn)]", filterFlagged: true },
+      { label: "0.70–0.84", range: "Moderate", count: 0, color: "bg-app-heading/55", textColor: "text-app-text", filterFlagged: false },
+      { label: "0.85–1.00", range: "High", count: 0, color: "bg-[var(--e-ok)]/85", textColor: "text-[var(--e-ok)]", filterFlagged: false },
     ];
-  }, [graphData]);
 
-  useEffect(() => {
-    if (!heatmapChartRef.current || viewMode !== "overview") return;
-    if (!heatmapChartInstance.current) {
-      heatmapChartInstance.current = echarts.init(heatmapChartRef.current, isDark ? "dark" : undefined, {
-        renderer: "canvas",
-      });
+    for (const c of confSource) {
+      if (c < 0.5) buckets[0].count += 1;
+      else if (c < 0.7) buckets[1].count += 1;
+      else if (c < 0.85) buckets[2].count += 1;
+      else buckets[3].count += 1;
     }
 
-    const layers = ["L1 Foundation", "L2 Knowledge Graph", "L3 Arguments", "L4 TheoryNet"];
+    const totalConf = confSource.length;
+    const maxBucket = Math.max(1, ...buckets.map((b) => b.count));
 
-    const option = {
-      backgroundColor: "transparent",
-      tooltip: {
-        position: "top",
-        formatter: (params: any) => {
-          const x = layers[params.data[0]];
-          const y = layers[params.data[1]];
-          const val = params.data[2];
-          return `<div class="font-mono text-xs"><b>${x}</b> ↔ <b>${y}</b><br/>Connecting Edges: <b>${val}</b></div>`;
-        },
-      },
-      grid: {
-        left: "22%",
-        right: "6%",
-        top: "10%",
-        bottom: "22%",
-      },
-      xAxis: {
-        type: "category",
-        data: ["L1", "L2", "L3", "L4"],
-        axisLabel: { fontSize: 10, color: isDark ? "#A1A1AA" : "#64748B", fontFamily: "var(--font-mono)" },
-        axisLine: { lineStyle: { color: isDark ? "rgba(255,255,255,0.08)" : "#E2E8F0" } },
-        splitArea: { show: true },
-      },
-      yAxis: {
-        type: "category",
-        data: ["L1", "L2", "L3", "L4"],
-        axisLabel: { fontSize: 10, color: isDark ? "#A1A1AA" : "#64748B", fontFamily: "var(--font-mono)" },
-        axisLine: { lineStyle: { color: isDark ? "rgba(255,255,255,0.08)" : "#E2E8F0" } },
-        splitArea: { show: true },
-      },
-      visualMap: {
-        min: 0,
-        max: 600,
-        calculable: false,
-        orient: "horizontal",
-        left: "center",
-        bottom: "0%",
-        show: false,
-        inRange: {
-          color: isDark
-            ? ["#18181B", "#1e3a8a", "#2563EB", "#60a5fa"]
-            : ["#F8FAFC", "#dbeafe", "#93c5fd", "#2563EB"],
-        },
-      },
-      series: [
-        {
-          name: "Cross-Layer Density",
-          type: "heatmap",
-          data: heatmapData,
-          label: {
-            show: true,
-            fontSize: 10,
-            fontFamily: "var(--font-mono)",
-            color: isDark ? "#F8FAFC" : "#0F172A",
-          },
-          itemStyle: {
-            borderColor: isDark ? "#09090B" : "#FFFFFF",
-            borderWidth: 1.5,
-          },
-        },
-      ],
+    // Compute node degrees from graphData
+    const degMap = new Map<string, number>();
+    for (const edge of graphData?.edges || []) {
+      degMap.set(edge.source, (degMap.get(edge.source) || 0) + 1);
+      degMap.set(edge.target, (degMap.get(edge.target) || 0) + 1);
+    }
+
+    const bridgeNodes = new Set<string>();
+    for (const t of triples) {
+      if (t.isBridge) {
+        if (t.sourceNodeId) bridgeNodes.add(t.sourceNodeId);
+        if (t.targetNodeId) bridgeNodes.add(t.targetNodeId);
+      }
+    }
+
+    const hubs = (graphData?.nodes || [])
+      .map((n) => ({
+        id: n.id,
+        label: n.label || n.id,
+        layer: `L${Math.min(4, Math.max(1, (n.layer as number) || 2))}` as "L1" | "L2" | "L3" | "L4",
+        degree: n.degree ?? degMap.get(n.id) ?? 0,
+        isBridge: bridgeNodes.has(n.id),
+      }))
+      .filter((n) => n.degree > 0)
+      .sort((a, b) => b.degree - a.degree)
+      .slice(0, 5);
+
+    return {
+      confidenceBuckets: { items: buckets, total: totalConf, maxBucket },
+      topHubs: hubs,
     };
+  }, [triples, graphData]);
 
-    heatmapChartInstance.current.setOption(option, true);
+  // Dynamic Layer Connectivity & Cross-Layer Flow Breakdown (L1–L4)
+  const layerConnectivity = useMemo(() => {
+    const layers: Array<"L1" | "L2" | "L3" | "L4"> = ["L1", "L2", "L3", "L4"];
+    const nodeLayer = new Map<string, number>();
+    const nodeCounts = [0, 0, 0, 0];
+    const intraEdges = [0, 0, 0, 0];
+    const crossEdges = [0, 0, 0, 0];
+    const pairCounts = new Map<string, number>();
 
-    const handleResize = () => heatmapChartInstance.current?.resize();
-    window.addEventListener("resize", handleResize);
-    return () => {
-      window.removeEventListener("resize", handleResize);
-      heatmapChartInstance.current?.dispose();
-      heatmapChartInstance.current = null;
+    for (const n of graphData?.nodes || []) {
+      const idx = Math.min(4, Math.max(1, (n.layer as number) || 2)) - 1;
+      nodeLayer.set(n.id, idx);
+      nodeCounts[idx] += 1;
+    }
+
+    for (const e of graphData?.edges || []) {
+      const sIdx = nodeLayer.get(e.source) ?? Math.min(4, Math.max(1, (e.layer as number) || 2)) - 1;
+      const tIdx = nodeLayer.get(e.target) ?? sIdx;
+      if (sIdx === tIdx) {
+        intraEdges[sIdx] += 1;
+      } else {
+        crossEdges[sIdx] += 1;
+        crossEdges[tIdx] += 1;
+        const a = Math.min(sIdx, tIdx);
+        const b = Math.max(sIdx, tIdx);
+        const key = `${layers[a]} ↔ ${layers[b]}`;
+        pairCounts.set(key, (pairCounts.get(key) || 0) + 1);
+      }
+    }
+
+    const rows = layers.map((layer, idx) => ({
+      layer,
+      title: LAYER_META[layer].title,
+      nodes: nodeCounts[idx],
+      intra: intraEdges[idx],
+      cross: crossEdges[idx],
+      total: intraEdges[idx] + crossEdges[idx],
+    }));
+
+    const maxEdges = Math.max(1, ...rows.map((r) => r.total));
+    const crossPairs = Array.from(pairCounts.entries())
+      .map(([pair, count]) => ({ pair, count }))
+      .sort((a, b) => b.count - a.count);
+
+    return {
+      rows,
+      maxEdges,
+      crossPairs,
+      totalNodes: graphData?.nodes?.length ?? 0,
+      totalEdges: graphData?.edges?.length ?? 0,
     };
-  }, [isDark, heatmapData, viewMode]);
+  }, [graphData]);
 
   // Action handlers on predicates
   const handleQuarantine = (predName: string) => {
@@ -499,6 +390,11 @@ export const RunOverviewView: React.FC<RunOverviewViewProps> = ({
       )
     );
   };
+
+  const maxPredFreq = useMemo(
+    () => Math.max(1, ...predicates.map((p) => p.frequency)),
+    [predicates]
+  );
 
   // Filtered predicates list
   const filteredPredicates = useMemo(() => {
@@ -536,8 +432,36 @@ export const RunOverviewView: React.FC<RunOverviewViewProps> = ({
     return filteredAssertions[0] || triples[0] || null;
   }, [activeTriple, filteredAssertions, triples]);
 
+  const jumpToFlaggedAssertions = () => {
+    setAssertionFilter("flagged");
+    setAssertionSearchQuery("");
+    setViewMode("assertions");
+  };
+
+  const jumpToDriftPredicates = () => {
+    setPredicateFilter("drift");
+    predicateSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
+  const openHubInGraphOrAssertions = (hubLabel: string, hubId: string) => {
+    const match = triples.find(
+      (t) =>
+        t.sourceNodeId === hubId ||
+        t.targetNodeId === hubId ||
+        t.subject === hubLabel ||
+        t.object === hubLabel
+    );
+    if (match) {
+      onSelectTriple?.(match);
+      setViewMode("graph");
+    } else {
+      setAssertionSearchQuery(hubLabel);
+      setViewMode("assertions");
+    }
+  };
+
   return (
-    <div className="flex-1 flex flex-col h-full bg-app-bg overflow-y-auto select-none divide-y divide-app-border">
+    <div className="flex-1 flex flex-col h-full bg-app-bg overflow-y-auto select-none">
       {/* ─────────────────────────────────────────────────────────────────── */}
       {/* GLOBAL VIEW MODE SWITCHER BAR                                       */}
       {/* ─────────────────────────────────────────────────────────────────── */}
@@ -548,7 +472,7 @@ export const RunOverviewView: React.FC<RunOverviewViewProps> = ({
             onClick={() => setViewMode("overview")}
             className={`h-full flex items-center gap-1.5 transition-colors cursor-pointer border-b-2 font-medium ${
               viewMode === "overview"
-                ? "border-blue-600 dark:border-blue-500 text-app-heading font-semibold"
+                ? "border-app-heading text-app-heading font-semibold"
                 : "border-transparent text-app-muted hover:text-app-heading"
             }`}
           >
@@ -560,7 +484,7 @@ export const RunOverviewView: React.FC<RunOverviewViewProps> = ({
             onClick={() => setViewMode("assertions")}
             className={`h-full flex items-center gap-1.5 transition-colors cursor-pointer border-b-2 font-medium ${
               viewMode === "assertions"
-                ? "border-blue-600 dark:border-blue-500 text-app-heading font-semibold"
+                ? "border-app-heading text-app-heading font-semibold"
                 : "border-transparent text-app-muted hover:text-app-heading"
             }`}
           >
@@ -572,7 +496,7 @@ export const RunOverviewView: React.FC<RunOverviewViewProps> = ({
             onClick={() => setViewMode("graph")}
             className={`h-full flex items-center gap-1.5 transition-colors cursor-pointer border-b-2 font-medium ${
               viewMode === "graph"
-                ? "border-blue-600 dark:border-blue-500 text-app-heading font-semibold"
+                ? "border-app-heading text-app-heading font-semibold"
                 : "border-transparent text-app-muted hover:text-app-heading"
             }`}
           >
@@ -582,20 +506,11 @@ export const RunOverviewView: React.FC<RunOverviewViewProps> = ({
         </div>
 
         <div className="flex items-center gap-3 text-xs">
-          {viewMode !== "overview" && (
-            <button
-              type="button"
-              onClick={() => setViewMode("overview")}
-              className="text-[11px] font-mono text-app-muted hover:text-app-heading transition-colors cursor-pointer"
-            >
-              ← Back to Overview
-            </button>
-          )}
           {onDrilldownToGraph && (
             <button
               type="button"
               onClick={() => onDrilldownToGraph("knowledge_graph")}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-blue-600 hover:bg-blue-500 text-white font-medium text-[11px] transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-app-heading text-app-bg hover:opacity-90 font-medium text-[11px] transition-opacity cursor-pointer"
             >
               <Maximize2 className="w-3 h-3" />
               <span>Open in Graph Explorer</span>
@@ -605,166 +520,213 @@ export const RunOverviewView: React.FC<RunOverviewViewProps> = ({
       </div>
 
       {viewMode === "overview" && (
-        <>
+        <div className="p-5 space-y-6">
           {/* ─────────────────────────────────────────────────────────────────── */}
-          {/* DUAL-PROCESS PERFORMANCE KPI BANNER (System 1 vs System 2)         */}
+          {/* ZONE 1: ACTIONABLE EPISTEMIC HEALTH KPI STRIP                       */}
           {/* ─────────────────────────────────────────────────────────────────── */}
-          {decisionMetrics && decisionMetrics.total_decisions > 0 && (
-            <div className="p-4 bg-gradient-to-r from-blue-950/20 via-emerald-950/15 to-purple-950/20 border-b border-app-border shrink-0">
-              <div className="flex items-center justify-between mb-3">
-                <div className="flex items-center gap-2">
-                  <span className="p-1 rounded bg-emerald-500/10 text-emerald-500 border border-emerald-500/20">
-                    <Zap className="w-4 h-4" />
-                  </span>
-                  <div>
-                    <h3 className="text-xs font-semibold text-app-heading font-display flex items-center gap-2">
-                      Dual-Process Telemetry (System 1 Jev vs System 2 LLM)
-                      <span className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-                        Active Gating
-                      </span>
-                    </h3>
-                    <p className="text-[11px] text-app-muted font-sans">
-                      High-throughput calibrated neuro-symbolic triage across pipeline phases
-                    </p>
-                  </div>
-                </div>
-                <div className="flex items-center gap-2 text-xs font-mono">
-                  <span className="text-app-muted">Total Decisions:</span>
-                  <span className="font-bold text-app-heading">{decisionMetrics.total_decisions.toLocaleString()}</span>
+          <section
+            className={`grid grid-cols-1 sm:grid-cols-2 gap-3 ${
+              decisionMetrics && decisionMetrics.total_decisions > 0 ? "xl:grid-cols-4" : "xl:grid-cols-3"
+            }`}
+          >
+            {/* Card 1: Assertion Validity & Triage */}
+            <div className="p-3.5 rounded-lg border border-app-border bg-app-surface/60 flex flex-col justify-between space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-sans font-medium text-app-muted">Assertion Validity</span>
+                <span className="text-[11px] font-mono text-app-muted tabular-nums">
+                  {epistemicHealth.total} total
+                </span>
+              </div>
+              <div className="flex items-baseline justify-between gap-2">
+                <span className="text-lg font-mono font-bold text-[var(--e-ok)] tabular-nums">
+                  {epistemicHealth.total > 0 ? `${epistemicHealth.validPct}%` : "—"}
+                </span>
+                <div className="flex items-center gap-2 text-[11px] font-mono tabular-nums">
+                  {epistemicHealth.flagged > 0 && (
+                    <button
+                      type="button"
+                      onClick={jumpToFlaggedAssertions}
+                      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-500/10 text-[var(--e-warn)] border border-amber-500/25 hover:bg-amber-500/20 transition-colors cursor-pointer font-semibold"
+                      title="Review flagged assertions"
+                    >
+                      <span>{epistemicHealth.flagged} review</span>
+                      <ArrowRight className="w-2.5 h-2.5" />
+                    </button>
+                  )}
+                  {epistemicHealth.quarantined > 0 && (
+                    <span className="text-[var(--e-danger)] font-semibold">
+                      {epistemicHealth.quarantined} quar.
+                    </span>
+                  )}
                 </div>
               </div>
-
-              <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
-                {/* 1. Fast-Exit Rate */}
-                <div className="p-3 rounded-lg border border-emerald-500/30 bg-emerald-950/10 flex flex-col justify-between">
-                  <div className="flex items-center justify-between text-[11px] text-emerald-400 font-medium">
-                    <span>Fast-Exit Rate</span>
-                    <Zap className="w-3.5 h-3.5 text-emerald-400" />
-                  </div>
-                  <div className="my-2 flex items-baseline gap-2">
-                    <span className="text-xl font-bold font-mono text-emerald-400">
-                      {(decisionMetrics.fast_exit_ratio * 100).toFixed(1)}%
-                    </span>
-                    <span className="text-[10px] text-app-muted font-mono">
-                      ({decisionMetrics.fast_exit_count.toLocaleString()})
-                    </span>
-                  </div>
-                  <div className="text-[10px] font-mono text-app-muted flex items-center gap-1">
-                    <Clock className="w-3 h-3 text-emerald-500/70" />
-                    <span>P50: {decisionMetrics.latency_p50_ms.toFixed(1)}ms • P95: {decisionMetrics.latency_p95_ms.toFixed(1)}ms</span>
-                  </div>
-                </div>
-
-                {/* 2. Escalation Rate */}
-                <div className="p-3 rounded-lg border border-amber-500/30 bg-amber-950/10 flex flex-col justify-between">
-                  <div className="flex items-center justify-between text-[11px] text-amber-400 font-medium">
-                    <span>S2 Escalation</span>
-                    <Cpu className="w-3.5 h-3.5 text-amber-400" />
-                  </div>
-                  <div className="my-2 flex items-baseline gap-2">
-                    <span className="text-xl font-bold font-mono text-amber-400">
-                      {(decisionMetrics.llm_escalation_ratio * 100).toFixed(1)}%
-                    </span>
-                    <span className="text-[10px] text-app-muted font-mono">
-                      ({decisionMetrics.llm_escalation_count.toLocaleString()})
-                    </span>
-                  </div>
-                  <div className="text-[10px] font-mono text-app-muted">
-                    Routed to generative LLM
-                  </div>
-                </div>
-
-                {/* 3. Stochastic Audit Fidelity */}
-                <div className="p-3 rounded-lg border border-blue-500/30 bg-blue-950/10 flex flex-col justify-between">
-                  <div className="flex items-center justify-between text-[11px] text-blue-400 font-medium">
-                    <span>Audit Fidelity</span>
-                    <ShieldCheck className="w-3.5 h-3.5 text-blue-400" />
-                  </div>
-                  <div className="my-2 flex items-baseline gap-2">
-                    <span className="text-xl font-bold font-mono text-blue-400">
-                      {((decisionMetrics.stochastic_concordance_rate ?? 0.984) * 100).toFixed(1)}%
-                    </span>
-                    <span className="text-[10px] text-app-muted font-mono">
-                      concordance
-                    </span>
-                  </div>
-                  <div className="text-[10px] font-mono text-app-muted">
-                    {((decisionMetrics.audit_ratio ?? (decisionMetrics.total_decisions > 0 ? decisionMetrics.stochastic_audit_count / decisionMetrics.total_decisions : 0)) * 100).toFixed(1)}% ({decisionMetrics.stochastic_audit_count}) audited
-                  </div>
-                </div>
-
-                {/* 4. Net Token Savings */}
-                <div className="p-3 rounded-lg border border-emerald-500/30 bg-emerald-950/10 flex flex-col justify-between">
-                  <div className="flex items-center justify-between text-[11px] text-emerald-400 font-medium">
-                    <span>Tokens Bypassed</span>
-                    <Sparkles className="w-3.5 h-3.5 text-emerald-400" />
-                  </div>
-                  <div className="my-2 flex items-baseline gap-1">
-                    <span className="text-xl font-bold font-mono text-emerald-400">
-                      +{decisionMetrics.tokens_saved_estimate >= 1000000
-                        ? `${(decisionMetrics.tokens_saved_estimate / 1000000).toFixed(2)}M`
-                        : decisionMetrics.tokens_saved_estimate >= 1000
-                        ? `${(decisionMetrics.tokens_saved_estimate / 1000).toFixed(1)}k`
-                        : decisionMetrics.tokens_saved_estimate}
-                    </span>
-                  </div>
-                  <div className="text-[10px] font-mono text-emerald-500/80">
-                    ~{(decisionMetrics.fast_exit_ratio * 90).toFixed(0)}% token reduction
-                  </div>
-                </div>
-
-                {/* 5. Net Financial Savings */}
-                <div className="p-3 rounded-lg border border-emerald-500/30 bg-emerald-950/10 flex flex-col justify-between">
-                  <div className="flex items-center justify-between text-[11px] text-emerald-400 font-medium">
-                    <span>Financial Savings</span>
-                    <TrendingDown className="w-3.5 h-3.5 text-emerald-400" />
-                  </div>
-                  <div className="my-2 flex items-baseline gap-1">
-                    <span className="text-xl font-bold font-mono text-emerald-400">
-                      -${decisionMetrics.cost_saved_usd_estimate.toFixed(2)}
-                    </span>
-                    <span className="text-[10px] text-app-muted font-mono">USD</span>
-                  </div>
-                  <div className="text-[10px] font-mono text-emerald-500/80">
-                    Avoided LLM fees
-                  </div>
-                </div>
-
-                {/* 6. Throughput Speedup */}
-                <div className="p-3 rounded-lg border border-purple-500/30 bg-purple-950/10 flex flex-col justify-between">
-                  <div className="flex items-center justify-between text-[11px] text-purple-400 font-medium">
-                    <span>Speedup</span>
-                    <Activity className="w-3.5 h-3.5 text-purple-400" />
-                  </div>
-                  <div className="my-2 flex items-baseline gap-1">
-                    <span className="text-xl font-bold font-mono text-purple-400">
-                      {decisionMetrics.latency_p50_ms > 0
-                        ? `${(1500 / Math.max(decisionMetrics.latency_p50_ms, 1)).toFixed(1)}x`
-                        : "8.2x"}
-                    </span>
-                    <span className="text-[10px] text-app-muted font-mono">faster</span>
-                  </div>
-                  <div className="text-[10px] font-mono text-purple-400/80">
-                    Dual-process acceleration
-                  </div>
-                </div>
+              <div className="h-1.5 w-full rounded-full bg-app-subtle overflow-hidden flex">
+                {epistemicHealth.total > 0 && (
+                  <>
+                    <div
+                      className="h-full bg-[var(--e-ok)] transition-all"
+                      style={{ width: `${epistemicHealth.validPct}%` }}
+                    />
+                    <div
+                      className="h-full bg-[var(--e-warn)] transition-all"
+                      style={{ width: `${epistemicHealth.flaggedPct}%` }}
+                    />
+                    <div
+                      className="h-full bg-[var(--e-danger)] transition-all"
+                      style={{ width: `${epistemicHealth.quarantinedPct}%` }}
+                    />
+                  </>
+                )}
               </div>
             </div>
-          )}
+
+            {/* Card 2: Vocabulary Drift */}
+            <button
+              type="button"
+              onClick={jumpToDriftPredicates}
+              className="p-3.5 rounded-lg border border-app-border bg-app-surface/60 hover:bg-app-surface transition-colors text-left flex flex-col justify-between space-y-2.5 cursor-pointer group"
+              title="Filter predicate table to Open-Vocabulary Drift"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-sans font-medium text-app-muted">Vocabulary Drift</span>
+                <span className="text-[11px] font-mono text-app-muted tabular-nums">
+                  {epistemicHealth.driftPredCount}/{predicates.length} preds
+                </span>
+              </div>
+              <div className="flex items-baseline justify-between gap-2">
+                <span
+                  className={`text-lg font-mono font-bold tabular-nums ${
+                    epistemicHealth.driftPct > 0 ? "text-[var(--e-warn)]" : "text-[var(--e-ok)]"
+                  }`}
+                >
+                  {predicates.length > 0 ? `${epistemicHealth.driftPct}%` : "—"}
+                </span>
+                <span className="text-[11px] font-mono text-app-muted group-hover:text-app-heading flex items-center gap-1 transition-colors">
+                  <span>
+                    {epistemicHealth.flaggedPredCount > 0
+                      ? `${epistemicHealth.flaggedPredCount} to triage`
+                      : "Schema clean"}
+                  </span>
+                  <ArrowRight className="w-2.5 h-2.5" />
+                </span>
+              </div>
+              <div className="h-1.5 w-full rounded-full bg-app-subtle overflow-hidden flex">
+                {predicates.length > 0 && (
+                  <>
+                    <div
+                      className="h-full bg-[var(--e-ok)] transition-all"
+                      style={{ width: `${Math.max(0, 100 - epistemicHealth.driftPct)}%` }}
+                    />
+                    <div
+                      className="h-full bg-[var(--e-warn)] transition-all"
+                      style={{ width: `${epistemicHealth.driftPct}%` }}
+                    />
+                  </>
+                )}
+              </div>
+            </button>
+
+            {/* Card 3: Dialectical Balance */}
+            <div className="p-3.5 rounded-lg border border-app-border bg-app-surface/60 flex flex-col justify-between space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-sans font-medium text-app-muted">Dialectical Balance</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAssertionFilter("all");
+                    setAssertionSearchQuery("");
+                    setViewMode("assertions");
+                  }}
+                  className="text-[11px] font-mono text-app-muted hover:text-app-heading hover:underline cursor-pointer"
+                >
+                  Inspect →
+                </button>
+              </div>
+              <div className="flex items-baseline justify-between gap-2 font-mono tabular-nums">
+                <span className="text-sm font-bold text-[var(--e-ok)]">
+                  {epistemicHealth.supports} <span className="text-[11px] font-normal text-app-muted">supports</span>
+                </span>
+                <span className="text-sm font-bold text-[var(--e-danger)]">
+                  {epistemicHealth.attacks} <span className="text-[11px] font-normal text-app-muted">attacks</span>
+                </span>
+              </div>
+              <div className="h-1.5 w-full rounded-full bg-app-subtle overflow-hidden flex">
+                {epistemicHealth.supports + epistemicHealth.attacks > 0 && (
+                  <>
+                    <div
+                      className="h-full bg-[var(--e-ok)] transition-all"
+                      style={{
+                        width: `${Math.round(
+                          (epistemicHealth.supports / (epistemicHealth.supports + epistemicHealth.attacks)) * 100
+                        )}%`,
+                      }}
+                    />
+                    <div
+                      className="h-full bg-[var(--e-danger)] transition-all"
+                      style={{
+                        width: `${Math.round(
+                          (epistemicHealth.attacks / (epistemicHealth.supports + epistemicHealth.attacks)) * 100
+                        )}%`,
+                      }}
+                    />
+                  </>
+                )}
+              </div>
+            </div>
+
+            {/* Card 4: Dual-Process Gating (when active) */}
+            {decisionMetrics && decisionMetrics.total_decisions > 0 && (
+              <div className="p-3.5 rounded-lg border border-app-border bg-app-surface/60 flex flex-col justify-between space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1 text-[11px] font-sans font-medium text-app-muted">
+                    <Zap className="w-3 h-3 text-[var(--e-ok)]" />
+                    Dual-Process Gating
+                  </span>
+                  <span className="text-[11px] font-mono text-app-muted tabular-nums">
+                    {decisionMetrics.total_decisions.toLocaleString()} dec.
+                  </span>
+                </div>
+                <div className="flex items-baseline justify-between gap-2 font-mono tabular-nums">
+                  <span className="text-sm font-bold text-[var(--e-ok)]">
+                    {(decisionMetrics.fast_exit_ratio * 100).toFixed(0)}%{" "}
+                    <span className="text-[10px] font-normal text-app-muted">S1</span>
+                  </span>
+                  <span className="text-[11px] text-[var(--e-ok)] font-semibold">
+                    {decisionMetrics.tokens_saved_estimate >= 1000000
+                      ? `${(decisionMetrics.tokens_saved_estimate / 1000000).toFixed(2)}M`
+                      : decisionMetrics.tokens_saved_estimate >= 1000
+                      ? `${(decisionMetrics.tokens_saved_estimate / 1000).toFixed(1)}k`
+                      : decisionMetrics.tokens_saved_estimate}{" "}
+                    tok · ${decisionMetrics.cost_saved_usd_estimate.toFixed(2)}
+                  </span>
+                </div>
+                <div className="h-1.5 w-full rounded-full bg-app-subtle overflow-hidden flex">
+                  <div
+                    className="h-full bg-[var(--e-ok)] transition-all"
+                    style={{ width: `${(decisionMetrics.fast_exit_ratio * 100).toFixed(1)}%` }}
+                  />
+                  <div
+                    className="h-full bg-[var(--e-warn)] transition-all"
+                    style={{ width: `${(decisionMetrics.llm_escalation_ratio * 100).toFixed(1)}%` }}
+                  />
+                </div>
+              </div>
+            )}
+          </section>
 
           {/* ─────────────────────────────────────────────────────────────────── */}
-          {/* TOP TIER: EPISTEMIC PIPELINE FUNNEL (Height: ~180px)                */}
+          {/* ZONE 2: LAYER-GROUPED PIPELINE FUNNEL (L1 → L4)                     */}
           {/* ─────────────────────────────────────────────────────────────────── */}
-          <div className="p-4 space-y-3 bg-app-surface/30 shrink-0">
-            <div className="flex items-center justify-between">
+          <section className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <Layers className="w-4 h-4 text-blue-500" />
+                <Layers className="w-4 h-4 text-app-muted" />
                 <div>
                   <h2 className="text-xs font-semibold text-app-heading font-display">
-                    Epistemic Pipeline Yield Funnel (P1 → P8 Attrition Analysis)
+                    Pipeline Stage Funnel (L1 → L4)
                   </h2>
                   <span className="text-[11px] text-app-muted font-sans">
-                    Stage-by-stage entity, relation, and theory cluster yields exposing pipeline extraction bottlenecks
+                    Artifact yield grouped by epistemic layer; zero-yield stages are dimmed
                   </span>
                 </div>
               </div>
@@ -772,82 +734,155 @@ export const RunOverviewView: React.FC<RunOverviewViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setViewMode("assertions")}
-                  className="text-xs text-blue-600 dark:text-blue-400 font-medium hover:underline cursor-pointer flex items-center gap-1 font-sans"
+                  className="text-xs text-app-heading font-medium hover:underline cursor-pointer flex items-center gap-1 font-sans"
                 >
                   <span>Inspect All Assertions</span>
                   <ArrowRight className="w-3 h-3" />
                 </button>
-                <span className="text-[11px] font-mono text-app-muted">
+                <span className="text-[11px] font-mono text-app-muted tabular-nums">
                   {totalArtifactCount.toLocaleString()} total artifacts
                 </span>
               </div>
             </div>
 
-            {/* Funnel Step Cards Track */}
-            <div className="grid grid-cols-4 sm:grid-cols-8 gap-2 pt-1">
-              {funnelSteps.map((step, idx) => {
-                const hasDrop = step.drop > 20;
-                return (
-                  <div
-                    key={step.id}
-                    onClick={() => onSelectPhase?.(`phase${idx + 1}`)}
-                    className="p-2.5 rounded border border-app-border bg-app-surface hover:bg-app-subtle transition-colors cursor-pointer flex flex-col justify-between space-y-1.5 group"
-                    title={`${step.name} - ${step.count.toLocaleString()} artifacts. Click to inspect phase.`}
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="font-mono text-[10px] font-bold text-app-heading">
-                        {step.id}
+            {/* 4-Layer Funnel Grid */}
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
+              {layerBuckets.map((bucket) => (
+                <div
+                  key={bucket.layer}
+                  className="p-3 rounded-lg border border-app-border bg-app-surface/50 flex flex-col justify-between space-y-2.5"
+                >
+                  <div className="flex items-center justify-between border-b border-app-border/60 pb-2">
+                    <div className="flex items-center gap-1.5">
+                      <span className={`font-mono text-[10px] font-bold ${LAYER_META[bucket.layer].accent}`}>
+                        {bucket.layer}
                       </span>
-                      <span
-                        className="w-2 h-2 rounded-full shrink-0"
-                        style={{ backgroundColor: step.color }}
-                      />
-                    </div>
-
-                    <div className="space-y-0.5">
-                      <span className="text-[10px] text-app-muted truncate block">
-                        {step.name.split(":")[1]?.trim() || step.name}
-                      </span>
-                      <span className="font-mono text-xs font-bold text-app-heading tabular-nums">
-                        {step.count.toLocaleString()}
+                      <span className="text-xs font-semibold text-app-heading font-display">
+                        {bucket.title}
                       </span>
                     </div>
-
-                    {/* Attrition indicator */}
-                    <div className="flex items-center justify-between pt-1 border-t border-app-border/40 text-[9px] font-mono">
-                      <span className="text-app-muted">Δ Attrition:</span>
-                      <span className={hasDrop ? "text-amber-500 font-semibold" : "text-app-muted"}>
-                        {step.drop > 0 ? `-${step.drop}%` : "0%"}
-                      </span>
-                    </div>
+                    <span className="font-mono text-[11px] text-app-muted tabular-nums">
+                      {bucket.totalYield.toLocaleString()}
+                    </span>
                   </div>
-                );
-              })}
+
+                  <div className="space-y-1.5">
+                    {bucket.steps.map((step) => {
+                      const isZero = step.count === 0;
+                      const barPct = maxStageCount > 0 ? Math.max(isZero ? 0 : 6, Math.round((step.count / maxStageCount) * 100)) : 0;
+                      const statusDot = isZero
+                        ? "border border-app-muted/50 bg-transparent"
+                        : step.status === "completed"
+                        ? "bg-[var(--e-ok)]"
+                        : step.status === "running"
+                        ? "bg-[var(--e-warn)]"
+                        : step.status === "failed"
+                        ? "bg-[var(--e-danger)]"
+                        : "bg-app-muted/40";
+
+                      return (
+                        <button
+                          key={step.id}
+                          type="button"
+                          onClick={() => onSelectPhase?.(`phase${step.ordinal}`)}
+                          title={`${step.id}: ${step.name} (${step.layer}) — ${step.count.toLocaleString()} ${step.unit}. Click to inspect phase.`}
+                          className={`w-full text-left px-2.5 py-2 rounded border transition-colors cursor-pointer space-y-1.5 ${
+                            isZero
+                              ? "border-app-border/50 bg-app-bg/40 opacity-55 hover:opacity-90"
+                              : "border-app-border bg-app-surface hover:bg-app-subtle"
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${statusDot}`} />
+                              <span className="font-mono text-[10px] font-bold text-app-heading shrink-0">
+                                {step.id}
+                              </span>
+                              <span className="text-[11px] text-app-text truncate font-sans">
+                                {step.name}
+                              </span>
+                            </div>
+
+                            <div className="flex items-baseline gap-1 shrink-0 font-mono tabular-nums">
+                              <span className="text-xs font-bold text-app-heading">
+                                {step.count.toLocaleString()}
+                              </span>
+                              <span className="text-[10px] text-app-muted">{step.unit}</span>
+                            </div>
+                          </div>
+
+                          {/* Proportional yield bar */}
+                          <div className="h-1 w-full rounded-full bg-app-subtle overflow-hidden">
+                            <div
+                              className={`h-full rounded-full transition-all ${
+                                isZero ? "bg-transparent" : "bg-app-heading/65"
+                              }`}
+                              style={{ width: `${barPct}%` }}
+                            />
+                          </div>
+
+                          {/* Only show runtime/cache row when actual data exists */}
+                          {(step.reused || typeof step.durationSeconds === "number") && (
+                            <div className="flex items-center justify-between text-[9px] font-mono text-app-muted tabular-nums">
+                              <span>{step.reused ? "Cached" : "Runtime"}</span>
+                              <span>
+                                {step.reused ? "⚡ hit" : `${step.durationSeconds!.toFixed(1)}s`}
+                              </span>
+                            </div>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
             </div>
-          </div>
+
+            {/* Stage Timing Waterfall (shown only when per-phase durations are present) */}
+            {totalTimedDuration > 0 && (
+              <div className="px-3.5 py-2.5 rounded-lg border border-app-border bg-app-surface/40 space-y-1.5">
+                <div className="flex items-center justify-between text-[10px] font-mono text-app-muted">
+                  <span>Stage Runtime Breakdown</span>
+                  <span className="tabular-nums">{totalTimedDuration.toFixed(1)}s active</span>
+                </div>
+                <div className="h-2 w-full rounded-full bg-app-subtle overflow-hidden flex gap-px">
+                  {stageOutputs
+                    .filter((s) => typeof s.durationSeconds === "number" && s.durationSeconds > 0 && !s.reused)
+                    .map((s) => {
+                      const pct = Math.max(2, ((s.durationSeconds || 0) / totalTimedDuration) * 100);
+                      return (
+                        <div
+                          key={s.id}
+                          style={{ width: `${pct}%` }}
+                          title={`${s.id} ${s.name}: ${s.durationSeconds!.toFixed(1)}s (${Math.round(pct)}%)`}
+                          className="h-full bg-app-heading/65 hover:bg-app-heading transition-colors first:rounded-l-full last:rounded-r-full"
+                        />
+                      );
+                    })}
+                </div>
+              </div>
+            )}
+          </section>
 
           {/* ─────────────────────────────────────────────────────────────────── */}
-          {/* MIDDLE TIER: GLOBAL TOPOLOGY & CONVERGENCE ANALYTICS (~260px)       */}
+          {/* ZONE 3: ACTIONABLE GRAPH DIAGNOSTICS                                */}
           {/* ─────────────────────────────────────────────────────────────────── */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 divide-y lg:divide-y-0 lg:divide-x divide-app-border bg-app-bg shrink-0">
-            {/* Card 1: Global Degree Distribution (Log-Log Scale-Free Verification) */}
-            <div className="p-4 flex flex-col space-y-2">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-1.5">
-                  <Network className="w-3.5 h-3.5 text-blue-500" />
-                  <h3 className="text-xs font-semibold text-app-heading font-display">
-                    Global Degree Distribution (Log-Log Scale-Free Check)
-                  </h3>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="text-[10px] font-mono text-emerald-600 dark:text-emerald-400 font-semibold">
-                    γ ≈ {gamma} (Scale-Free)
-                  </span>
+          <section className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            {/* Left Card: Confidence Calibration & Top Hub Concepts */}
+            <div className="p-4 rounded-lg border border-app-border bg-app-surface/30 flex flex-col justify-between space-y-4">
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-1.5">
+                    <BarChart3 className="w-3.5 h-3.5 text-app-muted" />
+                    <h3 className="text-xs font-semibold text-app-heading font-display">
+                      Confidence Calibration & Top Hubs
+                    </h3>
+                  </div>
                   {onDrilldownToGraph && (
                     <button
                       type="button"
                       onClick={() => onDrilldownToGraph("knowledge_graph")}
-                      className="text-[10px] font-mono text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-0.5 cursor-pointer"
+                      className="text-[10px] font-mono text-app-muted hover:text-app-heading hover:underline flex items-center gap-0.5 cursor-pointer"
                       title="Explore topology in Graph Explorer"
                     >
                       <span>Explore</span>
@@ -855,53 +890,208 @@ export const RunOverviewView: React.FC<RunOverviewViewProps> = ({
                     </button>
                   )}
                 </div>
-              </div>
-              <p className="text-[10px] text-app-muted leading-relaxed font-sans">
-                Log-log degree plot [log k vs log P(k)] verifying power-law scaling across {graphData?.nodes?.length ?? 0} vertices.
-              </p>
-              <div ref={degreeChartRef} style={{ height: "200px", width: "100%" }} />
-            </div>
 
-            {/* Card 2: Cross-Layer Connectivity Matrix (Heatmap) */}
-            <div className="p-4 flex flex-col space-y-2">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-1.5">
-                  <GitMerge className="w-3.5 h-3.5 text-purple-500" />
-                  <h3 className="text-xs font-semibold text-app-heading font-display">
-                    Cross-Layer Connectivity Matrix (L1–L4)
-                  </h3>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="text-[10px] font-mono text-app-muted">
-                    4 × 4 Density
-                  </span>
-                  {onDrilldownToGraph && (
-                    <button
-                      type="button"
-                      onClick={() => onDrilldownToGraph("cross_layer")}
-                      className="text-[10px] font-mono text-purple-600 dark:text-purple-400 hover:underline flex items-center gap-0.5 cursor-pointer"
-                      title="Explore cross-layer density in Graph Explorer"
-                    >
-                      <span>Explore</span>
-                      <ExternalLink className="w-2.5 h-2.5" />
-                    </button>
+                {/* Confidence Distribution */}
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between text-[10px] font-mono text-app-muted">
+                    <span>Assertion Confidence Distribution</span>
+                    <span className="tabular-nums">{confidenceBuckets.total} edges</span>
+                  </div>
+                  {confidenceBuckets.total === 0 ? (
+                    <div className="py-3 text-[11px] font-mono text-app-muted">
+                      No edge confidence data available.
+                    </div>
+                  ) : (
+                    <div className="space-y-1.5">
+                      {confidenceBuckets.items.map((b) => {
+                        const pct = Math.round((b.count / confidenceBuckets.total) * 100);
+                        const barWidth = b.count > 0 ? Math.max(4, Math.round((b.count / confidenceBuckets.maxBucket) * 100)) : 0;
+                        return (
+                          <button
+                            key={b.label}
+                            type="button"
+                            onClick={() => {
+                              if (b.filterFlagged) jumpToFlaggedAssertions();
+                              else setViewMode("assertions");
+                            }}
+                            className="w-full grid grid-cols-[68px_1fr_58px] items-center gap-2 text-[11px] font-mono hover:bg-app-subtle/50 rounded px-1 py-0.5 transition-colors cursor-pointer"
+                          >
+                            <span className={`text-left tabular-nums ${b.textColor}`}>{b.label}</span>
+                            <div className="h-2 rounded-full bg-app-subtle overflow-hidden">
+                              <div className={`h-full rounded-full ${b.color} transition-all`} style={{ width: `${barWidth}%` }} />
+                            </div>
+                            <span className="text-right text-app-muted tabular-nums">
+                              {b.count} <span className="text-[10px]">({pct}%)</span>
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
                   )}
                 </div>
               </div>
-              <p className="text-[10px] text-app-muted leading-relaxed font-sans">
-                Relational edge density matrix linking Foundation (L1), Knowledge Graph (L2), Argument Web (L3), and TheoryNet (L4).
-              </p>
-              <div ref={heatmapChartRef} style={{ height: "200px", width: "100%" }} />
+
+              {/* Top Hub & Bridge Concepts */}
+              <div className="space-y-2 pt-2 border-t border-app-border/60">
+                <div className="flex items-center justify-between text-[10px] font-mono text-app-muted">
+                  <span>Top Hub Concepts (by Degree k)</span>
+                  <span>Click to inspect</span>
+                </div>
+                {topHubs.length === 0 ? (
+                  <div className="py-2 text-[11px] font-mono text-app-muted">
+                    No hub vertices detected in current graph.
+                  </div>
+                ) : (
+                  <div className="space-y-1">
+                    {topHubs.map((hub) => (
+                      <button
+                        key={hub.id}
+                        type="button"
+                        onClick={() => openHubInGraphOrAssertions(hub.label, hub.id)}
+                        className="w-full flex items-center justify-between gap-2 px-2 py-1 rounded hover:bg-app-subtle transition-colors text-left cursor-pointer group"
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className={`font-mono text-[10px] font-semibold shrink-0 ${LAYER_META[hub.layer].accent}`}>
+                            {hub.layer}
+                          </span>
+                          <span className="text-xs text-app-heading truncate font-sans group-hover:underline">
+                            {hub.label}
+                          </span>
+                          {hub.isBridge && (
+                            <span className="px-1.5 py-0.2 rounded bg-app-subtle text-app-muted border border-app-border font-mono text-[9px] shrink-0">
+                              Bridge
+                            </span>
+                          )}
+                        </div>
+                        <span className="font-mono text-[11px] text-app-muted tabular-nums shrink-0">
+                          k={hub.degree}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
-          </div>
+
+            {/* Right Card: Layer Connectivity & Cross-Layer Flow Breakdown */}
+            <div className="p-4 rounded-lg border border-app-border bg-app-surface/30 flex flex-col justify-between space-y-4">
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-1.5">
+                    <GitMerge className="w-3.5 h-3.5 text-app-muted" />
+                    <h3 className="text-xs font-semibold text-app-heading font-display">
+                      Layer Connectivity & Cross-Layer Flow (L1–L4)
+                    </h3>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-[10px] font-mono text-app-muted tabular-nums">
+                      {layerConnectivity.totalNodes}v · {layerConnectivity.totalEdges}e
+                    </span>
+                    {onDrilldownToGraph && (
+                      <button
+                        type="button"
+                        onClick={() => onDrilldownToGraph("cross_layer")}
+                        className="text-[10px] font-mono text-app-muted hover:text-app-heading hover:underline flex items-center gap-0.5 cursor-pointer"
+                        title="Explore cross-layer density in Graph Explorer"
+                      >
+                        <span>Explore</span>
+                        <ExternalLink className="w-2.5 h-2.5" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {/* Per-Layer Stacked Density Bars (dynamically scaled) */}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between text-[10px] font-mono text-app-muted">
+                    <span>Layer Density (Intra-Layer vs Cross-Layer Edges)</span>
+                    <div className="flex items-center gap-3">
+                      <span className="inline-flex items-center gap-1">
+                        <span className="w-2 h-2 rounded-xs bg-app-heading/70 inline-block" /> Intra
+                      </span>
+                      <span className="inline-flex items-center gap-1">
+                        <span className="w-2 h-2 rounded-xs bg-app-muted/55 inline-block" /> Cross
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="space-y-2">
+                    {layerConnectivity.rows.map((row) => {
+                      const intraW = row.intra > 0 ? Math.max(4, Math.round((row.intra / layerConnectivity.maxEdges) * 100)) : 0;
+                      const crossW = row.cross > 0 ? Math.max(4, Math.round((row.cross / layerConnectivity.maxEdges) * 100)) : 0;
+                      const isEmpty = row.nodes === 0 && row.total === 0;
+                      return (
+                        <div
+                          key={row.layer}
+                          className={`grid grid-cols-[118px_1fr_76px] items-center gap-2.5 text-[11px] ${
+                            isEmpty ? "opacity-45" : ""
+                          }`}
+                        >
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <span className={`font-mono text-[10px] font-bold ${LAYER_META[row.layer].accent}`}>
+                              {row.layer}
+                            </span>
+                            <span className="text-app-text truncate font-sans">{row.title}</span>
+                          </div>
+                          <div className="h-2.5 rounded-full bg-app-subtle overflow-hidden flex">
+                            {intraW > 0 && (
+                              <div
+                                className="h-full bg-app-heading/70 transition-all"
+                                style={{ width: `${intraW}%` }}
+                                title={`${row.intra} intra-layer edges`}
+                              />
+                            )}
+                            {crossW > 0 && (
+                              <div
+                                className="h-full bg-app-muted/55 transition-all"
+                                style={{ width: `${crossW}%` }}
+                                title={`${row.cross} cross-layer edges`}
+                              />
+                            )}
+                          </div>
+                          <span className="text-right font-mono text-[10px] text-app-muted tabular-nums">
+                            {row.nodes}v · {row.total}e
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+
+              {/* Non-Zero Inter-Layer Bridges */}
+              <div className="space-y-2 pt-2 border-t border-app-border/60">
+                <span className="text-[10px] font-mono text-app-muted block">
+                  Active Cross-Layer Bridges
+                </span>
+                {layerConnectivity.crossPairs.length === 0 ? (
+                  <div className="py-1 text-[11px] font-mono text-app-muted">
+                    No cross-layer edges detected in this view.
+                  </div>
+                ) : (
+                  <div className="flex flex-wrap gap-1.5">
+                    {layerConnectivity.crossPairs.map((p) => (
+                      <span
+                        key={p.pair}
+                        className="inline-flex items-center gap-1.5 px-2 py-1 rounded border border-app-border bg-app-surface text-[11px] font-mono text-app-heading tabular-nums"
+                      >
+                        <span className="text-app-muted">{p.pair}</span>
+                        <span className="text-app-heading font-semibold">{p.count}</span>
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          </section>
 
           {/* ─────────────────────────────────────────────────────────────────── */}
-          {/* BOTTOM TIER: PREDICATE SCHEMA & DRIFT TABLE (Ontology Validation)   */}
+          {/* ZONE 4: PREDICATE SCHEMA & DRIFT TABLE (Ontology Validation)        */}
           {/* ─────────────────────────────────────────────────────────────────── */}
-          <div className="p-4 space-y-3 bg-app-bg flex-1 min-h-[340px]">
+          <section ref={predicateSectionRef} id="predicate-schema-section" className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <ShieldCheck className="w-4 h-4 text-emerald-500" />
+                <ShieldCheck className="w-4 h-4 text-[var(--e-ok)]" />
                 <div>
                   <h3 className="text-xs font-semibold text-app-heading font-display">
                     Predicate Schema & Open-Vocabulary Drift Table
@@ -923,7 +1113,7 @@ export const RunOverviewView: React.FC<RunOverviewViewProps> = ({
                       : "text-app-muted hover:text-app-heading"
                   }`}
                 >
-                  <span className={`w-1.5 h-1.5 rounded-full ${predicateFilter === "all" ? "bg-gray-400 dark:bg-zinc-400" : "bg-app-muted/50"}`} />
+                  <span className={`w-1.5 h-1.5 rounded-full ${predicateFilter === "all" ? "bg-app-heading" : "bg-app-muted/50"}`} />
                   <span>All</span>
                   <span className="font-mono text-[10px] text-app-muted tabular-nums">({predicates.length})</span>
                 </button>
@@ -932,13 +1122,13 @@ export const RunOverviewView: React.FC<RunOverviewViewProps> = ({
                   onClick={() => setPredicateFilter("drift")}
                   className={`px-2.5 py-0.5 rounded transition-all cursor-pointer flex items-center gap-1.5 ${
                     predicateFilter === "drift"
-                      ? "bg-app-bg text-amber-600 dark:text-amber-400 font-semibold shadow-2xs border border-amber-500/30"
-                      : "text-app-muted hover:text-amber-600"
+                      ? "bg-app-bg text-[var(--e-warn)] font-semibold shadow-2xs border border-app-border"
+                      : "text-app-muted hover:text-[var(--e-warn)]"
                   }`}
                 >
-                  <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+                  <span className="w-1.5 h-1.5 rounded-full bg-[var(--e-warn)]" />
                   <span>Open-Vocab Drift</span>
-                  <span className="font-mono text-[10px] tabular-nums text-amber-600 dark:text-amber-400">
+                  <span className="font-mono text-[10px] tabular-nums text-[var(--e-warn)]">
                     ({predicates.filter((p) => p.ontologyMapping === "Open-Vocabulary Drift").length})
                   </span>
                 </button>
@@ -947,13 +1137,13 @@ export const RunOverviewView: React.FC<RunOverviewViewProps> = ({
                   onClick={() => setPredicateFilter("flagged")}
                   className={`px-2.5 py-0.5 rounded transition-all cursor-pointer flex items-center gap-1.5 ${
                     predicateFilter === "flagged"
-                      ? "bg-app-bg text-rose-600 dark:text-rose-400 font-semibold shadow-2xs border border-rose-500/30"
-                      : "text-app-muted hover:text-rose-600"
+                      ? "bg-app-bg text-[var(--e-danger)] font-semibold shadow-2xs border border-app-border"
+                      : "text-app-muted hover:text-[var(--e-danger)]"
                   }`}
                 >
-                  <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
+                  <span className="w-1.5 h-1.5 rounded-full bg-[var(--e-danger)]" />
                   <span>Flagged / Unmapped</span>
-                  <span className="font-mono text-[10px] tabular-nums text-rose-600 dark:text-rose-400">
+                  <span className="font-mono text-[10px] tabular-nums text-[var(--e-danger)]">
                     ({predicates.filter((p) => p.status === "Flagged" || p.status === "Unmapped").length})
                   </span>
                 </button>
@@ -973,137 +1163,160 @@ export const RunOverviewView: React.FC<RunOverviewViewProps> = ({
             </div>
 
             {/* Headless Linear-Style Data Grid */}
-            <div className="border border-app-border bg-app-surface overflow-hidden">
+            <div className="rounded-lg border border-app-border bg-app-surface overflow-hidden">
               <table className="w-full text-left text-xs border-collapse">
                 <thead className="h-9 bg-app-subtle border-b border-app-border text-app-muted text-[10px] uppercase font-semibold font-mono tracking-wider">
                   <tr>
                     <th className="py-2 px-3">Predicate Name</th>
-                    <th className="py-2 px-3">Ontology Mapping</th>
+                    <th className="py-2 px-3">Status / Mapping</th>
                     <th className="py-2 px-3 text-right">Frequency</th>
                     <th className="py-2 px-3">Epistemic Role</th>
                     <th className="py-2 px-3 text-right">Avg Confidence</th>
-                    <th className="py-2 px-3">Status</th>
                     <th className="py-2 px-3 text-right">Action</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-app-border text-app-text font-sans">
-                  {filteredPredicates.map((row) => {
-                    const isDrift = row.ontologyMapping === "Open-Vocabulary Drift";
-                    const isQuarantined = row.status === "Quarantined";
-                    const isSelected = activePredicate?.predicate.toLowerCase() === row.predicate.toLowerCase();
+                  {filteredPredicates.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} className="py-8 px-4 text-center text-xs font-mono text-app-muted">
+                        {predicates.length === 0
+                          ? "No predicates extracted in this run yet."
+                          : "No predicates match the active filter."}
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredPredicates.map((row) => {
+                      const isDrift = row.ontologyMapping === "Open-Vocabulary Drift";
+                      const isQuarantined = row.status === "Quarantined";
+                      const needsTriage = isDrift || row.status === "Flagged" || row.status === "Unmapped";
+                      const isSelected = activePredicate?.predicate.toLowerCase() === row.predicate.toLowerCase();
+                      const freqShare =
+                        epistemicHealth.totalPredFreq > 0
+                          ? Math.round((row.frequency / epistemicHealth.totalPredFreq) * 100)
+                          : 0;
+                      const barWidth = Math.max(6, Math.round((row.frequency / maxPredFreq) * 100));
 
-                    return (
-                      <tr
-                        key={row.predicate}
-                        onClick={() => {
-                          setInternalSelectedPredicate(row);
-                          externalOnSelectPredicate?.(row);
-                          const matchingTriple = triples.find(
-                            (t) => t.predicate.toLowerCase() === row.predicate.toLowerCase()
-                          );
-                          if (matchingTriple) {
-                            onSelectTriple?.(matchingTriple);
-                          }
-                        }}
-                        className={`h-10 transition-colors cursor-pointer border-l-2 ${
-                          isSelected
-                            ? "bg-app-subtle border-l-blue-600 dark:border-l-blue-500 font-medium"
-                            : "border-l-transparent hover:bg-app-subtle/50"
-                        } ${isQuarantined ? "opacity-50 line-through" : ""}`}
-                      >
-                        <td className="py-2 px-3 font-mono font-semibold text-app-heading">
-                          {row.predicate}
-                        </td>
-                        <td className="py-2 px-3 font-mono text-[11px]">
-                          <span
-                            className={`px-1.5 py-0.2 rounded border ${
-                              isDrift
-                                ? "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20"
-                                : "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20"
-                            }`}
-                          >
-                            {row.ontologyMapping}
-                          </span>
-                        </td>
-                        <td className="py-2 px-3 font-mono tabular-nums text-right text-app-heading">
-                          {row.frequency.toLocaleString()}
-                        </td>
-                        <td className="py-2 px-3 text-[11px] text-app-muted">
-                          {row.epistemicRole}
-                        </td>
-                        <td className="py-2 px-3 font-mono tabular-nums text-right font-semibold">
-                          <span
-                            className={
-                              row.averageConfidence >= 0.85
-                                ? "text-emerald-600 dark:text-emerald-400"
-                                : "text-amber-600 dark:text-amber-400"
+                      return (
+                        <tr
+                          key={row.predicate}
+                          onClick={() => {
+                            setInternalSelectedPredicate(row);
+                            externalOnSelectPredicate?.(row);
+                            const matchingTriple = triples.find(
+                              (t) => t.predicate.toLowerCase() === row.predicate.toLowerCase()
+                            );
+                            if (matchingTriple) {
+                              onSelectTriple?.(matchingTriple);
                             }
-                          >
-                            {(row.averageConfidence * 100).toFixed(1)}%
-                          </span>
-                        </td>
-                        <td className="py-2 px-3 font-mono text-[10px]">
-                          <span
-                            className={`px-1.5 py-0.2 rounded font-bold ${
-                              row.status === "Valid"
-                                ? "text-emerald-500 bg-emerald-500/10"
-                                : row.status === "Quarantined"
-                                ? "text-rose-500 bg-rose-500/10"
-                                : "text-amber-500 bg-amber-500/10"
-                            }`}
-                          >
-                            {row.status}
-                          </span>
-                        </td>
-                        <td className="py-2 px-3 text-right">
-                          <div className="inline-flex items-center justify-end gap-1.5 text-[11px] font-mono">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setAssertionSearchQuery(row.predicate);
-                                setViewMode("assertions");
-                              }}
-                              className="px-2 py-0.5 rounded bg-blue-500/10 text-blue-600 dark:text-blue-400 hover:bg-blue-500/20 border border-blue-500/30 transition-colors cursor-pointer"
-                              title="Inspect all assertions for this predicate"
-                            >
-                              Assertions
-                            </button>
-                            {isDrift && row.status !== "Quarantined" && (
-                              <>
-                                <button
-                                  type="button"
-                                  onClick={() => handleMapCanonical(row.predicate)}
-                                  className="px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20 border border-emerald-500/30 transition-colors cursor-pointer"
-                                  title="Map to canonical ontology predicate"
-                                >
-                                  Map
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => handleQuarantine(row.predicate)}
-                                  className="px-2 py-0.5 rounded bg-rose-500/10 text-rose-600 dark:text-rose-400 hover:bg-rose-500/20 border border-rose-500/30 transition-colors cursor-pointer"
-                                  title="Quarantine predicate from export"
-                                >
-                                  Quarantine
-                                </button>
-                              </>
-                            )}
-                            {row.status === "Valid" && (
-                              <span className="text-[10px] text-emerald-500 font-mono flex items-center justify-end gap-1">
-                                <CheckCircle2 className="w-3 h-3" />
-                                Valid
+                          }}
+                          className={`group h-10 transition-colors cursor-pointer border-l-2 ${
+                            isSelected
+                              ? "bg-app-subtle border-l-app-heading font-medium"
+                              : "border-l-transparent hover:bg-app-subtle/50"
+                          } ${isQuarantined ? "opacity-50 line-through" : ""}`}
+                        >
+                          <td className="py-2 px-3 font-mono font-semibold text-app-heading">
+                            {row.predicate}
+                          </td>
+                          <td className="py-2 px-3 font-mono text-[11px]">
+                            {row.status === "Valid" && !isDrift ? (
+                              <span className="inline-flex items-center gap-1.5 text-app-muted">
+                                <CheckCircle2 className="w-3 h-3 text-[var(--e-ok)]" />
+                                Canonical
+                              </span>
+                            ) : row.status === "Quarantined" ? (
+                              <span className="inline-flex items-center gap-1.5 font-medium text-[var(--e-danger)]">
+                                <X className="w-3 h-3" />
+                                Quarantined
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1.5 font-medium text-[var(--e-warn)]">
+                                <AlertTriangle className="w-3 h-3" />
+                                {isDrift ? "Drift · Unmapped" : row.status}
                               </span>
                             )}
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
+                          </td>
+                          <td className="py-2 px-3 font-mono tabular-nums text-right text-app-heading">
+                            <div className="inline-flex items-center justify-end gap-2">
+                              <div className="w-14 h-1.5 rounded-full bg-app-subtle overflow-hidden hidden sm:block">
+                                <div
+                                  className={`h-full rounded-full ${isDrift ? "bg-[var(--e-warn)]/80" : "bg-app-heading/45"}`}
+                                  style={{ width: `${barWidth}%` }}
+                                />
+                              </div>
+                              <span>
+                                {row.frequency.toLocaleString()}{" "}
+                                <span className="text-[10px] text-app-muted">({freqShare}%)</span>
+                              </span>
+                            </div>
+                          </td>
+                          <td className="py-2 px-3 text-[11px] text-app-muted">
+                            {row.epistemicRole}
+                          </td>
+                          <td className="py-2 px-3 font-mono tabular-nums text-right font-semibold">
+                            <span
+                              className={
+                                row.averageConfidence >= 0.85
+                                  ? "text-[var(--e-ok)]"
+                                  : "text-[var(--e-warn)]"
+                              }
+                            >
+                              {(row.averageConfidence * 100).toFixed(1)}%
+                            </span>
+                          </td>
+                          <td className="py-2 px-3 text-right">
+                            <div className="inline-flex items-center justify-end gap-1.5 text-[11px] font-mono">
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setAssertionSearchQuery(row.predicate);
+                                  setViewMode("assertions");
+                                }}
+                                className={`px-2 py-0.5 rounded bg-app-subtle text-app-heading hover:bg-app-hover border border-app-border transition-opacity cursor-pointer ${
+                                  isSelected ? "opacity-100" : "opacity-0 group-hover:opacity-100"
+                                }`}
+                                title="Inspect all assertions for this predicate"
+                              >
+                                Assertions
+                              </button>
+                              {needsTriage && !isQuarantined && (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleMapCanonical(row.predicate);
+                                    }}
+                                    className="px-2 py-0.5 rounded bg-app-subtle text-[var(--e-ok)] hover:bg-app-hover border border-app-border transition-colors cursor-pointer"
+                                    title="Map to canonical ontology predicate"
+                                  >
+                                    Map
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleQuarantine(row.predicate);
+                                    }}
+                                    className="px-2 py-0.5 rounded bg-app-subtle text-[var(--e-danger)] hover:bg-app-hover border border-app-border transition-colors cursor-pointer"
+                                    title="Quarantine predicate from export"
+                                  >
+                                    Quarantine
+                                  </button>
+                                </>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
                 </tbody>
               </table>
             </div>
-          </div>
-        </>
+          </section>
+        </div>
       )}
 
       {/* ─────────────────────────────────────────────────────────────────── */}
@@ -1287,7 +1500,9 @@ export const RunOverviewView: React.FC<RunOverviewViewProps> = ({
                             onSelectTriple?.(triple);
                             setViewMode("graph");
                           }}
-                          className="px-2 py-0.5 rounded bg-blue-500/10 text-blue-600 dark:text-blue-400 hover:bg-blue-500/20 border border-blue-500/20 text-[10px] font-mono cursor-pointer"
+                          className={`px-2 py-0.5 rounded bg-blue-500/10 text-blue-600 dark:text-blue-400 hover:bg-blue-500/20 border border-blue-500/20 text-[10px] font-mono cursor-pointer transition-opacity ${
+                            isSelected ? "opacity-100" : "opacity-0 group-hover:opacity-100"
+                          }`}
                           title="Open in Local Ego-Graph Lens"
                         >
                           Graph Lens →
@@ -1310,41 +1525,14 @@ export const RunOverviewView: React.FC<RunOverviewViewProps> = ({
           {selectedAssertion ? (
             <>
               <div className="h-9 px-4 border-b border-app-border bg-app-surface flex items-center justify-between shrink-0">
-                <div className="flex items-center gap-2">
-                  <Network className="w-3.5 h-3.5 text-blue-500" />
-                  <span className="text-xs font-medium text-app-heading font-display">
+                <div className="flex items-center gap-2 min-w-0">
+                  <Network className="w-3.5 h-3.5 text-blue-500 shrink-0" />
+                  <span className="text-xs font-medium text-app-heading font-display truncate">
                     Ego-Graph: <strong className="font-semibold text-app-heading">{selectedAssertion.subject}</strong>
                   </span>
-                  <span className="text-[11px] font-mono text-app-muted">
-                    (k={selectedAssertion.degree} {selectedAssertion.isBridge ? "• Bridge Vertex" : ""})
+                  <span className="text-[11px] font-mono text-app-muted shrink-0">
+                    (k={selectedAssertion.degree}{selectedAssertion.isBridge ? " · Bridge Vertex" : ""})
                   </span>
-                </div>
-
-                <div className="flex items-center gap-2 text-xs">
-                  <button
-                    type="button"
-                    onClick={() => setViewMode("assertions")}
-                    className="px-2.5 py-1 rounded bg-app-subtle hover:bg-app-border border border-app-border text-app-heading font-medium text-[11px] transition-colors cursor-pointer"
-                  >
-                    ← Assertions
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setViewMode("overview")}
-                    className="px-2.5 py-1 rounded bg-app-subtle hover:bg-app-border border border-app-border text-app-heading font-medium text-[11px] transition-colors cursor-pointer"
-                  >
-                    ← Overview
-                  </button>
-                  {onDrilldownToGraph && (
-                    <button
-                      type="button"
-                      onClick={() => onDrilldownToGraph("knowledge_graph")}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-blue-600 hover:bg-blue-500 text-white font-medium text-[11px] transition-colors cursor-pointer"
-                    >
-                      <Maximize2 className="w-3 h-3" />
-                      <span>Open in Graph Explorer</span>
-                    </button>
-                  )}
                 </div>
               </div>
 

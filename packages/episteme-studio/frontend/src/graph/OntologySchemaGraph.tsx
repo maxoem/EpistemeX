@@ -62,14 +62,23 @@ export const OntologySchemaGraph: React.FC<OntologySchemaGraphProps> = ({
   const graphRef = useRef<MultiGraph>(new MultiGraph({ multi: true, allowSelfLoops: true }));
   const hoveredRef = useRef<string | null>(null);
   const selectedRef = useRef<string | null>(selectedClassId);
+  const onSelectClassRef = useRef(onSelectClass);
   const paletteRef = useRef(refreshPalette(isDark));
 
   selectedRef.current = selectedClassId;
+  onSelectClassRef.current = onSelectClass;
 
-  const tbox = useMemo(
-    () => buildTBoxScope(schema, scopeBudget, selectedClassId),
-    [schema, scopeBudget, selectedClassId],
+  const baseTbox = useMemo(
+    () => buildTBoxScope(schema, scopeBudget, null),
+    [schema, scopeBudget],
   );
+
+  const tbox = useMemo(() => {
+    if (baseTbox.unscopedClasses === 0 || !selectedClassId) {
+      return baseTbox;
+    }
+    return buildTBoxScope(schema, scopeBudget, selectedClassId);
+  }, [baseTbox, schema, scopeBudget, selectedClassId]);
 
   // Mount Sigma instance once
   useEffect(() => {
@@ -191,11 +200,11 @@ export const OntologySchemaGraph: React.FC<OntologySchemaGraphProps> = ({
       sigma.refresh();
     });
     sigma.on("clickNode", ({ node }) => {
-      onSelectClass?.(node);
-      focusNode(sigma, node);
+      onSelectClassRef.current?.(node);
+      focusNode(sigma, node, 0.35);
     });
     sigma.on("clickStage", () => {
-      onSelectClass?.(null);
+      onSelectClassRef.current?.(null);
     });
 
     return () => {
@@ -293,17 +302,34 @@ export const OntologySchemaGraph: React.FC<OntologySchemaGraphProps> = ({
     syncGraph(graph, syncNodes, syncEdges);
     assignDagreLayout(graph, { rankdir: "TB", nodesep: 42, ranksep: 72 });
     sigma.refresh();
-    sigma.getCamera().animatedReset({ duration: 250 });
+    const sel = selectedRef.current;
+    if (sel && graph.hasNode(sel)) {
+      requestAnimationFrame(() => {
+        if (sigmaRef.current === sigma && graphRef.current.hasNode(sel)) {
+          focusNode(sigma, sel, 0.35);
+        }
+      });
+    } else {
+      sigma.getCamera().animatedReset({ duration: 250 });
+    }
   }, [tbox]);
 
-  // Bring selected class into view from left rail without duplicate canvas search bar
+  // Bring selected class into view from table/inspector, or reset frame on deselect
   useEffect(() => {
     const sigma = sigmaRef.current;
-    if (!sigma || !selectedClassId) return;
-    if (graphRef.current.hasNode(selectedClassId)) {
-      focusNode(sigma, selectedClassId);
-    }
+    if (!sigma) return;
     sigma.refresh();
+    if (!selectedClassId) {
+      sigma.getCamera().animatedReset({ duration: 250 });
+      return;
+    }
+    if (graphRef.current.hasNode(selectedClassId)) {
+      requestAnimationFrame(() => {
+        if (sigmaRef.current === sigma && graphRef.current.hasNode(selectedClassId)) {
+          focusNode(sigma, selectedClassId, 0.35);
+        }
+      });
+    }
   }, [selectedClassId]);
 
   return (
