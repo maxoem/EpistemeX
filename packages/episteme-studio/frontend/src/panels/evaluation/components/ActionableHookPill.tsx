@@ -63,7 +63,7 @@ export const ActionableHookPill: React.FC<ActionableHookPillProps> = ({
           openPredicateInEngine(predicate);
         } else {
           useEngineSettingsStore.getState().setActiveCategory("unmapped");
-          useNavigationStore.getState().setActiveTab("engine");
+          useNavigationStore.getState().setActiveTab("ontology");
         }
         break;
 

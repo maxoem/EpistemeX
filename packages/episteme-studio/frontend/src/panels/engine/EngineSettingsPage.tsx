@@ -35,7 +35,15 @@ import {
   UnmappedDiscoveredTable,
 } from "./components/EngineTanStackTables";
 
-export const EngineSettingsPage: React.FC = () => {
+export interface EngineSettingsPageProps {
+  mode?: "all" | "ontology" | "settings";
+  hideLeftRail?: boolean;
+}
+
+export const EngineSettingsPage: React.FC<EngineSettingsPageProps> = ({
+  mode = "all",
+  hideLeftRail = false,
+}) => {
   const {
     settings,
     schema,
@@ -362,6 +370,7 @@ export const EngineSettingsPage: React.FC = () => {
       {/* ─────────────────────────────────────────────────────────────────── */}
       {/* RAIL 1: Left Rail (Resizable — Pipeline Composer style)              */}
       {/* ─────────────────────────────────────────────────────────────────── */}
+      {!hideLeftRail && (
       <ResizablePanel
         side="left"
         storageKey="episteme.engine-left-width"
@@ -400,6 +409,8 @@ export const EngineSettingsPage: React.FC = () => {
 
         {/* Configuration Tree Navigation */}
         <div className="flex-1 overflow-y-auto p-3 space-y-4">
+          {mode !== "settings" && (
+          <>
           {/* 1. BASELINE ONTOLOGY */}
           <div className="space-y-1">
             <h3 className="px-2 py-1 text-xs font-semibold text-app-heading tracking-tight font-display">
@@ -668,8 +679,10 @@ export const EngineSettingsPage: React.FC = () => {
               </button>
             </div>
           </div>
+          </>
+          )}
 
-          {/* 3. RUNTIME INFERENCE */}
+          {mode !== "ontology" && (
           <div className="space-y-1">
             <h3 className="px-2 py-1 text-xs font-semibold text-app-heading tracking-tight font-display">
               Runtime Inference
@@ -750,6 +763,7 @@ export const EngineSettingsPage: React.FC = () => {
               </button>
             </div>
           </div>
+          )}
         </div>
 
         {/* Quiet System Spec Footer */}
@@ -759,6 +773,7 @@ export const EngineSettingsPage: React.FC = () => {
         </div>
       </div>
     </ResizablePanel>
+      )}
 
       {/* ─────────────────────────────────────────────────────────────────── */}
       {/* RAIL 2: Center Rail (Fluid — StageScopeHeader & Canvas)              */}

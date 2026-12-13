@@ -20,13 +20,26 @@ import {LeaderboardPage} from "./leaderboard/LeaderboardPage";
 import {RunEvaluationInspector} from "./inspector/RunEvaluationInspector";
 import {LongitudinalTrajectoryStudio} from "./longitudinal/LongitudinalTrajectoryStudio";
 import {ExecuteEvaluationPage} from "./execution/ExecuteEvaluationPage";
+import type {EvaluationMode, EvaluationSubTab} from "../../api/types";
 import type {ReviewQueueParam} from "../../router/searchParams";
 
 export interface EvaluationWorkspaceProps {
+  reportId?: string;
+  mode?: EvaluationMode;
+  subTab?: EvaluationSubTab;
+  onUrlSync?: (next: {
+    reportId?: string | null;
+    mode?: EvaluationMode;
+    subTab?: EvaluationSubTab;
+  }) => void;
   onOpenRunReview?: (runId: string, queue?: ReviewQueueParam) => void;
 }
 
 export const EvaluationWorkspace: React.FC<EvaluationWorkspaceProps> = ({
+  reportId: propReportId,
+  mode: propMode,
+  subTab: propSubTab,
+  onUrlSync,
   onOpenRunReview,
 }) => {
   const {
@@ -70,12 +83,30 @@ export const EvaluationWorkspace: React.FC<EvaluationWorkspaceProps> = ({
     fetchBenchmarks();
   }, [fetchReports, fetchBenchmarks]);
 
+  useEffect(() => {
+    if (propReportId && propReportId !== activeReportId) {
+      setActiveReportId(propReportId);
+    }
+  }, [propReportId, activeReportId, setActiveReportId]);
+
+  useEffect(() => {
+    if (propMode && propMode !== activeMode) {
+      setActiveMode(propMode);
+    }
+  }, [propMode, activeMode, setActiveMode]);
+
+  useEffect(() => {
+    if (propSubTab && propSubTab !== activeSubTab) {
+      setActiveSubTab(propSubTab);
+    }
+  }, [propSubTab, activeSubTab, setActiveSubTab]);
+
   // Auto-select first report if none active and reports are present
   useEffect(() => {
-    if (!activeReportId && reports.length > 0) {
+    if (!propReportId && !activeReportId && reports.length > 0) {
       setActiveReportId(reports[0].evaluation_id);
     }
-  }, [activeReportId, reports, setActiveReportId]);
+  }, [propReportId, activeReportId, reports, setActiveReportId]);
 
   const stagedCount = stagedAdjudications.size;
 
@@ -92,7 +123,10 @@ export const EvaluationWorkspace: React.FC<EvaluationWorkspaceProps> = ({
               label: "Benchmark Catalog",
               icon: BookOpen,
               active: activeMode === "catalog",
-              onClick: () => setActiveMode("catalog"),
+              onClick: () => {
+                setActiveMode("catalog");
+                onUrlSync?.({ mode: "catalog" });
+              },
             },
           },
           {
@@ -102,7 +136,10 @@ export const EvaluationWorkspace: React.FC<EvaluationWorkspaceProps> = ({
               label: "Leaderboard Studio",
               icon: BarChart2,
               active: activeMode === "leaderboard",
-              onClick: () => setActiveMode("leaderboard"),
+              onClick: () => {
+                setActiveMode("leaderboard");
+                onUrlSync?.({ mode: "leaderboard" });
+              },
             },
           },
           {
@@ -118,6 +155,11 @@ export const EvaluationWorkspace: React.FC<EvaluationWorkspaceProps> = ({
               onTitleClick: () => {
                 if (activeMode !== "inspector") {
                   setActiveMode("inspector");
+                  onUrlSync?.({
+                    reportId: activeReportId,
+                    mode: "inspector",
+                    subTab: activeSubTab,
+                  });
                 }
               },
               children: [
@@ -129,6 +171,11 @@ export const EvaluationWorkspace: React.FC<EvaluationWorkspaceProps> = ({
                   onClick: () => {
                     setActiveMode("inspector");
                     setActiveSubTab("suite15");
+                    onUrlSync?.({
+                      reportId: activeReportId,
+                      mode: "inspector",
+                      subTab: "suite15",
+                    });
                   },
                 },
                 {
@@ -139,6 +186,11 @@ export const EvaluationWorkspace: React.FC<EvaluationWorkspaceProps> = ({
                   onClick: () => {
                     setActiveMode("inspector");
                     setActiveSubTab("canvas");
+                    onUrlSync?.({
+                      reportId: activeReportId,
+                      mode: "inspector",
+                      subTab: "canvas",
+                    });
                   },
                 },
                 {
@@ -149,6 +201,11 @@ export const EvaluationWorkspace: React.FC<EvaluationWorkspaceProps> = ({
                   onClick: () => {
                     setActiveMode("inspector");
                     setActiveSubTab("epistemics");
+                    onUrlSync?.({
+                      reportId: activeReportId,
+                      mode: "inspector",
+                      subTab: "epistemics",
+                    });
                   },
                 },
                 {
@@ -161,6 +218,11 @@ export const EvaluationWorkspace: React.FC<EvaluationWorkspaceProps> = ({
                   onClick: () => {
                     setActiveMode("inspector");
                     setActiveSubTab("adjudication");
+                    onUrlSync?.({
+                      reportId: activeReportId,
+                      mode: "inspector",
+                      subTab: "adjudication",
+                    });
                   },
                 },
                 {
@@ -171,6 +233,11 @@ export const EvaluationWorkspace: React.FC<EvaluationWorkspaceProps> = ({
                   onClick: () => {
                     setActiveMode("inspector");
                     setActiveSubTab("calibration");
+                    onUrlSync?.({
+                      reportId: activeReportId,
+                      mode: "inspector",
+                      subTab: "calibration",
+                    });
                   },
                 },
                 {
@@ -181,6 +248,11 @@ export const EvaluationWorkspace: React.FC<EvaluationWorkspaceProps> = ({
                   onClick: () => {
                     setActiveMode("inspector");
                     setActiveSubTab("grounding");
+                    onUrlSync?.({
+                      reportId: activeReportId,
+                      mode: "inspector",
+                      subTab: "grounding",
+                    });
                   },
                 },
                 {
@@ -191,6 +263,11 @@ export const EvaluationWorkspace: React.FC<EvaluationWorkspaceProps> = ({
                   onClick: () => {
                     setActiveMode("inspector");
                     setActiveSubTab("retrieval");
+                    onUrlSync?.({
+                      reportId: activeReportId,
+                      mode: "inspector",
+                      subTab: "retrieval",
+                    });
                   },
                 },
               ],
@@ -203,7 +280,10 @@ export const EvaluationWorkspace: React.FC<EvaluationWorkspaceProps> = ({
               label: "Longitudinal Studio",
               icon: TrendingUp,
               active: activeMode === "longitudinal",
-              onClick: () => setActiveMode("longitudinal"),
+              onClick: () => {
+                setActiveMode("longitudinal");
+                onUrlSync?.({ mode: "longitudinal" });
+              },
             },
           },
           {
@@ -213,13 +293,16 @@ export const EvaluationWorkspace: React.FC<EvaluationWorkspaceProps> = ({
               label: "Execute Evaluation",
               icon: Play,
               active: activeMode === "execute",
-              onClick: () => setActiveMode("execute"),
+              onClick: () => {
+                setActiveMode("execute");
+                onUrlSync?.({ mode: "execute" });
+              },
             },
           },
         ],
       },
     ];
-  }, [activeMode, activeSubTab, reports.length, stagedCount, setActiveMode, setActiveSubTab]);
+  }, [activeMode, activeSubTab, activeReportId, reports.length, stagedCount, setActiveMode, setActiveSubTab, onUrlSync]);
 
   return (
     <div className="flex flex-1 h-full w-full bg-app-bg text-app-text select-none overflow-hidden font-sans">

@@ -6,18 +6,21 @@ import {
     Activity,
     ArrowRight,
     BringToFront,
+    CheckSquare,
     Circle,
     Cpu,
     Database,
     Download,
     FileCode,
     FileSpreadsheet,
+    FileText,
     Image,
     Layers,
     Network,
     Play,
     Search,
     Settings,
+    Shapes,
 } from "lucide-react";
 import type {RunSummary, SearchHit, StudioNode} from "../api/types";
 import {useSearchQuery} from "../api/queries";
@@ -655,28 +658,11 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
 
                 {/* Categorical Header: Navigation Modules */}
                 <Command.Group
-                  heading="Workspace Navigation"
+                  heading="Run Workbench"
                   className="px-2 py-1.5 mt-2 [&_[cmdk-group-heading]]:text-fine [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:text-app-muted [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:mb-1.5"
                 >
                   <Command.Item
-                    value="Go to Explorer Graph Network Visualization"
-                    onSelect={() => {
-                      setActiveTab("graph");
-                      setIsOpen(false);
-                    }}
-                    className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-small text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-app-hover data-[selected=true]:text-app-heading transition-colors"
-                  >
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <Network className="w-3.5 h-3.5 text-blue-500 shrink-0" />
-                      <span className="font-medium truncate">Explorer</span>
-                    </div>
-                    <span className="text-fine text-app-muted shrink-0">
-                      Navigate
-                    </span>
-                  </Command.Item>
-
-                  <Command.Item
-                    value="Go to Corpus & Runs Pipeline History"
+                    value="Go to Run Overview Corpus Pipeline History"
                     onSelect={() => {
                       setActiveTab("runs");
                       setIsOpen(false);
@@ -685,15 +671,138 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
                       <Layers className="w-3.5 h-3.5 text-purple-400 shrink-0" />
-                      <span className="font-medium truncate">Corpus & Runs</span>
+                      <span className="font-medium truncate">Overview</span>
                     </div>
-                    <span className="text-fine text-app-muted shrink-0">
-                      Navigate
-                    </span>
+                    <span className="text-fine text-app-muted shrink-0">Run</span>
                   </Command.Item>
 
                   <Command.Item
-                    value="Go to System Console Cypher Query Editor"
+                    value="Go to Graph Explorer Network Visualization"
+                    onSelect={() => {
+                      setActiveTab("graph");
+                      setIsOpen(false);
+                    }}
+                    className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-small text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-app-hover data-[selected=true]:text-app-heading transition-colors"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <Network className="w-3.5 h-3.5 text-blue-500 shrink-0" />
+                      <span className="font-medium truncate">Graph</span>
+                    </div>
+                    <span className="text-fine text-app-muted shrink-0">Run</span>
+                  </Command.Item>
+
+                  <Command.Item
+                    value="Go to Docs L1 Source Documents Chunks Viewer"
+                    onSelect={() => {
+                      setActiveTab("docs");
+                      setIsOpen(false);
+                    }}
+                    className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-small text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-app-hover data-[selected=true]:text-app-heading transition-colors"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <FileText className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                      <span className="font-medium truncate">Docs</span>
+                    </div>
+                    <span className="text-fine text-app-muted shrink-0">Run</span>
+                  </Command.Item>
+
+                  <Command.Item
+                    value="Go to Review HITL Epistemic Queues Triage"
+                    onSelect={() => {
+                      setActiveTab("review");
+                      setIsOpen(false);
+                    }}
+                    className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-small text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-app-hover data-[selected=true]:text-app-heading transition-colors"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <CheckSquare className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                      <span className="font-medium truncate">Review</span>
+                    </div>
+                    <span className="text-fine text-app-muted shrink-0">Run</span>
+                  </Command.Item>
+
+                  <Command.Item
+                    value="Go to Search FTS5 Corpus Lookup"
+                    onSelect={() => {
+                      setActiveTab("search");
+                      setIsOpen(false);
+                    }}
+                    className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-small text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-app-hover data-[selected=true]:text-app-heading transition-colors"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <Search className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+                      <span className="font-medium truncate">Search</span>
+                    </div>
+                    <span className="text-fine text-app-muted shrink-0">Run</span>
+                  </Command.Item>
+                </Command.Group>
+
+                <Command.Group
+                  heading="Lab & Global"
+                  className="px-2 py-1.5 mt-2 [&_[cmdk-group-heading]]:text-fine [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:text-app-muted [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:mb-1.5"
+                >
+                  <Command.Item
+                    value="Go to Execute Pipeline Phase Configuration ConfigEditor"
+                    onSelect={() => {
+                      setActiveTab("config");
+                      setIsOpen(false);
+                    }}
+                    className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-small text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-app-hover data-[selected=true]:text-app-heading transition-colors"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <BringToFront className="w-3.5 h-3.5 text-red-400 shrink-0" />
+                      <span className="font-medium truncate">Execute</span>
+                    </div>
+                    <span className="text-fine text-app-muted shrink-0">Lab</span>
+                  </Command.Item>
+
+                  <Command.Item
+                    value="Go to Evaluate Knowledge Graph Evaluation Workbench Benchmarks Calibration Leaderboard"
+                    onSelect={() => {
+                      setActiveTab("evaluation");
+                      setIsOpen(false);
+                    }}
+                    className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-small text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-app-hover data-[selected=true]:text-app-heading transition-colors"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <Activity className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                      <span className="font-medium truncate">Evaluate</span>
+                    </div>
+                    <span className="text-fine text-app-muted shrink-0">Lab</span>
+                  </Command.Item>
+
+                  <Command.Item
+                    value="Go to Ontology TBox Schema Polarity Matrix Unmapped Predicates"
+                    onSelect={() => {
+                      setActiveTab("ontology");
+                      setIsOpen(false);
+                    }}
+                    className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-small text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-app-hover data-[selected=true]:text-app-heading transition-colors"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <Shapes className="w-3.5 h-3.5 text-violet-400 shrink-0" />
+                      <span className="font-medium truncate">Ontology</span>
+                    </div>
+                    <span className="text-fine text-app-muted shrink-0">Lab</span>
+                  </Command.Item>
+
+                  <Command.Item
+                    value="Go to Settings Models Decision Engine Cypher Console Connections"
+                    onSelect={() => {
+                      setActiveTab("settings");
+                      setIsOpen(false);
+                    }}
+                    className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-small text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-app-hover data-[selected=true]:text-app-heading transition-colors"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <Cpu className="w-3.5 h-3.5 text-blue-400 shrink-0" />
+                      <span className="font-medium truncate">Settings</span>
+                    </div>
+                    <span className="text-fine text-app-muted shrink-0">Lab</span>
+                  </Command.Item>
+
+                  <Command.Item
+                    value="Go to Cypher Console Neo4j Query Editor"
                     onSelect={() => {
                       setActiveTab("cypher");
                       setIsOpen(false);
@@ -704,60 +813,7 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
                       <Database className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
                       <span className="font-medium truncate">Cypher Console</span>
                     </div>
-                    <span className="text-fine text-app-muted shrink-0">
-                      Navigate
-                    </span>
-                  </Command.Item>
-
-                  <Command.Item
-                    value="Go to PerceptLab Pipeline Phase Configuration Workbench"
-                    onSelect={() => {
-                      setActiveTab("config");
-                      setIsOpen(false);
-                    }}
-                    className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-small text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-app-hover data-[selected=true]:text-app-heading transition-colors"
-                  >
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <BringToFront className="w-3.5 h-3.5 text-red-400 shrink-0" />
-                      <span className="font-medium truncate">PerceptLab</span>
-                    </div>
-                    <span className="text-fine text-app-muted shrink-0">
-                      Navigate
-                    </span>
-                  </Command.Item>
-
-                  <Command.Item
-                    value="Go to Pipeline Engine Settings Epistemic Schema Polarities Models"
-                    onSelect={() => {
-                      setActiveTab("engine");
-                      setIsOpen(false);
-                    }}
-                    className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-small text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-app-hover data-[selected=true]:text-app-heading transition-colors"
-                  >
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <Cpu className="w-3.5 h-3.5 text-blue-400 shrink-0" />
-                      <span className="font-medium truncate">Engine Settings</span>
-                    </div>
-                    <span className="text-fine text-app-muted shrink-0">
-                      Navigate
-                    </span>
-                  </Command.Item>
-
-                  <Command.Item
-                    value="Go to Knowledge Graph Evaluation Workbench Benchmarks Calibration Leaderboard Triage"
-                    onSelect={() => {
-                      setActiveTab("evaluation");
-                      setIsOpen(false);
-                    }}
-                    className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-small text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-app-hover data-[selected=true]:text-app-heading transition-colors"
-                  >
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <Activity className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                      <span className="font-medium truncate">Evaluation Workbench</span>
-                    </div>
-                    <span className="text-fine text-app-muted shrink-0">
-                      Navigate
-                    </span>
+                    <span className="text-fine text-app-muted shrink-0">Settings</span>
                   </Command.Item>
                 </Command.Group>
 

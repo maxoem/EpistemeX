@@ -34,6 +34,8 @@ import {
 export interface ReviewWorkspaceProps {
   runId: string;
   initialQueue?: ReviewQueueFilter;
+  initialItemId?: string;
+  onUrlSync?: (next: { queue?: ReviewQueueFilter; item?: string }) => void;
   onJumpToDocChunk: (runId: string, docId: string | null | undefined, chunkId: string) => void;
   onFocusGraphNode: (runId: string, nodeId: string) => void;
   onOpenEvaluationAdjudication: (reportId: string) => void;
@@ -46,6 +48,8 @@ export interface ReviewWorkspaceProps {
 export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
   runId,
   initialQueue,
+  initialItemId,
+  onUrlSync,
   onJumpToDocChunk,
   onFocusGraphNode,
   onOpenEvaluationAdjudication,
@@ -78,10 +82,17 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
   const items = itemsQuery.data?.items ?? [];
 
   useEffect(() => {
+    if (initialItemId && items.length > 0) {
+      const idx = items.findIndex((it) => it.item_id === initialItemId);
+      if (idx >= 0) {
+        setSelectedIndex(idx);
+        return;
+      }
+    }
     setSelectedIndex((prev) =>
       items.length === 0 ? 0 : Math.min(prev, items.length - 1),
     );
-  }, [items.length]);
+  }, [initialItemId, items]);
 
   const invalidateReview = useCallback(async () => {
     await Promise.all([
@@ -248,6 +259,7 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
                 onClick={() => {
                   setActiveQueue(q);
                   setSelectedIndex(0);
+                  onUrlSync?.({ queue: q === "all" ? undefined : q, item: undefined });
                 }}
               >
                 <span>{meta.shortLabel}</span>
@@ -334,7 +346,13 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
             return (
               <article
                 key={item.item_id}
-                onClick={() => setSelectedIndex(idx)}
+                onClick={() => {
+                  setSelectedIndex(idx);
+                  onUrlSync?.({
+                    queue: activeQueue === "all" ? undefined : activeQueue,
+                    item: item.item_id,
+                  });
+                }}
                 className={`rounded-card border bg-app-surface p-4 transition-colors ${
                   isSelected
                     ? "border-app-accent"

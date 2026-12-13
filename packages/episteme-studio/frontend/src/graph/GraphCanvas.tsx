@@ -31,11 +31,21 @@ import {computeNodeStyle} from "./styling/nodeStyling";
 import {computeEdgeStyle} from "./styling/edgeStyling";
 import {EdgeStyleContext, NodeStyleContext} from "./styling/types";
 
+import type {GraphSearchParams} from "../router/searchParams";
+
 interface GraphCanvasProps {
   onNavigateToCypher?: () => void;
+  initialSearch?: GraphSearchParams;
+  onUrlSync?: (next: GraphSearchParams) => void;
 }
 
-export const GraphCanvas: React.FC<GraphCanvasProps> = ({ onNavigateToCypher }) => {
+const VALID_WORLDVIEWS = new Set<DungWorldview>(["raw", "grounded", "preferred", "stable"]);
+
+export const GraphCanvas: React.FC<GraphCanvasProps> = ({
+  onNavigateToCypher,
+  initialSearch,
+  onUrlSync,
+}) => {
   // Global Store Subscriptions
   const {
     selectedRunId,
@@ -103,13 +113,20 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({ onNavigateToCypher }) 
   const [selectedEdge, setSelectedEdge] = useState<StudioEdge | null>(null);
 
   // Layer visibility toggles (D-20: L1 defaults to off on cardinality grounds)
-  const [showL1, setShowL1] = useState(false);
-  const [showL2, setShowL2] = useState(true);
-  const [showL3, setShowL3] = useState(true);
+  const initialLayers = initialSearch?.layer
+    ? new Set(initialSearch.layer.split(",").map((s) => s.trim()))
+    : null;
+  const [showL1, setShowL1] = useState(initialLayers ? initialLayers.has("1") : false);
+  const [showL2, setShowL2] = useState(initialLayers ? initialLayers.has("2") : true);
+  const [showL3, setShowL3] = useState(initialLayers ? initialLayers.has("3") : true);
 
   // Graph layout, Dung worldview, pinning, and controls
   const [layoutType, setLayoutType] = useState<LayoutType>("fa2");
-  const [worldview, setWorldview] = useState<DungWorldview>("raw");
+  const [worldview, setWorldview] = useState<DungWorldview>(
+    initialSearch?.worldview && VALID_WORLDVIEWS.has(initialSearch.worldview as DungWorldview)
+      ? (initialSearch.worldview as DungWorldview)
+      : "raw",
+  );
   const [pinnedEdge, setPinnedEdge] = useState<{ id: string; source: string; target: string } | null>(null);
   const [hoveredPinEdge, setHoveredPinEdge] = useState<{ id: string; source: string; target: string } | null>(null);
   const [searchTerm, setSearchTerm] = useState("");
@@ -363,19 +380,45 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({ onNavigateToCypher }) 
     }
   }, [graphData?.nodes, setSearchableNodes]);
 
-  // Handle global search focus from header
+  // Handle URL-first node/edge deep-linking & global search focus
   useEffect(() => {
-    if (!focusedNodeId || !graphData) return;
-    const target = graphData.nodes.find((n) => n.id === focusedNodeId);
-    if (target) {
-      setSelectedNode(target);
-      setSelectedEdge(null);
-      if (isGraphReadyRef.current) {
-        focusElement(target.id);
+    if (!graphData) return;
+    const targetNodeId = focusedNodeId || initialSearch?.node;
+    if (targetNodeId) {
+      const target = graphData.nodes.find((n) => n.id === targetNodeId);
+      if (target) {
+        setSelectedNode(target);
+        setSelectedEdge(null);
+        if (isGraphReadyRef.current) {
+          focusElement(target.id);
+        }
+      }
+      if (focusedNodeId) {
+        setFocusedNodeId(null);
+      }
+      return;
+    }
+    if (initialSearch?.edge) {
+      const targetEdge = graphData.edges.find((e) => e.id === initialSearch.edge);
+      if (targetEdge) {
+        setSelectedEdge(targetEdge);
+        setSelectedNode(null);
       }
     }
-    setFocusedNodeId(null);
-  }, [focusedNodeId, graphData, setFocusedNodeId, focusElement, isGraphReadyRef]);
+  }, [focusedNodeId, initialSearch?.node, initialSearch?.edge, graphData, setFocusedNodeId, focusElement, isGraphReadyRef]);
+
+  useEffect(() => {
+    if (!onUrlSync) return;
+    const layers = [showL1 ? "1" : null, showL2 ? "2" : null, showL3 ? "3" : null]
+      .filter(Boolean)
+      .join(",");
+    onUrlSync({
+      node: selectedNode?.id,
+      edge: selectedEdge?.id,
+      worldview: worldview === "raw" ? undefined : worldview,
+      layer: layers !== "2,3" ? layers : undefined,
+    });
+  }, [selectedNode?.id, selectedEdge?.id, worldview, showL1, showL2, showL3, onUrlSync]);
 
   // Auto-dismiss notification toast
   useEffect(() => {

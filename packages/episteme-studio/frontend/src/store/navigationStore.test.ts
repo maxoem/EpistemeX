@@ -32,23 +32,23 @@ test("navigationStore: manages global workspace activeTab and promptTuningTarget
   });
 });
 
-test("ActionableHookPill: openPredicateInEngine dispatches category unmapped and navigates to engine", () => {
+test("ActionableHookPill: openPredicateInEngine dispatches category unmapped and navigates to ontology", () => {
   useNavigationStore.getState().setActiveTab("evaluation");
 
   openPredicateInEngine("has_constituent_part");
 
-  assert.equal(useNavigationStore.getState().activeTab, "engine");
+  assert.equal(useNavigationStore.getState().activeTab, "ontology");
   assert.equal(useEngineSettingsStore.getState().activeCategory, "unmapped");
   assert.equal(useEngineSettingsStore.getState().unmappedSubTab, "discovered");
   assert.ok(useEngineSettingsStore.getState().selectedUnmapped.has("has_constituent_part"));
 });
 
-test("ActionableHookPill: openArgRelationInEngine dispatches ontology arg_relations and navigates to engine", () => {
+test("ActionableHookPill: openArgRelationInEngine dispatches ontology arg_relations and navigates to ontology", () => {
   useNavigationStore.getState().setActiveTab("evaluation");
 
   openArgRelationInEngine("SUPPORTS");
 
-  assert.equal(useNavigationStore.getState().activeTab, "engine");
+  assert.equal(useNavigationStore.getState().activeTab, "ontology");
   assert.equal(useEngineSettingsStore.getState().activeCategory, "ontology");
   assert.equal(useEngineSettingsStore.getState().ontologySubTab, "arg_relations");
   assert.deepEqual(useEngineSettingsStore.getState().selectedItem, {

@@ -231,6 +231,7 @@ export interface DocViewerPageProps {
   runId: string;
   docId?: string | null;
   targetChunkId?: string | null;
+  quote?: string | null;
   onSelectDoc: (docId: string) => void;
   onJumpToChunk: (chunkId: string) => void;
   onNavigateToGraphNode: (nodeId: string) => void;
@@ -238,12 +239,13 @@ export interface DocViewerPageProps {
 }
 
 /**
- * Full-pane routed L1 Source Document & Chunk Viewer (`/runs/$runId/docs/$docId#chunk-...`).
+ * Full-pane routed L1 Source Document & Chunk Viewer (`/runs/$runId/docs/$docId?chunk=&quote=`).
  */
 export const DocViewerPage: React.FC<DocViewerPageProps> = ({
   runId,
   docId = null,
   targetChunkId = null,
+  quote = null,
   onSelectDoc,
   onJumpToChunk,
   onNavigateToGraphNode,
@@ -273,7 +275,8 @@ export const DocViewerPage: React.FC<DocViewerPageProps> = ({
             </h1>
             <p className="text-fine font-mono text-app-muted truncate">
               Run {runId}
-              {targetChunkId ? ` · #chunk-${targetChunkId}` : ""}
+              {targetChunkId ? ` · chunk=${targetChunkId}` : ""}
+              {quote ? ` · "${quote}"` : ""}
             </p>
           </div>
         </div>

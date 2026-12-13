@@ -1,6 +1,6 @@
 # ISSUE-155: Two-Shell IA, Container-in-Path Routing & URL-First State
 
-- **Status:** `Proposed`
+- **Status:** `Implemented`
 - **Priority:** `High`
 - **Target:** `packages/episteme-studio/frontend/src/` (`router/router.tsx`, `shell/AppShell.tsx`, `store/*`)
 
