@@ -96,6 +96,9 @@ test("parseExecuteDiffSearch, parseEvalSearch, parseOntologySearch, and parseSet
     parseOntologySearch({ view: "table", section: "unmapped" }),
     { view: "table", section: "unmapped" },
   );
+  assert.deepEqual(parseSettingsSearch({ tab: "workbench" }), { tab: "workbench" });
+  assert.deepEqual(parseSettingsSearch({ tab: "graph" }), { tab: "graph" });
+  assert.deepEqual(parseSettingsSearch({ tab: "governance" }), { tab: "governance" });
   assert.deepEqual(parseSettingsSearch({ tab: "cypher" }), { tab: "cypher" });
   assert.deepEqual(parseSettingsSearch({ tab: "unknown" }), {});
 });

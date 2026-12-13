@@ -25,7 +25,6 @@ import {
 import type {RunSummary, SearchHit, StudioNode} from "../api/types";
 import {useSearchQuery} from "../api/queries";
 import {useRunsStore} from "../store/runsStore";
-import {useProjectSettingsStore} from "../store/projectSettingsStore";
 import {useDocViewerStore} from "../store/docViewerStore";
 import {
   formatLayerBadge,
@@ -34,14 +33,14 @@ import {
   splitSnippetHighlights,
 } from "./omnibarSearch";
 
-import type {StudioTab} from "../router/searchParams";
+import type { SettingsTabParam, StudioTab } from "../router/searchParams";
 
 interface GlobalCommandOmnibarProps {
   nodes?: StudioNode[];
   onSelectNode: (node: StudioNode) => void;
   activeTab: StudioTab;
   setActiveTab: (tab: StudioTab) => void;
-  onOpenSettings: (opener: HTMLElement | null) => void;
+  onOpenSettingsTab: (tab: SettingsTabParam) => void;
   onOpenCreds: () => void;
   className?: string;
 }
@@ -108,7 +107,7 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
   onSelectNode,
   activeTab,
   setActiveTab,
-  onOpenSettings,
+  onOpenSettingsTab,
   onOpenCreds,
   className,
 }) => {
@@ -131,7 +130,6 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
     activeDataSource,
     setActiveDataSource,
   } = useRunsStore();
-  const { openProjectSettings } = useProjectSettingsStore();
   const { openDocViewer } = useDocViewerStore();
 
   useEffect(() => {
@@ -160,10 +158,13 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
     setIsOpen(false);
   }, []);
 
+  const openConnectionsSettings = useCallback(() => {
+    onOpenSettingsTab("connections");
+  }, [onOpenSettingsTab]);
+
   const openPreferences = useCallback(() => {
-    const opener = returnFocusRef.current;
-    onOpenSettings(opener?.isConnected ? opener : triggerRef.current);
-  }, [onOpenSettings]);
+    onOpenSettingsTab("workbench");
+  }, [onOpenSettingsTab]);
 
   useEffect(() => {
     const openFrom = (mode: "all" | "runs", opener: Element | null) => {
@@ -614,13 +615,13 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
                   </Command.Item>
 
                   <Command.Item
-                    value="Configure Project Infrastructure & Langfuse Telemetry"
-                    onSelect={() => closeAndOpen(openProjectSettings)}
+                    value="Configure Project Infrastructure & Langfuse Telemetry Connections"
+                    onSelect={() => closeAndOpen(openConnectionsSettings)}
                     className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-small text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-app-hover data-[selected=true]:text-app-heading transition-colors"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
                       <Activity className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                      <span className="font-medium truncate">Project Infrastructure & Telemetry Settings</span>
+                      <span className="font-medium truncate">Connections &amp; Telemetry Settings</span>
                     </div>
                     <span className="text-fine text-app-muted shrink-0">
                       Settings

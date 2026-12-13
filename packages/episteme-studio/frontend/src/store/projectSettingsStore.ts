@@ -8,10 +8,10 @@ interface ProjectSettingsState {
   langfuseSecretKey: string;
   langfuseStatus: LangfuseStatusResponse | null;
   isTesting: boolean;
+  isLangfuseDirty: boolean;
   testFeedback: { success: boolean; message: string } | null;
   promptProvider: "default" | "langfuse";
   promptLabel: string;
-  isProjectSettingsOpen: boolean;
 
   setLangfuseHost: (host: string) => void;
   setLangfusePublicKey: (key: string) => void;
@@ -24,8 +24,6 @@ interface ProjectSettingsState {
   setAdvancedVisualizations: (enabled: boolean) => void;
   confidenceProgressionInterval: number;
   setConfidenceProgressionInterval: (interval: number) => void;
-  openProjectSettings: () => void;
-  closeProjectSettings: () => void;
   fetchLangfuseStatus: () => Promise<void>;
   testConnection: () => Promise<void>;
 }
@@ -77,13 +75,13 @@ export const useProjectSettingsStore = create<ProjectSettingsState>((set, get) =
   langfuseSecretKey: getSaved(STORAGE_SEC_KEY, ""),
   langfuseStatus: null,
   isTesting: false,
+  isLangfuseDirty: false,
   testFeedback: null,
   promptProvider: (getSaved(STORAGE_PROV_KEY, "default") as "default" | "langfuse") || "default",
   promptLabel: getSaved(STORAGE_LABEL_KEY, "production"),
   stageRefreshIntervalSeconds: getSavedNumber(STORAGE_INTERVAL_KEY, 30),
   advancedVisualizations: getSavedBoolean(STORAGE_ADV_VIS_KEY, true),
   confidenceProgressionInterval: getSavedNumber(STORAGE_PROG_INTERVAL_KEY, 20),
-  isProjectSettingsOpen: false,
 
   setAdvancedVisualizations: (enabled: boolean) => {
     try {
@@ -112,21 +110,21 @@ export const useProjectSettingsStore = create<ProjectSettingsState>((set, get) =
     try {
       localStorage.setItem(STORAGE_HOST_KEY, host);
     } catch {}
-    set({ langfuseHost: host });
+    set({ langfuseHost: host, isLangfuseDirty: true, testFeedback: null });
   },
 
   setLangfusePublicKey: (key: string) => {
     try {
       localStorage.setItem(STORAGE_PUB_KEY, key);
     } catch {}
-    set({ langfusePublicKey: key });
+    set({ langfusePublicKey: key, isLangfuseDirty: true, testFeedback: null });
   },
 
   setLangfuseSecretKey: (key: string) => {
     try {
       localStorage.setItem(STORAGE_SEC_KEY, key);
     } catch {}
-    set({ langfuseSecretKey: key });
+    set({ langfuseSecretKey: key, isLangfuseDirty: true, testFeedback: null });
   },
 
   setPromptProvider: (provider: "default" | "langfuse") => {
@@ -143,14 +141,12 @@ export const useProjectSettingsStore = create<ProjectSettingsState>((set, get) =
     set({ promptLabel: label });
   },
 
-  openProjectSettings: () => set({ isProjectSettingsOpen: true }),
-  closeProjectSettings: () => set({ isProjectSettingsOpen: false, testFeedback: null }),
-
   fetchLangfuseStatus: async () => {
     try {
       const status = await api.getLangfuseStatus();
       set((state) => ({
         langfuseStatus: status,
+        isLangfuseDirty: false,
         langfuseHost: status.host || state.langfuseHost,
         langfusePublicKey: state.langfusePublicKey || status.public_key_preview || "",
       }));
@@ -171,6 +167,7 @@ export const useProjectSettingsStore = create<ProjectSettingsState>((set, get) =
       set({
         langfuseStatus: res,
         isTesting: false,
+        isLangfuseDirty: false,
         testFeedback: {
           success: res.connected,
           message:

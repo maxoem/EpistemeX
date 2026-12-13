@@ -212,6 +212,9 @@ const StudioRootLayout: React.FC = () => {
     <AppShell
       activeTab={activeTab}
       setActiveTab={navigateToTab}
+      onOpenSettingsTab={(tab) =>
+        void navigate({ to: "/settings", search: tab ? { tab } : {} })
+      }
       activeRunId={activeRunId}
       onSelectRun={handleSelectRunFromSwitcher}
       onOpenRunsCatalog={() => void navigate({ to: "/runs" })}
@@ -497,7 +500,7 @@ const SettingsRoutePage: React.FC = () => {
 
   return (
     <SettingsPage
-      tab={search.tab ?? "models"}
+      tab={search.tab ?? "workbench"}
       onChangeTab={(nextTab) =>
         void navigate({
           to: "/settings",

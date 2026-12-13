@@ -1,4 +1,5 @@
 import React, {useCallback, useEffect, useMemo, useRef, useState} from "react";
+import {useNavigate} from "@tanstack/react-router";
 import {GitFork, X} from "lucide-react";
 import {api} from "../api/client";
 import type {DecisionEngineSettings, DecisionPhaseGates} from "../api/types";
@@ -80,8 +81,8 @@ export const ConfigEditor: React.FC<ConfigEditorProps> = ({ onNavigateToRuns }) 
     () => runs.some((r) => r.status === "completed") || Boolean(forkedRunDetail),
     [runs, forkedRunDetail]
   );
+  const navigate = useNavigate();
   const {
-    openProjectSettings,
     langfuseHost,
     langfusePublicKey,
     langfuseSecretKey,
@@ -944,7 +945,9 @@ export const ConfigEditor: React.FC<ConfigEditorProps> = ({ onNavigateToRuns }) 
                   setIsCustomThinkingActive={setIsCustomThinkingActive}
                   customThinkingInput={customThinkingInput}
                   setCustomThinkingInput={setCustomThinkingInput}
-                  openProjectSettings={openProjectSettings}
+                  openProjectSettings={() =>
+                    void navigate({ to: "/settings", search: { tab: "connections" } })
+                  }
                   promptProvider={promptProvider}
                   setPromptProvider={setPromptProvider}
                   promptLabel={promptLabel}

@@ -127,13 +127,23 @@ export interface OntologySearchParams {
   section?: OntologySectionParam;
 }
 
-export type SettingsTabParam = "models" | "decision" | "cypher" | "connections";
+export type SettingsTabParam =
+  | "workbench"
+  | "graph"
+  | "connections"
+  | "governance"
+  | "models"
+  | "decision"
+  | "cypher";
 
 const VALID_SETTINGS_TABS = new Set<SettingsTabParam>([
+  "workbench",
+  "graph",
+  "connections",
+  "governance",
   "models",
   "decision",
   "cypher",
-  "connections",
 ]);
 
 export interface SettingsSearchParams {

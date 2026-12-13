@@ -1,9 +1,7 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { useRunsStore } from "../store/runsStore";
 import { useProjectSettingsStore } from "../store/projectSettingsStore";
 import { AppLogo } from "./AppLogo";
-import { StudioSettingsModal } from "./StudioSettingsModal";
-import { ProjectSettingsModal } from "./ProjectSettingsModal";
 import { RunCredentialsModal } from "../panels/RunCredentialsModal";
 import { RunCompareModal } from "../panels/RunCompareModal";
 import { GlobalCommandOmnibar } from "./GlobalCommandOmnibar";
@@ -22,12 +20,17 @@ import {
   Shapes,
   Sliders,
 } from "lucide-react";
-import { getShellForTab, type StudioTab } from "../router/searchParams";
+import {
+  getShellForTab,
+  type SettingsTabParam,
+  type StudioTab,
+} from "../router/searchParams";
 
 interface AppShellProps {
   children: React.ReactNode;
   activeTab: StudioTab;
   setActiveTab: (tab: StudioTab) => void;
+  onOpenSettingsTab?: (tab?: SettingsTabParam) => void;
   activeRunId: string | null;
   onSelectRun: (runId: string) => void;
   onOpenRunsCatalog: () => void;
@@ -99,6 +102,7 @@ export const AppShell: React.FC<AppShellProps> = ({
   children,
   activeTab,
   setActiveTab,
+  onOpenSettingsTab,
   activeRunId,
   onSelectRun,
   onOpenRunsCatalog,
@@ -107,8 +111,6 @@ export const AppShell: React.FC<AppShellProps> = ({
 }) => {
   const { capabilities, selectedRunDetail, searchableNodes, setFocusedNodeId } =
     useRunsStore();
-  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
-  const settingsReturnFocus = useRef<HTMLElement | null>(null);
   const [isCredsModalOpen, setIsCredsModalOpen] = useState(false);
   const { fetchLangfuseStatus } = useProjectSettingsStore();
 
@@ -119,29 +121,29 @@ export const AppShell: React.FC<AppShellProps> = ({
     fetchLangfuseStatus();
   }, [fetchLangfuseStatus]);
 
-  const openSettings = useCallback((opener: HTMLElement | null) => {
-    settingsReturnFocus.current = opener;
-    setIsSettingsOpen(true);
-  }, []);
+  const openSettingsTab = useCallback(
+    (tab: SettingsTabParam = "workbench") => {
+      if (onOpenSettingsTab) {
+        onOpenSettingsTab(tab);
+      } else {
+        setActiveTab("settings");
+      }
+    },
+    [onOpenSettingsTab, setActiveTab],
+  );
 
   // Keyboard shortcut for settings (Cmd+, or Ctrl+,)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.defaultPrevented || !(e.metaKey || e.ctrlKey) || e.key !== ",") return;
-
-      if (isSettingsOpen) {
-        e.preventDefault();
-        setIsSettingsOpen(false);
-      } else {
-        const focused = document.activeElement;
-        if (focused?.closest('[aria-modal="true"]')) return;
-        e.preventDefault();
-        openSettings(focused instanceof HTMLElement ? focused : null);
-      }
+      const focused = document.activeElement;
+      if (focused?.closest('[aria-modal="true"]')) return;
+      e.preventDefault();
+      openSettingsTab("workbench");
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isSettingsOpen, openSettings]);
+  }, [openSettingsTab]);
 
   return (
     <div className="flex flex-col h-screen w-screen bg-app-bg text-app-text">
@@ -221,7 +223,7 @@ export const AppShell: React.FC<AppShellProps> = ({
             }}
             activeTab={activeTab}
             setActiveTab={setActiveTab}
-            onOpenSettings={openSettings}
+            onOpenSettingsTab={openSettingsTab}
             onOpenCreds={() => setIsCredsModalOpen(true)}
           />
         </div>
@@ -244,23 +246,13 @@ export const AppShell: React.FC<AppShellProps> = ({
           )}
           <ConnectionProvenancePill
             onOpenCreds={() => setIsCredsModalOpen(true)}
-            onOpenSettings={openSettings}
+            onOpenSettingsTab={openSettingsTab}
           />
         </div>
       </header>
 
       {/* Main Container */}
       <main className="flex-1 overflow-hidden flex">{children}</main>
-
-      {/* Preferences Modal */}
-      <StudioSettingsModal
-        isOpen={isSettingsOpen}
-        onOpenChange={setIsSettingsOpen}
-        returnFocusRef={settingsReturnFocus}
-      />
-
-      {/* Project Infrastructure & Telemetry Settings Modal */}
-      <ProjectSettingsModal />
 
       {/* Neo4j Connection & Credentials Modal */}
       {isCredsModalOpen && (

@@ -1,4 +1,5 @@
 import React, {useMemo, useState} from "react";
+import {useNavigate} from "@tanstack/react-router";
 import {useRunsStore} from "../store/runsStore";
 import {LogConsole} from "../console/LogConsole";
 import {getAvailablePhaseTabs, resolvePhaseConfig, resolvePhaseKey,} from "./phaseConfig/phaseConfigResolver";
@@ -130,7 +131,8 @@ export const RunDetailView: React.FC<RunDetailViewProps> = ({
   const { setActiveTab } = useNavigationStore();
   const { setActiveMode, setTargetRunId } = useEvaluationStore();
   const { setActiveLens } = useViewOverlayStore();
-  const { stageRefreshIntervalSeconds, openProjectSettings } = useProjectSettingsStore();
+  const navigate = useNavigate();
+  const { stageRefreshIntervalSeconds } = useProjectSettingsStore();
   const [copiedId, setCopiedId] = useState(false);
   const [isOverflowOpen, setIsOverflowOpen] = useState(false);
   const [isRunConfigOpen, setIsRunConfigOpen] = useState(false);
@@ -806,7 +808,9 @@ export const RunDetailView: React.FC<RunDetailViewProps> = ({
                   runId={selectedRunDetail.run_id}
                   langfuseUrl={selectedRunDetail.langfuse_url}
                   fallbackLlmModel={llmModel}
-                  onOpenSettings={openProjectSettings}
+                  onOpenSettings={() =>
+                    void navigate({ to: "/settings", search: { tab: "connections" } })
+                  }
                 />
               </React.Suspense>
             ) : selectedPhaseKey && (stageArtifactsReport || activePhaseDescriptor) ? (
