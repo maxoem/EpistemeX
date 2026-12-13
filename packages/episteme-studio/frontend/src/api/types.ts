@@ -1,5 +1,5 @@
 /**
- * Wire contract types for GLP Studio frontend matching CONTRACT.md
+ * Wire contract types for Episteme Studio frontend matching CONTRACT.md
  */
 
 export type RunStatus = "planned" | "running" | "completed" | "failed" | "aborted";

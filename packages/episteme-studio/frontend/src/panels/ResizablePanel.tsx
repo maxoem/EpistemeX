@@ -23,7 +23,7 @@ export interface ResizablePanelProps {
 export const ResizablePanel: React.FC<ResizablePanelProps> = ({
   children,
   side = "right",
-  storageKey = "glp-studio-docked-panel-width",
+  storageKey = "episteme.docked-panel-width",
   defaultWidth = 384,
   minWidth = 240,
   maxWidth = 900,

@@ -75,7 +75,7 @@ export function exportGraphToGexf(graphData: GraphView, runId?: string | null): 
     '<?xml version="1.0" encoding="UTF-8"?>',
     '<gexf xmlns="http://www.gexf.net/1.2draft" version="1.2">',
     '  <meta lastmodifieddate="' + new Date().toISOString().slice(0, 10) + '">',
-    '    <creator>GLP Studio (Epistemic Graph Analysis)</creator>',
+    '    <creator>Episteme Studio (Epistemic Graph Analysis)</creator>',
     '    <description>Research Theory Graph Export</description>',
     '  </meta>',
     '  <graph defaultedgetype="directed" mode="static">',

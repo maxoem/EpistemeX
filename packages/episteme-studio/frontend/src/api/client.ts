@@ -1,5 +1,5 @@
 /**
- * Typed HTTP client for GLP Studio REST API.
+ * Typed HTTP client for Episteme Studio REST API.
  */
 
 import type {

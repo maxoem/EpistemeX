@@ -152,10 +152,10 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
     };
 
     window.addEventListener("keydown", handleKeyDown, true);
-    window.addEventListener("glp-open-run-switcher", handleOpenRunSwitcher);
+    window.addEventListener("episteme-open-run-switcher", handleOpenRunSwitcher);
     return () => {
       window.removeEventListener("keydown", handleKeyDown, true);
-      window.removeEventListener("glp-open-run-switcher", handleOpenRunSwitcher);
+      window.removeEventListener("episteme-open-run-switcher", handleOpenRunSwitcher);
     };
   }, [closeAndOpen, isOpen, openPreferences]);
 
@@ -383,7 +383,7 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
                       if (activeTab !== "config") {
                         setActiveTab("config");
                       }
-                      window.dispatchEvent(new CustomEvent("glp-launch-run"));
+                      window.dispatchEvent(new CustomEvent("episteme-launch-run"));
                     }}
                     className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-small text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-app-hover data-[selected=true]:text-app-heading transition-colors"
                   >
@@ -401,7 +401,7 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
                     onSelect={() => {
                       setIsOpen(false);
                       window.dispatchEvent(
-                        new CustomEvent("glp-export-graph", { detail: { format: "graphml" } })
+                        new CustomEvent("episteme-export-graph", { detail: { format: "graphml" } })
                       );
                     }}
                     className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-small text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-app-hover data-[selected=true]:text-app-heading transition-colors"
@@ -420,7 +420,7 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
                     onSelect={() => {
                       setIsOpen(false);
                       window.dispatchEvent(
-                        new CustomEvent("glp-export-graph", { detail: { format: "gexf" } })
+                        new CustomEvent("episteme-export-graph", { detail: { format: "gexf" } })
                       );
                     }}
                     className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-small text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-app-hover data-[selected=true]:text-app-heading transition-colors"
@@ -439,7 +439,7 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
                     onSelect={() => {
                       setIsOpen(false);
                       window.dispatchEvent(
-                        new CustomEvent("glp-export-graph", { detail: { format: "json" } })
+                        new CustomEvent("episteme-export-graph", { detail: { format: "json" } })
                       );
                     }}
                     className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-small text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-app-hover data-[selected=true]:text-app-heading transition-colors"
@@ -458,7 +458,7 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
                     onSelect={() => {
                       setIsOpen(false);
                       window.dispatchEvent(
-                        new CustomEvent("glp-export-graph", { detail: { format: "png" } })
+                        new CustomEvent("episteme-export-graph", { detail: { format: "png" } })
                       );
                     }}
                     className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-small text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-app-hover data-[selected=true]:text-app-heading transition-colors"
@@ -477,7 +477,7 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
                     onSelect={() => {
                       setIsOpen(false);
                       window.dispatchEvent(
-                        new CustomEvent("glp-export-graph", { detail: { format: "svg" } })
+                        new CustomEvent("episteme-export-graph", { detail: { format: "svg" } })
                       );
                     }}
                     className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-small text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-app-hover data-[selected=true]:text-app-heading transition-colors"

@@ -19,8 +19,8 @@ interface CredentialState {
   findRunsForDatabase: (database: string, excludeRunId?: string | null) => string[];
 }
 
-const STORAGE_KEY = "glp-studio-run-neo4j-credentials";
-const LAST_USED_KEY = "glp-studio-last-used-neo4j-credentials";
+const STORAGE_KEY = "episteme.run-neo4j-credentials";
+const LAST_USED_KEY = "episteme.last-used-neo4j-credentials";
 
 const loadFromStorage = (): Record<string, RunNeo4jCredentials> => {
   if (typeof window === "undefined") return {};

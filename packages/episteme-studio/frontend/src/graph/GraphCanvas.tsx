@@ -359,8 +359,8 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({ onNavigateToCypher }) 
       const format = (e as CustomEvent).detail?.format ?? "json";
       handleExportFormat(format);
     };
-    window.addEventListener("glp-export-graph", handleExport);
-    return () => window.removeEventListener("glp-export-graph", handleExport);
+    window.addEventListener("episteme-export-graph", handleExport);
+    return () => window.removeEventListener("episteme-export-graph", handleExport);
   }, [handleExportFormat]);
 
   const handleLayoutChange = useCallback(
@@ -661,7 +661,7 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({ onNavigateToCypher }) 
 
       {/* Docked Right Metrics Panel */}
       {isMetricsDrawerOpen && (
-        <ResizablePanel storageKey="glp-studio-panel-metrics-width">
+        <ResizablePanel storageKey="episteme.panel-metrics-width">
           <MetricsDrawer
             selectedNode={selectedNode}
             onSelectNode={(nodeId) => {
@@ -679,7 +679,7 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({ onNavigateToCypher }) 
 
       {/* Docked Right Views & Overlays Panel */}
       {isViewOverlayDrawerOpen && !isMetricsDrawerOpen && (
-        <ResizablePanel storageKey="glp-studio-panel-viewoverlay-width">
+        <ResizablePanel storageKey="episteme.panel-viewoverlay-width">
           <ViewOverlayDrawer
             graphData={graphData}
             runId={dataSource === "artifacts" ? selectedRunId : null}
@@ -695,7 +695,7 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({ onNavigateToCypher }) 
 
       {/* Docked Right Node Inspector Panel */}
       {selectedNode && graphData && !isMetricsDrawerOpen && !isViewOverlayDrawerOpen && (
-        <ResizablePanel storageKey="glp-studio-panel-nodeinspector-width">
+        <ResizablePanel storageKey="episteme.panel-nodeinspector-width">
           <NodeInspectorPanel
             node={selectedNode}
             runId={dataSource === "artifacts" ? selectedRunId : null}
@@ -717,7 +717,7 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({ onNavigateToCypher }) 
 
       {/* Docked Right Edge Inspector Panel */}
       {selectedEdge && graphData && !isMetricsDrawerOpen && !isViewOverlayDrawerOpen && (
-        <ResizablePanel storageKey="glp-studio-panel-edgeinspector-width">
+        <ResizablePanel storageKey="episteme.panel-edgeinspector-width">
           <EdgeInspectorPanel
             edge={selectedEdge}
             allNodes={graphData.nodes}
@@ -738,7 +738,7 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({ onNavigateToCypher }) 
 
       {/* Docked Right Unmapped Predicates Panel */}
       {showUnmapped && !selectedNode && !selectedEdge && !isMetricsDrawerOpen && !isViewOverlayDrawerOpen && (
-        <ResizablePanel storageKey="glp-studio-panel-unmapped-width">
+        <ResizablePanel storageKey="episteme.panel-unmapped-width">
           <UnmappedPredicatesPanel graphView={graphData} />
         </ResizablePanel>
       )}

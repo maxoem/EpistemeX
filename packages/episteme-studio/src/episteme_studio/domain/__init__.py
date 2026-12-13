@@ -1,4 +1,4 @@
-"""Wire contract domain models for GLP Studio.
+"""Wire contract domain models for Episteme Studio.
 
 These models define the strict contract between backend services and the frontend.
 Per decision D-01, modules in this package must never import episteme_pipeline.* or epistemetrics.*.

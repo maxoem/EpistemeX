@@ -134,7 +134,7 @@ interface RunsState {
 const getInitialDriver = (): "artifacts" | "neo4j" => {
   if (typeof window === "undefined") return "artifacts";
   try {
-    const stored = localStorage.getItem("glp-studio-default-driver");
+    const stored = localStorage.getItem("episteme.default-driver");
     if (stored === "artifacts" || stored === "neo4j") return stored;
     return "artifacts";
   } catch {
@@ -145,7 +145,7 @@ const getInitialDriver = (): "artifacts" | "neo4j" => {
 const getInitialDataSource = (): "artifacts" | "neo4j" => {
   if (typeof window === "undefined") return "artifacts";
   try {
-    const stored = localStorage.getItem("glp-studio-active-data-source");
+    const stored = localStorage.getItem("episteme.active-data-source");
     if (stored === "artifacts" || stored === "neo4j") return stored;
     return "artifacts";
   } catch {
@@ -198,7 +198,7 @@ export const useRunsStore = create<RunsState>((set, get) => ({
 
   setDefaultDriver: (driver: "artifacts" | "neo4j") => {
     try {
-      localStorage.setItem("glp-studio-default-driver", driver);
+      localStorage.setItem("episteme.default-driver", driver);
     } catch {}
     set({ defaultDriver: driver });
   },
@@ -209,7 +209,7 @@ export const useRunsStore = create<RunsState>((set, get) => ({
     const runUsesNeo4j = hasNeo4j && (get().selectedRunDetail?.config_snapshot?.execution?.project_artifacts_to_graph ?? false);
     const targetSource = isRunning && runUsesNeo4j ? "neo4j" : source;
     try {
-      localStorage.setItem("glp-studio-active-data-source", targetSource);
+      localStorage.setItem("episteme.active-data-source", targetSource);
     } catch {}
     set({ activeDataSource: targetSource });
   },
@@ -271,7 +271,7 @@ export const useRunsStore = create<RunsState>((set, get) => ({
         ? (runUsesNeo4j ? "neo4j" : "artifacts")
         : (currentSource === "neo4j" && !hasNeo4j ? "artifacts" : currentSource);
       try {
-        localStorage.setItem("glp-studio-active-data-source", resolvedSource);
+        localStorage.setItem("episteme.active-data-source", resolvedSource);
       } catch {}
       set({ selectedRunDetail: detail, isLoadingDetail: false, activeDataSource: resolvedSource });
     } catch (err) {
@@ -800,7 +800,7 @@ export const useRunsStore = create<RunsState>((set, get) => ({
     const targetSource = (hasNeo4j && projectsToNeo4j) ? "neo4j" : "artifacts";
     set({ activeDataSource: targetSource, forkedRunDetail: null });
     try {
-      localStorage.setItem("glp-studio-active-data-source", targetSource);
+      localStorage.setItem("episteme.active-data-source", targetSource);
     } catch {}
 
     await get().fetchRuns();

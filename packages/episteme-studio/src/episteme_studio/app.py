@@ -1,4 +1,4 @@
-"""FastAPI application factory for GLP Studio."""
+"""FastAPI application factory for Episteme Studio."""
 
 from __future__ import annotations
 
@@ -61,7 +61,7 @@ def resolve_static_dir(settings: StudioSettings) -> Path:
 
 
 def create_app(settings: StudioSettings | None = None) -> FastAPI:
-    """Create and configure the GLP Studio FastAPI application.
+    """Create and configure the Episteme Studio FastAPI application.
 
     Parameters
     ----------

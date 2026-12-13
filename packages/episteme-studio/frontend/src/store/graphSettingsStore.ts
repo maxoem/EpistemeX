@@ -33,7 +33,7 @@ export const DEFAULT_GRAPH_SETTINGS: GraphSettings = {
   showEdgeLabels: true,
 };
 
-const STORAGE_KEY = "glp-studio-graph-settings";
+const STORAGE_KEY = "episteme.graph-settings";
 
 const loadStoredSettings = (): GraphSettings => {
   if (typeof window === "undefined") return DEFAULT_GRAPH_SETTINGS;

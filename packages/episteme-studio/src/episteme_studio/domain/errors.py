@@ -35,7 +35,7 @@ class ProblemDetail(BaseModel):
 
 
 class StudioDomainError(Exception):
-    """Base class for domain and adapter errors in GLP Studio."""
+    """Base class for domain and adapter errors in Episteme Studio."""
 
     status_code: int = 500
 

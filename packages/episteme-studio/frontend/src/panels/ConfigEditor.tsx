@@ -508,8 +508,8 @@ export const ConfigEditor: React.FC<ConfigEditorProps> = ({ onNavigateToRuns }) 
     const handleHeaderLaunch = () => {
       handleLaunchRun();
     };
-    window.addEventListener("glp-launch-run", handleHeaderLaunch);
-    return () => window.removeEventListener("glp-launch-run", handleHeaderLaunch);
+    window.addEventListener("episteme-launch-run", handleHeaderLaunch);
+    return () => window.removeEventListener("episteme-launch-run", handleHeaderLaunch);
   }, [handleLaunchRun]);
 
   // Global default values
@@ -749,7 +749,7 @@ export const ConfigEditor: React.FC<ConfigEditorProps> = ({ onNavigateToRuns }) 
       {/* ─────────────────────────────────────────────────────────────────── */}
       <ResizablePanel
         side="left"
-        storageKey="glp-studio-panel-config-left-width"
+        storageKey="episteme.panel-config-left-width"
         defaultWidth={300}
         minWidth={240}
         maxWidth={480}
@@ -947,7 +947,7 @@ export const ConfigEditor: React.FC<ConfigEditorProps> = ({ onNavigateToRuns }) 
       {/* ─────────────────────────────────────────────────────────────────── */}
       <ResizablePanel
         side="right"
-        storageKey="glp-studio-panel-config-right-width"
+        storageKey="episteme.panel-config-right-width"
         defaultWidth={340}
         minWidth={280}
         maxWidth={650}

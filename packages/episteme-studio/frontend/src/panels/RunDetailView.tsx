@@ -866,7 +866,7 @@ export const RunDetailView: React.FC<RunDetailViewProps> = ({
         {/* Docked Right Rail: RunDiagnosticInspectorRail (360px default) */}
         <ResizablePanel
           side="right"
-          storageKey="glp-studio-run-inspector-rail-width"
+          storageKey="episteme.run-inspector-rail-width"
           defaultWidth={360}
           minWidth={320}
           maxWidth={520}

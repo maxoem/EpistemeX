@@ -1,4 +1,4 @@
-"""Neo4j graph reader adapter translating Neo4j projections to GLP Studio domain models.
+"""Neo4j graph reader adapter translating Neo4j projections to Episteme Studio domain models.
 
 Provides read-only Cypher query execution with timeout management, row capping,
 schema polarity mapping, and UNDERCUTS reification per Milestone M6 and D-21/D-23.

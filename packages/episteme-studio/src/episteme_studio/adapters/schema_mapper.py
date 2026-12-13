@@ -12,6 +12,45 @@ from episteme_contracts.schema import (
 
 from episteme_studio.domain.graph import Layer
 
+FNV1A_64_OFFSET_BASIS = 0xCBF29CE484222325
+FNV1A_64_PRIME = 0x100000001B3
+FNV1A_64_MASK = 0xFFFFFFFFFFFFFFFF
+
+ENTITY_PALETTE: tuple[str, ...] = (
+    "#2563eb",
+    "#059669",
+    "#d97706",
+    "#7c3aed",
+    "#0891b2",
+    "#dc2626",
+    "#4f46e5",
+    "#0d9488",
+    "#ea580c",
+    "#9333ea",
+    "#0284c7",
+    "#be123c",
+)
+
+
+def fnv1a_64(label: str) -> int:
+    """Compute unsigned 64-bit FNV-1a hash over UTF-8 encoded text.
+
+    Parameters
+    ----------
+    label : str
+        Entity or predicate label to hash.
+
+    Returns
+    -------
+    int
+        Unsigned 64-bit FNV-1a digest.
+    """
+    digest = FNV1A_64_OFFSET_BASIS
+    for byte in label.encode("utf-8"):
+        digest ^= byte
+        digest = (digest * FNV1A_64_PRIME) & FNV1A_64_MASK
+    return digest
+
 
 class SchemaMapper:
     """Resolves ontology metadata, polarity, and partitions against a SchemaConfig.
@@ -273,3 +312,27 @@ class SchemaMapper:
             "definition": definition,
             "alias_of": alias_of,
         }
+
+    def resolve_entity_color(
+        self,
+        entity_type: str,
+        runtime_colors: dict[str, str] | None = None,
+    ) -> str:
+        """Resolve a deterministic hex color for an L2/L3 entity type.
+
+        Parameters
+        ----------
+        entity_type : str
+            Entity type label (canonical or open-vocabulary).
+        runtime_colors : dict of str to str or None, optional
+            Optional runtime schema color overrides keyed by entity type.
+
+        Returns
+        -------
+        str
+            Hex color string from runtime schema colors or FNV-1a fallback palette.
+        """
+        if runtime_colors and entity_type in runtime_colors:
+            return runtime_colors[entity_type]
+        idx = fnv1a_64(entity_type) % len(ENTITY_PALETTE)
+        return ENTITY_PALETTE[idx]

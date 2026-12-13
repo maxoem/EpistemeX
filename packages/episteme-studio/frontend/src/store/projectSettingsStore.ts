@@ -30,14 +30,14 @@ interface ProjectSettingsState {
   testConnection: () => Promise<void>;
 }
 
-const STORAGE_HOST_KEY = "glp-studio-langfuse-host";
-const STORAGE_PUB_KEY = "glp-studio-langfuse-public-key";
-const STORAGE_SEC_KEY = "glp-studio-langfuse-secret-key";
-const STORAGE_PROV_KEY = "glp-studio-prompt-provider";
-const STORAGE_LABEL_KEY = "glp-studio-prompt-label";
-const STORAGE_INTERVAL_KEY = "glp-studio-stage-refresh-interval";
-const STORAGE_ADV_VIS_KEY = "glp-studio-advanced-visualizations";
-const STORAGE_PROG_INTERVAL_KEY = "glp-studio-progression-interval";
+const STORAGE_HOST_KEY = "episteme.langfuse-host";
+const STORAGE_PUB_KEY = "episteme.langfuse-public-key";
+const STORAGE_SEC_KEY = "episteme.langfuse-secret-key";
+const STORAGE_PROV_KEY = "episteme.prompt-provider";
+const STORAGE_LABEL_KEY = "episteme.prompt-label";
+const STORAGE_INTERVAL_KEY = "episteme.stage-refresh-interval";
+const STORAGE_ADV_VIS_KEY = "episteme.advanced-visualizations";
+const STORAGE_PROG_INTERVAL_KEY = "episteme.progression-interval";
 
 const getSaved = (key: string, fallback: string): string => {
   if (typeof window === "undefined") return fallback;

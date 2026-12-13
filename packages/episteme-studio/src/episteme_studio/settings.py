@@ -1,4 +1,4 @@
-"""Central configuration settings for GLP Studio.
+"""Central configuration settings for Episteme Studio.
 
 Per SPEC §3, StudioSettings is the ONLY module permitted to read os.environ.
 All environment variables are scoped under the EPISTEME_STUDIO_ prefix.
@@ -246,7 +246,7 @@ def _resolve_default_hf_home() -> str | None:
 
 
 class StudioSettings(BaseSettings):
-    """Runtime configuration for GLP Studio server and services.
+    """Runtime configuration for Episteme Studio server and services.
 
     Parameters
     ----------

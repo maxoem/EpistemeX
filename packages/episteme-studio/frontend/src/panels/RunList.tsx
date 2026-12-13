@@ -155,7 +155,7 @@ export const RunList: React.FC = () => {
   // Trigger global Command Omnibar in Run Switcher mode (Cmd + P)
   /** Open the shared palette and return focus to the rail's run switcher on close. */
   const handleOpenRunSwitcher = useCallback((event: React.MouseEvent<HTMLButtonElement>) => {
-    window.dispatchEvent(new CustomEvent("glp-open-run-switcher", {detail: event.currentTarget}));
+    window.dispatchEvent(new CustomEvent("episteme-open-run-switcher", {detail: event.currentTarget}));
   }, []);
 
   // Keyboard navigation: j / k triage for stages or run catalog

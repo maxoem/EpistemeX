@@ -1,4 +1,4 @@
-"""Runtime execution and telemetry components for GLP Studio."""
+"""Runtime execution and telemetry components for Episteme Studio."""
 
 from __future__ import annotations
 

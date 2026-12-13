@@ -107,7 +107,7 @@ export const App: React.FC = () => {
             activeTab !== "evaluation" && (
               <ResizablePanel
                 side="left"
-                storageKey="glp-studio-left-sidebar-width"
+                storageKey="episteme.left-sidebar-width"
                 defaultWidth={280}
                 minWidth={280}
                 maxWidth={500}

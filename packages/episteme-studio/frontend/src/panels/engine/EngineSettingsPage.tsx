@@ -1,4 +1,5 @@
-import React, {useEffect, useMemo, useState} from "react";
+import React, {useEffect, useMemo, useRef, useState} from "react";
+import {DangerConfirm} from "@/ui/DangerConfirm";
 import {
   AlertCircle,
   Brain,
@@ -190,14 +191,12 @@ export const EngineSettingsPage: React.FC = () => {
     }
   };
 
+  const [isResetConfirmOpen, setIsResetConfirmOpen] = useState(false);
+  const resetOpenerRef = useRef<HTMLElement | null>(null);
+
   const handleReset = async () => {
-    if (
-      window.confirm(
-        "Are you sure you want to reset all engine settings, ontology definitions, and predicate aliases to factory defaults?"
-      )
-    ) {
-      await resetEngineSettings();
-    }
+    resetOpenerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setIsResetConfirmOpen(true);
   };
 
   const handleQuickMap = async (predicate: string, polarity: -1 | 0 | 1, canonical?: string) => {
@@ -365,7 +364,7 @@ export const EngineSettingsPage: React.FC = () => {
       {/* ─────────────────────────────────────────────────────────────────── */}
       <ResizablePanel
         side="left"
-        storageKey="glp-studio-engine-left-width"
+        storageKey="episteme.engine-left-width"
         defaultWidth={280}
         minWidth={220}
         maxWidth={480}
@@ -1638,7 +1637,7 @@ export const EngineSettingsPage: React.FC = () => {
       {/* ─────────────────────────────────────────────────────────────────── */}
       <ResizablePanel
         side="right"
-        storageKey="glp-studio-engine-right-width"
+        storageKey="episteme.engine-right-width"
         defaultWidth={340}
         minWidth={280}
         maxWidth={650}
@@ -1934,6 +1933,16 @@ export const EngineSettingsPage: React.FC = () => {
         isOpen={isDecisionPlaygroundOpen}
         onClose={() => setIsDecisionPlaygroundOpen(false)}
         config={draftDecisionEngine}
+      />
+
+      <DangerConfirm
+        open={isResetConfirmOpen}
+        onOpenChange={setIsResetConfirmOpen}
+        returnFocusRef={resetOpenerRef}
+        title="Reset engine settings?"
+        description="Reset all engine settings, ontology definitions, and predicate aliases to factory defaults."
+        confirmLabel="Reset to Defaults"
+        onConfirm={resetEngineSettings}
       />
     </div>
   );

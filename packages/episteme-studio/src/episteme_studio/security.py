@@ -1,4 +1,4 @@
-"""Security guards and validation logic for GLP Studio."""
+"""Security guards and validation logic for Episteme Studio."""
 
 from __future__ import annotations
 
