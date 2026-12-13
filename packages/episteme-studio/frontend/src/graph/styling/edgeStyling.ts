@@ -35,8 +35,8 @@ export function computeEdgeStyle(edge: StudioEdge, ctx: EdgeStyleContext): Compu
     stroke = isDark ? "#10b981" : "#047857"; // support (+1) emerald (high-contrast in Paper-Light)
   } else if (polarity === -1) {
     stroke = isDark ? "#ef4444" : "#dc2626"; // attack (-1) red (high-contrast in Paper-Light)
-  } else if (polarity === 0) {
-    stroke = isDark ? "#94a3b8" : "#475569"; // neutral (0) solid
+  } else if (polarity === 0 || edge.type === "BELONGS_TO") {
+    stroke = isDark ? "#94a3b8" : "#64748b"; // neutral structural edge (solid)
   } else {
     // null or undefined: open-vocabulary unmapped predicate (D-15)
     stroke = "#64748b";
@@ -178,8 +178,8 @@ export function computeEdgeStyle(edge: StudioEdge, ctx: EdgeStyleContext): Compu
     labelText += ` · ${edge.empirical_accuracy!.toFixed(2)} / ${edge.inferential_force!.toFixed(2)}`;
   } else if (hasAcc) {
     labelText += ` · ${edge.empirical_accuracy!.toFixed(2)}`;
-  } else if (edge.weight !== null && edge.weight !== undefined && edge.weight !== 1) {
-    labelText += ` · ${edge.weight.toFixed(2)}`;
+  } else if (edge.weight !== null && edge.weight !== undefined && Math.abs(edge.weight) !== 1) {
+    labelText += ` · ${Math.abs(edge.weight).toFixed(2)}`;
   }
 
   return {

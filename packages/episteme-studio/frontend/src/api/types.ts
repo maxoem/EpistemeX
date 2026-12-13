@@ -109,6 +109,17 @@ export interface StudioEvent {
   dropped_before: number;
 }
 
+export interface StudioConception {
+  id: string;
+  entity_id?: string;
+  perspective: string;
+  description: string;
+  representative_envelopes?: string[];
+  source_chunk_ids?: string[];
+  centroid_dispersion?: number | null;
+  confidence?: number | null;
+}
+
 export interface StudioNode {
   id: string;
   layer: 1 | 2 | 3;
@@ -135,10 +146,18 @@ export interface StudioNode {
   qbaf_tau?: number | null;
   total_weight_of_evidence?: number | null;
   volatility_index?: number | null;
-  decision_tier?: "fast_exit" | "system1" | "system2" | "adjudicated" | null;
+  decision_tier?: "system_1" | "system_2" | "legacy" | "fast_exit" | "system1" | "system2" | "adjudicated" | null;
   conformal_set_size?: number | null;
   is_out_of_ontology?: boolean;
   decision_id?: string | null;
+  // L2 maturation & conception stratification
+  is_mature?: boolean | null;
+  polysemy_variance?: number | null;
+  conceptions?: StudioConception[];
+  // L3 intensional scope & structuralist syntax bounds
+  intensional_mode?: string | null;
+  attributed_to?: string | null;
+  syntax_bounds?: [number, number] | null;
 }
 
 export interface StudioEdge {

@@ -188,7 +188,7 @@ export const GraphCanvasHud: React.FC<GraphCanvasHudProps> = ({
       >
         {/* Quick Node Filter Pill */}
         {onSearchChange && (
-          <div className="pointer-events-auto relative flex items-center bg-app-surface/95 backdrop-blur-md border border-app-border rounded-full px-1 py-0.5 shadow-sm">
+          <div className="pointer-events-auto relative flex items-center bg-app-surface/60 backdrop-blur-md border border-app-border rounded-full px-1 py-0.5 shadow-sm">
             <Search className="w-3.5 h-3.5 text-app-muted absolute left-2.5 pointer-events-none" />
             <Input
               ref={searchInputRef}
@@ -221,13 +221,13 @@ export const GraphCanvasHud: React.FC<GraphCanvasHudProps> = ({
           ].map((layer) => (
             <Button
               key={layer.key}
-              variant={layer.active ? "secondary" : "ghost"}
+              variant="ghost"
               onClick={layer.onToggle}
               title={`${layer.title} (${layer.count})`}
-              className={`h-7 px-2.5 rounded-full text-fine flex items-center gap-1.5 backdrop-blur-md shadow-sm ${
+              className={`h-7 px-2.5 rounded-full text-fine flex items-center gap-1.5 backdrop-blur-md shadow-sm transition-colors ${
                 layer.active
-                  ? "bg-app-surface/95 text-app-heading border-app-border font-medium"
-                  : "bg-app-surface/75 text-app-muted border-app-border/60 opacity-65 hover:opacity-100"
+                  ? "bg-app-surface/65 text-app-heading border-app-border font-medium hover:bg-app-hover/60"
+                  : "bg-app-surface/35 text-app-muted border-app-border/50 opacity-70 hover:opacity-100 hover:bg-app-surface/55"
               }`}
             >
               <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${layer.dotClass}`} />
@@ -242,7 +242,7 @@ export const GraphCanvasHud: React.FC<GraphCanvasHudProps> = ({
           <div
             role="group"
             aria-label="Dung Argumentation Worldview"
-            className="pointer-events-auto flex items-center gap-0.5 rounded-full bg-app-surface/95 backdrop-blur-md border border-app-border p-0.5 shadow-sm shrink-0"
+            className="pointer-events-auto flex items-center gap-0.5 rounded-full bg-app-surface/60 backdrop-blur-md border border-app-border p-0.5 shadow-sm shrink-0"
           >
             {(["raw", "grounded", "preferred", "stable"] as const).map((wv) => {
               const active = worldview === wv;
@@ -258,12 +258,12 @@ export const GraphCanvasHud: React.FC<GraphCanvasHudProps> = ({
               return (
                 <Button
                   key={wv}
-                  variant={active ? "secondary" : "ghost"}
+                  variant="ghost"
                   onClick={() => onWorldviewChange(wv)}
-                  className={`h-6 px-2 rounded-full text-fine font-medium ${
+                  className={`h-6 px-2 rounded-full text-fine font-medium transition-colors ${
                     active
-                      ? "bg-app-subtle text-app-heading border-app-border"
-                      : "text-app-muted border-transparent hover:text-app-heading"
+                      ? "bg-app-subtle/65 text-app-heading border-app-border/70"
+                      : "text-app-muted border-transparent hover:text-app-heading hover:bg-app-hover/40"
                   }`}
                   title={`Switch Dung extension worldview: ${label}`}
                 >
@@ -276,7 +276,7 @@ export const GraphCanvasHud: React.FC<GraphCanvasHudProps> = ({
         )}
 
         {isExpanding && (
-          <span className="pointer-events-auto flex items-center gap-1 px-2.5 h-7 rounded-full bg-app-surface/95 border border-app-border shadow-sm text-fine text-app-muted font-mono">
+          <span className="pointer-events-auto flex items-center gap-1 px-2.5 h-7 rounded-full bg-app-surface/60 backdrop-blur-md border border-app-border shadow-sm text-fine text-app-muted font-mono">
             <Loader2 className="w-3 h-3 animate-spin" />
             <span>Expanding…</span>
           </span>
@@ -286,11 +286,11 @@ export const GraphCanvasHud: React.FC<GraphCanvasHudProps> = ({
       {/* 2. Top-Right Drawer Trigger Strip: Views & Overlays | Algorithms */}
       <aside
         aria-label="Graph Overlays and Analysis Drawers"
-        className="absolute top-3 right-3 z-20 flex items-center gap-1 bg-app-surface/95 backdrop-blur-md border border-app-border rounded p-1 shadow-md text-small select-none"
+        className="absolute top-3 right-3 z-20 flex items-center gap-1 bg-app-surface/60 backdrop-blur-md border border-app-border rounded-full px-1.5 py-0.5 shadow-sm text-small select-none"
       >
         <div className="flex items-center gap-0.5">
           <Button
-            variant={isViewOverlayDrawerOpen || storeDrawerOpen || hasActiveOverlay || hasActiveLens ? "secondary" : "ghost"}
+            variant="ghost"
             onClick={() => {
               if (onToggleViewOverlayDrawer) {
                 onToggleViewOverlayDrawer();
@@ -298,7 +298,11 @@ export const GraphCanvasHud: React.FC<GraphCanvasHudProps> = ({
                 toggleDrawer();
               }
             }}
-            className="h-6 px-2 text-fine flex items-center gap-1.5"
+            className={`h-6 px-2 rounded-full text-fine flex items-center gap-1.5 transition-colors ${
+              isViewOverlayDrawerOpen || storeDrawerOpen || hasActiveOverlay || hasActiveLens
+                ? "bg-app-subtle/65 text-app-heading border-app-border/70"
+                : "text-app-text border-transparent hover:bg-app-hover/45"
+            }`}
             title="Open Views, Lenses & Overlays Drawer"
           >
             <Sliders className="w-3.5 h-3.5 text-app-muted shrink-0" />
@@ -329,9 +333,13 @@ export const GraphCanvasHud: React.FC<GraphCanvasHudProps> = ({
 
         <div className="flex items-center gap-0.5">
           <Button
-            variant={isMetricsDrawerOpen || hasActiveMetric ? "secondary" : "ghost"}
+            variant="ghost"
             onClick={onToggleMetricsDrawer}
-            className="h-6 px-2 text-fine flex items-center gap-1.5"
+            className={`h-6 px-2 rounded-full text-fine flex items-center gap-1.5 transition-colors ${
+              isMetricsDrawerOpen || hasActiveMetric
+                ? "bg-app-subtle/65 text-app-heading border-app-border/70"
+                : "text-app-text border-transparent hover:bg-app-hover/45"
+            }`}
             title="Open Graph Analysis & Stackable Algorithms"
           >
             <Activity className="w-3.5 h-3.5 text-app-muted shrink-0" />
@@ -356,28 +364,34 @@ export const GraphCanvasHud: React.FC<GraphCanvasHudProps> = ({
         </div>
       </aside>
 
-      {/* 3. Bottom-Left Grouped Vertical Pill Rail: Semantic/Legend | Layout Switchers | Viewport */}
+      {/* 3. Bottom-Left Grouped Vertical Pill Rail: Hover-to-expand labels + translucent glass */}
       <aside
         aria-label="Canvas Viewport and Layout Rail"
         className="absolute bottom-3 left-3 z-20 flex flex-col items-start gap-2 select-none pointer-events-none"
       >
         {/* Group 1: Semantic Toggles, Legend & Refresh */}
-        <div className="pointer-events-auto flex flex-col items-center gap-0.5 bg-app-surface/95 backdrop-blur-md border border-app-border rounded p-1 shadow-sm">
+        <div className="group/rail pointer-events-auto flex flex-col items-stretch gap-0.5 bg-app-surface/60 backdrop-blur-md border border-app-border e-hud-rail p-1 shadow-sm transition-all duration-150">
           <div className="relative" ref={legendRef}>
-            <IconButton
+            <Button
               aria-label="Toggle Legend and Telemetry"
-              variant={isLegendOpen ? "secondary" : "ghost"}
+              variant="ghost"
               onClick={() => {
                 setIsLegendOpen((v) => !v);
                 setIsLayoutOpen(false);
               }}
               title="Metadata & Legend"
+              className={`w-full justify-start h-7 px-1.5 rounded-full gap-0 group-hover/rail:gap-2 transition-all duration-150 ${
+                isLegendOpen ? "bg-app-subtle/65 text-app-heading border-app-border/70" : "text-app-muted hover:text-app-heading hover:bg-app-hover/45 border-transparent"
+              }`}
             >
-              <Info className="w-3.5 h-3.5" />
-            </IconButton>
+              <Info className="w-3.5 h-3.5 shrink-0" />
+              <span className="max-w-0 overflow-hidden whitespace-nowrap opacity-0 group-hover/rail:max-w-[110px] group-hover/rail:opacity-100 group-hover/rail:pr-1 transition-all duration-150 text-fine font-medium">
+                Legend
+              </span>
+            </Button>
 
             {isLegendOpen && (
-              <div className="absolute bottom-0 left-full ml-2 w-64 p-2.5 bg-app-surface border border-app-border rounded shadow-lg z-30 space-y-2 text-fine text-app-muted">
+              <div className="absolute bottom-0 left-full ml-2 w-64 p-2.5 bg-app-surface/95 backdrop-blur-md border border-app-border rounded shadow-lg z-30 space-y-2 text-fine text-app-muted">
                 <div className="flex items-center justify-between font-semibold text-app-heading border-b border-app-border-subtle pb-1.5">
                   <span>Metadata & Legend</span>
                   <span className="font-mono u-num text-app-muted">
@@ -444,71 +458,90 @@ export const GraphCanvasHud: React.FC<GraphCanvasHudProps> = ({
           </div>
 
           {unmappedCount > 0 && onToggleUnmapped && (
-            <IconButton
+            <Button
               aria-label="Toggle Unmapped Predicates"
-              variant={showUnmapped ? "secondary" : "ghost"}
+              variant="ghost"
               onClick={onToggleUnmapped}
               title={`Unmapped predicates (${unmappedCount})`}
+              className={`w-full justify-start h-7 px-1.5 rounded-full gap-0 group-hover/rail:gap-2 transition-all duration-150 ${
+                showUnmapped ? "bg-app-subtle/65 text-app-heading border-app-border/70" : "text-app-muted hover:text-app-heading hover:bg-app-hover/45 border-transparent"
+              }`}
             >
-              <AlertCircle className="w-3.5 h-3.5 text-amber-500" />
-            </IconButton>
+              <AlertCircle className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+              <span className="max-w-0 overflow-hidden whitespace-nowrap opacity-0 group-hover/rail:max-w-[110px] group-hover/rail:opacity-100 group-hover/rail:pr-1 transition-all duration-150 text-fine font-medium">
+                Unmapped
+              </span>
+            </Button>
           )}
 
           {onRefresh && (
-            <IconButton
+            <Button
               aria-label="Refresh Graph"
+              variant="ghost"
               onClick={onRefresh}
               disabled={isLoading || isExpanding}
               title="Refresh Graph"
+              className="w-full justify-start h-7 px-1.5 rounded-full gap-0 group-hover/rail:gap-2 transition-all duration-150 text-app-muted hover:text-app-heading border-transparent"
             >
-              <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? "animate-spin" : ""}`} />
-            </IconButton>
+              <RefreshCw className={`w-3.5 h-3.5 shrink-0 ${isLoading ? "animate-spin" : ""}`} />
+              <span className="max-w-0 overflow-hidden whitespace-nowrap opacity-0 group-hover/rail:max-w-[110px] group-hover/rail:opacity-100 group-hover/rail:pr-1 transition-all duration-150 text-fine font-medium">
+                Refresh
+              </span>
+            </Button>
           )}
         </div>
 
-        {/* Group 2: Layout Switchers (Visible at a glance + full popover) */}
+        {/* Group 2: Layout Switchers (Visible at a glance + hover labels + full popover) */}
         <div
           ref={layoutRef}
-          className="pointer-events-auto relative flex flex-col items-center gap-0.5 bg-app-surface/95 backdrop-blur-md border border-app-border rounded p-1 shadow-sm"
+          className="group/rail pointer-events-auto relative flex flex-col items-stretch gap-0.5 bg-app-surface/60 backdrop-blur-md border border-app-border e-hud-rail p-1 shadow-sm transition-all duration-150"
         >
-          <IconButton
-            aria-label="ForceAtlas2 Layout"
-            variant={layoutType === "fa2" ? "secondary" : "ghost"}
-            onClick={() => onLayoutChange("fa2")}
-            title="ForceAtlas2 (Exploratory L2)"
-          >
-            <Orbit className="w-3.5 h-3.5" />
-          </IconButton>
-          <IconButton
-            aria-label="Dialectical DAG Layout"
-            variant={layoutType === "dialectical" ? "secondary" : "ghost"}
-            onClick={() => onLayoutChange("dialectical")}
-            title="Dialectical DAG (L3 Chains)"
-          >
-            <GitFork className="w-3.5 h-3.5" />
-          </IconButton>
-          <IconButton
-            aria-label="Poset Stratified Layout"
-            variant={layoutType === "poset" ? "secondary" : "ghost"}
-            onClick={() => onLayoutChange("poset")}
-            title="Poset (L1 → L2 → L3)"
-          >
-            <Layers className="w-3.5 h-3.5" />
-          </IconButton>
-          <IconButton
+          {[
+            { id: "fa2" as const, label: "ForceAtlas2", title: "ForceAtlas2 (Exploratory L2)", icon: <Orbit className="w-3.5 h-3.5 shrink-0" /> },
+            { id: "dialectical" as const, label: "Dialectical", title: "Dialectical DAG (L3 Chains)", icon: <GitFork className="w-3.5 h-3.5 shrink-0" /> },
+            { id: "poset" as const, label: "Poset", title: "Poset (L1 → L2 → L3)", icon: <Layers className="w-3.5 h-3.5 shrink-0" /> },
+          ].map((item) => {
+            const active = layoutType === item.id;
+            return (
+              <Button
+                key={item.id}
+                aria-label={`${item.label} Layout`}
+                variant="ghost"
+                onClick={() => onLayoutChange(item.id)}
+                title={item.title}
+                className={`w-full justify-start h-7 px-1.5 rounded-full gap-0 group-hover/rail:gap-2 transition-all duration-150 ${
+                  active ? "bg-app-subtle/65 text-app-heading border-app-border/70" : "text-app-muted hover:text-app-heading hover:bg-app-hover/45 border-transparent"
+                }`}
+              >
+                {item.icon}
+                <span className="max-w-0 overflow-hidden whitespace-nowrap opacity-0 group-hover/rail:max-w-[110px] group-hover/rail:opacity-100 group-hover/rail:pr-1 transition-all duration-150 text-fine font-medium">
+                  {item.label}
+                </span>
+              </Button>
+            );
+          })}
+          <Button
             aria-label="More Graph Layouts"
-            variant={isLayoutOpen || !["fa2", "dialectical", "poset"].includes(layoutType) ? "secondary" : "ghost"}
+            variant="ghost"
             onClick={() => {
               setIsLayoutOpen((v) => !v);
               setIsLegendOpen(false);
             }}
             title={`More Layouts (Current: ${LAYOUT_OPTIONS.find((l) => l.value === layoutType)?.label ?? layoutType})`}
+            className={`w-full justify-start h-7 px-1.5 rounded-full gap-0 group-hover/rail:gap-2 transition-all duration-150 ${
+              isLayoutOpen || !["fa2", "dialectical", "poset"].includes(layoutType)
+                ? "bg-app-subtle/65 text-app-heading border-app-border/70"
+                : "text-app-muted hover:text-app-heading hover:bg-app-hover/45 border-transparent"
+            }`}
           >
-            <MoreHorizontal className="w-3.5 h-3.5" />
-          </IconButton>
+            <MoreHorizontal className="w-3.5 h-3.5 shrink-0" />
+            <span className="max-w-0 overflow-hidden whitespace-nowrap opacity-0 group-hover/rail:max-w-[110px] group-hover/rail:opacity-100 group-hover/rail:pr-1 transition-all duration-150 text-fine font-medium">
+              Layouts…
+            </span>
+          </Button>
 
           {isLayoutOpen && (
-            <div className="absolute bottom-0 left-full ml-2 w-60 p-1.5 bg-app-surface border border-app-border rounded shadow-lg z-30 space-y-0.5">
+            <div className="absolute bottom-0 left-full ml-2 w-60 p-1.5 bg-app-surface/95 backdrop-blur-md border border-app-border rounded shadow-lg z-30 space-y-0.5">
               <div className="px-2 py-1 text-fine font-semibold text-app-heading border-b border-app-border-subtle mb-1">
                 Layout Algorithm
               </div>
@@ -539,19 +572,27 @@ export const GraphCanvasHud: React.FC<GraphCanvasHudProps> = ({
         </div>
 
         {/* Group 3: Viewport Controls */}
-        <div className="pointer-events-auto flex flex-col items-center gap-0.5 bg-app-surface/95 backdrop-blur-md border border-app-border rounded p-1 shadow-sm">
-          <IconButton aria-label="Zoom In" onClick={onZoomIn} title="Zoom In">
-            <ZoomIn className="w-3.5 h-3.5" />
-          </IconButton>
-          <IconButton aria-label="Zoom Out" onClick={onZoomOut} title="Zoom Out">
-            <ZoomOut className="w-3.5 h-3.5" />
-          </IconButton>
-          <IconButton aria-label="Fit Graph to Screen" onClick={onFitView} title="Fit Graph to Screen">
-            <Maximize2 className="w-3.5 h-3.5" />
-          </IconButton>
-          <IconButton aria-label="Recenter View" onClick={onFitCenter} title="Recenter View">
-            <RotateCcw className="w-3.5 h-3.5" />
-          </IconButton>
+        <div className="group/rail pointer-events-auto flex flex-col items-stretch gap-0.5 bg-app-surface/60 backdrop-blur-md border border-app-border e-hud-rail p-1 shadow-sm transition-all duration-150">
+          {[
+            { label: "Zoom in", aria: "Zoom In", onClick: onZoomIn, icon: <ZoomIn className="w-3.5 h-3.5 shrink-0" /> },
+            { label: "Zoom out", aria: "Zoom Out", onClick: onZoomOut, icon: <ZoomOut className="w-3.5 h-3.5 shrink-0" /> },
+            { label: "Fit view", aria: "Fit Graph to Screen", onClick: onFitView, icon: <Maximize2 className="w-3.5 h-3.5 shrink-0" /> },
+            { label: "Recenter", aria: "Recenter View", onClick: onFitCenter, icon: <RotateCcw className="w-3.5 h-3.5 shrink-0" /> },
+          ].map((ctrl) => (
+            <Button
+              key={ctrl.aria}
+              aria-label={ctrl.aria}
+              variant="ghost"
+              onClick={ctrl.onClick}
+              title={ctrl.aria}
+              className="w-full justify-start h-7 px-1.5 rounded-full gap-0 group-hover/rail:gap-2 transition-all duration-150 text-app-muted hover:text-app-heading border-transparent"
+            >
+              {ctrl.icon}
+              <span className="max-w-0 overflow-hidden whitespace-nowrap opacity-0 group-hover/rail:max-w-[110px] group-hover/rail:opacity-100 group-hover/rail:pr-1 transition-all duration-150 text-fine font-medium">
+                {ctrl.label}
+              </span>
+            </Button>
+          ))}
         </div>
       </aside>
     </>

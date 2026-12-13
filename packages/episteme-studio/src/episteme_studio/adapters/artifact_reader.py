@@ -680,6 +680,12 @@ class ArtifactReader:
                         else "legacy"
                     )
                 )
+                conceptions_raw = payload.get("conceptions")
+                conceptions_list = (
+                    [c for c in conceptions_raw if isinstance(c, dict)]
+                    if isinstance(conceptions_raw, list)
+                    else []
+                )
                 nodes_by_id[entity_id] = StudioNode(
                     id=entity_id,
                     layer=Layer.L2,
@@ -691,6 +697,9 @@ class ArtifactReader:
                     conformal_set_size=payload.get("conformal_set_size"),
                     is_out_of_ontology=bool(payload.get("is_out_of_ontology", False)),
                     decision_id=payload.get("decision_id"),
+                    is_mature=payload.get("is_mature"),
+                    polysemy_variance=payload.get("polysemy_variance"),
+                    conceptions=conceptions_list,
                     props={
                         **{
                             field: payload[field]
@@ -795,6 +804,12 @@ class ArtifactReader:
                     "raw_engine_score"
                 )
                 clamped_m = payload.get("is_modal_clamped") or payload.get("clamped")
+                raw_sb = payload.get("syntax_bounds")
+                syntax_bounds: tuple[float, float] | None = (
+                    (float(raw_sb[0]), float(raw_sb[1]))
+                    if isinstance(raw_sb, (list, tuple)) and len(raw_sb) == 2
+                    else None
+                )
                 nodes_by_id[comp_id] = StudioNode(
                     id=comp_id,
                     layer=Layer.L3,
@@ -819,6 +834,9 @@ class ArtifactReader:
                     decision_tier=tier,
                     conformal_set_size=payload.get("conformal_set_size"),
                     decision_id=payload.get("decision_id"),
+                    intensional_mode=payload.get("intensional_mode"),
+                    attributed_to=payload.get("attributed_to"),
+                    syntax_bounds=syntax_bounds,
                     props={
                         **payload,
                         "text": text,

@@ -499,6 +499,10 @@ html.light .cm-template-variable {
   background-color: var(--e-muted);
 }
 
+.e-hud-rail {
+  border-radius: 14px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

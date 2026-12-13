@@ -97,6 +97,9 @@ export function buildSigmaOptions(opts: BuildSigmaOptionsParams): Partial<Settin
     labelGridCellSize: 130,
     minCameraRatio: opts.minCameraRatio ?? 0.04,
     maxCameraRatio: opts.maxCameraRatio ?? 4,
+    // Keep nodes, edges, and arrowheads sleek when zoomed in (avoid 2-3x bloat)
+    zoomToSizeRatioFunction: (ratio: number) =>
+      ratio < 1 ? Math.max(0.76, Math.pow(ratio, 0.18)) : Math.pow(ratio, 0.45),
     edgeLabelSize: CANVAS_LABEL_SIZE,
     edgeLabelColor: { color: palette.textMuted },
     edgeLabelFont: CANVAS_LABEL_FONT,

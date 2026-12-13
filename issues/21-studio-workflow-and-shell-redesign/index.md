@@ -66,6 +66,7 @@ The proposed redesign splits Studio into **two clean shells** serving **three di
 | **Provenance & Graph Overlays** | Competing `/runs/$runId/docs` page + `<DocViewer />` modal; `GraphCanvas` piles up HUD + 3 drawers + 2 modals | One canonical `DocViewer` with `Extracted` facts aside; read-only floating graph panels | [**ISSUE-156**](ISSUE-156-unified-left-rail-grammar-and-canonical-doc-viewer.md) |
 | **Readiness & Code Health** | Disconnected header status dots; 1,000–1,949-line monoliths (`EngineSettingsPage`, `ConfigEditor`, `GlobalCommandOmnibar`) | Unified `useReadiness()` / `NextStep` empty states; `style-guard.mjs` + modular panels | [**ISSUE-157**](ISSUE-157-readiness-guidance-and-monolith-decomposition.md) |
 | **Graph Canvas & Epistemic Readability** | Cramped left phase rail, crowded 6-group top HUD, washed-out light-mode edges, truncated 18-char L3 pills, ForceAtlas2-only hairballs | Full-bleed canvas, bottom scrubber, monochrome chrome, high-contrast 1-hop ego labels (adapted with Episteme L3 semantic zoom & DAG layouts) | [**ISSUE-158**](ISSUE-158-graph-view-visual-hierarchy-and-epistemic-ergonomics.md) |
+| **Temporal / Progression Scrubbing** | Permanent left phase rail + partial `CanvasScrubIsland`; no calendar bitemporal fields in contracts | Contextual bottom `CanvasScrubIsland` for `P1–P8` stages, Refinement/QBAF iterations & A/B diff; auto-hidden on static runs; calendar timeline deferred | [**ISSUE-159**](ISSUE-159-contextual-epistemic-progression-scrubber.md) |
 
 ---
 
@@ -77,3 +78,4 @@ The proposed redesign splits Studio into **two clean shells** serving **three di
 | [**ISSUE-156**](ISSUE-156-unified-left-rail-grammar-and-canonical-doc-viewer.md) | Unified Left-Rail Grammar, Canonical DocViewer & Graph Overlay Consolidation | `panels/*`, `graph/GraphCanvas.tsx` | High | `Proposed` |
 | [**ISSUE-157**](ISSUE-157-readiness-guidance-and-monolith-decomposition.md) | Unified Readiness Guidance & Monolith Decomposition | `shell/*`, `panels/engine/*`, `panels/ConfigEditor.tsx` | Medium | `Proposed` |
 | [**ISSUE-158**](ISSUE-158-graph-view-visual-hierarchy-and-epistemic-ergonomics.md) | Graph View Visual Hierarchy, Canvas Ergonomics & Epistemic Readability | `graph/*`, `panels/NodeInspectorPanel.tsx`, `index.css` | High | `Proposed` |
+| [**ISSUE-159**](ISSUE-159-contextual-epistemic-progression-scrubber.md) | Contextual Epistemic Progression Scrubber (Stages, Refinement/QBAF & Diff) | `graph/CanvasScrubIsland.tsx`, `graph/GraphCanvas.tsx`, `store/*` | Medium | `Proposed` |

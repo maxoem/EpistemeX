@@ -538,6 +538,24 @@ class Neo4jReader:
                     tenability=tenability_prop
                     if isinstance(tenability_prop, dict)
                     else None,
+                    is_mature=props.get("is_mature"),
+                    polysemy_variance=props.get("polysemy_variance"),
+                    conceptions=[
+                        c
+                        for c in (props.get("conceptions") or [])
+                        if isinstance(c, dict)
+                    ]
+                    if isinstance(props.get("conceptions"), list)
+                    else [],
+                    intensional_mode=props.get("intensional_mode"),
+                    attributed_to=props.get("attributed_to"),
+                    syntax_bounds=(
+                        float(props["syntax_bounds"][0]),
+                        float(props["syntax_bounds"][1]),
+                    )
+                    if isinstance(props.get("syntax_bounds"), (list, tuple))
+                    and len(props["syntax_bounds"]) == 2
+                    else None,
                     resolved=True,
                     props=clean_props,
                 )
@@ -815,6 +833,24 @@ class Neo4jReader:
                     else None,
                     tenability=tenability_prop
                     if isinstance(tenability_prop, dict)
+                    else None,
+                    is_mature=props.get("is_mature"),
+                    polysemy_variance=props.get("polysemy_variance"),
+                    conceptions=[
+                        c
+                        for c in (props.get("conceptions") or [])
+                        if isinstance(c, dict)
+                    ]
+                    if isinstance(props.get("conceptions"), list)
+                    else [],
+                    intensional_mode=props.get("intensional_mode"),
+                    attributed_to=props.get("attributed_to"),
+                    syntax_bounds=(
+                        float(props["syntax_bounds"][0]),
+                        float(props["syntax_bounds"][1]),
+                    )
+                    if isinstance(props.get("syntax_bounds"), (list, tuple))
+                    and len(props["syntax_bounds"]) == 2
                     else None,
                     resolved=True,
                     props=clean_props,
