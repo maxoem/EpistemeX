@@ -16,6 +16,7 @@ import {
     X,
 } from "lucide-react";
 import {useEngineSchema} from "../store/engineSettingsStore";
+import {CiteChip, QuotedText} from "@/ui/Provenance";
 
 interface NodeInspectorPanelProps {
   node: StudioNode;
@@ -993,15 +994,46 @@ export const NodeInspectorPanel: React.FC<NodeInspectorPanelProps> = ({
               </div>
             ) : (
               <div className="divide-y divide-app-border-subtle space-y-3">
-                {evidence.chunks.map((chunk, idx) => (
+                {evidence.chunks.map((chunk, idx) => {
+                  const primarySpan = chunk.spans?.[0];
+                  const spanLabel = primarySpan
+                    ? primarySpan.mode === "exact"
+                      ? `(${primarySpan.start_char}..${primarySpan.end_char})`
+                      : primarySpan.mode === "substring"
+                      ? "substring"
+                      : "full"
+                    : undefined;
+
+                  return (
                   <div
                     key={chunk.chunk_id || idx}
-                    className="pt-2 first:pt-0 space-y-1.5"
+                    id={`chunk-${chunk.chunk_id}`}
+                    className="u-chunk pt-2 first:pt-0 space-y-1.5"
                   >
-                    <div className="flex items-center justify-between text-[10px] text-app-muted font-mono">
-                      <span className="font-mono text-app-heading font-medium truncate max-w-[200px]" title={chunk.chunk_id}>
-                        {chunk.chunk_id}
-                      </span>
+                    <div className="flex items-center justify-between gap-2 text-[10px] text-app-muted font-mono">
+                      <div className="flex min-w-0 items-center gap-1.5">
+                        <CiteChip
+                          index={idx + 1}
+                          chunkId={chunk.chunk_id}
+                          spanLabel={spanLabel}
+                          text={chunk.text}
+                          startChar={primarySpan?.mode === "exact" ? primarySpan.start_char : null}
+                          endChar={primarySpan?.mode === "exact" ? primarySpan.end_char : null}
+                          highlightSubstring={primarySpan?.mode === "substring" ? primarySpan.text : null}
+                          onJumpToChunk={(targetChunkId) => {
+                            const el = document.getElementById(`chunk-${targetChunkId}`);
+                            if (el) {
+                              el.scrollIntoView({block: "nearest"});
+                              el.classList.remove("u-flash");
+                              void el.offsetWidth;
+                              el.classList.add("u-flash");
+                            }
+                          }}
+                        />
+                        <span className="font-mono text-app-heading font-medium truncate max-w-[180px]" title={chunk.chunk_id}>
+                          {chunk.chunk_id}
+                        </span>
+                      </div>
                       <div className="flex items-center gap-1">
                         {chunk.spans.map((s, sIdx) => (
                           <span
@@ -1027,49 +1059,16 @@ export const NodeInspectorPanel: React.FC<NodeInspectorPanelProps> = ({
 
                     {/* Render chunk text with highlight */}
                     <div className="text-app-text text-xs leading-relaxed border-l border-app-border pl-3 py-0.5 select-text">
-                      {chunk.spans && chunk.spans.length > 0 && chunk.spans[0].mode === "exact" && chunk.spans[0].start_char !== null && chunk.spans[0].end_char !== null ? (
-                        (() => {
-                          const start = Math.max(0, chunk.spans[0].start_char!);
-                          const end = Math.min(chunk.text.length, chunk.spans[0].end_char!);
-                          const prefix = chunk.text.slice(0, start);
-                          const match = chunk.text.slice(start, end);
-                          const suffix = chunk.text.slice(end);
-                          return (
-                            <>
-                              {prefix}
-                              <mark className="bg-amber-400/25 text-amber-900 dark:text-amber-200 px-0.5 font-medium">
-                                {match}
-                              </mark>
-                              {suffix}
-                            </>
-                          );
-                        })()
-                      ) : chunk.spans && chunk.spans.length > 0 && chunk.spans[0].mode === "substring" && chunk.spans[0].text ? (
-                        (() => {
-                          const sub = chunk.spans[0].text;
-                          const idx = chunk.text.toLowerCase().indexOf(sub.toLowerCase());
-                          if (idx !== -1) {
-                            const prefix = chunk.text.slice(0, idx);
-                            const match = chunk.text.slice(idx, idx + sub.length);
-                            const suffix = chunk.text.slice(idx + sub.length);
-                            return (
-                              <>
-                                {prefix}
-                                <mark className="bg-app-subtle text-app-heading px-0.5 font-medium">
-                                  {match}
-                                </mark>
-                                {suffix}
-                              </>
-                            );
-                          }
-                          return chunk.text;
-                        })()
-                      ) : (
-                        <div>{chunk.text}</div>
-                      )}
+                      <QuotedText
+                        text={chunk.text}
+                        startChar={primarySpan?.mode === "exact" ? primarySpan.start_char : null}
+                        endChar={primarySpan?.mode === "exact" ? primarySpan.end_char : null}
+                        highlightSubstring={primarySpan?.mode === "substring" ? primarySpan.text : null}
+                      />
                     </div>
                   </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>

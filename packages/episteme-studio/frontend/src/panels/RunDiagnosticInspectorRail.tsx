@@ -7,6 +7,7 @@ import {PredicateCompositionDonutChart} from "./EpistemicCharts";
 import {formatPredicate, StageTripleItem} from "./StageArtifactsView";
 import type {PredicateSchemaRow} from "./RunOverviewView";
 import {DecisionAuditTable} from "./decisions/DecisionAuditTable";
+import {CiteChip} from "@/ui/Provenance";
 
 const formatBytes = (bytes: number): string => {
   if (bytes === 0) return "0 B";
@@ -563,8 +564,15 @@ export const RunDiagnosticInspectorRail: React.FC<RunDiagnosticInspectorRailProp
                   {/* Chunk A */}
                   <div className="p-3 rounded bg-app-subtle/50 border border-app-border space-y-1.5">
                     <div className="flex items-center justify-between text-[10px] font-mono text-app-muted">
-                      <span className="font-semibold text-blue-600 dark:text-blue-400">
-                        {activeTriple.provenanceChunks[0].label || "Chunk A · Subject Grounding"}
+                      <span className="flex items-center gap-1.5 font-semibold text-blue-600 dark:text-blue-400">
+                        <CiteChip
+                          index={1}
+                          chunkId={activeTriple.provenanceChunks[0].chunkId}
+                          spanLabel={`${activeTriple.provenanceChunks[0].tokenCount ?? "—"} tok`}
+                          text={`${activeTriple.provenanceChunks[0].textBefore}${activeTriple.provenanceChunks[0].highlightedText}${activeTriple.provenanceChunks[0].textAfter}`}
+                          highlightSubstring={activeTriple.provenanceChunks[0].highlightedText}
+                        />
+                        <span>{activeTriple.provenanceChunks[0].label || "Chunk A · Subject Grounding"}</span>
                       </span>
                       <span>
                         {activeTriple.provenanceChunks[0].chunkId} · {activeTriple.provenanceChunks[0].tokenCount ?? "—"} tokens
@@ -595,8 +603,15 @@ export const RunDiagnosticInspectorRail: React.FC<RunDiagnosticInspectorRailProp
                   {/* Chunk B */}
                   <div className="p-3 rounded bg-app-subtle/50 border border-app-border space-y-1.5">
                     <div className="flex items-center justify-between text-[10px] font-mono text-app-muted">
-                      <span className="font-semibold text-emerald-600 dark:text-emerald-400">
-                        {activeTriple.provenanceChunks[1].label || "Chunk B · Object Grounding"}
+                      <span className="flex items-center gap-1.5 font-semibold text-emerald-600 dark:text-emerald-400">
+                        <CiteChip
+                          index={2}
+                          chunkId={activeTriple.provenanceChunks[1].chunkId}
+                          spanLabel={`${activeTriple.provenanceChunks[1].tokenCount ?? "—"} tok`}
+                          text={`${activeTriple.provenanceChunks[1].textBefore}${activeTriple.provenanceChunks[1].highlightedText}${activeTriple.provenanceChunks[1].textAfter}`}
+                          highlightSubstring={activeTriple.provenanceChunks[1].highlightedText}
+                        />
+                        <span>{activeTriple.provenanceChunks[1].label || "Chunk B · Object Grounding"}</span>
                       </span>
                       <span>
                         {activeTriple.provenanceChunks[1].chunkId} · {activeTriple.provenanceChunks[1].tokenCount ?? "—"} tokens
@@ -628,7 +643,16 @@ export const RunDiagnosticInspectorRail: React.FC<RunDiagnosticInspectorRailProp
                   return (
                     <div className="p-3 rounded bg-app-subtle/50 border border-app-border space-y-2">
                       <div className="flex items-center justify-between text-[10px] font-mono text-app-muted pb-1 border-b border-app-border/40">
-                        <span>{singleChunk?.chunkId || activeTriple.sourceChunkId}</span>
+                        <span className="flex items-center gap-1.5">
+                          <CiteChip
+                            index={1}
+                            chunkId={singleChunk?.chunkId || activeTriple.sourceChunkId || "chunk"}
+                            spanLabel={`${singleChunk?.tokenCount || activeTriple.chunkTokens || "—"} tok`}
+                            text={`${textBefore ?? ""}${firstText ?? ""}${midText ?? ""}${relText ?? ""}${midAfterRel ?? ""}${secondText ?? ""}${textAfter ?? ""}`}
+                            highlightSubstring={firstText}
+                          />
+                          <span>{singleChunk?.chunkId || activeTriple.sourceChunkId}</span>
+                        </span>
                         <span>{singleChunk?.tokenCount || activeTriple.chunkTokens} tokens</span>
                       </div>
                       <div className="font-serif text-[12.5px] leading-[1.75] text-app-heading antialiased selection:bg-blue-500/20">
