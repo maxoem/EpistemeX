@@ -88,7 +88,7 @@ Map concentric node layers (`createNodeBorderProgram` circle + custom GLSL Cheby
 
 ## 3. Acceptance Criteria
 
-- [ ] 1-day WebGL engine spike benchmark report (`@antv/g6` WebGL vs. `Sigma.js v3` on 2,500 nodes / 6,000 edges) is recorded and governs the final engine choice.
+- [x] 1-day WebGL engine spike benchmark report (`@antv/g6` WebGL vs. `Sigma.js v3` on 2,500 nodes / 6,000 edges) is recorded and governs the final engine choice.
 - [ ] Selected WebGL engine renders 4-layer epistemic nodes, dashed-edge semantics, Leiden/Tenability convex hulls, and `reify_inferences` undercut nodes at $\ge 55$ fps in both Dark and Paper-Light modes with zero Light-mode edge washout.
 - [ ] Highlighted/contested/evaluation edges never z-fight beneath dimmed edges, and bidirectional inspector-to-canvas pinning frames both endpoints cleanly.
 - [ ] TBox Ontology mode (`/ontology`), Dung worldview extension switcher (`grounded`/`preferred`/`stable`), and `.u-scrub-island` progression/diff scrubber operate against live backend payloads.
@@ -100,3 +100,34 @@ Map concentric node layers (`createNodeBorderProgram` circle + custom GLSL Cheby
 
 - **Frontend Pure-Logic Unit Tests (`npm test`):** Cover `layOutParallelEdges`, `flattenOnLight`, `hexToRgba`/`parseRgba`, `schemaScope`, 4-layer node color mixing, convex-hull polygon geometry, and SVG export serialization.
 - **Performance Smoke:** Browser smoke test loading a $\ge 2,500$-node / $6,000$-edge `GraphView` fixture verifying zero WebGL shader errors and smooth pan/zoom.
+
+---
+
+## 5. Gate-S Sign-Off (2026-12-13)
+
+**Benchmark Fixture:** Deterministic 2,500-node / 6,000-edge `TheoryNet` `GraphView` ([theoryNetFixture.ts](../../packages/episteme-studio/frontend/src/graph/benchmark/theoryNetFixture.ts)): 500 L1 + 1,350 L2 + 650 L3 nodes (including 120 `reify_inferences` `UNDERCUTS` nodes), 6,000 edges (including parallel/reciprocal multigraph edges, unmapped open-vocabulary predicates, diff `polarity_inverted`/`lost`/`gained` edges, and `attack`/`undercut` roles), and 20 Leiden/Tenability cluster hulls.
+
+### Measured Headless Chrome WebGL Results (`1280×800`)
+
+| Metric | `Sigma.js v3` (Dark `#0a0a0a`) | `Sigma.js v3` (Light `#fafafa`) | `@antv/g6` + `@antv/g-webgl` (Dark / Light) |
+| :--- | :---: | :---: | :---: |
+| **Layout + First Render** | `776.8 ms` layout / `854.2 ms` total | `666.0 ms` layout / `732.2 ms` total | Timed out (`> 30,000 ms`) with 20 `hull` plugins |
+| **Pan FPS (mean / P5 / min)** | **60.1** / 57.1 / 56.5 (`0` dropped) | **60.5** / 57.5 / 56.2 (`0` dropped) | Timed out |
+| **Zoom FPS (mean / P5 / min)** | **60.1** / 57.5 / 55.9 (`0` dropped) | **60.0** / 57.5 / 56.2 (`0` dropped) | Timed out |
+| **Drag FPS (mean / P5 / min)** | **59.8** / 56.5 / 43.3 (`1` dropped) | **59.9** / 57.5 / 39.2 (`1` dropped) | Timed out |
+| **Vite Production Bundle** | **284.2 kB** minified (**57.1 kB** gzip) | *(shared)* | **2,482.6 kB** minified (**592.6 kB** gzip) |
+
+### Feature & Theme Parity Matrix
+
+| Capability | `Sigma.js v3` Spike Status | `@antv/g6` + `@antv/g-webgl` Status |
+| :--- | :--- | :--- |
+| **4-Layer Concentric Nodes** (`createNodeBorderProgram` + Chebyshev `SquareShellProgram`) | **Verified** (zero shader errors; 4-ring circle + square) | **Gap** (single fill+stroke; requires custom G-WebGL shape) |
+| **Dashed-Edge Rendering** | **Verified** (custom GLSL `DashedEdgeProgram` + `withTopLayer` z-ordering) | **Native** (`lineDash`), but blocked by >30s render stall with hulls |
+| **Convex Hull Overlay** (20 clusters) | **Verified** (synchronized 2D `<canvas>` `drawClusterHulls` on `afterRender`) | **Failed Gate** (20 `hull` plugins stalled WebGL render >30s) |
+| **Dark / Paper-Light Theme Parity** | **Verified** (`#0a0a0a` / `#fafafa` + `flattenOnLight` pre-blending) | **Partial** (no `flattenOnLight` equivalent needed, but stalled) |
+| **Vector SVG + High-DPI PNG Export** | **Verified** (`878.9 kB` / `858.6 kB` valid SVG; PNG compositing valid) | **Gap** (WebGL renderer lacks native vector SVG export) |
+
+### Engine Decision for `WP-4`
+
+- **Selected Engine:** **Option A — `Sigma.js v3` + `graphology` (`MultiGraph`) + `FA2Layout` Web Worker** (recorded in [ADR 0029](../../docs/adr/0029-studio-webgl-graph-engine-sigma-v3.md)).
+- **Hierarchical Layout Note:** Since Sigma is purely a renderer, `WP-4` will pair `graphology-layout-forceatlas2` with `@dagrejs/dagre` (or Episteme's deterministic L1→L2→L3 poset assigner) for hierarchical/TBox layouts.
