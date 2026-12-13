@@ -30,6 +30,8 @@ interface NodeInspectorPanelProps {
   onCalculateMetrics?: (node: StudioNode) => void;
   onClose: () => void;
   onSelectNode: (nodeId: string) => void;
+  onHoverEdge?: (edge: StudioEdge | null) => void;
+  onPinEdge?: (edge: StudioEdge) => void;
   onNotify?: (msg: string) => void;
 }
 
@@ -44,6 +46,8 @@ export const NodeInspectorPanel: React.FC<NodeInspectorPanelProps> = ({
   onCalculateMetrics,
   onClose,
   onSelectNode,
+  onHoverEdge,
+  onPinEdge,
   onNotify,
 }) => {
   const [copiedId, setCopiedId] = useState(false);
@@ -849,9 +853,14 @@ export const NodeInspectorPanel: React.FC<NodeInspectorPanelProps> = ({
                           return (
                             <div
                               key={edge.id}
-                              onClick={() => onSelectNode(edge.source)}
+                              onClick={() => {
+                                onPinEdge?.(edge);
+                                onSelectNode(edge.source);
+                              }}
+                              onMouseEnter={() => onHoverEdge?.(edge)}
+                              onMouseLeave={() => onHoverEdge?.(null)}
                               className="py-1.5 hover:bg-app-subtle/50 transition-colors cursor-pointer group px-1 -mx-1 rounded-xs"
-                              title={`Select connected source: ${srcNode?.label || edge.source}`}
+                              title={`Pin & select connected source: ${srcNode?.label || edge.source}`}
                             >
                               <div className="flex items-center justify-between gap-2">
                                 <span className="text-app-heading text-xs font-medium group-hover:text-blue-500 transition-colors truncate">
@@ -939,9 +948,14 @@ export const NodeInspectorPanel: React.FC<NodeInspectorPanelProps> = ({
                           return (
                             <div
                               key={edge.id}
-                              onClick={() => onSelectNode(edge.target)}
+                              onClick={() => {
+                                onPinEdge?.(edge);
+                                onSelectNode(edge.target);
+                              }}
+                              onMouseEnter={() => onHoverEdge?.(edge)}
+                              onMouseLeave={() => onHoverEdge?.(null)}
                               className="py-1.5 hover:bg-app-subtle/50 transition-colors cursor-pointer group px-1 -mx-1 rounded-xs"
-                              title={`Select connected target: ${tgtNode?.label || edge.target}`}
+                              title={`Pin & select connected target: ${tgtNode?.label || edge.target}`}
                             >
                               <div className="flex items-center justify-between gap-2">
                                 <span className="text-app-heading text-xs font-medium group-hover:text-blue-500 transition-colors truncate">

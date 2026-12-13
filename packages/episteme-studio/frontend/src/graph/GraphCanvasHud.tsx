@@ -16,8 +16,10 @@ import {
 } from "lucide-react";
 import {Overlay} from "../api/types";
 import {useViewOverlayStore} from "../store/viewOverlayStore";
+import type {LayoutType} from "./engine/layouts";
+import type {DungWorldview} from "./hooks/useSigmaInstance";
 
-export type LayoutType = "d3-force" | "concentric" | "radial" | "circular" | "grid" | "antv-dagre";
+export type {LayoutType};
 
 export interface GraphCanvasHudProps {
   // Layout
@@ -58,6 +60,10 @@ export interface GraphCanvasHudProps {
   activeMetricInstancesCount?: number;
   onToggleMetricsDrawer: () => void;
   onClearMetric: () => void;
+  // Dung Worldview Switcher
+  worldview?: DungWorldview;
+  onWorldviewChange?: (wv: DungWorldview) => void;
+  worldviewCounts?: Partial<Record<DungWorldview, number>>;
 }
 
 export const GraphCanvasHud: React.FC<GraphCanvasHudProps> = ({
@@ -93,6 +99,9 @@ export const GraphCanvasHud: React.FC<GraphCanvasHudProps> = ({
   activeMetricInstancesCount = 0,
   onToggleMetricsDrawer,
   onClearMetric,
+  worldview = "raw",
+  onWorldviewChange,
+  worldviewCounts,
 }) => {
 
   const {
@@ -135,12 +144,14 @@ export const GraphCanvasHud: React.FC<GraphCanvasHudProps> = ({
           title="Select Graph Layout Algorithm"
           aria-label="Select Graph Layout Algorithm"
         >
-          <option value="d3-force" className="bg-app-surface text-app-heading">Force-Directed</option>
+          <option value="fa2" className="bg-app-surface text-app-heading">ForceAtlas2 (WebGL)</option>
+          <option value="poset" className="bg-app-surface text-app-heading">Poset (L1→L2→L3)</option>
+          <option value="spectral" className="bg-app-surface text-app-heading">Spectral</option>
           <option value="concentric" className="bg-app-surface text-app-heading">Concentric</option>
           <option value="radial" className="bg-app-surface text-app-heading">Radial</option>
           <option value="circular" className="bg-app-surface text-app-heading">Circular</option>
           <option value="grid" className="bg-app-surface text-app-heading">Grid</option>
-          <option value="antv-dagre" className="bg-app-surface text-app-heading">Dagre (Hierarchical)</option>
+          <option value="dagre" className="bg-app-surface text-app-heading">Dagre (Hierarchical)</option>
         </select>
       </div>
 
@@ -384,6 +395,44 @@ export const GraphCanvasHud: React.FC<GraphCanvasHudProps> = ({
       </div>
 
       <div className="h-3.5 w-px bg-app-border shrink-0" />
+
+      {/* Competing Dung Worldview Switcher (ISSUE-144 / ISSUE-151) */}
+      {onWorldviewChange && (
+        <div
+          role="group"
+          aria-label="Dung Argumentation Worldview"
+          className="flex items-center gap-0.5 rounded bg-app-bg border border-app-border-subtle p-0.5 shrink-0"
+        >
+          {(["raw", "grounded", "preferred", "stable"] as const).map((wv) => {
+            const active = worldview === wv;
+            const count = worldviewCounts?.[wv];
+            const label =
+              wv === "raw"
+                ? "Raw"
+                : wv === "grounded"
+                  ? "Grounded"
+                  : wv === "preferred"
+                    ? "Preferred"
+                    : "Stable";
+            return (
+              <button
+                key={wv}
+                type="button"
+                onClick={() => onWorldviewChange(wv)}
+                className={`px-1.5 py-0.5 rounded text-fine font-medium transition-colors cursor-pointer ${
+                  active
+                    ? "bg-app-subtle text-app-heading border border-app-border"
+                    : "text-app-muted hover:text-app-heading"
+                }`}
+                title={`Switch Dung extension worldview: ${label}`}
+              >
+                {label}
+                {count !== undefined ? ` (${count})` : ""}
+              </button>
+            );
+          })}
+        </div>
+      )}
     </aside>
   );
 };

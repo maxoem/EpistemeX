@@ -53,7 +53,7 @@ export function useGraphData(options?: UseGraphDataOptions) {
       }
       setIsLoading(true);
       api
-        .getRunGraph(selectedRunId, 500, false)
+        .getRunGraph(selectedRunId, 2500, false)
         .then((data) => {
           if (seq === loadGraphSeqRef.current) {
             setGraphData(data);
@@ -74,7 +74,7 @@ export function useGraphData(options?: UseGraphDataOptions) {
       }
       setIsLoading(true);
       api
-        .getNeo4jGraphView(500)
+        .getNeo4jGraphView(2500)
         .then((data) => {
           if (seq !== loadGraphSeqRef.current) return;
           if (!data.nodes || data.nodes.length === 0) {

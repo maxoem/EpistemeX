@@ -10,6 +10,7 @@ interface EdgeInspectorPanelProps {
   activeMetricResult?: MetricResult | null;
   onClose: () => void;
   onSelectNode: (nodeId: string) => void;
+  onFrameEdge?: () => void;
   onNotify?: (msg: string) => void;
 }
 
@@ -19,6 +20,7 @@ export const EdgeInspectorPanel: React.FC<EdgeInspectorPanelProps> = ({
   activeMetricResult,
   onClose,
   onSelectNode,
+  onFrameEdge,
   onNotify,
 }) => {
   const [copiedId, setCopiedId] = useState(false);
@@ -353,8 +355,18 @@ export const EdgeInspectorPanel: React.FC<EdgeInspectorPanelProps> = ({
 
             {/* Relational Endpoints: Flat list style */}
             <div className="space-y-1.5">
-              <div className="pb-1 border-b border-app-border">
+              <div className="pb-1 border-b border-app-border flex items-center justify-between">
                 <span className="text-xs font-semibold text-app-heading">Relationship Endpoints</span>
+                {onFrameEdge && (
+                  <button
+                    type="button"
+                    onClick={onFrameEdge}
+                    className="text-fine font-mono text-app-muted hover:text-app-heading cursor-pointer"
+                    title="Frame both endpoints on canvas"
+                  >
+                    Frame endpoints
+                  </button>
+                )}
               </div>
 
               <div className="divide-y divide-app-border-subtle">

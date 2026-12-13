@@ -1,5 +1,17 @@
 import React, {useCallback, useEffect, useMemo, useRef, useState} from "react";
-import {CanvasEvent, EdgeEvent, Graph, NodeEvent} from "@antv/g6";
+import MultiGraph from "graphology";
+import Sigma from "sigma";
+import {
+  buildSigmaOptions,
+  computeFourLayerColors,
+  focusNode,
+  NODE_TYPE_SHELL,
+  NODE_TYPE_SQUARE,
+  syncGraph,
+} from "../../../../graph/engine/graphCanvas";
+import { drawClusterHulls, refreshPalette, type ClusterHullSpec } from "../../../../graph/engine/graphVisuals";
+import { applyStaticLayout } from "../../../../graph/engine/layouts";
+import { layOutParallelEdges } from "../../../../graph/engine/parallelEdges";
 import {Focus, ZoomIn, ZoomOut,} from "lucide-react";
 import {useEvaluationStore} from "../../../../store/evaluationStore";
 import {CanvasEvaluationHud} from "./CanvasEvaluationHud";
@@ -22,7 +34,9 @@ const BOURBAKI_HULL_PALETTE: Record<string, { fill: string; stroke: string; labe
 
 export const TopologicalCanvasView: React.FC = () => {
   const containerRef = useRef<HTMLDivElement>(null);
-  const graphRef = useRef<Graph | null>(null);
+  const sigmaRef = useRef<Sigma | null>(null);
+  const graphRef = useRef<MultiGraph>(new MultiGraph({ multi: true, allowSelfLoops: true }));
+  const hullCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
   const {
     activeReport,
@@ -285,211 +299,156 @@ export const TopologicalCanvasView: React.FC = () => {
     [selectedOverlayItem, ghostOpacity, cycleHighlightNodeIds, isDark]
   );
 
-  // Sync Bourbaki Hull Plugins
-  const syncHullPlugins = useCallback(() => {
-    const graph = graphRef.current;
-    if (!graph || (graph as any).destroyed) return;
-
-    if (!bourbakiHullEnabled) {
-      try {
-        graph.setPlugins([]);
-        graph.draw().catch(() => {});
-      } catch (e) {}
-      return;
-    }
-
-    // Group nodes by Bourbaki category
-    const clusters: Record<string, string[]> = {};
-    for (const node of filteredNodes) {
-      const cat = getNodeClassCategory(node);
-      if (!clusters[cat]) clusters[cat] = [];
-      clusters[cat].push(node.id);
-    }
-
-    const hullPlugins = Object.entries(clusters)
-      .map(([catKey, members]) => {
-        if (members.length === 0) return null;
-        const palette = BOURBAKI_HULL_PALETTE[catKey] || {
-          fill: "#3b82f6",
-          stroke: "#2563eb",
-          label: catKey,
-        };
-        return {
-          key: `hull-bourbaki-${catKey}`,
-          type: "hull",
-          members,
-          padding: 22,
-          corner: "smooth" as const,
-          fill: palette.fill,
-          stroke: palette.stroke,
-          fillOpacity: isDark ? 0.15 : 0.1,
-          strokeOpacity: 0.65,
-          lineWidth: 2,
-          labelText: `${palette.label} (${members.length})`,
-          labelFill: isDark ? "#f1f5f9" : "#1e293b",
-          labelFontSize: 11,
-          labelBackground: true,
-          labelBackgroundFill: isDark ? "#09090b" : "#ffffff",
-          labelBackgroundOpacity: 0.85,
-          labelBackgroundPadding: [2, 6],
-        };
-      })
-      .filter(Boolean);
-
-    try {
-      graph.setPlugins(hullPlugins as any);
-      graph.draw().catch(() => {});
-    } catch (err) {
-      console.warn("Failed to set Bourbaki hull plugins:", err);
-    }
-  }, [bourbakiHullEnabled, filteredNodes, getNodeClassCategory, isDark]);
-
-  // Initialize and maintain G6 instance
+  // Initialize Sigma instance
   useEffect(() => {
-    if (!containerRef.current) return;
+    const container = containerRef.current;
+    if (!container) return;
 
-    containerRef.current.innerHTML = "";
+    const hullCanvas = document.createElement("canvas");
+    hullCanvas.style.cssText =
+      "position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2;";
+    container.appendChild(hullCanvas);
+    hullCanvasRef.current = hullCanvas;
 
-    const initialG6Data = {
-      nodes: filteredNodes.map((node) => ({
-        id: node.id,
-        data: { ...node },
-        style: getNodeStyle(node),
-      })),
-      edges: filteredEdges.map((edge) => ({
-        id: edge.id,
-        source: edge.source,
-        target: edge.target,
-        data: { ...edge },
-        style: getEdgeStyle(edge),
-      })),
-    };
+    const palette = refreshPalette(isDark);
+    const sigma = new Sigma(graphRef.current, container, buildSigmaOptions({ palette }));
+    sigmaRef.current = sigma;
 
-    const graph = new Graph({
-      container: containerRef.current,
-      autoFit: "view",
-      autoResize: true,
-      theme: isDark ? "dark" : "light",
-      data: initialG6Data as any,
-      layout:
-        layoutMode === "dagre"
-          ? {
-              type: "dagre",
-              rankdir: "TB",
-              nodesep: 50,
-              ranksep: 70,
-            }
-          : layoutMode === "circular"
-          ? {
-              type: "circular",
-            }
-          : {
-              type: "d3-force",
-              preventOverlap: true,
-              linkDistance: 130,
-              nodeStrength: -280,
-            },
-      behaviors: [
-        "drag-canvas",
-        "zoom-canvas",
-        "drag-element",
-        "click-select",
-      ],
+    sigma.on("clickNode", ({ node }) => {
+      const found = graphOverlay?.nodes.find((n) => n.id === node);
+      if (found) setSelectedOverlayItem({ type: "node", item: found });
     });
 
-    graphRef.current = graph;
-
-    // Attach click listeners
-    graph.on(NodeEvent.CLICK, (e: any) => {
-      const targetId = e.target?.id;
-      if (targetId && graphOverlay?.nodes) {
-        const found = graphOverlay.nodes.find((n) => n.id === targetId);
-        if (found) {
-          setSelectedOverlayItem({ type: "node", item: found });
-        }
-      }
+    sigma.on("clickEdge", ({ edge }) => {
+      const found = graphOverlay?.edges.find((e) => e.id === edge);
+      if (found) setSelectedOverlayItem({ type: "edge", item: found });
     });
 
-    graph.on(EdgeEvent.CLICK, (e: any) => {
-      const targetId = e.target?.id || e.target?.parentElement?.id;
-      if (targetId && graphOverlay?.edges) {
-        const found = graphOverlay.edges.find((edge) => edge.id === targetId);
-        if (found) {
-          setSelectedOverlayItem({ type: "edge", item: found });
-        }
-      }
-    });
-
-    graph.on(CanvasEvent.CLICK, () => {
+    sigma.on("clickStage", () => {
       setSelectedOverlayItem(null);
     });
 
-    graph
-      .render()
-      .then(() => {
-        syncHullPlugins();
-      })
-      .catch((err) => {
-        console.warn("G6 render error:", err);
-      });
-
     return () => {
-      try {
-        graph.destroy();
-      } catch (e) {}
-      graphRef.current = null;
+      sigma.kill();
+      sigmaRef.current = null;
+      hullCanvas.remove();
     };
-  }, [layoutMode, isDark]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
-  // Update G6 data when filtered elements or styles change
   useEffect(() => {
-    const graph = graphRef.current;
-    if (!graph || (graph as any).destroyed) return;
+    const sigma = sigmaRef.current;
+    if (!sigma) return;
+    const onAfterRender = () => {
+      const container = containerRef.current;
+      const hullCanvas = hullCanvasRef.current;
+      if (!container || !hullCanvas) return;
+      const width = container.clientWidth;
+      const height = container.clientHeight;
+      if (width === 0 || height === 0) return;
+      const dpr = window.devicePixelRatio || 1;
+      if (hullCanvas.width !== Math.round(width * dpr) || hullCanvas.height !== Math.round(height * dpr)) {
+        hullCanvas.width = Math.round(width * dpr);
+        hullCanvas.height = Math.round(height * dpr);
+      }
+      const ctx = hullCanvas.getContext("2d");
+      if (!ctx) return;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, width, height);
+      if (!bourbakiHullEnabled) return;
+      const clusters: Record<string, { x: number; y: number }[]> = {};
+      for (const node of filteredNodes) {
+        const cat = getNodeClassCategory(node);
+        if (!cat || !graphRef.current.hasNode(node.id)) continue;
+        const attrs = graphRef.current.getNodeAttributes(node.id);
+        const vp = sigma.graphToViewport({ x: Number(attrs.x ?? 0), y: Number(attrs.y ?? 0) });
+        if (!clusters[cat]) clusters[cat] = [];
+        clusters[cat].push(vp);
+      }
+      const specs: ClusterHullSpec[] = Object.entries(clusters)
+        .filter(([, pts]) => pts.length >= 2)
+        .map(([catKey, pts]) => {
+          const pal = BOURBAKI_HULL_PALETTE[catKey] || { fill: "#3b82f6", stroke: "#2563eb", label: catKey };
+          return { id: catKey, label: `${pal.label} (${pts.length})`, color: pal.fill, points: pts };
+        });
+      drawClusterHulls(ctx, specs, isDark, 22);
+    };
+    sigma.on("afterRender", onAfterRender);
+    onAfterRender();
+    return () => {
+      sigma.off("afterRender", onAfterRender);
+    };
+  }, [bourbakiHullEnabled, filteredNodes, getNodeClassCategory, isDark]);
 
-    const g6Data = {
-      nodes: filteredNodes.map((node) => ({
+  // Update Sigma graph when filtered elements, layout, or styles change
+  useEffect(() => {
+    const sigma = sigmaRef.current;
+    const graph = graphRef.current;
+    if (!sigma) return;
+
+    const palette = refreshPalette(isDark);
+    const syncNodes = filteredNodes.map((node) => {
+      const st = getNodeStyle(node);
+      const four = computeFourLayerColors(st.fill || "#3b82f6", palette, st.stroke);
+      return {
         id: node.id,
-        data: { ...node },
-        style: getNodeStyle(node),
-      })),
-      edges: filteredEdges.map((edge) => ({
+        attributes: {
+          label: st.labelText || node.label || node.id,
+          size: Math.max(5, Math.round((st.size || 20) * 0.4)),
+          type: NODE_TYPE_SHELL,
+          color: four.color,
+          shellColor: four.shellColor,
+          borderColor: four.borderColor,
+          ringColor: four.ringColor,
+          zIndex: 1,
+        },
+      };
+    });
+
+    const syncEdges = filteredEdges.map((edge) => {
+      const st = getEdgeStyle(edge);
+      const isDashed = Boolean(st.lineDash && st.lineDash.length > 0);
+      return {
         id: edge.id,
         source: edge.source,
         target: edge.target,
-        data: { ...edge },
-        style: getEdgeStyle(edge),
-      })),
-    };
+        attributes: {
+          label: st.labelText || edge.id,
+          size: st.lineWidth || 1.5,
+          color: st.stroke || "#64748b",
+          dashed: isDashed,
+          dashLength: st.lineDash?.[0] ?? 5,
+          dashGap: st.lineDash?.[1] ?? 4,
+          zIndex: 1,
+        },
+      };
+    });
 
-    graph.setData(g6Data as any);
-    graph
-      .render()
-      .then(() => {
-        syncHullPlugins();
-      })
-      .catch(() => {});
-  }, [filteredNodes, filteredEdges, getNodeStyle, getEdgeStyle, syncHullPlugins]);
+    syncGraph(graph, syncNodes, syncEdges);
+    layOutParallelEdges(graph);
+    applyStaticLayout(graph, layoutMode === "dagre" ? "dagre" : layoutMode === "circular" ? "circular" : "fa2");
+    sigma.refresh();
+    sigma.getCamera().animatedReset({ duration: 200 });
+  }, [filteredNodes, filteredEdges, getNodeStyle, getEdgeStyle, layoutMode, isDark]);
 
   // Auto-focus cycle nodes if cycleHighlightNodeIds changes
   useEffect(() => {
-    const graph = graphRef.current;
-    if (!graph || !cycleHighlightNodeIds || cycleHighlightNodeIds.length === 0) return;
-    try {
-      graph.focusElement(cycleHighlightNodeIds);
-    } catch (e) {}
+    const sigma = sigmaRef.current;
+    if (!sigma || !cycleHighlightNodeIds || cycleHighlightNodeIds.length === 0) return;
+    focusNode(sigma, cycleHighlightNodeIds[0]);
   }, [cycleHighlightNodeIds]);
 
   // Zoom controls
   const handleZoomIn = () => {
-    graphRef.current?.zoomBy(1.25);
+    void sigmaRef.current?.getCamera().animatedZoom({ duration: 200 });
   };
 
   const handleZoomOut = () => {
-    graphRef.current?.zoomBy(0.8);
+    void sigmaRef.current?.getCamera().animatedUnzoom({ duration: 200 });
   };
 
   const handleFitView = () => {
-    graphRef.current?.fitView();
+    void sigmaRef.current?.getCamera().animatedReset({ duration: 250 });
   };
 
   return (

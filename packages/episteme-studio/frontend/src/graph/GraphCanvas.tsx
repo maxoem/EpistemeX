@@ -21,12 +21,12 @@ import {PolarityInversionModal} from "../panels/PolarityInversionModal";
 import {ViewOverlayDrawer} from "../panels/ViewOverlayDrawer";
 import {ResizablePanel} from "../panels/ResizablePanel";
 import {exportGraphImage, exportGraphToGexf, exportGraphToGraphML, exportGraphToJson,} from "./exportUtils";
+import {CanvasScrubIsland} from "./CanvasScrubIsland";
 
 // Modular Domain Hooks & Pure Styling Pipeline
 import {useGraphData} from "./hooks/useGraphData";
 import {useGraphFiltering} from "./hooks/useGraphFiltering";
-import {useG6Instance} from "./hooks/useG6Instance";
-import {useHullClustering} from "./hooks/useHullClustering";
+import {DungWorldview, useSigmaInstance} from "./hooks/useSigmaInstance";
 import {computeNodeStyle} from "./styling/nodeStyling";
 import {computeEdgeStyle} from "./styling/edgeStyling";
 import {EdgeStyleContext, NodeStyleContext} from "./styling/types";
@@ -42,7 +42,21 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({ onNavigateToCypher }) 
     setSearchableNodes,
     focusedNodeId,
     setFocusedNodeId,
+    phaseProgression,
   } = useRunsStore();
+
+  const progressionSnapshots = useMemo(
+    () => Object.values(phaseProgression || {}).flat(),
+    [phaseProgression],
+  );
+  const [activeProgressionIdx, setActiveProgressionIdx] = useState(0);
+  const [isProgressionPlaying, setIsProgressionPlaying] = useState(false);
+
+  useEffect(() => {
+    if (progressionSnapshots.length > 0 && activeProgressionIdx >= progressionSnapshots.length) {
+      setActiveProgressionIdx(progressionSnapshots.length - 1);
+    }
+  }, [progressionSnapshots.length, activeProgressionIdx]);
   const { theme } = useThemeStore();
   const isDark = theme !== "light";
   const { settings: graphSettings } = useGraphSettingsStore();
@@ -93,8 +107,11 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({ onNavigateToCypher }) 
   const [showL2, setShowL2] = useState(true);
   const [showL3, setShowL3] = useState(true);
 
-  // Graph layout and controls
-  const [layoutType, setLayoutType] = useState<LayoutType>("d3-force");
+  // Graph layout, Dung worldview, pinning, and controls
+  const [layoutType, setLayoutType] = useState<LayoutType>("fa2");
+  const [worldview, setWorldview] = useState<DungWorldview>("raw");
+  const [pinnedEdge, setPinnedEdge] = useState<{ id: string; source: string; target: string } | null>(null);
+  const [hoveredPinEdge, setHoveredPinEdge] = useState<{ id: string; source: string; target: string } | null>(null);
   const [searchTerm, setSearchTerm] = useState("");
   const [showLegend, setShowLegend] = useState(true);
 
@@ -223,21 +240,57 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({ onNavigateToCypher }) 
     [edgeStyleCtx]
   );
 
-  // 4. Clustering & Hull Plugin Layer
-  // (graphRef will be assigned by useG6Instance)
-  const graphRefHolder = React.useRef<any>(null);
+  // Compute Dung worldview node membership (raw vs. grounded/preferred/stable)
+  const { worldviewNodeIds, worldviewCounts } = useMemo(() => {
+    if (!graphData) {
+      return { worldviewNodeIds: null, worldviewCounts: undefined };
+    }
+    const allIds = new Set<string>();
+    const groundedIds = new Set<string>();
+    const preferredIds = new Set<string>();
+    const stableIds = new Set<string>();
 
-  const { syncHullPlugins } = useHullClustering({
-    graphRef: graphRefHolder,
-    activeMetricResult,
-    activeOverlay,
-    filteredNodes,
-    isDark,
-  });
+    for (const n of graphData.nodes) {
+      allIds.add(n.id);
+      const tau = n.qbaf_tau ?? n.confidence ?? 0.5;
+      const isAdmissible = n.props?.is_admissible !== false && !n.props?.is_retired;
+      if (isAdmissible && tau >= 0.65 && n.decision_tier !== "system2") {
+        groundedIds.add(n.id);
+      }
+      if (isAdmissible && tau >= 0.5) {
+        preferredIds.add(n.id);
+      }
+      if (isAdmissible && tau >= 0.55 && !n.is_out_of_ontology) {
+        stableIds.add(n.id);
+      }
+    }
 
-  // 5. Canvas Engine Layer: G6 lifecycle, camera, coordinate caching & state sync
+    const activeSet =
+      worldview === "grounded"
+        ? groundedIds
+        : worldview === "preferred"
+          ? preferredIds
+          : worldview === "stable"
+            ? stableIds
+            : null;
+
+    return {
+      worldviewNodeIds: activeSet,
+      worldviewCounts: {
+        raw: allIds.size,
+        grounded: groundedIds.size,
+        preferred: preferredIds.size,
+        stable: stableIds.size,
+      },
+    };
+  }, [graphData, worldview]);
+
+  const activePin = hoveredPinEdge || pinnedEdge;
+
+  // 4. Canvas Engine Layer: Sigma.js v3 WebGL lifecycle, 4-layer nodes, hulls & reducers
   const {
     containerRef,
+    sigmaRef,
     graphRef,
     isGraphReadyRef,
     handleZoomIn,
@@ -245,8 +298,9 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({ onNavigateToCypher }) 
     handleFitView,
     handleFitCenter,
     focusElement,
+    frameEdgeEndpoints,
     resetPositions,
-  } = useG6Instance({
+  } = useSigmaInstance({
     graphData,
     filteredNodes,
     filteredEdges,
@@ -259,10 +313,15 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({ onNavigateToCypher }) 
     selectedNode,
     selectedEdge,
     activeMetricResult,
-    syncHullPlugins,
+    activeOverlay,
+    worldview,
+    worldviewNodeIds,
+    pinnedEdgeId: activePin?.id ?? null,
+    pinnedNodeIds: activePin ? [activePin.source, activePin.target] : null,
     onNodeClick: (node) => {
       setSelectedNode(node);
       setSelectedEdge(null);
+      setPinnedEdge(null);
       setShowUnmapped(false);
       setNodeContextMenu(null);
       setEdgeContextMenu(null);
@@ -270,6 +329,7 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({ onNavigateToCypher }) 
     onEdgeClick: (edge) => {
       setSelectedEdge(edge);
       setSelectedNode(null);
+      setPinnedEdge({ id: edge.id, source: edge.source, target: edge.target });
       setShowUnmapped(false);
       setNodeContextMenu(null);
       setEdgeContextMenu(null);
@@ -290,13 +350,12 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({ onNavigateToCypher }) 
     onCanvasClick: () => {
       setSelectedNode(null);
       setSelectedEdge(null);
+      setPinnedEdge(null);
+      setHoveredPinEdge(null);
       setNodeContextMenu(null);
       setEdgeContextMenu(null);
     },
   });
-
-  // Keep holder in sync with graphRef
-  graphRefHolder.current = graphRef.current;
 
   // Sync searchable nodes to global header search
   useEffect(() => {
@@ -344,14 +403,14 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({ onNavigateToCypher }) 
           exportGraphToGexf(graphData, selectedRunId);
           setNotification("Exported GEXF network model.");
         } else if (format === "png" || format === "svg") {
-          await exportGraphImage(graphRef.current, containerRef.current, format, selectedRunId);
+          await exportGraphImage(graphRef.current, sigmaRef.current, containerRef.current, format, selectedRunId, isDark);
           setNotification(`Exported high-resolution ${format.toUpperCase()} render.`);
         }
       } catch (err: any) {
         setNotification(`Export failed: ${err.message || err}`);
       }
     },
-    [graphData, selectedRunId, graphRef, containerRef]
+    [graphData, selectedRunId, graphRef, sigmaRef, containerRef, isDark]
   );
 
   useEffect(() => {
@@ -402,7 +461,13 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({ onNavigateToCypher }) 
   return (
     <div className="flex-1 flex h-full bg-app-bg overflow-hidden relative">
       {/* Interactive Canvas Container */}
-      <div className="flex-1 bg-app-surface relative overflow-hidden flex flex-col">
+      <div
+        className={`flex-1 bg-app-surface relative overflow-hidden flex flex-col ${
+          selectedNode || selectedEdge || isMetricsDrawerOpen || isViewOverlayDrawerOpen
+            ? "u-canvas-chrome-docked"
+            : ""
+        }`}
+      >
         <ConfigDiffDrawer />
 
         {/* Floating Canvas HUD: Layout, Viewport, Layers, Overlay & Metrics */}
@@ -447,6 +512,9 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({ onNavigateToCypher }) 
           activeMetricInstancesCount={metricInstances.filter((i) => i.status === "completed").length}
           onToggleMetricsDrawer={handleToggleMetricsDrawer}
           onClearMetric={handleClearMetric}
+          worldview={worldview}
+          onWorldviewChange={setWorldview}
+          worldviewCounts={worldviewCounts}
         />
 
         {/* Notification Toast */}
@@ -522,8 +590,23 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({ onNavigateToCypher }) 
             </button>
           </div>
         ) : (
-          <div ref={containerRef} className="w-full h-full cursor-grab active:cursor-grabbing" />
+          <div ref={containerRef} className="w-full h-full relative cursor-grab active:cursor-grabbing" />
         )}
+
+        {/* Canvas-Integrated .u-scrub-island Progression & Diff Scrubber */}
+        <CanvasScrubIsland
+          snapshots={progressionSnapshots}
+          activeIndex={activeProgressionIdx}
+          onChangeIndex={(idx) => setActiveProgressionIdx(idx)}
+          isPlaying={isProgressionPlaying}
+          onTogglePlay={() => setIsProgressionPlaying(!isProgressionPlaying)}
+          onResetLive={() => {
+            setIsProgressionPlaying(false);
+            if (progressionSnapshots.length > 0) {
+              setActiveProgressionIdx(progressionSnapshots.length - 1);
+            }
+          }}
+        />
 
         {/* Floating Metadata & Legend Plane */}
         {showLegend ? (
@@ -710,6 +793,13 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({ onNavigateToCypher }) 
               const target = graphData.nodes.find((n) => n.id === nodeId);
               if (target) setSelectedNode(target);
             }}
+            onHoverEdge={(edge) => {
+              setHoveredPinEdge(edge ? { id: edge.id, source: edge.source, target: edge.target } : null);
+            }}
+            onPinEdge={(edge) => {
+              setPinnedEdge({ id: edge.id, source: edge.source, target: edge.target });
+              frameEdgeEndpoints(edge.source, edge.target);
+            }}
             onNotify={setNotification}
           />
         </ResizablePanel>
@@ -730,6 +820,9 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({ onNavigateToCypher }) 
                 setSelectedEdge(null);
                 setSelectedNode(target);
               }
+            }}
+            onFrameEdge={() => {
+              frameEdgeEndpoints(selectedEdge.source, selectedEdge.target);
             }}
             onNotify={setNotification}
           />
