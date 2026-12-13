@@ -1,11 +1,20 @@
-import React, {useCallback, useEffect, useMemo, useState} from "react";
+import React, {useCallback, useEffect, useMemo, useRef, useState} from "react";
 import {useRunsStore} from "../store/runsStore";
 import {RunStatus, RunSummary} from "../api/types";
 import {Check, Copy, List, RotateCcw, Scale, Search, Sliders, X,} from "lucide-react";
 import {AboutModal} from "../shell/AboutModal";
 import {APP_CONFIG} from "@/config/app";
+import {Button, IconButton} from "@/ui/Button";
+import {Input} from "@/ui/Field";
 import {resolvePhaseKey} from "./phaseConfig/phaseConfigResolver";
 import {PipelineDagViewer} from "./PipelineDagViewer";
+
+const STATUS_FILTERS = [
+  {value: "all", label: "All", color: "aria-pressed:text-app-heading"},
+  {value: "completed", label: "Done", color: "aria-pressed:text-emerald-600 dark:aria-pressed:text-emerald-400"},
+  {value: "running", label: "Live", color: "aria-pressed:text-blue-600 dark:aria-pressed:text-blue-400"},
+  {value: "failed", label: "Fail", color: "aria-pressed:text-rose-600 dark:aria-pressed:text-rose-400"},
+] as const;
 
 const formatDuration = (seconds?: number | null): string => {
   if (seconds === null || seconds === undefined) return "";
@@ -88,8 +97,9 @@ export const RunList: React.FC = () => {
 
   const [isAboutOpen, setIsAboutOpen] = useState(false);
   const [navMode, setNavMode] = useState<"stages" | "catalog">("stages");
+  const filterInputRef = useRef<HTMLInputElement>(null);
   const [searchFilter, setSearchFilter] = useState("");
-  const [statusFilter, setStatusFilter] = useState<"all" | "completed" | "failed" | "running">("all");
+  const [statusFilter, setStatusFilter] = useState<(typeof STATUS_FILTERS)[number]["value"]>("all");
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   // Derive active phases from current run detail or standard 8-stage sequence
@@ -140,6 +150,7 @@ export const RunList: React.FC = () => {
     : "active run";
   const activeShortHash = selectedRunDetail?.run_id ? selectedRunDetail.run_id.slice(0, 8) : "";
   const activeDur = formatDuration(selectedRunDetail?.duration_seconds);
+  const viewToggleLabel = navMode === "stages" ? "Browse Run Catalog" : "Inspect Active Stages";
 
   // Trigger global Command Omnibar in Run Switcher mode (Cmd + P)
   /** Open the shared palette and return focus to the rail's run switcher on close. */
@@ -208,10 +219,10 @@ export const RunList: React.FC = () => {
       {/* ─────────────────────────────────────────────────────────────────── */}
       {selectedRunDetail && (
         <div className="px-3 py-1.5 border-b border-app-border bg-app-subtle/50 hover:bg-app-subtle transition-colors flex items-center gap-1.5 shrink-0 text-fine">
-          <button
-            type="button"
+          <Button
+            variant="ghost"
             onClick={handleOpenRunSwitcher}
-            className="app-control group flex flex-1 min-w-0 items-center justify-between gap-2 text-left cursor-pointer"
+            className="group min-w-0 flex-1 justify-between gap-2 border-0 p-0 text-left text-fine font-normal"
             title="Switch active run (⌘P)"
             aria-haspopup="dialog"
           >
@@ -238,25 +249,27 @@ export const RunList: React.FC = () => {
                 ⌘P
               </kbd>
             </span>
-          </button>
+          </Button>
 
           <div className="flex items-center gap-1.5 shrink-0 text-app-muted">
-            <button
-              type="button"
+            <IconButton
+              size="compact"
+              aria-label={viewToggleLabel}
+              title={viewToggleLabel}
               onClick={() => setNavMode((prev) => (prev === "stages" ? "catalog" : "stages"))}
-              className="p-1 rounded hover:bg-app-subtle text-app-muted hover:text-app-heading transition-colors cursor-pointer"
-              title={navMode === "stages" ? "Browse Run Catalog" : "Inspect Active Stages"}
+              className="text-app-muted hover:text-app-heading"
             >
               {navMode === "stages" ? <List className="w-3 h-3" /> : <Sliders className="w-3 h-3" />}
-            </button>
-            <button
-              type="button"
-              onClick={() => fetchRuns()}
-              className="p-1 rounded hover:bg-app-subtle text-app-muted hover:text-app-heading transition-colors cursor-pointer inline-flex items-center justify-center"
+            </IconButton>
+            <IconButton
+              size="compact"
+              aria-label="Refresh run manifests"
               title="Refresh run manifests"
+              onClick={() => fetchRuns()}
+              className="text-app-muted hover:text-app-heading"
             >
               <RotateCcw className="w-3 h-3" />
-            </button>
+            </IconButton>
           </div>
         </div>
       )}
@@ -285,70 +298,46 @@ export const RunList: React.FC = () => {
             {/* Borderless Search Input */}
             <div className="relative flex items-center">
               <Search className="w-3.5 h-3.5 absolute left-2 text-app-muted pointer-events-none" />
-              <input
+              <Input
+                ref={filterInputRef}
                 type="text"
+                aria-label="Filter runs by document or hash"
                 value={searchFilter}
                 onChange={(e) => setSearchFilter(e.target.value)}
                 placeholder="Filter doc or hash..."
-                className="w-full h-6 pl-7 pr-6 rounded bg-app-subtle text-app-heading placeholder-app-muted border border-app-border text-small focus:outline-none focus:border-blue-500"
+                className="h-6 w-full rounded-control border border-app-control-border bg-app-subtle pl-7 pr-6 text-small text-app-heading placeholder:text-app-muted"
               />
               {searchFilter && (
-                <button
-                  type="button"
-                  onClick={() => setSearchFilter("")}
-                  className="absolute right-1.5 text-app-muted hover:text-app-heading p-0.5 cursor-pointer"
+                <IconButton
+                  size="compact"
+                  aria-label="Clear run filter"
+                  onClick={() => {
+                    setSearchFilter("");
+                    filterInputRef.current?.focus();
+                  }}
+                  className="absolute right-0.5 text-app-muted hover:text-app-heading"
                 >
                   <X className="w-3 h-3" />
-                </button>
+                </IconButton>
               )}
             </div>
 
-            {/* Status Toggle Pill Track */}
-            <div className="p-0.5 inline-flex items-center bg-app-subtle rounded border border-app-border gap-0.5 text-fine w-full">
-              <button
-                type="button"
-                onClick={() => setStatusFilter("all")}
-                className={`flex-1 py-0.5 rounded transition-all cursor-pointer text-center font-medium ${
-                  statusFilter === "all"
-                    ? "bg-app-bg text-app-heading font-semibold shadow-2xs"
-                    : "text-app-muted hover:text-app-heading"
-                }`}
-              >
-                All
-              </button>
-              <button
-                type="button"
-                onClick={() => setStatusFilter("completed")}
-                className={`flex-1 py-0.5 rounded transition-all cursor-pointer text-center font-medium ${
-                  statusFilter === "completed"
-                    ? "bg-app-bg text-emerald-600 dark:text-emerald-400 font-semibold shadow-2xs"
-                    : "text-app-muted hover:text-app-heading"
-                }`}
-              >
-                Done
-              </button>
-              <button
-                type="button"
-                onClick={() => setStatusFilter("running")}
-                className={`flex-1 py-0.5 rounded transition-all cursor-pointer text-center font-medium ${
-                  statusFilter === "running"
-                    ? "bg-app-bg text-blue-600 dark:text-blue-400 font-semibold shadow-2xs"
-                    : "text-app-muted hover:text-app-heading"
-                }`}
-              >
-                Live
-              </button>
-              <button
-                type="button"
-                onClick={() => setStatusFilter("failed")}
-                className={`flex-1 py-0.5 rounded transition-all cursor-pointer text-center font-medium ${
-                  statusFilter === "failed"
-                    ? "bg-app-bg text-rose-600 dark:text-rose-400 font-semibold shadow-2xs"
-                    : "text-app-muted hover:text-app-heading"
-                }`}
-              >
-                Fail
-              </button>
+            <div
+              role="group"
+              aria-label="Filter by run status"
+              className="flex w-full items-center gap-0.5 rounded-control border border-app-border bg-app-subtle p-0.5"
+            >
+              {STATUS_FILTERS.map(({value, label, color}) => (
+                <Button
+                  key={value}
+                  variant="ghost"
+                  aria-pressed={statusFilter === value}
+                  onClick={() => setStatusFilter(value)}
+                  className={`min-w-0 flex-1 rounded-cell px-0.5 py-0.5 text-fine text-app-muted hover:text-app-heading aria-pressed:font-semibold ${color}`}
+                >
+                  {label}
+                </Button>
+              ))}
             </div>
           </div>
 

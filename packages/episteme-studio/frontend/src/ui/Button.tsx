@@ -24,12 +24,22 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
   );
 });
 
-type IconButtonProps = ButtonProps & {"aria-label": string};
+type IconButtonProps = ButtonProps & {
+  "aria-label": string;
+  size?: "default" | "compact";
+};
 
 /** Render a compact action with an accessible name for its icon. */
 export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(function IconButton(
-  {variant = "ghost", className, ...props},
+  {variant = "ghost", size = "default", className, ...props},
   ref,
 ) {
-  return <Button {...props} ref={ref} variant={variant} className={clsx("size-7 p-0", className)} />;
+  return (
+    <Button
+      {...props}
+      ref={ref}
+      variant={variant}
+      className={clsx("shrink-0 p-0", size === "compact" ? "size-5" : "size-7", className)}
+    />
+  );
 });
