@@ -25,6 +25,7 @@ export const FA2_SETTINGS = {
 export type LayoutType =
   | "d3-force"
   | "fa2"
+  | "dialectical"
   | "poset"
   | "spectral"
   | "concentric"
@@ -331,10 +332,67 @@ export function assignDagreLayout(
 }
 
 /**
+ * Argumentation-aware Dialectical DAG layout for L3 TheoryNets:
+ * Uses generous rank/node spacing for readable multi-line claims and
+ * prioritizes L3 dialectical edges (support/attack) when ranking premise → conclusion chains.
+ */
+export function assignDialecticalLayout(
+  graph: MultiGraph,
+  scale = WORLD_SCALE,
+): void {
+  if (graph.order === 0) return;
+  const g = new dagre.graphlib.Graph({ multigraph: true, compound: false });
+  g.setGraph({
+    rankdir: "TB",
+    nodesep: 52,
+    ranksep: 92,
+    edgesep: 24,
+  });
+  g.setDefaultEdgeLabel(() => ({}));
+
+  // Group nodes deterministically by paradigm/cluster/layer so related claims sit together
+  const sortedNodes = graph.nodes().sort((a, b) => {
+    const la = Number(graph.getNodeAttribute(a, "layer") ?? 2);
+    const lb = Number(graph.getNodeAttribute(b, "layer") ?? 2);
+    if (la !== lb) return lb - la;
+    const pa = String(graph.getNodeAttribute(a, "paradigm") ?? "");
+    const pb = String(graph.getNodeAttribute(b, "paradigm") ?? "");
+    if (pa !== pb) return pa.localeCompare(pb);
+    return a.localeCompare(b);
+  });
+
+  for (const node of sortedNodes) {
+    const attrs = graph.getNodeAttributes(node);
+    const sz = Number(attrs.size ?? 8) * 3.2;
+    g.setNode(node, { width: Math.max(40, sz), height: Math.max(28, sz) });
+  }
+
+  graph.forEachEdge((edgeKey, attrs, source, target) => {
+    const isL3 = Number(graph.getNodeAttribute(source, "layer") ?? 2) === 3 || Number(graph.getNodeAttribute(target, "layer") ?? 2) === 3;
+    g.setEdge(source, target, { weight: isL3 ? 2 : 1, minlen: attrs.isContested ? 2 : 1 }, edgeKey);
+  });
+
+  dagre.layout(g);
+
+  graph.forEachNode((node) => {
+    const pos = g.node(node);
+    if (pos) {
+      graph.setNodeAttribute(node, "x", pos.x);
+      graph.setNodeAttribute(node, "y", -pos.y);
+    }
+  });
+
+  rescaleWorld(graph, scale);
+}
+
+/**
  * Apply any deterministic non-worker layout synchronously.
  */
 export function applyStaticLayout(graph: MultiGraph, layoutType: LayoutType): void {
   switch (layoutType) {
+    case "dialectical":
+      assignDialecticalLayout(graph, WORLD_SCALE);
+      break;
     case "poset":
       assignPosetLayout(graph, WORLD_SCALE);
       break;

@@ -28,18 +28,18 @@ export function computeEdgeStyle(edge: StudioEdge, ctx: EdgeStyleContext): Compu
   // 1. Dynamic polarity resolution: Schema/alias mapping takes priority, falls back to edge payload
   const polarity = getPolarity(edge.type) ?? edge.polarity ?? (edge.props as any)?.polarity ?? null;
 
-  let stroke = isDark ? "#94a3b8" : "#64748b"; // neutral (0)
+  let stroke = isDark ? "#94a3b8" : "#475569"; // neutral (0)
   let lineDash: [number, number] | undefined = undefined;
 
   if (polarity === 1) {
-    stroke = "#10b981"; // support (+1) emerald
+    stroke = isDark ? "#10b981" : "#047857"; // support (+1) emerald (high-contrast in Paper-Light)
   } else if (polarity === -1) {
-    stroke = "#ef4444"; // attack (-1) red
+    stroke = isDark ? "#ef4444" : "#dc2626"; // attack (-1) red (high-contrast in Paper-Light)
   } else if (polarity === 0) {
-    stroke = isDark ? "#94a3b8" : "#64748b"; // neutral (0) solid
+    stroke = isDark ? "#94a3b8" : "#475569"; // neutral (0) solid
   } else {
     // null or undefined: open-vocabulary unmapped predicate (D-15)
-    stroke = isDark ? "#64748b" : "#94a3b8";
+    stroke = "#64748b";
     lineDash = [4, 4];
   }
 
@@ -74,8 +74,9 @@ export function computeEdgeStyle(edge: StudioEdge, ctx: EdgeStyleContext): Compu
     }
   }
 
-  // Apply customizable edge thickness multiplier
-  lineWidth = Math.max(0.5, Math.round(lineWidth * graphSettings.edgeThicknessMultiplier * 2) / 2);
+  // Apply customizable edge thickness multiplier; boost minimum stroke in Paper-Light
+  const minWidth = isDark ? 0.5 : 1.75;
+  lineWidth = Math.max(minWidth, Math.round(lineWidth * graphSettings.edgeThicknessMultiplier * 2) / 2);
 
   // 3. Metric Overlay edge styling (Check across all active instances)
   const activeInstances = (ctx.metricInstances || []).filter(
@@ -169,17 +170,19 @@ export function computeEdgeStyle(edge: StudioEdge, ctx: EdgeStyleContext): Compu
     haloLineWidth = 3.5;
   }
 
-  // Dual-Attribute Label Text [Acc • I]
-  let labelText = "";
-  if (graphSettings.showEdgeLabels) {
-    labelText = edge.type;
-    const hasAcc = edge.empirical_accuracy !== null && edge.empirical_accuracy !== undefined;
-    const hasInf = edge.inferential_force !== null && edge.inferential_force !== undefined;
-    if (hasAcc && hasInf) {
-      labelText += ` [${edge.empirical_accuracy!.toFixed(2)} • ${edge.inferential_force!.toFixed(2)}]`;
-    } else if (hasAcc) {
-      labelText += ` [Acc: ${edge.empirical_accuracy!.toFixed(2)}]`;
-    }
+  // Dual-Attribute Label Text [Acc • I] (always computed for 1-hop focus; hidden at rest via edgeReducer)
+  let labelText = edge.type;
+  const polarityTag = polarity === 1 ? " (+1)" : polarity === -1 ? " (-1)" : "";
+  labelText += polarityTag;
+  const hasAcc = edge.empirical_accuracy !== null && edge.empirical_accuracy !== undefined;
+  const hasInf = edge.inferential_force !== null && edge.inferential_force !== undefined;
+  if (hasAcc && hasInf) {
+    labelText += ` [${edge.empirical_accuracy!.toFixed(2)} • ${edge.inferential_force!.toFixed(2)}]`;
+  } else if (hasAcc) {
+    labelText += ` [Acc: ${edge.empirical_accuracy!.toFixed(2)}]`;
+  }
+  if (!graphSettings.showEdgeLabels) {
+    // Keep labelText populated for 1-hop focus; edgeReducer gates rest visibility
   }
 
   return {

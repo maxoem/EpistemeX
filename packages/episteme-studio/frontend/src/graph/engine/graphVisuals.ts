@@ -220,7 +220,7 @@ export function refreshPalette(forceIsDark?: boolean): GraphPalette {
     textMuted: readCssVar("--e-muted", isDark ? "#a8a8a8" : "#5f5f5f"),
     edge: prep(isDark ? "rgba(163, 163, 163, 0.24)" : "rgba(23, 23, 23, 0.36)"),
     edgeInferred: prep(isDark ? "rgba(163, 163, 163, 0.14)" : "rgba(23, 23, 23, 0.18)"),
-    edgeDim: prep(isDark ? "#1c1c1c" : "#e4e4e4"),
+    edgeDim: prep(isDark ? "rgba(255, 255, 255, 0.08)" : "rgba(23, 23, 23, 0.10)"),
     edgeFocus: prep(isDark ? "rgba(255, 255, 255, 0.62)" : "rgba(23, 23, 23, 0.72)"),
     edgeDerived: prep(isDark ? "rgba(231, 197, 124, 0.45)" : "rgba(176, 120, 20, 0.6)"),
     edgeDerivedDim: prep(isDark ? "rgba(231, 197, 124, 0.14)" : "rgba(176, 120, 20, 0.22)"),
@@ -249,11 +249,51 @@ export interface EpistemeNodeDisplayData extends NodeDisplayData {
   labelLift?: boolean;
   labelInvert?: boolean;
   labelBold?: boolean;
+  fullLabel?: string;
+  layer?: number;
+}
+
+const SEMANTIC_ZOOM_THRESHOLD = 0.55;
+const MAX_CLAIM_PILL_WIDTH = 220;
+const MAX_CLAIM_LINES = 3;
+
+function wrapCanvasText(
+  context: CanvasRenderingContext2D,
+  text: string,
+  maxWidth: number,
+  maxLines: number,
+): string[] {
+  const words = text.trim().split(/\s+/);
+  if (words.length === 0) return [""];
+  const lines: string[] = [];
+  let current = words[0];
+
+  for (let i = 1; i < words.length; i++) {
+    const candidate = `${current} ${words[i]}`;
+    if (context.measureText(candidate).width <= maxWidth) {
+      current = candidate;
+    } else {
+      lines.push(current);
+      if (lines.length === maxLines) {
+        // Truncate last line with ellipsis if more words remain
+        let last = lines[maxLines - 1];
+        while (last.length > 3 && context.measureText(`${last}…`).width > maxWidth) {
+          last = last.slice(0, -1);
+        }
+        lines[maxLines - 1] = `${last}…`;
+        return lines;
+      }
+      current = words[i];
+    }
+  }
+  lines.push(current);
+  return lines.slice(0, maxLines);
 }
 
 /**
- * Quiet 11px rounded-4px label pill renderer with viewport-edge flipping and
- * double-draw protection (`hideBaseLabel`).
+ * Quiet 11px rounded-4px label pill renderer with viewport-edge flipping,
+ * semantic zoom (expanding L3 propositional claims into 2-3 wrapped lines
+ * when zoomed in), and double-draw protection (`hideBaseLabel`).
  */
 export function drawNodeLabel(
   context: CanvasRenderingContext2D,
@@ -261,6 +301,7 @@ export function drawNodeLabel(
   settings: Settings,
   palette: GraphPalette = refreshPalette(),
   deferToHoverLayer = true,
+  cameraRatio?: number,
 ): void {
   if (!data.label || data.x === undefined || data.y === undefined) return;
   if (deferToHoverLayer && data.hideBaseLabel) return;
@@ -273,11 +314,23 @@ export function drawNodeLabel(
   context.save();
   context.font = `${weight} ${fontSize}px ${fontFamily}`;
 
+  const useSemanticExpand =
+    data.layer === 3 &&
+    cameraRatio !== undefined &&
+    cameraRatio < SEMANTIC_ZOOM_THRESHOLD &&
+    Boolean(data.fullLabel) &&
+    (data.fullLabel?.length ?? 0) > data.label.length;
+
+  const lines = useSemanticExpand
+    ? wrapCanvasText(context, data.fullLabel!, MAX_CLAIM_PILL_WIDTH, MAX_CLAIM_LINES)
+    : [data.label];
+
   const padX = 8;
-  const padY = 3;
-  const h = fontSize + padY * 2;
-  const textWidth = context.measureText(data.label).width;
-  const w = textWidth + padX * 2;
+  const padY = 4;
+  const lineHeight = fontSize + 3;
+  const h = lines.length === 1 ? fontSize + 6 : lines.length * lineHeight + padY * 2 - 2;
+  const maxLineW = lines.reduce((m, l) => Math.max(m, context.measureText(l).width), 0);
+  const w = maxLineW + padX * 2;
 
   const dx = Math.max(size * 0.7, 12);
   const dy = Math.max(size * 0.9, 10) + fontSize / 2 + 3;
@@ -326,7 +379,14 @@ export function drawNodeLabel(
   }
 
   context.textBaseline = "middle";
-  context.fillText(data.label, rx + padX, ry + h / 2 + 0.5);
+  if (lines.length === 1) {
+    context.fillText(lines[0], rx + padX, ry + h / 2 + 0.5);
+  } else {
+    for (let i = 0; i < lines.length; i++) {
+      const ly = ry + padY + lineHeight * (i + 0.5);
+      context.fillText(lines[i], rx + padX, ly);
+    }
+  }
   context.restore();
 }
 
@@ -339,6 +399,7 @@ export function drawHoverCard(
   data: Partial<EpistemeNodeDisplayData>,
   settings: Settings,
   palette: GraphPalette = refreshPalette(),
+  cameraRatio?: number,
 ): void {
   drawNodeLabel(
     context,
@@ -346,6 +407,7 @@ export function drawHoverCard(
     settings,
     palette,
     false,
+    cameraRatio,
   );
 }
 

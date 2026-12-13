@@ -9,8 +9,8 @@
 import type MultiGraph from "graphology";
 import type Sigma from "sigma";
 import type { Settings } from "sigma/settings";
-import { EdgeRectangleProgram } from "sigma/rendering";
-import EdgeCurveProgram from "@sigma/edge-curve";
+import { createEdgeCompoundProgram, EdgeArrowHeadProgram, EdgeArrowProgram } from "sigma/rendering";
+import { EdgeCurvedArrowProgram } from "@sigma/edge-curve";
 import {
   CANVAS_LABEL_FONT,
   CANVAS_LABEL_SIZE,
@@ -53,16 +53,19 @@ export const NODE_PROGRAMS = {
   [NODE_TYPE_SQUARE]: SquareShellProgram,
 } as const;
 
+const DashedEdgeArrowProgram = createEdgeCompoundProgram([DashedEdgeProgram, EdgeArrowHeadProgram]);
+const DashedEdgeCurvedArrowProgram = createEdgeCompoundProgram([DashedEdgeCurveProgram, EdgeArrowHeadProgram]);
+
 export const EDGE_PROGRAM_CLASSES = {
-  line: EdgeRectangleProgram,
-  curved: EdgeCurveProgram,
-  dashed: DashedEdgeProgram,
-  dashedCurved: DashedEdgeCurveProgram,
+  line: EdgeArrowProgram,
+  curved: EdgeCurvedArrowProgram,
+  dashed: DashedEdgeArrowProgram,
+  dashedCurved: DashedEdgeCurvedArrowProgram,
   // Top-layer duplicate registrations prevent cross-program z-fighting
-  lineTop: EdgeRectangleProgram,
-  curvedTop: EdgeCurveProgram,
-  dashedTop: DashedEdgeProgram,
-  dashedCurvedTop: DashedEdgeCurveProgram,
+  lineTop: EdgeArrowProgram,
+  curvedTop: EdgeCurvedArrowProgram,
+  dashedTop: DashedEdgeArrowProgram,
+  dashedCurvedTop: DashedEdgeCurvedArrowProgram,
 } as const;
 
 export interface BuildSigmaOptionsParams {
@@ -84,7 +87,7 @@ export function buildSigmaOptions(opts: BuildSigmaOptionsParams): Partial<Settin
     edgeProgramClasses: EDGE_PROGRAM_CLASSES as never,
     defaultEdgeType: opts.defaultEdgeType ?? "line",
     enableEdgeEvents: true,
-    renderEdgeLabels: opts.renderEdgeLabels ?? false,
+    renderEdgeLabels: opts.renderEdgeLabels ?? true,
     minEdgeThickness: opts.minEdgeThickness ?? 1,
     labelFont: CANVAS_LABEL_FONT,
     labelSize: CANVAS_LABEL_SIZE,

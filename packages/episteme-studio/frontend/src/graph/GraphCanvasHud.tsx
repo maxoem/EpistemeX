@@ -1,30 +1,46 @@
-import React, {useEffect, useRef, useState} from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
-    Activity,
-    ChevronDown,
-    Eye,
-    EyeOff,
-    Layers,
-    Loader2,
-    Maximize2,
-    RefreshCw,
-    RotateCcw,
-    Sliders,
-    X,
-    ZoomIn,
-    ZoomOut,
+  Activity,
+  AlertCircle,
+  Info,
+  Loader2,
+  Maximize2,
+  RefreshCw,
+  RotateCcw,
+  Search,
+  Sliders,
+  X,
+  ZoomIn,
+  ZoomOut,
 } from "lucide-react";
-import {Overlay} from "../api/types";
-import {useViewOverlayStore} from "../store/viewOverlayStore";
-import type {LayoutType} from "./engine/layouts";
-import type {DungWorldview} from "./hooks/useSigmaInstance";
+import { Overlay } from "../api/types";
+import { useViewOverlayStore } from "../store/viewOverlayStore";
+import { Button, IconButton } from "../ui/Button";
+import { Input } from "../ui/Field";
+import type { LayoutType } from "./engine/layouts";
+import type { DungWorldview } from "./hooks/useSigmaInstance";
 
-export type {LayoutType};
+export type { LayoutType };
+
+const LAYOUT_OPTIONS: Array<{ value: LayoutType; label: string; hint: string }> = [
+  { value: "fa2", label: "ForceAtlas2 (WebGL)", hint: "Exploratory L2 entity webs" },
+  { value: "dialectical", label: "Dialectical DAG", hint: "L3 premise → conclusion chains" },
+  { value: "poset", label: "Poset (L1 → L2 → L3)", hint: "Stratified epistemic layers" },
+  { value: "dagre", label: "Dagre (Hierarchical)", hint: "Directed acyclic hierarchy" },
+  { value: "spectral", label: "Spectral", hint: "Eigenvector clustering" },
+  { value: "concentric", label: "Concentric", hint: "Layer-ring centrality" },
+  { value: "radial", label: "Radial", hint: "Hub-outward radial tree" },
+  { value: "circular", label: "Circular", hint: "Uniform ring" },
+  { value: "grid", label: "Grid", hint: "Compact matrix" },
+];
 
 export interface GraphCanvasHudProps {
   // Layout
   layoutType: LayoutType;
   onLayoutChange: (layout: LayoutType) => void;
+  // Search
+  searchTerm?: string;
+  onSearchChange?: (term: string) => void;
   // Viewport
   onZoomIn: () => void;
   onZoomOut: () => void;
@@ -64,11 +80,20 @@ export interface GraphCanvasHudProps {
   worldview?: DungWorldview;
   onWorldviewChange?: (wv: DungWorldview) => void;
   worldviewCounts?: Partial<Record<DungWorldview, number>>;
+  // Legend & Telemetry Popover
+  nodeCount?: number;
+  edgeCount?: number;
+  unmappedCount?: number;
+  showUnmapped?: boolean;
+  onToggleUnmapped?: () => void;
+  dataSource?: "artifacts" | "neo4j";
 }
 
 export const GraphCanvasHud: React.FC<GraphCanvasHudProps> = ({
   layoutType,
   onLayoutChange,
+  searchTerm = "",
+  onSearchChange,
   onZoomIn,
   onZoomOut,
   onFitView,
@@ -83,15 +108,8 @@ export const GraphCanvasHud: React.FC<GraphCanvasHudProps> = ({
   onToggleL1,
   onToggleL2,
   onToggleL3,
-  onResetLayers,
-  onShowAllLayers,
-  runId,
-  graphVersion,
   activeOverlay,
   onOverlayChange,
-  onNavigateToCypher,
-  nodeTypesInGraph = [],
-  edgeTypesInGraph = [],
   isViewOverlayDrawerOpen,
   onToggleViewOverlayDrawer,
   isMetricsDrawerOpen,
@@ -102,8 +120,13 @@ export const GraphCanvasHud: React.FC<GraphCanvasHudProps> = ({
   worldview = "raw",
   onWorldviewChange,
   worldviewCounts,
+  nodeCount = 0,
+  edgeCount = 0,
+  unmappedCount = 0,
+  showUnmapped = false,
+  onToggleUnmapped,
+  dataSource = "artifacts",
 }) => {
-
   const {
     activeMask,
     activeOverlay: storeOverlay,
@@ -112,327 +135,384 @@ export const GraphCanvasHud: React.FC<GraphCanvasHudProps> = ({
     clearOverlay,
   } = useViewOverlayStore();
 
-  const [isLayersOpen, setIsLayersOpen] = useState(false);
-  const layersRef = useRef<HTMLDivElement>(null);
+  const [isLayoutOpen, setIsLayoutOpen] = useState(false);
+  const [isLegendOpen, setIsLegendOpen] = useState(false);
+  const layoutRef = useRef<HTMLDivElement>(null);
+  const legendRef = useRef<HTMLDivElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
-      if (layersRef.current && !layersRef.current.contains(e.target as Node)) {
-        setIsLayersOpen(false);
+      const target = e.target as Node;
+      if (layoutRef.current && !layoutRef.current.contains(target)) {
+        setIsLayoutOpen(false);
+      }
+      if (legendRef.current && !legendRef.current.contains(target)) {
+        setIsLegendOpen(false);
       }
     };
-    if (isLayersOpen) {
+    if (isLayoutOpen || isLegendOpen) {
       document.addEventListener("mousedown", handleClickOutside);
     }
     return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, [isLayersOpen]);
+  }, [isLayoutOpen, isLegendOpen]);
 
-  const activeLayerCount = [showL1, showL2, showL3].filter(Boolean).length;
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        // Focus graph quick filter when inside graph view
+        if (searchInputRef.current) {
+          e.preventDefault();
+          searchInputRef.current.focus();
+        }
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, []);
+
+  const hasActiveOverlay = Boolean(activeOverlay || storeOverlay);
+  const hasActiveLens = Boolean(activeMask.lensId && activeMask.lensId !== "all");
+  const hasActiveMetric = Boolean(activeMetricResult || activeMetricInstancesCount > 0);
 
   return (
-    <aside
-      aria-label="Graph Viewport and Controls HUD"
-      className="absolute top-3 left-3 z-20 flex items-center bg-app-surface/90 backdrop-blur-md border border-app-border rounded-lg p-1 shadow-md text-xs select-none space-x-1.5 max-w-[calc(100%-24px)] flex-wrap gap-y-1"
-    >
-      {/* Layout Selector */}
-      <div className="flex items-center gap-1 pl-1.5 pr-1 py-0.5 text-app-muted">
-        <Sliders className="w-3.5 h-3.5 shrink-0 text-app-muted" />
-        <select
-          value={layoutType}
-          onChange={(e) => onLayoutChange(e.target.value as LayoutType)}
-          className="bg-transparent border-none text-xs text-app-heading focus:outline-none cursor-pointer pr-1"
-          title="Select Graph Layout Algorithm"
-          aria-label="Select Graph Layout Algorithm"
-        >
-          <option value="fa2" className="bg-app-surface text-app-heading">ForceAtlas2 (WebGL)</option>
-          <option value="poset" className="bg-app-surface text-app-heading">Poset (L1→L2→L3)</option>
-          <option value="spectral" className="bg-app-surface text-app-heading">Spectral</option>
-          <option value="concentric" className="bg-app-surface text-app-heading">Concentric</option>
-          <option value="radial" className="bg-app-surface text-app-heading">Radial</option>
-          <option value="circular" className="bg-app-surface text-app-heading">Circular</option>
-          <option value="grid" className="bg-app-surface text-app-heading">Grid</option>
-          <option value="dagre" className="bg-app-surface text-app-heading">Dagre (Hierarchical)</option>
-        </select>
-      </div>
-
-      <div className="h-3.5 w-px bg-app-border shrink-0" />
-
-      {/* Viewport Zoom / Pan & Refresh Controls */}
-      <div className="flex items-center space-x-0.5 shrink-0">
-        <button
-          onClick={onZoomIn}
-          className="p-1 text-app-muted hover:text-app-heading hover:bg-app-subtle rounded transition-colors cursor-pointer"
-          title="Zoom In"
-          aria-label="Zoom In"
-        >
-          <ZoomIn className="w-3.5 h-3.5" />
-        </button>
-        <button
-          onClick={onZoomOut}
-          className="p-1 text-app-muted hover:text-app-heading hover:bg-app-subtle rounded transition-colors cursor-pointer"
-          title="Zoom Out"
-          aria-label="Zoom Out"
-        >
-          <ZoomOut className="w-3.5 h-3.5" />
-        </button>
-        <button
-          onClick={onFitView}
-          className="p-1 text-app-muted hover:text-app-heading hover:bg-app-subtle rounded transition-colors cursor-pointer"
-          title="Fit Graph to Screen"
-          aria-label="Fit Graph to Screen"
-        >
-          <Maximize2 className="w-3.5 h-3.5" />
-        </button>
-        <button
-          onClick={onFitCenter}
-          className="p-1 text-app-muted hover:text-app-heading hover:bg-app-subtle rounded transition-colors cursor-pointer"
-          title="Recenter View"
-          aria-label="Recenter View"
-        >
-          <RotateCcw className="w-3.5 h-3.5" />
-        </button>
-        {onRefresh && (
-          <button
-            onClick={onRefresh}
-            disabled={isLoading || isExpanding}
-            className="p-1 text-app-muted hover:text-app-heading hover:bg-app-subtle rounded transition-colors cursor-pointer"
-            title="Refresh Graph"
-            aria-label="Refresh Graph"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? "animate-spin text-cyan-400" : ""}`} />
-          </button>
-        )}
-        {isExpanding && (
-          <span className="flex items-center gap-1 pl-1 text-[10px] text-app-muted font-mono">
-            <Loader2 className="w-3 h-3 animate-spin text-app-muted" />
-            <span>Expanding...</span>
-          </span>
-        )}
-      </div>
-
-      <div className="h-3.5 w-px bg-app-border shrink-0" />
-
-      {/* Layer Visibility Dropdown */}
-      <div className="relative shrink-0" ref={layersRef}>
-        <button
-          onClick={() => setIsLayersOpen(!isLayersOpen)}
-          className={`flex items-center gap-1.5 px-2 py-1 rounded text-xs transition-colors cursor-pointer ${
-            isLayersOpen
-              ? "bg-app-subtle text-app-heading font-medium"
-              : "text-app-muted hover:text-app-heading hover:bg-app-subtle"
-          }`}
-          title="Filter Graph Ontological Layers"
-        >
-          <Layers className="w-3.5 h-3.5 text-app-muted shrink-0" />
-          <span>Layers ({activeLayerCount}/3)</span>
-          <ChevronDown className={`w-3 h-3 opacity-60 transition-transform ${isLayersOpen ? "rotate-180" : ""}`} />
-        </button>
-
-        {isLayersOpen && (
-          <div className="absolute top-full mt-1.5 left-0 w-56 p-2 bg-app-surface border border-app-border rounded-lg shadow-2xl z-50 text-xs select-none space-y-1">
-            <div className="font-semibold text-app-heading text-[10px] uppercase tracking-wider px-1.5 py-0.5 border-b border-app-border-subtle mb-1 flex items-center justify-between">
-              <span>Ontological Layers</span>
-              <span className="text-app-muted font-mono">{activeLayerCount} active</span>
-            </div>
-
-            {/* L1 Chunks */}
-            <button
-              onClick={onToggleL1}
-              className={`w-full flex items-center justify-between px-2 py-1 rounded transition-colors cursor-pointer text-left ${
-                showL1 ? "bg-app-subtle text-app-heading" : "text-app-muted hover:bg-app-subtle"
-              }`}
-            >
-              <div className="flex items-center gap-2 truncate">
-                <span className="w-2.5 h-2.5 rounded-full bg-blue-500 shrink-0" />
-                <span className="truncate">L1 Chunks & Evidence</span>
-              </div>
-              <div className="flex items-center gap-1.5 font-mono text-[10px] shrink-0 text-app-muted">
-                <span>({layerCounts?.[1] || 0})</span>
-                {showL1 ? <Eye className="w-3.5 h-3.5 text-app-heading" /> : <EyeOff className="w-3.5 h-3.5 opacity-40" />}
-              </div>
-            </button>
-
-            {/* L2 Entities */}
-            <button
-              onClick={onToggleL2}
-              className={`w-full flex items-center justify-between px-2 py-1 rounded transition-colors cursor-pointer text-left ${
-                showL2 ? "bg-app-subtle text-app-heading" : "text-app-muted hover:bg-app-subtle"
-              }`}
-            >
-              <div className="flex items-center gap-2 truncate">
-                <span className="w-2.5 h-2.5 rounded-full bg-purple-500 shrink-0" />
-                <span className="truncate">L2 Entities & Relations</span>
-              </div>
-              <div className="flex items-center gap-1.5 font-mono text-[10px] shrink-0 text-app-muted">
-                <span>({layerCounts?.[2] || 0})</span>
-                {showL2 ? <Eye className="w-3.5 h-3.5 text-app-heading" /> : <EyeOff className="w-3.5 h-3.5 opacity-40" />}
-              </div>
-            </button>
-
-            {/* L3 TheoryNet */}
-            <button
-              onClick={onToggleL3}
-              className={`w-full flex items-center justify-between px-2 py-1 rounded transition-colors cursor-pointer text-left ${
-                showL3 ? "bg-app-subtle text-app-heading" : "text-app-muted hover:bg-app-subtle"
-              }`}
-            >
-              <div className="flex items-center gap-2 truncate">
-                <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0" />
-                <span className="truncate">L3 TheoryNet Atoms</span>
-              </div>
-              <div className="flex items-center gap-1.5 font-mono text-[10px] shrink-0 text-app-muted">
-                <span>({layerCounts?.[3] || 0})</span>
-                {showL3 ? <Eye className="w-3.5 h-3.5 text-app-heading" /> : <EyeOff className="w-3.5 h-3.5 opacity-40" />}
-              </div>
-            </button>
-
-            {/* Quick Actions Footer */}
-            <div className="pt-1.5 mt-1 border-t border-app-border-subtle flex items-center justify-between px-1 text-[10px]">
-              <button
-                onClick={() => {
-                  if (onResetLayers) onResetLayers();
-                }}
-                className="text-app-muted hover:text-app-heading cursor-pointer"
+    <>
+      {/* 1. Top-Left Floating Bar: Search + Layer Chips + Dung Worldview */}
+      <aside
+        aria-label="Graph Filter and Worldview Controls"
+        className="absolute top-3 left-3 z-20 flex items-center gap-1.5 bg-app-surface/95 backdrop-blur-md border border-app-border rounded p-1 shadow-md text-small select-none max-w-[calc(100%-260px)] flex-wrap"
+      >
+        {/* Quick Node Filter */}
+        {onSearchChange && (
+          <div className="relative flex items-center">
+            <Search className="w-3.5 h-3.5 text-app-muted absolute left-2 pointer-events-none" />
+            <Input
+              ref={searchInputRef}
+              type="text"
+              value={searchTerm}
+              onChange={(e) => onSearchChange(e.target.value)}
+              placeholder="Filter nodes…"
+              aria-label="Filter graph nodes"
+              className="h-6 w-36 pl-7 pr-6 text-fine bg-app-bg border-app-border-subtle rounded"
+            />
+            {searchTerm && (
+              <IconButton
+                aria-label="Clear node filter"
+                size="compact"
+                onClick={() => onSearchChange("")}
+                className="absolute right-0.5 text-app-muted hover:text-app-heading"
               >
-                Reset (L2+L3)
-              </button>
-              <button
-                onClick={() => {
-                  if (onShowAllLayers) onShowAllLayers();
-                }}
-                className="text-app-heading hover:underline font-medium cursor-pointer"
-              >
-                Show All
-              </button>
-            </div>
+                <X className="w-3 h-3" />
+              </IconButton>
+            )}
           </div>
         )}
-      </div>
 
-      <div className="h-3.5 w-px bg-app-border shrink-0" />
+        <div className="h-3.5 w-px bg-app-border shrink-0" />
 
-      {/* Views, Lenses & Overlays Drawer Trigger Button */}
-      <div className="flex items-center space-x-1 shrink-0">
-        <button
-          onClick={() => {
-            if (onToggleViewOverlayDrawer) {
-              onToggleViewOverlayDrawer();
-            } else {
-              toggleDrawer();
-            }
-          }}
-          className={`flex items-center gap-1.5 px-2 py-1 rounded text-xs transition-colors cursor-pointer ${
-            isViewOverlayDrawerOpen || storeDrawerOpen || (activeOverlay || storeOverlay) || (activeMask.lensId && activeMask.lensId !== "all")
-              ? "bg-app-subtle text-app-heading font-medium border border-app-border"
-              : "text-app-muted hover:text-app-heading hover:bg-app-subtle"
-          }`}
-          title="Open Views, Lenses & Overlays Drawer"
-        >
-          <Sliders className="w-3.5 h-3.5 text-app-muted shrink-0" />
-          <span>
-            {activeMask.lensId && activeMask.lensId !== "all"
-              ? activeMask.lensId.startsWith("theory_")
-                ? `Lens: ${activeMask.lensId.replace("theory_", "").replace(/[_-]/g, " ")}`
-                : `Lens: ${activeMask.lensId.replace(/[_-]/g, " ")}`
-              : (activeOverlay || storeOverlay)
-              ? `Overlay: ${(activeOverlay || storeOverlay)?.kind}`
-              : "Views & Overlays"}
-          </span>
-          {(activeOverlay || storeOverlay) && (
-            <span className="w-1.5 h-1.5 rounded-full bg-app-muted shrink-0" />
-          )}
-        </button>
-
-        {(activeOverlay || storeOverlay) && (
-          <button
-            onClick={() => {
-              clearOverlay();
-              onOverlayChange(null);
-            }}
-            className="p-1 rounded text-app-muted hover:text-app-heading hover:bg-app-subtle transition-colors cursor-pointer"
-            title="Clear active overlay"
-          >
-            <X className="w-3 h-3" />
-          </button>
-        )}
-      </div>
-
-      <div className="h-3.5 w-px bg-app-border shrink-0" />
-
-      {/* Graph Metrics Trigger & Active Overlay Pill */}
-      <div className="flex items-center space-x-1 shrink-0">
-        <button
-          onClick={onToggleMetricsDrawer}
-          className={`flex items-center gap-1.5 px-2 py-1 rounded text-xs transition-colors cursor-pointer ${
-            isMetricsDrawerOpen || activeMetricResult || activeMetricInstancesCount > 0
-              ? "bg-app-subtle text-app-heading font-medium border border-app-border"
-              : "text-app-muted hover:text-app-heading hover:bg-app-subtle"
-          }`}
-          title="Open Graph Analysis & Stackable Algorithms"
-        >
-          <Activity className="w-3.5 h-3.5 text-app-muted shrink-0" />
-          <span>
-            {activeMetricInstancesCount > 0
-              ? `Algorithms (${activeMetricInstancesCount})`
-              : activeMetricResult
-              ? activeMetricResult.metric_id
-              : "Algorithms"}
-          </span>
-          {(activeMetricResult || activeMetricInstancesCount > 0) && (
-            <span className="w-1.5 h-1.5 rounded-full bg-cyan-500 shrink-0" />
-          )}
-        </button>
-
-        {activeMetricResult && (
-          <button
-            onClick={onClearMetric}
-            className="p-1 rounded text-app-muted hover:text-app-heading hover:bg-app-subtle transition-colors cursor-pointer"
-            title="Clear active metric results"
-          >
-            <X className="w-3 h-3" />
-          </button>
-        )}
-      </div>
-
-      <div className="h-3.5 w-px bg-app-border shrink-0" />
-
-      {/* Competing Dung Worldview Switcher (ISSUE-144 / ISSUE-151) */}
-      {onWorldviewChange && (
-        <div
-          role="group"
-          aria-label="Dung Argumentation Worldview"
-          className="flex items-center gap-0.5 rounded bg-app-bg border border-app-border-subtle p-0.5 shrink-0"
-        >
-          {(["raw", "grounded", "preferred", "stable"] as const).map((wv) => {
-            const active = worldview === wv;
-            const count = worldviewCounts?.[wv];
-            const label =
-              wv === "raw"
-                ? "Raw"
-                : wv === "grounded"
-                  ? "Grounded"
-                  : wv === "preferred"
-                    ? "Preferred"
-                    : "Stable";
-            return (
-              <button
-                key={wv}
-                type="button"
-                onClick={() => onWorldviewChange(wv)}
-                className={`px-1.5 py-0.5 rounded text-fine font-medium transition-colors cursor-pointer ${
-                  active
-                    ? "bg-app-subtle text-app-heading border border-app-border"
-                    : "text-app-muted hover:text-app-heading"
-                }`}
-                title={`Switch Dung extension worldview: ${label}`}
-              >
-                {label}
-                {count !== undefined ? ` (${count})` : ""}
-              </button>
-            );
-          })}
+        {/* Compact Layer Filter Chips (L1, L2, L3) */}
+        <div role="group" aria-label="Ontological Layers" className="flex items-center gap-0.5 shrink-0">
+          {[
+            { key: "L1", active: showL1, count: layerCounts?.[1] ?? 0, onToggle: onToggleL1, dotClass: "bg-blue-500", title: "L1 Chunks & Evidence" },
+            { key: "L2", active: showL2, count: layerCounts?.[2] ?? 0, onToggle: onToggleL2, dotClass: "bg-purple-500", title: "L2 Entities & Relations" },
+            { key: "L3", active: showL3, count: layerCounts?.[3] ?? 0, onToggle: onToggleL3, dotClass: "bg-emerald-500", title: "L3 TheoryNet Claims" },
+          ].map((layer) => (
+            <Button
+              key={layer.key}
+              variant={layer.active ? "secondary" : "ghost"}
+              onClick={layer.onToggle}
+              title={`${layer.title} (${layer.count})`}
+              className={`h-6 px-2 text-fine flex items-center gap-1.5 ${
+                layer.active
+                  ? "bg-app-subtle text-app-heading border-app-border font-medium"
+                  : "text-app-muted border-transparent opacity-60 hover:opacity-100"
+              }`}
+            >
+              <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${layer.dotClass}`} />
+              <span>{layer.key}</span>
+              <span className="font-mono u-num text-app-muted">{layer.count}</span>
+            </Button>
+          ))}
         </div>
-      )}
-    </aside>
+
+        {/* Dung Worldview Segmented Control */}
+        {onWorldviewChange && (
+          <>
+            <div className="h-3.5 w-px bg-app-border shrink-0" />
+            <div
+              role="group"
+              aria-label="Dung Argumentation Worldview"
+              className="flex items-center gap-0.5 rounded bg-app-bg border border-app-border-subtle p-0.5 shrink-0"
+            >
+              {(["raw", "grounded", "preferred", "stable"] as const).map((wv) => {
+                const active = worldview === wv;
+                const count = worldviewCounts?.[wv];
+                const label =
+                  wv === "raw"
+                    ? "Raw"
+                    : wv === "grounded"
+                      ? "Grounded"
+                      : wv === "preferred"
+                        ? "Preferred"
+                        : "Stable";
+                return (
+                  <Button
+                    key={wv}
+                    variant={active ? "secondary" : "ghost"}
+                    onClick={() => onWorldviewChange(wv)}
+                    className={`h-5 px-1.5 text-fine font-medium ${
+                      active
+                        ? "bg-app-subtle text-app-heading border-app-border"
+                        : "text-app-muted border-transparent hover:text-app-heading"
+                    }`}
+                    title={`Switch Dung extension worldview: ${label}`}
+                  >
+                    <span>{label}</span>
+                    {count !== undefined && <span className="font-mono u-num ml-1 text-app-muted">{count}</span>}
+                  </Button>
+                );
+              })}
+            </div>
+          </>
+        )}
+
+        {isExpanding && (
+          <span className="flex items-center gap-1 pl-1 text-fine text-app-muted font-mono">
+            <Loader2 className="w-3 h-3 animate-spin" />
+            <span>Expanding…</span>
+          </span>
+        )}
+      </aside>
+
+      {/* 2. Top-Right Drawer Trigger Strip: Views & Overlays | Algorithms */}
+      <aside
+        aria-label="Graph Overlays and Analysis Drawers"
+        className="absolute top-3 right-3 z-20 flex items-center gap-1 bg-app-surface/95 backdrop-blur-md border border-app-border rounded p-1 shadow-md text-small select-none"
+      >
+        <div className="flex items-center gap-0.5">
+          <Button
+            variant={isViewOverlayDrawerOpen || storeDrawerOpen || hasActiveOverlay || hasActiveLens ? "secondary" : "ghost"}
+            onClick={() => {
+              if (onToggleViewOverlayDrawer) {
+                onToggleViewOverlayDrawer();
+              } else {
+                toggleDrawer();
+              }
+            }}
+            className="h-6 px-2 text-fine flex items-center gap-1.5"
+            title="Open Views, Lenses & Overlays Drawer"
+          >
+            <Sliders className="w-3.5 h-3.5 text-app-muted shrink-0" />
+            <span>
+              {hasActiveLens
+                ? `Lens: ${activeMask.lensId?.replace(/^theory_/, "").replace(/[_-]/g, " ")}`
+                : hasActiveOverlay
+                  ? `Overlay: ${(activeOverlay || storeOverlay)?.kind}`
+                  : "Overlays"}
+            </span>
+          </Button>
+          {hasActiveOverlay && (
+            <IconButton
+              aria-label="Clear active overlay"
+              size="compact"
+              onClick={() => {
+                clearOverlay();
+                onOverlayChange(null);
+              }}
+              title="Clear active overlay"
+            >
+              <X className="w-3 h-3" />
+            </IconButton>
+          )}
+        </div>
+
+        <div className="h-3.5 w-px bg-app-border shrink-0" />
+
+        <div className="flex items-center gap-0.5">
+          <Button
+            variant={isMetricsDrawerOpen || hasActiveMetric ? "secondary" : "ghost"}
+            onClick={onToggleMetricsDrawer}
+            className="h-6 px-2 text-fine flex items-center gap-1.5"
+            title="Open Graph Analysis & Stackable Algorithms"
+          >
+            <Activity className="w-3.5 h-3.5 text-app-muted shrink-0" />
+            <span>
+              {activeMetricInstancesCount > 0
+                ? `Metrics (${activeMetricInstancesCount})`
+                : activeMetricResult
+                  ? activeMetricResult.metric_id
+                  : "Metrics"}
+            </span>
+          </Button>
+          {activeMetricResult && (
+            <IconButton
+              aria-label="Clear active metric results"
+              size="compact"
+              onClick={onClearMetric}
+              title="Clear active metric results"
+            >
+              <X className="w-3 h-3" />
+            </IconButton>
+          )}
+        </div>
+      </aside>
+
+      {/* 3. Bottom-Left Vertical Icon Rail: Zoom, Fit, Layout Popover, Legend Popover */}
+      <aside
+        aria-label="Canvas Viewport and Layout Rail"
+        className="absolute bottom-3 left-3 z-20 flex flex-col items-center gap-0.5 bg-app-surface/95 backdrop-blur-md border border-app-border rounded p-1 shadow-md select-none"
+      >
+        <IconButton aria-label="Zoom In" onClick={onZoomIn} title="Zoom In">
+          <ZoomIn className="w-3.5 h-3.5" />
+        </IconButton>
+        <IconButton aria-label="Zoom Out" onClick={onZoomOut} title="Zoom Out">
+          <ZoomOut className="w-3.5 h-3.5" />
+        </IconButton>
+        <IconButton aria-label="Fit Graph to Screen" onClick={onFitView} title="Fit Graph to Screen">
+          <Maximize2 className="w-3.5 h-3.5" />
+        </IconButton>
+        <IconButton aria-label="Recenter View" onClick={onFitCenter} title="Recenter View">
+          <RotateCcw className="w-3.5 h-3.5" />
+        </IconButton>
+        {onRefresh && (
+          <IconButton
+            aria-label="Refresh Graph"
+            onClick={onRefresh}
+            disabled={isLoading || isExpanding}
+            title="Refresh Graph"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? "animate-spin" : ""}`} />
+          </IconButton>
+        )}
+
+        <div className="w-4 h-px bg-app-border my-0.5" />
+
+        {/* Layout Switcher Popover */}
+        <div className="relative" ref={layoutRef}>
+          <IconButton
+            aria-label="Switch Graph Layout"
+            variant={isLayoutOpen ? "secondary" : "ghost"}
+            onClick={() => {
+              setIsLayoutOpen((v) => !v);
+              setIsLegendOpen(false);
+            }}
+            title={`Layout: ${LAYOUT_OPTIONS.find((l) => l.value === layoutType)?.label ?? layoutType}`}
+          >
+            <Sliders className="w-3.5 h-3.5" />
+          </IconButton>
+
+          {isLayoutOpen && (
+            <div className="absolute bottom-0 left-full ml-2 w-60 p-1.5 bg-app-surface border border-app-border rounded shadow-lg z-30 space-y-0.5">
+              <div className="px-2 py-1 text-fine font-semibold text-app-heading border-b border-app-border-subtle mb-1">
+                Layout Algorithm
+              </div>
+              {LAYOUT_OPTIONS.map((opt) => {
+                const active = layoutType === opt.value;
+                return (
+                  <Button
+                    key={opt.value}
+                    variant={active ? "secondary" : "ghost"}
+                    onClick={() => {
+                      onLayoutChange(opt.value);
+                      setIsLayoutOpen(false);
+                    }}
+                    className={`w-full justify-between px-2 py-1.5 h-auto text-left flex items-center ${
+                      active ? "bg-app-subtle text-app-heading border-app-border" : "border-transparent"
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <div className="text-fine font-medium text-app-heading truncate">{opt.label}</div>
+                      <div className="text-fine text-app-muted truncate">{opt.hint}</div>
+                    </div>
+                    {active && <span className="w-1.5 h-1.5 rounded-full bg-app-heading shrink-0 ml-2" />}
+                  </Button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* Collapsible Legend & Telemetry Popover */}
+        <div className="relative" ref={legendRef}>
+          <IconButton
+            aria-label="Toggle Legend and Telemetry"
+            variant={isLegendOpen ? "secondary" : "ghost"}
+            onClick={() => {
+              setIsLegendOpen((v) => !v);
+              setIsLayoutOpen(false);
+            }}
+            title="Metadata & Legend"
+          >
+            <Info className="w-3.5 h-3.5" />
+          </IconButton>
+
+          {isLegendOpen && (
+            <div className="absolute bottom-0 left-full ml-2 w-64 p-2.5 bg-app-surface border border-app-border rounded shadow-lg z-30 space-y-2 text-fine text-app-muted">
+              <div className="flex items-center justify-between font-semibold text-app-heading border-b border-app-border-subtle pb-1.5">
+                <span>Metadata & Legend</span>
+                <span className="font-mono u-num text-app-muted">
+                  {nodeCount}n · {edgeCount}e
+                </span>
+              </div>
+
+              {unmappedCount > 0 && onToggleUnmapped && (
+                <Button
+                  variant={showUnmapped ? "secondary" : "ghost"}
+                  onClick={onToggleUnmapped}
+                  className="w-full justify-between h-6 px-2 text-fine border border-app-border-subtle"
+                >
+                  <span className="flex items-center gap-1.5 text-app-heading">
+                    <AlertCircle className="w-3 h-3 text-amber-500 shrink-0" />
+                    <span>Unmapped predicates</span>
+                  </span>
+                  <span className="font-mono u-num text-app-muted">{unmappedCount}</span>
+                </Button>
+              )}
+
+              <div className="grid grid-cols-2 gap-x-2 gap-y-1">
+                <div className="flex items-center gap-1.5">
+                  <span className="w-2 h-2 rounded-full bg-blue-500 inline-block shrink-0" />
+                  <span>L1 Chunks</span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <span className="w-2 h-2 rounded-full bg-purple-500 inline-block shrink-0" />
+                  <span>L2 Entities</span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <span className="w-2 h-2 rounded-full bg-emerald-500 inline-block shrink-0" />
+                  <span>L3 TheoryNet</span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <span className="w-2 h-2 rounded-full bg-amber-600 inline-block shrink-0" />
+                  <span>Unresolved</span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <span className="w-3.5 h-0.5 bg-emerald-600 dark:bg-emerald-400 inline-block shrink-0" />
+                  <span>Support (+1)</span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <span className="w-3.5 h-0.5 bg-red-600 dark:bg-red-400 inline-block shrink-0" />
+                  <span>Attack (-1)</span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <span className="w-3.5 h-0.5 bg-slate-500 inline-block shrink-0" />
+                  <span>Neutral (0)</span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <span className="w-3.5 h-0.5 border-b border-dashed border-slate-500 inline-block shrink-0" />
+                  <span>Unmapped</span>
+                </div>
+              </div>
+
+              <div className="text-fine text-app-muted border-t border-app-border-subtle pt-1.5">
+                {dataSource === "neo4j"
+                  ? "Click to inspect. Double-click or right-click to expand 1-hop."
+                  : "Click node or edge to inspect evidence trail and attributes."}
+              </div>
+            </div>
+          )}
+        </div>
+      </aside>
+    </>
   );
 };

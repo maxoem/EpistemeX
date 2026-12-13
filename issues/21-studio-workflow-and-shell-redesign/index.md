@@ -65,6 +65,7 @@ The proposed redesign splits Studio into **two clean shells** serving **three di
 | **Left-Rail Consistency** | 4 incompatible layouts (`RunList` 280px, `LocalNavSidebar` 250px, `PipelineComposerRail`, or none) | Single `RAIL_CLS` master-detail rail across 7 views; `RunSwitcher` in header | [**ISSUE-156**](ISSUE-156-unified-left-rail-grammar-and-canonical-doc-viewer.md) |
 | **Provenance & Graph Overlays** | Competing `/runs/$runId/docs` page + `<DocViewer />` modal; `GraphCanvas` piles up HUD + 3 drawers + 2 modals | One canonical `DocViewer` with `Extracted` facts aside; read-only floating graph panels | [**ISSUE-156**](ISSUE-156-unified-left-rail-grammar-and-canonical-doc-viewer.md) |
 | **Readiness & Code Health** | Disconnected header status dots; 1,000–1,949-line monoliths (`EngineSettingsPage`, `ConfigEditor`, `GlobalCommandOmnibar`) | Unified `useReadiness()` / `NextStep` empty states; `style-guard.mjs` + modular panels | [**ISSUE-157**](ISSUE-157-readiness-guidance-and-monolith-decomposition.md) |
+| **Graph Canvas & Epistemic Readability** | Cramped left phase rail, crowded 6-group top HUD, washed-out light-mode edges, truncated 18-char L3 pills, ForceAtlas2-only hairballs | Full-bleed canvas, bottom scrubber, monochrome chrome, high-contrast 1-hop ego labels (adapted with Episteme L3 semantic zoom & DAG layouts) | [**ISSUE-158**](ISSUE-158-graph-view-visual-hierarchy-and-epistemic-ergonomics.md) |
 
 ---
 
@@ -75,3 +76,4 @@ The proposed redesign splits Studio into **two clean shells** serving **three di
 | [**ISSUE-155**](ISSUE-155-two-shell-ia-and-container-in-path-routing.md) | Two-Shell IA, Container-in-Path Routing & URL-First State | `router/router.tsx`, `shell/AppShell.tsx`, `store/*` | High | `Proposed` |
 | [**ISSUE-156**](ISSUE-156-unified-left-rail-grammar-and-canonical-doc-viewer.md) | Unified Left-Rail Grammar, Canonical DocViewer & Graph Overlay Consolidation | `panels/*`, `graph/GraphCanvas.tsx` | High | `Proposed` |
 | [**ISSUE-157**](ISSUE-157-readiness-guidance-and-monolith-decomposition.md) | Unified Readiness Guidance & Monolith Decomposition | `shell/*`, `panels/engine/*`, `panels/ConfigEditor.tsx` | Medium | `Proposed` |
+| [**ISSUE-158**](ISSUE-158-graph-view-visual-hierarchy-and-epistemic-ergonomics.md) | Graph View Visual Hierarchy, Canvas Ergonomics & Epistemic Readability | `graph/*`, `panels/NodeInspectorPanel.tsx`, `index.css` | High | `Proposed` |

@@ -80,7 +80,7 @@ export function mutedNode(
 ): NodeReducerDisplayAttrs {
   return {
     size: Math.max(2.5, baseSize * MUTE_SCALE),
-    color: lerpColor(palette.nodeMuted, palette.nodeCore, 0.3),
+    color: lerpColor(palette.nodeMuted, palette.nodeCore, 0.12),
     shellColor: palette.nodeMuted,
     borderColor: "rgba(0,0,0,0)",
     ringColor: "rgba(0,0,0,0)",

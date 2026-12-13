@@ -7,7 +7,7 @@ import {useViewOverlayStore} from "../store/viewOverlayStore";
 import {useMetricsStore} from "../store/metricsStore";
 import {useEngineSchema} from "../store/engineSettingsStore";
 import {StudioEdge, StudioNode} from "../api/types";
-import {AlertCircle, Check, Database, HardDrive, Info, Loader2,} from "lucide-react";
+import {AlertCircle, Check, Database, HardDrive, Loader2,} from "lucide-react";
 import {UnmappedPredicatesPanel} from "../panels/UnmappedPredicatesPanel";
 import {NodeInspectorPanel} from "../panels/NodeInspectorPanel";
 import {MetricsDrawer} from "../panels/MetricsDrawer";
@@ -113,7 +113,6 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({ onNavigateToCypher }) 
   const [pinnedEdge, setPinnedEdge] = useState<{ id: string; source: string; target: string } | null>(null);
   const [hoveredPinEdge, setHoveredPinEdge] = useState<{ id: string; source: string; target: string } | null>(null);
   const [searchTerm, setSearchTerm] = useState("");
-  const [showLegend, setShowLegend] = useState(true);
 
   // Context menus and inspectors
   const [nodeContextMenu, setNodeContextMenu] = useState<{
@@ -474,6 +473,8 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({ onNavigateToCypher }) 
         <GraphCanvasHud
           layoutType={layoutType}
           onLayoutChange={handleLayoutChange}
+          searchTerm={searchTerm}
+          onSearchChange={setSearchTerm}
           onZoomIn={handleZoomIn}
           onZoomOut={handleZoomOut}
           onFitView={handleFitView}
@@ -515,11 +516,20 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({ onNavigateToCypher }) 
           worldview={worldview}
           onWorldviewChange={setWorldview}
           worldviewCounts={worldviewCounts}
+          nodeCount={filteredNodes.length}
+          edgeCount={filteredEdges.length}
+          unmappedCount={graphData?.unmapped_predicates ? Object.keys(graphData.unmapped_predicates).length : 0}
+          showUnmapped={showUnmapped}
+          onToggleUnmapped={() => {
+            setShowUnmapped((v) => !v);
+            if (!showUnmapped) setSelectedNode(null);
+          }}
+          dataSource={dataSource}
         />
 
         {/* Notification Toast */}
         {notification && (
-          <div className="absolute top-3 right-3 z-30 flex items-center gap-1.5 px-3 py-1.5 bg-emerald-500/20 text-emerald-600 dark:text-emerald-300 border border-emerald-500/40 rounded-lg shadow-lg text-xs backdrop-blur-xs">
+          <div className="absolute top-14 right-3 z-30 flex items-center gap-1.5 px-3 py-1.5 bg-emerald-500/20 text-emerald-600 dark:text-emerald-300 border border-emerald-500/40 rounded shadow-lg text-fine backdrop-blur-xs">
             <Check className="w-3.5 h-3.5" />
             <span>{notification}</span>
           </div>
@@ -607,139 +617,6 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({ onNavigateToCypher }) 
             }
           }}
         />
-
-        {/* Floating Metadata & Legend Plane */}
-        {showLegend ? (
-          <div className="absolute bottom-3 left-3 bg-app-surface/90 backdrop-blur-md border border-app-border rounded-lg p-2.5 text-[11px] text-app-muted shadow-xl space-y-2 pointer-events-auto max-w-xs z-10 select-none">
-            <div className="flex items-center justify-between font-semibold text-app-heading text-[10px] uppercase border-b border-app-border-subtle pb-1.5">
-              <span className="flex items-center gap-1.5">
-                <Info className="w-3.5 h-3.5 text-app-muted" />
-                Metadata & Legend
-              </span>
-              <button
-                onClick={() => setShowLegend(false)}
-                className="text-app-muted hover:text-app-heading text-[10px] cursor-pointer"
-              >
-                Hide
-              </button>
-            </div>
-
-            {/* Live Telemetry Stats & Unmapped Predicates Alert */}
-            {graphData && (
-              <div className="flex items-center justify-between gap-2 border-b border-app-border-subtle pb-1.5">
-                <div className="flex items-center space-x-1.5 text-[11px] text-app-muted font-mono">
-                  <span>
-                    <strong className="text-app-heading font-semibold">{filteredNodes.length}</strong> nodes
-                  </span>
-                  <span>·</span>
-                  <span>
-                    <strong className="text-app-heading font-semibold">{filteredEdges.length}</strong> edges
-                  </span>
-                </div>
-
-                {graphData.unmapped_predicates && Object.keys(graphData.unmapped_predicates).length > 0 && (
-                  <button
-                    onClick={() => {
-                      setShowUnmapped(!showUnmapped);
-                      if (!showUnmapped) setSelectedNode(null);
-                    }}
-                    className={`flex items-center gap-1 px-1.5 py-0.5 rounded border text-[10px] font-mono transition-colors cursor-pointer ${
-                      showUnmapped
-                        ? "bg-amber-500/20 text-amber-600 dark:text-amber-300 border-amber-500/40 font-medium"
-                        : "bg-app-bg text-amber-600 dark:text-amber-400 border-amber-500/30 hover:bg-amber-500/10"
-                    }`}
-                    title="View unmapped open-vocabulary predicates"
-                  >
-                    <AlertCircle className="w-2.5 h-2.5 shrink-0" />
-                    <span>{Object.keys(graphData.unmapped_predicates).length} unmapped</span>
-                  </button>
-                )}
-              </div>
-            )}
-
-            <div className="grid grid-cols-2 gap-x-2 gap-y-1 text-[10px]">
-              <div className="flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-full bg-blue-500 inline-block" />
-                <span>L1 Chunks</span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-full bg-purple-500 inline-block" />
-                <span>L2 Entities</span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block" />
-                <span>L3 TheoryNet</span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-full bg-amber-600 border border-dashed border-amber-400 inline-block" />
-                <span>Unresolved (D-16)</span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <span className="w-4 h-0.5 bg-emerald-500 dark:bg-emerald-400 inline-block" />
-                <span>Support (+1)</span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <span className="w-4 h-0.5 bg-red-500 dark:bg-red-400 inline-block" />
-                <span>Attack (-1)</span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <span className="w-4 h-0.5 bg-slate-400 inline-block" />
-                <span>Neutral (0)</span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <span className="w-4 h-0.5 border-b border-dashed border-slate-500 inline-block" />
-                <span>Unmapped (null)</span>
-              </div>
-
-              {activeMetricResult && (
-                <>
-                  <div className="flex items-center gap-1.5 col-span-2 border-t border-app-border-subtle pt-1 mt-0.5 text-app-heading font-medium">
-                    <span>Causal Traversal Indicators</span>
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <span className="font-mono text-[10px] text-emerald-600 dark:text-emerald-400 font-semibold">[▲]</span>
-                    <span>Support Path</span>
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <span className="font-mono text-[10px] text-red-600 dark:text-red-400 font-semibold">[▼]</span>
-                    <span>Attack Path</span>
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <span className="font-mono text-[10px] text-purple-600 dark:text-purple-400 font-semibold">[▲/▼]</span>
-                    <span>Multi-role (±)</span>
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <span className="w-2.5 h-2.5 rounded-full border border-app-heading inline-block" />
-                    <span>Focus Target</span>
-                  </div>
-                </>
-              )}
-            </div>
-            <div className="text-[10px] text-app-muted border-t border-app-border-subtle pt-1">
-              {dataSource === "neo4j" ? (
-                <span>
-                  Click to inspect. <strong>Double-click or right-click</strong> node to expand 1-hop neighborhood.
-                </span>
-              ) : (
-                <span>Click node to inspect evidence trail and attributes.</span>
-              )}
-            </div>
-          </div>
-        ) : (
-          <button
-            onClick={() => setShowLegend(true)}
-            className="absolute bottom-3 left-3 bg-app-surface/90 backdrop-blur-md border border-app-border rounded-md px-2.5 py-1 text-[11px] text-app-muted hover:text-app-heading shadow-md flex items-center gap-1.5 cursor-pointer z-10"
-            title="Show Metadata & Legend"
-          >
-            <Info className="w-3.5 h-3.5 text-app-muted" />
-            <span>Metadata & Legend</span>
-            {graphData && (
-              <span className="text-[10px] font-mono text-app-muted border-l border-app-border pl-1.5 ml-0.5">
-                {filteredNodes.length} nodes
-              </span>
-            )}
-          </button>
-        )}
       </div>
 
       {/* Docked Right Metrics Panel */}

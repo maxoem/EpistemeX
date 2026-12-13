@@ -483,6 +483,22 @@ html.light .cm-template-variable {
   animation: e-dock-out 150ms var(--e-ease-exit) forwards;
 }
 
+.u-dot-ok {
+  background-color: var(--e-ok);
+}
+.u-dot-warn {
+  background-color: var(--e-warn);
+}
+.u-dot-danger {
+  background-color: var(--e-danger);
+}
+.u-dot-contest {
+  background-color: var(--e-contest);
+}
+.u-dot-muted {
+  background-color: var(--e-muted);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

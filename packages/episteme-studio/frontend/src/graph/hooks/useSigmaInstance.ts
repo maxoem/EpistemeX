@@ -130,6 +130,7 @@ export function useSigmaInstance({
   const worldviewNodeIdsRef = useRef<Set<string> | null | undefined>(worldviewNodeIds);
   const activeOverlayRef = useRef<Overlay | null>(activeOverlay);
   const activeMetricRef = useRef<MetricResult | null>(activeMetricResult);
+  const showEdgeLabelsRef = useRef<boolean>(graphSettings.showEdgeLabels);
   const callbacksRef = useRef({
     onNodeClick,
     onEdgeClick,
@@ -147,6 +148,7 @@ export function useSigmaInstance({
   worldviewNodeIdsRef.current = worldviewNodeIds;
   activeOverlayRef.current = activeOverlay;
   activeMetricRef.current = activeMetricResult;
+  showEdgeLabelsRef.current = graphSettings.showEdgeLabels;
   callbacksRef.current = {
     onNodeClick,
     onEdgeClick,
@@ -280,6 +282,10 @@ export function useSigmaInstance({
 
     const sigma = new Sigma(graphRef.current, container, {
       ...buildSigmaOptions({ palette }),
+      defaultDrawNodeLabel: (ctx, data, settings) =>
+        drawNodeLabelAdapter(ctx, data, settings, paletteRef.current, true, sigmaRef.current?.getCamera().ratio),
+      defaultDrawNodeHover: (ctx, data, settings) =>
+        drawHoverAdapter(ctx, data, settings, paletteRef.current, sigmaRef.current?.getCamera().ratio),
       nodeReducer: (node, data) => {
         const res = { ...data } as NodeDisplayData & EpistemeNodeDisplayData & FourLayerColors & {
           baseSize?: number;
@@ -370,6 +376,7 @@ export function useSigmaInstance({
       edgeReducer: (edge, data) => {
         const res = { ...data } as EdgeDisplayData & {
           baseType?: string;
+          baseLabel?: string;
           isContested?: boolean;
           baseColor?: string;
         };
@@ -382,12 +389,17 @@ export function useSigmaInstance({
         const wvIds = worldviewNodeIdsRef.current;
 
         const baseType = String(res.baseType || res.type || "line");
+        const baseLabel = String(res.baseLabel ?? res.label ?? "");
         res.type = baseType;
+        // Hide edge labels at rest to avoid clutter; 1-hop focus reveals them below
+        res.label = showEdgeLabelsRef.current ? baseLabel : "";
 
         if (selEdge?.id === edge || pinnedEdge === edge) {
           res.type = drawLast(baseType);
           res.color = res.isContested ? pal.edgeContestFocus : pal.edgeFocus;
           res.size = Math.max(Number(res.size || 1.5) * 1.5, 2.5);
+          res.label = baseLabel;
+          res.forceLabel = true;
           res.zIndex = 5;
           return res;
         }
@@ -395,6 +407,7 @@ export function useSigmaInstance({
         const [src, tgt] = graphRef.current.extremities(edge);
         if (wv !== "raw" && wvIds && (!wvIds.has(src) || !wvIds.has(tgt))) {
           res.color = pal.edgeDim;
+          res.label = "";
           res.zIndex = 0;
           return res;
         }
@@ -404,10 +417,14 @@ export function useSigmaInstance({
           if (src === focusId || tgt === focusId) {
             res.type = drawLast(baseType);
             res.color = res.isContested ? pal.edgeContestFocus : res.color;
+            res.size = Math.max(Number(res.size || 1.5), 2.2);
+            res.label = baseLabel;
+            res.forceLabel = true;
             res.zIndex = 4;
             return res;
           }
           res.color = pal.edgeDim;
+          res.label = "";
           res.zIndex = 0;
           return res;
         }
@@ -503,11 +520,11 @@ export function useSigmaInstance({
       sigma.setSetting("edgeLabelColor", { color: palette.textMuted });
       sigma.setSetting(
         "defaultDrawNodeLabel",
-        (ctx, data, settings) => drawNodeLabelAdapter(ctx, data, settings, palette, true),
+        (ctx, data, settings) => drawNodeLabelAdapter(ctx, data, settings, palette, true, sigma.getCamera().ratio),
       );
       sigma.setSetting(
         "defaultDrawNodeHover",
-        (ctx, data, settings) => drawHoverAdapter(ctx, data, settings, palette),
+        (ctx, data, settings) => drawHoverAdapter(ctx, data, settings, palette, sigma.getCamera().ratio),
       );
       sigma.refresh();
     }
@@ -555,11 +572,22 @@ export function useSigmaInstance({
       );
       const isSquare = Boolean(node.synthetic || node.type === "UNDERCUTS" || node.layer === 1);
 
+      const fullClaim =
+        String(
+          node.props?.text ||
+            node.props?.statement ||
+            node.props?.claim_text ||
+            node.props?.argument_statement ||
+            node.label ||
+            node.id,
+        );
+
       return {
         id: node.id,
         attributes: {
           label: computed.labelText || node.label || node.id,
           baseLabel: computed.labelText || node.label || node.id,
+          fullLabel: fullClaim,
           size: baseSize,
           baseSize,
           type: isSquare ? NODE_TYPE_SQUARE : NODE_TYPE_SHELL,
@@ -729,8 +757,9 @@ function drawNodeLabelAdapter(
   settings: any,
   palette: GraphPalette,
   defer: boolean,
+  cameraRatio?: number,
 ) {
-  drawNodeLabel(ctx, data, settings, palette, defer);
+  drawNodeLabel(ctx, data, settings, palette, defer, cameraRatio);
 }
 
 function drawHoverAdapter(
@@ -738,6 +767,7 @@ function drawHoverAdapter(
   data: Partial<EpistemeNodeDisplayData>,
   settings: any,
   palette: GraphPalette,
+  cameraRatio?: number,
 ) {
-  drawHoverCard(ctx, data, settings, palette);
+  drawHoverCard(ctx, data, settings, palette, cameraRatio);
 }

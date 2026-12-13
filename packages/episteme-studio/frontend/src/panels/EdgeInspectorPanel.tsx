@@ -1,7 +1,9 @@
-import React, {useMemo, useState} from "react";
-import {MetricResult, StudioEdge, StudioNode} from "../api/types";
-import {Check, Code2, Copy, Database, Search, Table, X,} from "lucide-react";
-import {useEngineSchema} from "../store/engineSettingsStore";
+import React, { useMemo, useState } from "react";
+import { Check, Code2, Copy, Database, Search, Table, X } from "lucide-react";
+import { MetricResult, StudioEdge, StudioNode } from "../api/types";
+import { useEngineSchema } from "../store/engineSettingsStore";
+import { Button, IconButton } from "../ui/Button";
+import { Input } from "../ui/Field";
 
 interface EdgeInspectorPanelProps {
   edge: StudioEdge;
@@ -33,7 +35,6 @@ export const EdgeInspectorPanel: React.FC<EdgeInspectorPanelProps> = ({
   const resolvedPolarity = getPolarity(edge.type) ?? edge.polarity ?? (edge.props as any)?.polarity ?? null;
   const relationDefinition = getRelationDefinition(edge.type);
 
-  // Properties tab state
   const [propsSearchQuery, setPropsSearchQuery] = useState("");
   const [propsViewMode, setPropsViewMode] = useState<"table" | "json">("table");
 
@@ -43,7 +44,6 @@ export const EdgeInspectorPanel: React.FC<EdgeInspectorPanelProps> = ({
   const edgeTenability =
     edge.tenability ?? (edge.props as any)?.tenability ?? (edge.props as any)?.tenability_score;
 
-  // Check if active metric result affects this edge
   const affectedMetricDetail = activeMetricResult?.affected_edges.find(
     (ae) =>
       ae.relationship_id === edge.id ||
@@ -102,31 +102,35 @@ export const EdgeInspectorPanel: React.FC<EdgeInspectorPanelProps> = ({
     setTimeout(() => setCopiedProps(false), 1800);
   };
 
-  const getPolarityMarker = () => {
+  const renderPolarityStatus = () => {
     if (resolvedPolarity === 1) {
       return (
-        <span className="font-mono text-[10px] text-emerald-600 dark:text-emerald-400 font-medium">
-          support (+1)
+        <span className="inline-flex items-center gap-1.5 font-mono text-fine text-app-heading">
+          <span className="w-1.5 h-1.5 rounded-full u-dot-ok shrink-0" />
+          <span>support (+1)</span>
         </span>
       );
     }
     if (resolvedPolarity === -1) {
       return (
-        <span className="font-mono text-[10px] text-rose-600 dark:text-rose-400 font-medium">
-          attack (-1)
+        <span className="inline-flex items-center gap-1.5 font-mono text-fine text-app-heading">
+          <span className="w-1.5 h-1.5 rounded-full u-dot-danger shrink-0" />
+          <span>attack (-1)</span>
         </span>
       );
     }
     if (resolvedPolarity === 0) {
       return (
-        <span className="font-mono text-[10px] text-app-muted">
-          neutral (0)
+        <span className="inline-flex items-center gap-1.5 font-mono text-fine text-app-muted">
+          <span className="w-1.5 h-1.5 rounded-full u-dot-muted shrink-0" />
+          <span>neutral (0)</span>
         </span>
       );
     }
     return (
-      <span className="font-mono text-[10px] text-app-muted opacity-50">
-        unmapped
+      <span className="inline-flex items-center gap-1.5 font-mono text-fine text-app-muted">
+        <span className="w-1.5 h-1.5 rounded-full u-dot-warn shrink-0" />
+        <span>unmapped</span>
       </span>
     );
   };
@@ -153,97 +157,104 @@ export const EdgeInspectorPanel: React.FC<EdgeInspectorPanelProps> = ({
     );
   }, [edge.props, propsSearchQuery]);
 
+  const tenabilityStatus =
+    edgeTenability !== null && edgeTenability !== undefined
+      ? edgeTenability >= 0.8
+        ? { label: "Satisfied", dot: "u-dot-ok" }
+        : edgeTenability >= 0.5
+          ? { label: "Tension", dot: "u-dot-warn" }
+          : { label: "Violated", dot: "u-dot-danger" }
+      : { label: "Unassessed", dot: "u-dot-muted" };
+
   return (
-    <div className="w-full h-full flex flex-col bg-app-surface text-xs text-app-text select-none">
-      {/* Primary Entity Header */}
+    <div className="w-full h-full flex flex-col bg-app-surface text-small text-app-heading select-none">
+      {/* Primary Edge Header */}
       <div className="px-4 py-3 border-b border-app-border bg-app-surface flex items-start justify-between gap-3 shrink-0">
         <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2 mb-1 text-[11px] font-mono text-app-muted">
+          <div className="flex items-center gap-2 mb-1 text-fine font-mono text-app-muted flex-wrap">
             <span className="text-app-heading font-medium">{getLayerLabel(edge.layer)}</span>
             <span>·</span>
             <span className="text-app-heading font-semibold">{edge.type}</span>
             <span>·</span>
-            {getPolarityMarker()}
+            {renderPolarityStatus()}
           </div>
 
           <h3
-            className="text-sm font-semibold text-app-heading leading-snug break-words line-clamp-2 select-text"
+            className="text-body font-semibold text-app-heading leading-snug break-words line-clamp-2 select-text"
             title={`${sourceNode?.label || edge.source} → ${targetNode?.label || edge.target}`}
           >
             {sourceNode?.label || edge.source} → {targetNode?.label || edge.target}
           </h3>
 
-          <div className="flex items-center gap-1.5 mt-1 text-[11px] text-app-muted">
-            <span className="font-mono text-[10px] text-app-muted/80 select-text truncate max-w-[210px]" title={edge.id}>
+          <div className="flex items-center gap-1.5 mt-1 text-fine text-app-muted">
+            <span className="font-mono text-fine text-app-muted select-text truncate max-w-[210px]" title={edge.id}>
               {edge.id}
             </span>
-            <button
+            <IconButton
+              aria-label="Copy Edge ID"
+              size="compact"
               onClick={handleCopyId}
-              className="p-0.5 text-app-muted hover:text-app-heading rounded transition-colors cursor-pointer"
               title="Copy Edge ID"
             >
-              {copiedId ? (
-                <Check className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
-              ) : (
-                <Copy className="w-3 h-3" />
-              )}
-            </button>
+              {copiedId ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+            </IconButton>
           </div>
         </div>
 
-        <button
-          onClick={onClose}
-          className="p-1 rounded text-app-muted hover:text-app-heading hover:bg-app-subtle transition-colors cursor-pointer shrink-0"
-          title="Close Inspector"
+        <IconButton
           aria-label="Close Inspector"
+          onClick={onClose}
+          title="Close Inspector"
         >
           <X className="w-3.5 h-3.5" />
-        </button>
+        </IconButton>
       </div>
 
       {/* Tabbed Navigation */}
-      <div className="flex border-b border-app-border bg-app-surface px-4 text-xs gap-6 shrink-0">
-        <button
+      <div className="flex border-b border-app-border bg-app-surface px-4 text-small gap-6 shrink-0">
+        <Button
+          variant="ghost"
           onClick={() => setActiveTab("overview")}
-          className={`py-2 text-xs transition-colors cursor-pointer relative ${
+          className={`py-2 px-0 h-auto rounded-none border-none text-small relative ${
             activeTab === "overview"
-              ? "text-app-heading font-medium after:absolute after:bottom-0 after:left-0 after:right-0 after:h-0.5 after:bg-blue-500"
+              ? "text-app-heading font-medium after:absolute after:bottom-0 after:left-0 after:right-0 after:h-0.5 after:bg-app-heading"
               : "text-app-muted hover:text-app-heading"
           }`}
         >
           Overview & Causal
-        </button>
-        <button
+        </Button>
+        <Button
+          variant="ghost"
           onClick={() => setActiveTab("props")}
-          className={`py-2 text-xs transition-colors flex items-center gap-1.5 cursor-pointer relative ${
+          className={`py-2 px-0 h-auto rounded-none border-none text-small flex items-center gap-1.5 relative ${
             activeTab === "props"
-              ? "text-app-heading font-medium after:absolute after:bottom-0 after:left-0 after:right-0 after:h-0.5 after:bg-blue-500"
+              ? "text-app-heading font-medium after:absolute after:bottom-0 after:left-0 after:right-0 after:h-0.5 after:bg-app-heading"
               : "text-app-muted hover:text-app-heading"
           }`}
         >
           <span>Properties</span>
-          <span className="font-mono text-[10px] text-app-muted">
+          <span className="font-mono text-fine u-num text-app-muted">
             ({Object.keys(edge.props || {}).length})
           </span>
-        </button>
+        </Button>
       </div>
 
       {/* Panel Body */}
-      <div className="flex-1 overflow-y-auto px-4 py-3 space-y-4 text-xs select-text">
+      <div className="flex-1 overflow-y-auto px-4 py-3 space-y-4 text-small select-text">
         {activeTab === "overview" && (
           <>
-            {/* Quantitative Metrics Row: Tight line-based layout */}
+            {/* Quantitative Metrics Row */}
             <div className="space-y-1.5">
               <div className="pb-1 border-b border-app-border">
-                <span className="text-xs font-semibold text-app-heading">Quantitative Metrics</span>
+                <span className="text-small font-semibold text-app-heading">Quantitative Metrics</span>
               </div>
 
-              <div className="flex items-baseline justify-between py-1.5 border-b border-app-border-subtle">
+              <div className="flex items-baseline justify-between py-1.5 border-b border-app-border-subtle gap-2">
                 <div className="flex flex-col">
-                  <span className="text-[9px] uppercase font-mono tracking-widest text-app-muted">
+                  <span className="text-fine uppercase font-mono tracking-wider text-app-muted">
                     Weight (φ)
                   </span>
-                  <span className="font-mono text-sm font-semibold text-app-heading tabular-nums mt-0.5">
+                  <span className="font-mono text-body font-semibold text-app-heading u-num mt-0.5">
                     {edge.weight !== null && edge.weight !== undefined
                       ? Number(edge.weight).toFixed(3)
                       : "—"}
@@ -251,10 +262,10 @@ export const EdgeInspectorPanel: React.FC<EdgeInspectorPanelProps> = ({
                 </div>
 
                 <div className="flex flex-col">
-                  <span className="text-[9px] uppercase font-mono tracking-widest text-app-muted">
+                  <span className="text-fine uppercase font-mono tracking-wider text-app-muted">
                     Confidence
                   </span>
-                  <span className="font-mono text-sm font-semibold text-app-heading tabular-nums mt-0.5">
+                  <span className="font-mono text-body font-semibold text-app-heading u-num mt-0.5">
                     {edge.confidence !== null && edge.confidence !== undefined
                       ? `${(Number(edge.confidence) * 100).toFixed(0)}%`
                       : "—"}
@@ -263,140 +274,124 @@ export const EdgeInspectorPanel: React.FC<EdgeInspectorPanelProps> = ({
 
                 {edgeTenability !== null && edgeTenability !== undefined && (
                   <div className="flex flex-col">
-                    <span className="text-[9px] uppercase font-mono tracking-widest text-app-muted">
+                    <span className="text-fine uppercase font-mono tracking-wider text-app-muted">
                       Tenability (TS)
                     </span>
-                    <span className="font-mono text-sm font-semibold text-app-heading tabular-nums mt-0.5">
+                    <span className="font-mono text-body font-semibold text-app-heading u-num mt-0.5">
                       {Number(edgeTenability).toFixed(3)}
                     </span>
                   </div>
                 )}
 
                 <div className="flex flex-col">
-                  <span className="text-[9px] uppercase font-mono tracking-widest text-app-muted">
+                  <span className="text-fine uppercase font-mono tracking-wider text-app-muted">
                     Status
                   </span>
-                  <span
-                    className={`font-mono text-xs font-semibold mt-0.5 ${
-                      edgeTenability !== null && edgeTenability !== undefined
-                        ? edgeTenability >= 0.8
-                          ? "text-emerald-600 dark:text-emerald-400"
-                          : edgeTenability >= 0.5
-                          ? "text-amber-600 dark:text-amber-400"
-                          : "text-rose-600 dark:text-rose-400"
-                        : "text-app-muted"
-                    }`}
-                  >
-                    {edgeTenability !== null && edgeTenability !== undefined
-                      ? edgeTenability >= 0.8
-                        ? "Satisfied"
-                        : edgeTenability >= 0.5
-                        ? "Tension"
-                        : "Violated"
-                      : "Unassessed"}
+                  <span className="inline-flex items-center gap-1.5 font-mono text-fine font-medium text-app-heading mt-0.5">
+                    <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${tenabilityStatus.dot}`} />
+                    <span>{tenabilityStatus.label}</span>
                   </span>
                 </div>
               </div>
             </div>
 
             {/* Dual-Process Decision Calibration & QBAF Inferential Metrics */}
-            <div className="space-y-1.5 p-2.5 rounded-lg border border-app-border bg-app-surface/50">
-              <div className="pb-1 border-b border-app-border flex items-center justify-between">
-                <span className="text-xs font-semibold text-app-heading flex items-center gap-1.5">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                  Decision Calibration & QBAF
+            <div className="space-y-1.5 p-2.5 rounded border border-app-border bg-app-bg/50">
+              <div className="pb-1 border-b border-app-border-subtle flex items-center justify-between">
+                <span className="text-small font-semibold text-app-heading flex items-center gap-1.5">
+                  <span className="w-1.5 h-1.5 rounded-full u-dot-ok shrink-0" />
+                  <span>Decision Calibration & QBAF</span>
                 </span>
                 {edge.decision_tier && (
-                  <span className="px-1.5 py-0.5 rounded text-[9px] font-mono font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                  <span className="text-fine font-mono text-app-muted">
                     {edge.decision_tier}
                   </span>
                 )}
               </div>
 
-              <div className="grid grid-cols-2 gap-2 pt-1 font-mono text-[11px]">
+              <div className="grid grid-cols-2 gap-2 pt-1 font-mono text-fine">
                 <div>
-                  <span className="text-[9px] uppercase tracking-wider text-app-muted block">Empirical Acc (P)</span>
-                  <span className="font-semibold text-emerald-500">
+                  <span className="text-fine uppercase tracking-wider text-app-muted block">Empirical Acc (P)</span>
+                  <span className="font-semibold text-app-heading u-num">
                     {edge.empirical_accuracy !== null && edge.empirical_accuracy !== undefined
                       ? `${(edge.empirical_accuracy * 100).toFixed(1)}%`
                       : "—"}
                   </span>
                 </div>
                 <div>
-                  <span className="text-[9px] uppercase tracking-wider text-app-muted block">Inferential Force (I)</span>
-                  <span className="font-semibold text-app-heading">
+                  <span className="text-fine uppercase tracking-wider text-app-muted block">Inferential Force (I)</span>
+                  <span className="font-semibold text-app-heading u-num">
                     {edge.inferential_force !== null && edge.inferential_force !== undefined
                       ? edge.inferential_force.toFixed(3)
                       : "—"}
                   </span>
                 </div>
                 <div>
-                  <span className="text-[9px] uppercase tracking-wider text-app-muted block">Active Weight (W_ji)</span>
-                  <span className="text-app-text">
+                  <span className="text-fine uppercase tracking-wider text-app-muted block">Active Weight (W_ji)</span>
+                  <span className="text-app-heading u-num">
                     {edge.active_weight !== null && edge.active_weight !== undefined
                       ? edge.active_weight.toFixed(3)
                       : "—"}
                   </span>
                 </div>
                 <div>
-                  <span className="text-[9px] uppercase tracking-wider text-app-muted block">Admissibility</span>
-                  <span className={edge.is_admissible === false ? "text-amber-500" : "text-emerald-500"}>
-                    {edge.is_admissible !== undefined ? (edge.is_admissible ? "Admissible" : "Filtered") : "Admissible"}
+                  <span className="text-fine uppercase tracking-wider text-app-muted block">Admissibility</span>
+                  <span className="inline-flex items-center gap-1.5 text-app-heading">
+                    <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${edge.is_admissible === false ? "u-dot-warn" : "u-dot-ok"}`} />
+                    <span>{edge.is_admissible !== undefined ? (edge.is_admissible ? "Admissible" : "Filtered") : "Admissible"}</span>
                   </span>
                 </div>
                 {edge.conformal_set_size !== null && edge.conformal_set_size !== undefined && (
                   <div className="col-span-2">
-                    <span className="text-[9px] uppercase tracking-wider text-app-muted block">Conformal Set Size</span>
-                    <span className="text-blue-400">|C(x)| = {edge.conformal_set_size}</span>
+                    <span className="text-fine uppercase tracking-wider text-app-muted block">Conformal Set Size</span>
+                    <span className="text-app-heading u-num">|C(x)| = {edge.conformal_set_size}</span>
                   </div>
                 )}
               </div>
             </div>
 
-            {/* Relational Endpoints: Flat list style */}
+            {/* Relational Endpoints */}
             <div className="space-y-1.5">
               <div className="pb-1 border-b border-app-border flex items-center justify-between">
-                <span className="text-xs font-semibold text-app-heading">Relationship Endpoints</span>
+                <span className="text-small font-semibold text-app-heading">Relationship Endpoints</span>
                 {onFrameEdge && (
-                  <button
-                    type="button"
+                  <Button
+                    variant="ghost"
                     onClick={onFrameEdge}
-                    className="text-fine font-mono text-app-muted hover:text-app-heading cursor-pointer"
+                    className="h-5 px-1.5 text-fine font-mono text-app-muted hover:text-app-heading"
                     title="Frame both endpoints on canvas"
                   >
                     Frame endpoints
-                  </button>
+                  </Button>
                 )}
               </div>
 
               <div className="divide-y divide-app-border-subtle">
-                <button
+                <Button
+                  variant="ghost"
                   onClick={() => onSelectNode(edge.source)}
-                  className="w-full py-1.5 text-left hover:bg-app-subtle/50 transition-colors cursor-pointer group px-1 -mx-1 rounded-xs"
+                  className="w-full h-auto py-1.5 px-1 text-left justify-start flex-col items-start rounded-none border-none"
                   title={`Inspect source node: ${edge.source}`}
                 >
-                  <div className="text-[10px] text-app-muted font-mono">
-                    source
-                  </div>
-                  <div className="font-medium text-app-heading group-hover:text-blue-500 truncate text-xs">
+                  <div className="text-fine text-app-muted font-mono">source</div>
+                  <div className="font-medium text-app-heading truncate text-small w-full">
                     {sourceNode?.label || edge.source}
                   </div>
-                  <div className="font-mono text-[10px] text-app-muted truncate">{edge.source}</div>
-                </button>
+                  <div className="font-mono text-fine text-app-muted truncate w-full">{edge.source}</div>
+                </Button>
 
-                <button
+                <Button
+                  variant="ghost"
                   onClick={() => onSelectNode(edge.target)}
-                  className="w-full py-1.5 text-left hover:bg-app-subtle/50 transition-colors cursor-pointer group px-1 -mx-1 rounded-xs"
+                  className="w-full h-auto py-1.5 px-1 text-left justify-start flex-col items-start rounded-none border-none"
                   title={`Inspect target node: ${edge.target}`}
                 >
-                  <div className="text-[10px] text-app-muted font-mono">
-                    target
-                  </div>
-                  <div className="font-medium text-app-heading group-hover:text-blue-500 truncate text-xs">
+                  <div className="text-fine text-app-muted font-mono">target</div>
+                  <div className="font-medium text-app-heading truncate text-small w-full">
                     {targetNode?.label || edge.target}
                   </div>
-                  <div className="font-mono text-[10px] text-app-muted truncate">{edge.target}</div>
-                </button>
+                  <div className="font-mono text-fine text-app-muted truncate w-full">{edge.target}</div>
+                </Button>
               </div>
             </div>
 
@@ -404,9 +399,9 @@ export const EdgeInspectorPanel: React.FC<EdgeInspectorPanelProps> = ({
             {relationDefinition && (
               <div className="space-y-1.5">
                 <div className="pb-1 border-b border-app-border">
-                  <span className="text-xs font-semibold text-app-heading">Schema Definition</span>
+                  <span className="text-small font-semibold text-app-heading">Schema Definition</span>
                 </div>
-                <div className="p-2.5 rounded bg-app-subtle/50 border border-app-border-subtle text-[11px] text-app-text leading-relaxed select-text">
+                <div className="p-2.5 rounded bg-app-subtle/50 border border-app-border-subtle text-fine text-app-heading leading-relaxed select-text">
                   {relationDefinition}
                 </div>
               </div>
@@ -416,20 +411,20 @@ export const EdgeInspectorPanel: React.FC<EdgeInspectorPanelProps> = ({
             {affectedMetricDetail && (
               <div className="space-y-1.5">
                 <div className="pb-1 border-b border-app-border">
-                  <span className="text-xs font-semibold text-app-heading">
+                  <span className="text-small font-semibold text-app-heading">
                     Causal Pathway: {activeMetricResult?.metric_id}
                   </span>
                 </div>
-                <div className="flex items-baseline gap-8 py-1 font-mono text-xs">
+                <div className="flex items-baseline gap-8 py-1 font-mono text-small">
                   <div>
-                    <span className="text-[9px] uppercase tracking-wider text-app-muted block">Role</span>
-                    <span className="font-mono text-xs font-bold text-app-heading capitalize mt-0.5 block">
+                    <span className="text-fine uppercase tracking-wider text-app-muted block">Role</span>
+                    <span className="font-mono text-small font-semibold text-app-heading capitalize mt-0.5 block">
                       {affectedMetricDetail.role}
                     </span>
                   </div>
                   <div>
-                    <span className="text-[9px] uppercase tracking-wider text-app-muted block">Contribution (Δ)</span>
-                    <span className="font-mono text-xs font-bold text-app-heading tabular-nums mt-0.5 block">
+                    <span className="text-fine uppercase tracking-wider text-app-muted block">Contribution (Δ)</span>
+                    <span className="font-mono text-small font-semibold text-app-heading u-num mt-0.5 block">
                       {affectedMetricDetail.contribution !== null &&
                       affectedMetricDetail.contribution !== undefined
                         ? affectedMetricDetail.contribution > 0
@@ -446,28 +441,29 @@ export const EdgeInspectorPanel: React.FC<EdgeInspectorPanelProps> = ({
             {statementText && (
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between pb-1 border-b border-app-border">
-                  <span className="text-xs font-semibold text-app-heading">
+                  <span className="text-small font-semibold text-app-heading">
                     Evidence / Statement
                   </span>
-                  <button
+                  <Button
+                    variant="ghost"
                     onClick={handleCopyStatement}
-                    className="flex items-center gap-1 text-[11px] text-app-muted hover:text-app-heading transition-colors cursor-pointer"
+                    className="h-5 px-1.5 flex items-center gap-1 text-fine text-app-muted hover:text-app-heading"
                     title="Copy statement text"
                   >
                     {copiedStatement ? (
                       <>
-                        <Check className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
-                        <span className="text-emerald-600 dark:text-emerald-400 font-mono text-[10px]">Copied</span>
+                        <Check className="w-3 h-3" />
+                        <span className="font-mono text-fine">Copied</span>
                       </>
                     ) : (
                       <>
                         <Copy className="w-3 h-3" />
-                        <span className="font-mono text-[10px]">Copy</span>
+                        <span className="font-mono text-fine">Copy</span>
                       </>
                     )}
-                  </button>
+                  </Button>
                 </div>
-                <blockquote className="text-xs leading-relaxed text-app-heading select-text border-l border-app-border pl-3 py-0.5 font-normal">
+                <blockquote className="text-small leading-relaxed text-app-heading select-text border-l border-app-border pl-3 py-0.5 font-normal">
                   "{statementText}"
                 </blockquote>
               </div>
@@ -475,105 +471,90 @@ export const EdgeInspectorPanel: React.FC<EdgeInspectorPanelProps> = ({
 
             {/* Quick Cypher Match Query Helper */}
             <div className="pt-2 border-t border-app-border-subtle flex items-center justify-between">
-              <button
+              <Button
+                variant="ghost"
                 onClick={handleCopyCypher}
-                className="flex items-center gap-1.5 text-[11px] font-mono text-app-muted hover:text-app-heading transition-colors cursor-pointer"
+                className="h-6 px-1.5 flex items-center gap-1.5 text-fine font-mono text-app-muted hover:text-app-heading"
               >
                 {copiedCypher ? (
-                  <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                  <Check className="w-3.5 h-3.5" />
                 ) : (
                   <Database className="w-3.5 h-3.5 text-app-muted" />
                 )}
                 <span>Copy Cypher Match Query</span>
-              </button>
+              </Button>
             </div>
           </>
         )}
 
-        {/* Enhanced Properties Tab with 2-Column Key-Value Grid */}
+        {/* Properties Tab */}
         {activeTab === "props" && (
           <div className="space-y-3">
-            {/* Search and View Mode Toolbar */}
             <div className="flex items-center justify-between gap-2 pb-1 border-b border-app-border-subtle">
               <div className="relative flex-1">
-                <Search className="w-3.5 h-3.5 absolute left-2 top-1/2 -translate-y-1/2 text-app-muted" />
-                <input
+                <Search className="w-3.5 h-3.5 absolute left-2 top-1/2 -translate-y-1/2 text-app-muted pointer-events-none" />
+                <Input
                   type="text"
                   placeholder="Filter properties..."
                   value={propsSearchQuery}
                   onChange={(e) => setPropsSearchQuery(e.target.value)}
-                  className="w-full pl-7 pr-2 py-1 text-xs bg-transparent border-b border-app-border text-app-heading placeholder:text-app-muted focus:outline-none focus:border-app-muted"
+                  className="w-full h-7 pl-7 pr-2 text-fine bg-transparent border-app-border-subtle text-app-heading"
                 />
               </div>
 
               <div className="flex items-center gap-1">
-                <button
+                <IconButton
+                  aria-label="Table View"
+                  size="compact"
+                  variant={propsViewMode === "table" ? "secondary" : "ghost"}
                   onClick={() => setPropsViewMode("table")}
-                  className={`p-1 rounded cursor-pointer transition-colors ${
-                    propsViewMode === "table"
-                      ? "text-app-heading font-medium bg-app-subtle"
-                      : "text-app-muted hover:text-app-heading"
-                  }`}
                   title="Table View"
                 >
                   <Table className="w-3.5 h-3.5" />
-                </button>
-                <button
+                </IconButton>
+                <IconButton
+                  aria-label="JSON View"
+                  size="compact"
+                  variant={propsViewMode === "json" ? "secondary" : "ghost"}
                   onClick={() => setPropsViewMode("json")}
-                  className={`p-1 rounded cursor-pointer transition-colors ${
-                    propsViewMode === "json"
-                      ? "text-app-heading font-medium bg-app-subtle"
-                      : "text-app-muted hover:text-app-heading"
-                  }`}
                   title="JSON View"
                 >
                   <Code2 className="w-3.5 h-3.5" />
-                </button>
+                </IconButton>
               </div>
 
-              <button
+              <Button
+                variant="ghost"
                 onClick={handleCopyPropsJson}
-                className="flex items-center gap-1 text-[11px] text-app-muted hover:text-app-heading transition-colors cursor-pointer shrink-0 font-mono"
+                className="h-6 px-1.5 flex items-center gap-1 text-fine text-app-muted hover:text-app-heading shrink-0 font-mono"
                 title="Copy edge properties as JSON"
               >
-                {copiedProps ? (
-                  <Check className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
-                ) : (
-                  <Copy className="w-3 h-3 text-app-muted" />
-                )}
+                {copiedProps ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3 text-app-muted" />}
                 <span>JSON</span>
-              </button>
+              </Button>
             </div>
 
             {propsViewMode === "table" ? (
               propEntries.length === 0 ? (
-                <div className="py-4 text-center text-xs text-app-muted italic">
+                <div className="py-4 text-center text-small text-app-muted italic">
                   No properties match "{propsSearchQuery}".
                 </div>
               ) : (
-                <div className="divide-y divide-app-border-subtle font-mono text-[11px] select-text">
+                <div className="divide-y divide-app-border-subtle font-mono text-fine select-text">
                   {propEntries.map(([k, v]) => (
-                    <div
-                      key={k}
-                      className="grid grid-cols-12 gap-3 py-1.5 items-start"
-                    >
-                      <span
-                        className="col-span-5 text-right text-app-muted truncate font-mono text-[11px]"
-                        title={k}
-                      >
+                    <div key={k} className="grid grid-cols-12 gap-3 py-1.5 items-start">
+                      <span className="col-span-5 text-right text-app-muted truncate font-mono text-fine" title={k}>
                         {k}
                       </span>
-                      <div className="col-span-7 text-left break-all text-app-heading font-mono select-text text-[11px]">
+                      <div className="col-span-7 text-left break-all text-app-heading font-mono select-text text-fine">
                         {typeof v === "object" && v !== null ? (
-                          <pre className="p-1 text-[10px] font-mono overflow-x-auto whitespace-pre-wrap bg-app-subtle/50">
+                          <pre className="p-1 text-fine font-mono overflow-x-auto whitespace-pre-wrap bg-app-subtle/50">
                             {JSON.stringify(v, null, 2)}
                           </pre>
                         ) : typeof v === "boolean" ? (
-                          <span className={v ? "text-emerald-600 dark:text-emerald-400 font-semibold" : "text-rose-600 dark:text-rose-400 font-semibold"}>
-                            {String(v)}
-                          </span>
+                          <span className="font-semibold text-app-heading">{String(v)}</span>
                         ) : typeof v === "number" ? (
-                          <span className="tabular-nums font-semibold">{v}</span>
+                          <span className="u-num font-semibold">{v}</span>
                         ) : (
                           <span>{String(v)}</span>
                         )}
@@ -583,8 +564,7 @@ export const EdgeInspectorPanel: React.FC<EdgeInspectorPanelProps> = ({
                 </div>
               )
             ) : (
-              /* Raw JSON Mode */
-              <pre className="p-2 text-[11px] font-mono text-app-text overflow-x-auto whitespace-pre-wrap select-text bg-transparent">
+              <pre className="p-2 text-fine font-mono text-app-heading overflow-x-auto whitespace-pre-wrap select-text bg-transparent">
                 {JSON.stringify(
                   {
                     id: edge.id,

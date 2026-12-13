@@ -18,6 +18,8 @@ import {
 import {useEngineSchema} from "../store/engineSettingsStore";
 import {useDocViewerStore} from "../store/docViewerStore";
 import {CiteChip, QuotedText} from "@/ui/Provenance";
+import {Button, IconButton} from "../ui/Button";
+import {Input} from "../ui/Field";
 
 interface NodeInspectorPanelProps {
   node: StudioNode;
@@ -200,27 +202,30 @@ export const NodeInspectorPanel: React.FC<NodeInspectorPanelProps> = ({
   const getPolarityMarker = (polarity?: number | null) => {
     if (polarity === 1) {
       return (
-        <span className="font-mono text-[10px] text-emerald-600 dark:text-emerald-400 font-medium" title="Support (+1)">
-          +1 sup
+        <span className="inline-flex items-center gap-1 font-mono text-fine text-app-heading font-medium" title="Support (+1)">
+          <span className="w-1.5 h-1.5 rounded-full u-dot-ok shrink-0" />
+          <span>+1 sup</span>
         </span>
       );
     }
     if (polarity === -1) {
       return (
-        <span className="font-mono text-[10px] text-rose-600 dark:text-rose-400 font-medium" title="Attack (-1)">
-          -1 att
+        <span className="inline-flex items-center gap-1 font-mono text-fine text-app-heading font-medium" title="Attack (-1)">
+          <span className="w-1.5 h-1.5 rounded-full u-dot-danger shrink-0" />
+          <span>-1 att</span>
         </span>
       );
     }
     if (polarity === 0) {
       return (
-        <span className="font-mono text-[10px] text-app-muted" title="Neutral (0)">
-          0 neu
+        <span className="inline-flex items-center gap-1 font-mono text-fine text-app-muted" title="Neutral (0)">
+          <span className="w-1.5 h-1.5 rounded-full u-dot-muted shrink-0" />
+          <span>0 neu</span>
         </span>
       );
     }
     return (
-      <span className="font-mono text-[10px] text-app-muted opacity-50" title="Unspecified">
+      <span className="font-mono text-fine text-app-muted opacity-50" title="Unspecified">
         ·
       </span>
     );
@@ -308,11 +313,11 @@ export const NodeInspectorPanel: React.FC<NodeInspectorPanelProps> = ({
   }, [node.props]);
 
   return (
-    <div className="w-full h-full flex flex-col bg-app-surface text-xs text-app-text select-none">
+    <div className="w-full h-full flex flex-col bg-app-surface text-small text-app-heading select-none">
       {/* Primary Entity Header */}
       <div className="px-4 py-3 border-b border-app-border bg-app-surface flex items-start justify-between gap-3 shrink-0">
         <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2 mb-1 text-[11px] font-mono text-app-muted">
+          <div className="flex items-center gap-2 mb-1 text-fine font-mono text-app-muted flex-wrap">
             <span className="text-app-heading font-medium">{getLayerLabel(node.layer)}</span>
             <span>·</span>
             <span>{node.type}</span>
@@ -325,7 +330,10 @@ export const NodeInspectorPanel: React.FC<NodeInspectorPanelProps> = ({
             {!node.resolved && (
               <>
                 <span>·</span>
-                <span className="text-amber-600 dark:text-amber-400">unresolved</span>
+                <span className="inline-flex items-center gap-1 text-app-heading">
+                  <span className="w-1.5 h-1.5 rounded-full u-dot-warn shrink-0" />
+                  <span>unresolved</span>
+                </span>
               </>
             )}
             {partition && (
@@ -339,96 +347,92 @@ export const NodeInspectorPanel: React.FC<NodeInspectorPanelProps> = ({
           </div>
 
           <h3
-            className="text-sm font-semibold text-app-heading leading-snug break-words select-text"
+            className="text-body font-semibold text-app-heading leading-snug break-words select-text"
             title={node.label || node.id}
           >
             {node.label || node.id}
           </h3>
 
-          <div className="flex items-center gap-1.5 mt-1 text-[11px] text-app-muted">
-            <span className="font-mono text-[10px] text-app-muted select-text truncate max-w-[210px]" title={node.id}>
+          <div className="flex items-center gap-1.5 mt-1 text-fine text-app-muted">
+            <span className="font-mono text-fine text-app-muted select-text truncate max-w-[210px]" title={node.id}>
               {node.id}
             </span>
-            <button
+            <IconButton
+              aria-label="Copy Node ID"
+              size="compact"
               onClick={handleCopyId}
-              className="p-0.5 text-app-muted hover:text-app-heading rounded transition-colors cursor-pointer"
               title="Copy Node ID"
             >
-              {copiedId ? (
-                <Check className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
-              ) : (
-                <Copy className="w-3 h-3" />
-              )}
-            </button>
+              {copiedId ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+            </IconButton>
           </div>
         </div>
 
         {/* Action Toolbar */}
         <div className="flex items-center space-x-1 shrink-0 pt-0.5">
           {isNeo4j && onExpand && (
-            <button
+            <IconButton
+              aria-label="Expand 1-hop neighborhood"
               onClick={() => onExpand(node.id)}
-              className="p-1 rounded text-app-muted hover:text-app-heading hover:bg-app-subtle transition-colors cursor-pointer"
               title="Expand 1-hop neighborhood from Neo4j"
             >
               <Network className="w-3.5 h-3.5" />
-            </button>
+            </IconButton>
           )}
 
           {onCalculateMetrics && (
-            <button
+            <IconButton
+              aria-label="Open Metrics Calculator"
               onClick={() => onCalculateMetrics(node)}
-              className="p-1 rounded text-app-muted hover:text-app-heading hover:bg-app-subtle transition-colors cursor-pointer"
               title="Open Metrics Calculator for this focus node"
             >
               <Activity className="w-3.5 h-3.5" />
-            </button>
+            </IconButton>
           )}
 
-          <button
-            onClick={onClose}
-            className="p-1 text-app-muted hover:text-app-heading hover:bg-app-subtle rounded transition-colors cursor-pointer"
-            title="Close Inspector"
-          >
+          <IconButton aria-label="Close Inspector" onClick={onClose} title="Close Inspector">
             <X className="w-3.5 h-3.5" />
-          </button>
+          </IconButton>
         </div>
       </div>
 
       {/* Tabbed Navigation */}
-      <div className="flex border-b border-app-border bg-app-surface px-4 text-xs gap-6 shrink-0">
-        <button
+      <div className="flex border-b border-app-border bg-app-surface px-4 text-small gap-6 shrink-0">
+        <Button
+          variant="ghost"
           onClick={() => setActiveTab("overview")}
-          className={`py-2 text-xs transition-colors cursor-pointer relative ${
+          className={`py-2 px-0 h-auto rounded-none border-none text-small relative ${
             activeTab === "overview"
-              ? "text-app-heading font-medium after:absolute after:bottom-0 after:left-0 after:right-0 after:h-0.5 after:bg-blue-500"
+              ? "text-app-heading font-medium after:absolute after:bottom-0 after:left-0 after:right-0 after:h-0.5 after:bg-app-heading"
               : "text-app-muted hover:text-app-heading"
           }`}
         >
-          Overview & Relations
-        </button>
-        <button
+          Overview & Semantics
+        </Button>
+        <Button
+          variant="ghost"
           onClick={() => setActiveTab("evidence")}
-          className={`py-2 text-xs transition-colors flex items-center gap-1.5 cursor-pointer relative ${
+          className={`py-2 px-0 h-auto rounded-none border-none text-small flex items-center gap-1.5 relative ${
             activeTab === "evidence"
-              ? "text-app-heading font-medium after:absolute after:bottom-0 after:left-0 after:right-0 after:h-0.5 after:bg-blue-500"
+              ? "text-app-heading font-medium after:absolute after:bottom-0 after:left-0 after:right-0 after:h-0.5 after:bg-app-heading"
               : "text-app-muted hover:text-app-heading"
           }`}
         >
-          <span>Evidence</span>
-          <span className="font-mono text-[10px] text-app-muted">({evidence?.chunks?.length || 0})</span>
-        </button>
-        <button
+          <span>Provenance</span>
+          <span className="font-mono text-fine u-num text-app-muted">({evidence?.chunks?.length || 0})</span>
+        </Button>
+        <Button
+          variant="ghost"
           onClick={() => setActiveTab("props")}
-          className={`py-2 text-xs transition-colors flex items-center gap-1.5 cursor-pointer relative ${
+          className={`py-2 px-0 h-auto rounded-none border-none text-small flex items-center gap-1.5 relative ${
             activeTab === "props"
-              ? "text-app-heading font-medium after:absolute after:bottom-0 after:left-0 after:right-0 after:h-0.5 after:bg-blue-500"
+              ? "text-app-heading font-medium after:absolute after:bottom-0 after:left-0 after:right-0 after:h-0.5 after:bg-app-heading"
               : "text-app-muted hover:text-app-heading"
           }`}
         >
           <span>Properties</span>
-          <span className="font-mono text-[10px] text-app-muted">({propertyEntries.length})</span>
-        </button>
+          <span className="font-mono text-fine u-num text-app-muted">({propertyEntries.length})</span>
+        </Button>
       </div>
 
       {/* Panel Body */}
@@ -438,33 +442,34 @@ export const NodeInspectorPanel: React.FC<NodeInspectorPanelProps> = ({
             {/* Quantitative Metrics Row: Tight line-based layout with strict alignment */}
             <div className="space-y-1.5">
               <div className="flex items-center justify-between pb-1 border-b border-app-border">
-                <span className="text-xs font-semibold text-app-heading">Quantitative Metrics</span>
+                <span className="text-small font-semibold text-app-heading">Quantitative Metrics</span>
                 {onCalculateMetrics && (
-                  <button
+                  <Button
+                    variant="ghost"
                     onClick={() => onCalculateMetrics(node)}
-                    className="flex items-center gap-1 text-[11px] font-mono text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+                    className="h-5 px-1.5 flex items-center gap-1 text-fine font-mono text-app-muted hover:text-app-heading"
                     title="Compute / recalculate metrics for this focus node"
                   >
                     <Activity className="w-3 h-3" />
                     <span>Compute</span>
-                  </button>
+                  </Button>
                 )}
               </div>
 
-              <div className="flex items-baseline justify-between py-1.5 border-b border-app-border-subtle">
+              <div className="flex items-baseline justify-between py-1.5 border-b border-app-border-subtle gap-2">
                 <div className="flex flex-col">
-                  <span className="text-[9px] uppercase font-mono tracking-widest text-app-muted">Degree</span>
-                  <span className="font-mono text-sm font-semibold text-app-heading tabular-nums mt-0.5">
+                  <span className="text-fine uppercase font-mono tracking-wider text-app-muted">Degree</span>
+                  <span className="font-mono text-body font-semibold text-app-heading u-num mt-0.5">
                     {degreeVal}
                   </span>
-                  <span className="font-mono text-[9px] text-app-muted tabular-nums">
+                  <span className="font-mono text-fine text-app-muted u-num">
                     {inboundEdges.length}↓ / {outboundEdges.length}↑
                   </span>
                 </div>
 
                 <div className="flex flex-col">
-                  <span className="text-[9px] uppercase font-mono tracking-widest text-app-muted">Confidence</span>
-                  <span className="font-mono text-sm font-semibold text-app-heading tabular-nums mt-0.5">
+                  <span className="text-fine uppercase font-mono tracking-wider text-app-muted">Confidence</span>
+                  <span className="font-mono text-body font-semibold text-app-heading u-num mt-0.5">
                     {node.confidence !== null && node.confidence !== undefined
                       ? `${(node.confidence * 100).toFixed(0)}%`
                       : "—"}
@@ -472,8 +477,8 @@ export const NodeInspectorPanel: React.FC<NodeInspectorPanelProps> = ({
                 </div>
 
                 <div className="flex flex-col">
-                  <span className="text-[9px] uppercase font-mono tracking-widest text-app-muted">Plausibility</span>
-                  <span className="font-mono text-sm font-semibold text-app-heading tabular-nums mt-0.5">
+                  <span className="text-fine uppercase font-mono tracking-wider text-app-muted">Plausibility</span>
+                  <span className="font-mono text-body font-semibold text-app-heading u-num mt-0.5">
                     {node.plausibility !== null && node.plausibility !== undefined
                       ? node.plausibility.toFixed(2)
                       : "—"}
@@ -482,12 +487,12 @@ export const NodeInspectorPanel: React.FC<NodeInspectorPanelProps> = ({
 
                 <div className="flex flex-col">
                   <span
-                    className="text-[9px] uppercase font-mono tracking-widest text-app-muted truncate max-w-[80px]"
+                    className="text-fine uppercase font-mono tracking-wider text-app-muted truncate max-w-[80px]"
                     title={activeOverlay && overlayValue !== undefined ? activeOverlay.kind : "Betweenness"}
                   >
                     {activeOverlay && overlayValue !== undefined ? activeOverlay.kind : "Betweenness"}
                   </span>
-                  <span className="font-mono text-sm font-semibold text-app-heading tabular-nums mt-0.5">
+                  <span className="font-mono text-body font-semibold text-app-heading u-num mt-0.5">
                     {activeOverlay && overlayValue !== undefined && overlayValue !== null
                       ? typeof overlayValue === "number"
                         ? overlayValue.toFixed(3)
@@ -501,21 +506,23 @@ export const NodeInspectorPanel: React.FC<NodeInspectorPanelProps> = ({
             </div>
 
             {/* Dual-Process Decision Calibration & QBAF Epistemic Properties */}
-            <div className="space-y-2 p-2.5 rounded-lg border border-app-border bg-app-surface/50">
-              <div className="pb-1 border-b border-app-border flex items-center justify-between">
-                <span className="text-xs font-semibold text-app-heading flex items-center gap-1.5">
-                  <span className="w-1.5 h-1.5 rounded-full bg-blue-500" />
-                  Epistemic Modal Strength & QBAF Semantics
+            <div className="space-y-2 p-2.5 rounded border border-app-border bg-app-bg/50">
+              <div className="pb-1 border-b border-app-border-subtle flex items-center justify-between gap-2">
+                <span className="text-small font-semibold text-app-heading flex items-center gap-1.5">
+                  <span className="w-1.5 h-1.5 rounded-full u-dot-ok shrink-0" />
+                  <span>Epistemic Modal Strength & QBAF</span>
                 </span>
-                <div className="flex items-center gap-1.5">
+                <div className="flex items-center gap-2">
                   {node.decision_tier && (
-                    <span className="px-1.5 py-0.5 rounded text-[9px] font-mono font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-                      {node.decision_tier}
+                    <span className="inline-flex items-center gap-1 text-fine font-mono text-app-muted">
+                      <span className="w-1.5 h-1.5 rounded-full u-dot-ok shrink-0" />
+                      <span>{node.decision_tier}</span>
                     </span>
                   )}
                   {((node.is_modal_clamped ?? (node.props as any)?.is_modal_clamped ?? (node.props as any)?.clamped)) && (
-                    <span className="px-1.5 py-0.5 rounded text-[9px] font-mono font-semibold bg-amber-500/10 text-amber-500 border border-amber-500/20" title="Clamped by structuralist syntax bounds [M_min, M_max]">
-                      Clamped Bounds
+                    <span className="inline-flex items-center gap-1 text-fine font-mono text-app-muted" title="Clamped by structuralist syntax bounds [M_min, M_max]">
+                      <span className="w-1.5 h-1.5 rounded-full u-dot-warn shrink-0" />
+                      <span>Clamped</span>
                     </span>
                   )}
                 </div>
@@ -523,62 +530,64 @@ export const NodeInspectorPanel: React.FC<NodeInspectorPanelProps> = ({
 
               {/* Structuralist Syntax & Scope Classification (Schurz 2014) */}
               {((node.scope_type || (node.props as any)?.scope_type || node.epistemic_status || (node.props as any)?.epistemic_status)) && (
-                <div className="flex flex-wrap items-center gap-1.5 pt-0.5 pb-1">
+                <div className="flex flex-wrap items-center gap-3 pt-0.5 pb-1 text-fine font-mono">
                   {(node.scope_type || (node.props as any)?.scope_type) && (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-medium bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20">
-                      <span className="text-[9px] text-app-muted uppercase">Scope:</span>
-                      <strong className="font-semibold">{node.scope_type || (node.props as any)?.scope_type}</strong>
+                    <span className="inline-flex items-center gap-1.5 text-app-heading">
+                      <span className="w-1.5 h-1.5 rounded-full u-dot-muted shrink-0" />
+                      <span className="text-app-muted uppercase">Scope:</span>
+                      <span className="font-semibold">{node.scope_type || (node.props as any)?.scope_type}</span>
                     </span>
                   )}
                   {(node.epistemic_status || (node.props as any)?.epistemic_status) && (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-medium bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20">
-                      <span className="text-[9px] text-app-muted uppercase">Status:</span>
-                      <strong className="font-semibold">{node.epistemic_status || (node.props as any)?.epistemic_status}</strong>
+                    <span className="inline-flex items-center gap-1.5 text-app-heading">
+                      <span className="w-1.5 h-1.5 rounded-full u-dot-ok shrink-0" />
+                      <span className="text-app-muted uppercase">Status:</span>
+                      <span className="font-semibold">{node.epistemic_status || (node.props as any)?.epistemic_status}</span>
                     </span>
                   )}
                   {(node.modal_resolver || (node.props as any)?.modal_resolver) && (
-                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-mono text-app-muted bg-app-subtle border border-app-border">
+                    <span className="text-app-muted">
                       {node.modal_resolver || (node.props as any)?.modal_resolver}
                     </span>
                   )}
                 </div>
               )}
 
-              <div className="grid grid-cols-2 gap-2 pt-1 font-mono text-[11px]">
+              <div className="grid grid-cols-2 gap-2 pt-1 font-mono text-fine">
                 <div>
-                  <span className="text-[9px] uppercase tracking-wider text-app-muted block">Modal Strength M(φ)</span>
+                  <span className="text-fine uppercase tracking-wider text-app-muted block">Modal Strength M(φ)</span>
                   <div className="flex items-baseline gap-1.5">
-                    <span className="font-semibold text-emerald-500 text-xs">
+                    <span className="font-semibold text-app-heading u-num text-small">
                       {node.modal_strength !== null && node.modal_strength !== undefined
                         ? node.modal_strength.toFixed(3)
                         : "—"}
                     </span>
                     {(node.raw_modal_score !== null && node.raw_modal_score !== undefined || (node.props as any)?.raw_modal_score !== undefined || (node.props as any)?.raw_engine_score !== undefined) && (
-                      <span className="text-[9px] text-app-muted font-normal" title="Raw unconstrained System 1 score">
+                      <span className="text-fine text-app-muted u-num font-normal" title="Raw unconstrained System 1 score">
                         (raw: {Number(node.raw_modal_score ?? (node.props as any)?.raw_modal_score ?? (node.props as any)?.raw_engine_score).toFixed(2)})
                       </span>
                     )}
                   </div>
                 </div>
                 <div>
-                  <span className="text-[9px] uppercase tracking-wider text-app-muted block">Base Score (τ_0)</span>
-                  <span className="font-semibold text-app-heading">
+                  <span className="text-fine uppercase tracking-wider text-app-muted block">Base Score (τ_0)</span>
+                  <span className="font-semibold text-app-heading u-num text-small">
                     {node.base_score !== null && node.base_score !== undefined
                       ? node.base_score.toFixed(3)
                       : "—"}
                   </span>
                 </div>
                 <div>
-                  <span className="text-[9px] uppercase tracking-wider text-app-muted block">QBAF Equilibrium (τ*)</span>
-                  <span className="font-semibold text-purple-400">
+                  <span className="text-fine uppercase tracking-wider text-app-muted block">QBAF Equilibrium (τ*)</span>
+                  <span className="font-semibold text-app-heading u-num text-small">
                     {node.qbaf_tau !== null && node.qbaf_tau !== undefined
                       ? node.qbaf_tau.toFixed(3)
                       : "—"}
                   </span>
                 </div>
                 <div>
-                  <span className="text-[9px] uppercase tracking-wider text-app-muted block">Evidence Total (E)</span>
-                  <span className="text-app-text">
+                  <span className="text-fine uppercase tracking-wider text-app-muted block">Evidence Total (E)</span>
+                  <span className="text-app-heading u-num text-small">
                     {node.total_weight_of_evidence !== null && node.total_weight_of_evidence !== undefined
                       ? node.total_weight_of_evidence.toFixed(2)
                       : "—"}
@@ -586,8 +595,8 @@ export const NodeInspectorPanel: React.FC<NodeInspectorPanelProps> = ({
                 </div>
                 {node.conformal_set_size !== null && node.conformal_set_size !== undefined && (
                   <div className="col-span-2">
-                    <span className="text-[9px] uppercase tracking-wider text-app-muted block">Conformal Set Size</span>
-                    <span className="text-blue-400">|C(x)| = {node.conformal_set_size}</span>
+                    <span className="text-fine uppercase tracking-wider text-app-muted block">Conformal Set Size</span>
+                    <span className="text-app-heading u-num">|C(x)| = {node.conformal_set_size}</span>
                   </div>
                 )}
               </div>
@@ -596,53 +605,55 @@ export const NodeInspectorPanel: React.FC<NodeInspectorPanelProps> = ({
             {/* Asserted Statement Section */}
             <div className="space-y-1.5">
               <div className="flex items-center justify-between pb-1 border-b border-app-border">
-                <span className="text-xs font-semibold text-app-heading">Asserted Statement</span>
+                <span className="text-small font-semibold text-app-heading">Asserted Statement</span>
                 <div className="flex items-center gap-2">
                   {evidence && evidence.chunks && evidence.chunks.length > 0 && (
-                    <button
+                    <Button
+                      variant="ghost"
                       onClick={() => setActiveTab("evidence")}
-                      className="flex items-center gap-1 text-[11px] font-mono text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+                      className="h-5 px-1.5 flex items-center gap-1 text-fine font-mono text-app-muted hover:text-app-heading"
                       title="View source evidence chunks"
                     >
                       <ArrowRight className="w-3 h-3" />
                       <span>{evidence.chunks.length} Evidence</span>
-                    </button>
+                    </Button>
                   )}
                   {statementText && (
-                    <button
+                    <Button
+                      variant="ghost"
                       onClick={handleCopyStatement}
-                      className="flex items-center gap-1 text-[11px] text-app-muted hover:text-app-heading transition-colors cursor-pointer"
+                      className="h-5 px-1.5 flex items-center gap-1 text-fine text-app-muted hover:text-app-heading"
                       title="Copy argument statement text"
                     >
                       {copiedStatement ? (
                         <>
-                          <Check className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
-                          <span className="text-emerald-600 dark:text-emerald-400 font-mono text-[10px]">Copied</span>
+                          <Check className="w-3 h-3" />
+                          <span className="font-mono text-fine">Copied</span>
                         </>
                       ) : (
                         <>
                           <Copy className="w-3 h-3" />
-                          <span className="font-mono text-[10px]">Copy</span>
+                          <span className="font-mono text-fine">Copy</span>
                         </>
                       )}
-                    </button>
+                    </Button>
                   )}
                 </div>
               </div>
 
               {statementText ? (
                 <div className="space-y-1 pt-0.5">
-                  <blockquote className="text-xs leading-relaxed text-app-heading select-text border-l border-app-border pl-3 py-0.5 font-normal">
+                  <blockquote className="text-small leading-relaxed text-app-heading select-text border-l border-app-border pl-3 py-0.5 font-normal">
                     "{statementText}"
                   </blockquote>
-                  <div className="flex items-center gap-3 text-[10px] text-app-muted font-mono pl-3">
+                  <div className="flex items-center gap-3 text-fine text-app-muted font-mono u-num pl-3">
                     <span>{statementText.length} chars</span>
                     <span>·</span>
                     <span>{statementText.trim().split(/\s+/).length} words</span>
                   </div>
                 </div>
               ) : (
-                <div className="text-[11px] text-app-muted/60 italic py-0.5 select-none font-normal">
+                <div className="text-fine text-app-muted italic py-0.5 select-none font-normal">
                   No distinct asserted statement attached.
                 </div>
               )}
@@ -652,9 +663,9 @@ export const NodeInspectorPanel: React.FC<NodeInspectorPanelProps> = ({
             {node.props?.description && (
               <div className="space-y-1.5">
                 <div className="pb-1 border-b border-app-border">
-                  <span className="text-xs font-semibold text-app-heading">Epistemic Description</span>
+                  <span className="text-small font-semibold text-app-heading">Epistemic Description</span>
                 </div>
-                <p className="text-xs leading-relaxed text-app-text select-text border-l border-app-border pl-3 py-0.5 font-normal">
+                <p className="text-small leading-relaxed text-app-heading select-text border-l border-app-border pl-3 py-0.5 font-normal">
                   "{node.props.description}"
                 </p>
               </div>
@@ -664,9 +675,9 @@ export const NodeInspectorPanel: React.FC<NodeInspectorPanelProps> = ({
             {nodeDefinition && (
               <div className="space-y-1.5">
                 <div className="pb-1 border-b border-app-border">
-                  <span className="text-xs font-semibold text-app-heading">Schema Definition ({node.type})</span>
+                  <span className="text-small font-semibold text-app-heading">Schema Definition ({node.type})</span>
                 </div>
-                <div className="p-2.5 rounded bg-app-subtle/50 border border-app-border-subtle text-[11px] text-app-text leading-relaxed select-text">
+                <div className="p-2.5 rounded bg-app-subtle/50 border border-app-border-subtle text-fine text-app-heading leading-relaxed select-text">
                   {nodeDefinition}
                 </div>
               </div>
@@ -676,35 +687,38 @@ export const NodeInspectorPanel: React.FC<NodeInspectorPanelProps> = ({
             {(nodeTenability || nodeParameters) && (
               <div className="space-y-2">
                 <div className="flex items-center justify-between pb-1 border-b border-app-border">
-                  <span className="text-xs font-semibold text-app-heading">Theoretical Evaluation (Φ)</span>
+                  <span className="text-small font-semibold text-app-heading">Theoretical Evaluation (Φ)</span>
                   {nodeTenability && (
-                    <span
-                      className={`font-mono text-[10px] font-medium ${
-                        nodeTenability.is_tenable !== false && (nodeTenability.local_tenability_score ?? 1) >= 0.5
-                          ? "text-emerald-600 dark:text-emerald-400"
-                          : "text-rose-600 dark:text-rose-400"
-                      }`}
-                    >
-                      {nodeTenability.is_tenable !== false && (nodeTenability.local_tenability_score ?? 1) >= 0.5
-                        ? "Tenable (TS)"
-                        : "Untenable"}
+                    <span className="inline-flex items-center gap-1.5 font-mono text-fine font-medium text-app-heading">
+                      <span
+                        className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                          nodeTenability.is_tenable !== false && (nodeTenability.local_tenability_score ?? 1) >= 0.5
+                            ? "u-dot-ok"
+                            : "u-dot-danger"
+                        }`}
+                      />
+                      <span>
+                        {nodeTenability.is_tenable !== false && (nodeTenability.local_tenability_score ?? 1) >= 0.5
+                          ? "Tenable (TS)"
+                          : "Untenable"}
+                      </span>
                     </span>
                   )}
                 </div>
 
                 {nodeTenability && (
-                  <div className="flex items-baseline gap-8 py-1 font-mono text-xs">
+                  <div className="flex items-baseline gap-8 py-1 font-mono text-small">
                     <div>
-                      <span className="text-[9px] uppercase tracking-wider text-app-muted block">Local Tenability</span>
-                      <span className="font-mono text-xs font-bold text-app-heading tabular-nums mt-0.5 block">
+                      <span className="text-fine uppercase tracking-wider text-app-muted block">Local Tenability</span>
+                      <span className="font-mono text-small font-semibold text-app-heading u-num mt-0.5 block">
                         {typeof nodeTenability.local_tenability_score === "number"
                           ? nodeTenability.local_tenability_score.toFixed(3)
                           : "—"}
                       </span>
                     </div>
                     <div>
-                      <span className="text-[9px] uppercase tracking-wider text-app-muted block">Blur Bound (δ*)</span>
-                      <span className="font-mono text-xs font-bold text-app-heading tabular-nums mt-0.5 block">
+                      <span className="text-fine uppercase tracking-wider text-app-muted block">Blur Bound (δ*)</span>
+                      <span className="font-mono text-small font-semibold text-app-heading u-num mt-0.5 block">
                         {typeof nodeTenability.delta_star === "number"
                           ? nodeTenability.delta_star.toFixed(3)
                           : "—"}
@@ -716,16 +730,16 @@ export const NodeInspectorPanel: React.FC<NodeInspectorPanelProps> = ({
                 {/* Postulated Parameters */}
                 {nodeParameters && Object.keys(nodeParameters).length > 0 && (
                   <div className="space-y-1">
-                    <span className="text-[10px] uppercase font-mono tracking-wider font-semibold text-app-muted block">
+                    <span className="text-fine uppercase font-mono tracking-wider font-semibold text-app-muted block">
                       Postulated Parameters (Φ_spec)
                     </span>
-                    <div className="divide-y divide-app-border-subtle font-mono text-[11px]">
+                    <div className="divide-y divide-app-border-subtle font-mono text-fine">
                       {Object.entries(nodeParameters).map(([paramKey, paramVal]) => (
-                        <div key={paramKey} className="grid grid-cols-12 gap-2 py-1 text-[11px]">
+                        <div key={paramKey} className="grid grid-cols-12 gap-2 py-1 text-fine">
                           <span className="col-span-6 text-right text-app-muted truncate" title={paramKey}>
                             {paramKey}
                           </span>
-                          <span className="col-span-6 text-left text-app-heading font-semibold tabular-nums">
+                          <span className="col-span-6 text-left text-app-heading font-semibold u-num">
                             {typeof paramVal === "number" ? Number(paramVal).toFixed(2) : String(paramVal)}
                           </span>
                         </div>
@@ -736,11 +750,12 @@ export const NodeInspectorPanel: React.FC<NodeInspectorPanelProps> = ({
 
                 {/* Anomalies Alert */}
                 {nodeTenability?.anomalies && nodeTenability.anomalies.length > 0 && (
-                  <div className="py-1 space-y-1 text-rose-600 dark:text-rose-400">
-                    <span className="font-mono text-[9px] uppercase tracking-wider block font-semibold">
-                      Anomalies ({nodeTenability.anomalies.length})
+                  <div className="py-1 space-y-1 text-app-heading">
+                    <span className="inline-flex items-center gap-1.5 font-mono text-fine uppercase tracking-wider font-semibold">
+                      <span className="w-1.5 h-1.5 rounded-full u-dot-danger shrink-0" />
+                      <span>Anomalies ({nodeTenability.anomalies.length})</span>
                     </span>
-                    <ul className="space-y-0.5 font-mono text-[10px]">
+                    <ul className="space-y-0.5 font-mono text-fine text-app-muted">
                       {nodeTenability.anomalies.map((anom: string, idx: number) => (
                         <li key={idx} className="truncate" title={anom}>
                           · {anom}
@@ -756,16 +771,17 @@ export const NodeInspectorPanel: React.FC<NodeInspectorPanelProps> = ({
             {qualitativeAttributes.length > 0 && (
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between pb-1 border-b border-app-border">
-                  <span className="text-xs font-semibold text-app-heading">Key Attributes</span>
-                  <button
+                  <span className="text-small font-semibold text-app-heading">Key Attributes</span>
+                  <Button
+                    variant="ghost"
                     onClick={() => setActiveTab("props")}
-                    className="font-mono text-[10px] text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+                    className="h-5 px-1.5 font-mono text-fine text-app-muted hover:text-app-heading"
                   >
                     All ({propertyEntries.length})
-                  </button>
+                  </Button>
                 </div>
 
-                <div className="divide-y divide-app-border-subtle text-[11px]">
+                <div className="divide-y divide-app-border-subtle text-fine">
                   {qualitativeAttributes.slice(0, 8).map(([key, value]) => (
                     <div key={key} className="grid grid-cols-12 gap-2 py-1 items-baseline">
                       <span className="col-span-5 text-right text-app-muted font-mono truncate" title={key}>
@@ -773,11 +789,9 @@ export const NodeInspectorPanel: React.FC<NodeInspectorPanelProps> = ({
                       </span>
                       <div className="col-span-7 text-left text-app-heading font-mono truncate select-text" title={String(value)}>
                         {typeof value === "boolean" ? (
-                          <span className={value ? "text-emerald-600 dark:text-emerald-400 font-semibold" : "text-rose-600 dark:text-rose-400 font-semibold"}>
-                            {String(value)}
-                          </span>
+                          <span className="font-semibold text-app-heading">{String(value)}</span>
                         ) : typeof value === "number" ? (
-                          <span className="tabular-nums font-semibold">{value}</span>
+                          <span className="u-num font-semibold">{value}</span>
                         ) : (
                           <span>{String(value)}</span>
                         )}
@@ -788,13 +802,14 @@ export const NodeInspectorPanel: React.FC<NodeInspectorPanelProps> = ({
               </div>
             )}
 
-            {/* Relational Topology: Clean divide-y lists */}
+            {/* Relational Topology */}
             <div className="space-y-3 pt-1">
               {/* Incoming Connections */}
               <div className="space-y-1.5">
-                <button
+                <Button
+                  variant="ghost"
                   onClick={() => setIncomingOpen(!incomingOpen)}
-                  className="w-full flex items-center justify-between py-1 text-left cursor-pointer select-none group"
+                  className="w-full h-auto py-1 px-0 flex items-center justify-between text-left border-none rounded-none"
                 >
                   <div className="flex items-center gap-1.5">
                     {incomingOpen ? (
@@ -802,48 +817,49 @@ export const NodeInspectorPanel: React.FC<NodeInspectorPanelProps> = ({
                     ) : (
                       <ChevronRight className="w-3.5 h-3.5 text-app-muted" />
                     )}
-                    <span className="text-xs font-semibold text-app-heading group-hover:text-blue-500 transition-colors">
+                    <span className="text-small font-semibold text-app-heading">
                       Incoming Relations
                     </span>
                   </div>
-                  <span className="font-mono text-[10px] text-app-muted tabular-nums">
+                  <span className="font-mono text-fine text-app-muted u-num">
                     ({filteredInboundEdges.length}/{inboundEdges.length})
                   </span>
-                </button>
+                </Button>
 
                 {incomingOpen && (
                   <div className="space-y-1">
-                    {/* Filter Links */}
                     {inboundEdgeTypes.length > 1 && (
-                      <div className="flex items-center gap-2 overflow-x-auto py-0.5 text-[10px] font-mono scrollbar-none">
-                        <button
+                      <div className="flex items-center gap-2 overflow-x-auto py-0.5 text-fine font-mono scrollbar-none">
+                        <Button
+                          variant="ghost"
                           onClick={() => setInboundTypeFilter("all")}
-                          className={`cursor-pointer ${
+                          className={`h-5 px-1 border-none ${
                             inboundTypeFilter === "all"
-                              ? "text-app-heading font-bold underline"
+                              ? "text-app-heading font-semibold underline"
                               : "text-app-muted hover:text-app-heading"
                           }`}
                         >
                           ALL
-                        </button>
+                        </Button>
                         {inboundEdgeTypes.map((t) => (
-                          <button
+                          <Button
                             key={t}
+                            variant="ghost"
                             onClick={() => setInboundTypeFilter(t)}
-                            className={`cursor-pointer shrink-0 ${
+                            className={`h-5 px-1 shrink-0 border-none ${
                               inboundTypeFilter === t
-                                ? "text-app-heading font-bold underline"
+                                ? "text-app-heading font-semibold underline"
                                 : "text-app-muted hover:text-app-heading"
                             }`}
                           >
                             {t}
-                          </button>
+                          </Button>
                         ))}
                       </div>
                     )}
 
                     {filteredInboundEdges.length === 0 ? (
-                      <div className="text-[11px] text-app-muted/60 italic py-1 select-none font-normal">
+                      <div className="text-fine text-app-muted italic py-1 select-none font-normal">
                         No incoming relations found.
                       </div>
                     ) : (
@@ -863,16 +879,16 @@ export const NodeInspectorPanel: React.FC<NodeInspectorPanelProps> = ({
                               title={`Pin & select connected source: ${srcNode?.label || edge.source}`}
                             >
                               <div className="flex items-center justify-between gap-2">
-                                <span className="text-app-heading text-xs font-medium group-hover:text-blue-500 transition-colors truncate">
+                                <span className="text-app-heading text-small font-medium truncate">
                                   {srcNode?.label || edge.source}
                                 </span>
                                 {edge.weight !== null && edge.weight !== undefined && (
-                                  <span className="text-[9px] font-mono text-app-muted tabular-nums shrink-0">
+                                  <span className="text-fine font-mono text-app-muted u-num shrink-0">
                                     w: {edge.weight.toFixed(2)}
                                   </span>
                                 )}
                               </div>
-                              <div className="flex items-center gap-2 mt-0.5 text-[10px] font-mono text-app-muted">
+                              <div className="flex items-center gap-2 mt-0.5 text-fine font-mono text-app-muted">
                                 {getPolarityMarker(edge.polarity)}
                                 <span className="truncate">{edge.type}</span>
                               </div>
@@ -887,9 +903,10 @@ export const NodeInspectorPanel: React.FC<NodeInspectorPanelProps> = ({
 
               {/* Outgoing Connections */}
               <div className="space-y-1.5 pt-1 border-t border-app-border-subtle">
-                <button
+                <Button
+                  variant="ghost"
                   onClick={() => setOutgoingOpen(!outgoingOpen)}
-                  className="w-full flex items-center justify-between py-1 text-left cursor-pointer select-none group"
+                  className="w-full h-auto py-1 px-0 flex items-center justify-between text-left border-none rounded-none"
                 >
                   <div className="flex items-center gap-1.5">
                     {outgoingOpen ? (
@@ -897,48 +914,49 @@ export const NodeInspectorPanel: React.FC<NodeInspectorPanelProps> = ({
                     ) : (
                       <ChevronRight className="w-3.5 h-3.5 text-app-muted" />
                     )}
-                    <span className="text-xs font-semibold text-app-heading group-hover:text-blue-500 transition-colors">
+                    <span className="text-small font-semibold text-app-heading">
                       Outgoing Relations
                     </span>
                   </div>
-                  <span className="font-mono text-[10px] text-app-muted tabular-nums">
+                  <span className="font-mono text-fine text-app-muted u-num">
                     ({filteredOutboundEdges.length}/{outboundEdges.length})
                   </span>
-                </button>
+                </Button>
 
                 {outgoingOpen && (
                   <div className="space-y-1">
-                    {/* Filter Links */}
                     {outboundEdgeTypes.length > 1 && (
-                      <div className="flex items-center gap-2 overflow-x-auto py-0.5 text-[10px] font-mono scrollbar-none">
-                        <button
+                      <div className="flex items-center gap-2 overflow-x-auto py-0.5 text-fine font-mono scrollbar-none">
+                        <Button
+                          variant="ghost"
                           onClick={() => setOutboundTypeFilter("all")}
-                          className={`cursor-pointer ${
+                          className={`h-5 px-1 border-none ${
                             outboundTypeFilter === "all"
-                              ? "text-app-heading font-bold underline"
+                              ? "text-app-heading font-semibold underline"
                               : "text-app-muted hover:text-app-heading"
                           }`}
                         >
                           ALL
-                        </button>
+                        </Button>
                         {outboundEdgeTypes.map((t) => (
-                          <button
+                          <Button
                             key={t}
+                            variant="ghost"
                             onClick={() => setOutboundTypeFilter(t)}
-                            className={`cursor-pointer shrink-0 ${
+                            className={`h-5 px-1 shrink-0 border-none ${
                               outboundTypeFilter === t
-                                ? "text-app-heading font-bold underline"
+                                ? "text-app-heading font-semibold underline"
                                 : "text-app-muted hover:text-app-heading"
                             }`}
                           >
                             {t}
-                          </button>
+                          </Button>
                         ))}
                       </div>
                     )}
 
                     {filteredOutboundEdges.length === 0 ? (
-                      <div className="text-[11px] text-app-muted/60 italic py-1 select-none font-normal">
+                      <div className="text-fine text-app-muted italic py-1 select-none font-normal">
                         No outgoing relations found.
                       </div>
                     ) : (
@@ -958,16 +976,16 @@ export const NodeInspectorPanel: React.FC<NodeInspectorPanelProps> = ({
                               title={`Pin & select connected target: ${tgtNode?.label || edge.target}`}
                             >
                               <div className="flex items-center justify-between gap-2">
-                                <span className="text-app-heading text-xs font-medium group-hover:text-blue-500 transition-colors truncate">
+                                <span className="text-app-heading text-small font-medium truncate">
                                   {tgtNode?.label || edge.target}
                                 </span>
                                 {edge.weight !== null && edge.weight !== undefined && (
-                                  <span className="text-[9px] font-mono text-app-muted tabular-nums shrink-0">
+                                  <span className="text-fine font-mono text-app-muted u-num shrink-0">
                                     w: {edge.weight.toFixed(2)}
                                   </span>
                                 )}
                               </div>
-                              <div className="flex items-center gap-2 mt-0.5 text-[10px] font-mono text-app-muted">
+                              <div className="flex items-center gap-2 mt-0.5 text-fine font-mono text-app-muted">
                                 {getPolarityMarker(edge.polarity)}
                                 <span className="truncate">{edge.type}</span>
                               </div>
@@ -983,28 +1001,29 @@ export const NodeInspectorPanel: React.FC<NodeInspectorPanelProps> = ({
 
             {/* Quick Cypher Match Query Helper */}
             <div className="pt-2 border-t border-app-border-subtle flex items-center justify-between">
-              <button
+              <Button
+                variant="ghost"
                 onClick={handleCopyCypher}
-                className="flex items-center gap-1.5 text-[11px] font-mono text-app-muted hover:text-app-heading transition-colors cursor-pointer"
+                className="h-6 px-1.5 flex items-center gap-1.5 text-fine font-mono text-app-muted hover:text-app-heading"
               >
                 {copiedCypher ? (
-                  <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                  <Check className="w-3.5 h-3.5" />
                 ) : (
                   <Database className="w-3.5 h-3.5 text-app-muted" />
                 )}
                 <span>Copy Cypher Match Query</span>
-              </button>
+              </Button>
             </div>
           </>
         )}
 
-        {/* Evidence Trail Tab */}
+        {/* Provenance / Evidence Trail Tab */}
         {activeTab === "evidence" && (
           <div className="space-y-4">
             {isLoadingEvidence ? (
-              <div className="py-4 text-center text-app-muted text-xs">Loading evidence trail...</div>
+              <div className="py-4 text-center text-app-muted text-small">Loading evidence trail...</div>
             ) : !evidence || evidence.chunks.length === 0 ? (
-              <div className="py-4 text-center text-app-muted text-xs italic">
+              <div className="py-4 text-center text-app-muted text-small italic">
                 No source text chunks attached to this node.
               </div>
             ) : (
@@ -1025,7 +1044,7 @@ export const NodeInspectorPanel: React.FC<NodeInspectorPanelProps> = ({
                     id={`chunk-${chunk.chunk_id}`}
                     className="u-chunk pt-2 first:pt-0 space-y-1.5"
                   >
-                    <div className="flex items-center justify-between gap-2 text-[10px] text-app-muted font-mono">
+                    <div className="flex items-center justify-between gap-2 text-fine text-app-muted font-mono">
                       <div className="flex min-w-0 items-center gap-1.5">
                         <CiteChip
                           index={idx + 1}
@@ -1059,7 +1078,7 @@ export const NodeInspectorPanel: React.FC<NodeInspectorPanelProps> = ({
                         {chunk.spans.map((s, sIdx) => (
                           <span
                             key={sIdx}
-                            className="font-mono text-[10px] text-app-muted"
+                            className="font-mono text-fine text-app-muted"
                             title={
                               s.mode === "exact"
                                 ? `Exact Character Span (${s.start_char ?? 0}..${s.end_char ?? 0})`
@@ -1078,8 +1097,7 @@ export const NodeInspectorPanel: React.FC<NodeInspectorPanelProps> = ({
                       </div>
                     </div>
 
-                    {/* Render chunk text with highlight */}
-                    <div className="text-app-text text-xs leading-relaxed border-l border-app-border pl-3 py-0.5 select-text">
+                    <div className="text-app-heading text-small leading-relaxed border-l border-app-border pl-3 py-0.5 select-text">
                       <QuotedText
                         text={chunk.text}
                         startChar={primarySpan?.mode === "exact" ? primarySpan.start_char : null}
@@ -1095,64 +1113,56 @@ export const NodeInspectorPanel: React.FC<NodeInspectorPanelProps> = ({
           </div>
         )}
 
-        {/* Enhanced Structured Properties Tab with 2-Column Key-Value Grid */}
+        {/* Properties Tab */}
         {activeTab === "props" && (
           <div className="space-y-3">
-            {/* Search and View Mode Toolbar */}
             <div className="flex items-center justify-between gap-2 pb-1 border-b border-app-border-subtle">
               <div className="relative flex-1">
-                <Search className="w-3.5 h-3.5 absolute left-2 top-1/2 -translate-y-1/2 text-app-muted" />
-                <input
+                <Search className="w-3.5 h-3.5 absolute left-2 top-1/2 -translate-y-1/2 text-app-muted pointer-events-none" />
+                <Input
                   type="text"
                   placeholder="Filter properties..."
                   value={propsSearchQuery}
                   onChange={(e) => setPropsSearchQuery(e.target.value)}
-                  className="w-full pl-7 pr-2 py-1 text-xs bg-transparent border-b border-app-border text-app-heading placeholder:text-app-muted focus:outline-none focus:border-app-muted"
+                  className="w-full h-7 pl-7 pr-2 text-fine bg-transparent border-app-border-subtle text-app-heading"
                 />
               </div>
 
               <div className="flex items-center gap-1">
-                <button
+                <IconButton
+                  aria-label="Table View"
+                  size="compact"
+                  variant={propsViewMode === "table" ? "secondary" : "ghost"}
                   onClick={() => setPropsViewMode("table")}
-                  className={`p-1 rounded cursor-pointer transition-colors ${
-                    propsViewMode === "table"
-                      ? "text-app-heading font-medium bg-app-subtle"
-                      : "text-app-muted hover:text-app-heading"
-                  }`}
                   title="Table View"
                 >
                   <Table className="w-3.5 h-3.5" />
-                </button>
-                <button
+                </IconButton>
+                <IconButton
+                  aria-label="JSON View"
+                  size="compact"
+                  variant={propsViewMode === "json" ? "secondary" : "ghost"}
                   onClick={() => setPropsViewMode("json")}
-                  className={`p-1 rounded cursor-pointer transition-colors ${
-                    propsViewMode === "json"
-                      ? "text-app-heading font-medium bg-app-subtle"
-                      : "text-app-muted hover:text-app-heading"
-                  }`}
                   title="JSON View"
                 >
                   <Code2 className="w-3.5 h-3.5" />
-                </button>
+                </IconButton>
               </div>
 
-              <button
+              <Button
+                variant="ghost"
                 onClick={handleCopyPropsJson}
-                className="flex items-center gap-1 text-[11px] text-app-muted hover:text-app-heading transition-colors cursor-pointer shrink-0 font-mono"
+                className="h-6 px-1.5 flex items-center gap-1 text-fine text-app-muted hover:text-app-heading shrink-0 font-mono"
                 title="Copy all properties as JSON"
               >
-                {copiedProps ? (
-                  <Check className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
-                ) : (
-                  <Copy className="w-3 h-3 text-app-muted" />
-                )}
+                {copiedProps ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3 text-app-muted" />}
                 <span>JSON</span>
-              </button>
+              </Button>
             </div>
 
             {propsViewMode === "table" ? (
               propertyEntries.length === 0 ? (
-                <div className="py-4 text-center text-xs text-app-muted italic">
+                <div className="py-4 text-center text-small text-app-muted italic">
                   No properties match "{propsSearchQuery}".
                 </div>
               ) : (
@@ -1160,32 +1170,30 @@ export const NodeInspectorPanel: React.FC<NodeInspectorPanelProps> = ({
                   {Object.entries(categorizedProperties).map(([category, items]) => (
                     <div key={category} className="space-y-1">
                       <div className="pb-1 border-b border-app-border-subtle flex items-center justify-between">
-                        <span className="text-xs font-semibold text-app-heading">{category}</span>
-                        <span className="font-mono text-[10px] text-app-muted">({items.length})</span>
+                        <span className="text-small font-semibold text-app-heading">{category}</span>
+                        <span className="font-mono text-fine text-app-muted u-num">({items.length})</span>
                       </div>
-                      <div className="divide-y divide-app-border-subtle font-mono text-[11px] select-text">
+                      <div className="divide-y divide-app-border-subtle font-mono text-fine select-text">
                         {items.map((entry) => (
                           <div
                             key={entry.key}
                             className="grid grid-cols-12 gap-3 py-1.5 items-start"
                           >
                             <span
-                              className="col-span-5 text-right text-app-muted truncate font-mono text-[11px]"
+                              className="col-span-5 text-right text-app-muted truncate font-mono text-fine"
                               title={entry.key}
                             >
                               {entry.key}
                             </span>
-                            <div className="col-span-7 text-left break-all text-app-heading font-mono select-text text-[11px]">
+                            <div className="col-span-7 text-left break-all text-app-heading font-mono select-text text-fine">
                               {typeof entry.value === "object" && entry.value !== null ? (
-                                <pre className="p-1 text-[10px] font-mono overflow-x-auto whitespace-pre-wrap bg-app-subtle/50">
+                                <pre className="p-1 text-fine font-mono overflow-x-auto whitespace-pre-wrap bg-app-subtle/50">
                                   {JSON.stringify(entry.value, null, 2)}
                                 </pre>
                               ) : typeof entry.value === "boolean" ? (
-                                <span className={entry.value ? "text-emerald-600 dark:text-emerald-400 font-semibold" : "text-rose-600 dark:text-rose-400 font-semibold"}>
-                                  {String(entry.value)}
-                                </span>
+                                <span className="font-semibold text-app-heading">{String(entry.value)}</span>
                               ) : typeof entry.value === "number" ? (
-                                <span className="tabular-nums font-semibold">{entry.value}</span>
+                                <span className="u-num font-semibold">{entry.value}</span>
                               ) : (
                                 <span>{String(entry.value)}</span>
                               )}
@@ -1198,8 +1206,7 @@ export const NodeInspectorPanel: React.FC<NodeInspectorPanelProps> = ({
                 </div>
               )
             ) : (
-              /* Raw JSON Mode */
-              <pre className="p-2 text-[11px] font-mono text-app-text overflow-x-auto whitespace-pre-wrap select-text bg-transparent">
+              <pre className="p-2 text-fine font-mono text-app-heading overflow-x-auto whitespace-pre-wrap select-text bg-transparent">
                 {JSON.stringify(
                   {
                     id: node.id,

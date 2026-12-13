@@ -14,6 +14,10 @@ const MIGRATED_PATHS = [
   "src/shell/StudioPreferencesDialog.tsx",
   "src/palette.ts",
   "src/theme.ts",
+  "src/graph/GraphCanvasHud.tsx",
+  "src/graph/CanvasScrubIsland.tsx",
+  "src/panels/NodeInspectorPanel.tsx",
+  "src/panels/EdgeInspectorPanel.tsx",
 ];
 
 const COLOUR_EXEMPT_PATHS = [

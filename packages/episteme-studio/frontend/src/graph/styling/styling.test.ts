@@ -80,7 +80,7 @@ test("computeEdgeStyle preserves pre-calculated edge polarity as fallback", () =
   };
 
   const style = computeEdgeStyle(edge, ctx);
-  assert.equal(style.stroke, "#10b981", "Should use precomputed support (+1) emerald color");
+  assert.equal(style.stroke, "#047857", "Should use high-contrast Paper-Light support (+1) emerald color");
 });
 
 test("computeNodeStyle applies layer colors, synthetic, and unresolved flags", () => {
