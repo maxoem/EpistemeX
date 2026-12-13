@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc && vite build",
+    "build": "node scripts/style-guard.mjs && tsc && vite build",
+    "style-guard:strict": "node scripts/style-guard.mjs --strict",
     "preview": "vite preview",
     "generate-api": "openapi-typescript http://127.0.0.1:8000/openapi.json -o src/api/generated.d.ts"
   },
