@@ -730,7 +730,9 @@ with TestClient(app, follow_redirects=False) as client:
     assert get(nodes_path) == saved_nodes["stored_items"]
 
     rubric_path = "/api/evaluation/adjudications/rubrics"
+    rubric_defs_path = "/api/evaluation/adjudications/rubrics/definitions"
     assert get(rubric_path) == []
+    assert get(rubric_defs_path) == []
     rubric_dir = root / "adjudications" / "rubrics"
     rubric_dir.mkdir()
     levels = (
@@ -748,6 +750,10 @@ with TestClient(app, follow_redirects=False) as client:
         )
 
     define_rubric(rubric)
+    (rubric_dir / "corrupt.json").write_text("{not-json", encoding="utf-8")
+    loaded_defs = get(rubric_defs_path)
+    assert len(loaded_defs) == 1
+    assert EvaluationRubric.model_validate(loaded_defs[0]).rubric_id == "evidence"
     rating = {
         "adjudication_id": "rubric-review", "artifact_ref": "artifact:offline-source",
         "reviewer_id": "rubric-reviewer", "level": "complete", "notes": "Source checked",

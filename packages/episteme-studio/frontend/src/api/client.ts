@@ -43,6 +43,7 @@ import type {
     EvaluationJobDescriptor,
     EvaluationReportDetail,
     EvaluationReportSummary,
+    EvaluationRubric,
     ExecuteMetricRequest,
     ExecutionStatusResponse,
     ExportCurationLedgerResponse,
@@ -60,6 +61,9 @@ import type {
     Neo4jConnectPayload,
     Neo4jConnectResponse,
     Neo4jStatusResponse,
+    NodeAdjudicationItem,
+    NodeAdjudicationRequest,
+    NodeAdjudicationResponse,
     NoiseRobustnessReportDetail,
     Overlay,
     PredicateMapping,
@@ -73,6 +77,9 @@ import type {
     ReviewStagingState,
     ReviewSummary,
     RobustnessArtifact,
+    RubricAdjudicationItem,
+    RubricAdjudicationRequest,
+    RubricAdjudicationResponse,
     RunDetail,
     RunLangfuseResponse,
     RunSummary,
@@ -570,6 +577,43 @@ export const api = {
 
   async listAdjudications(): Promise<EdgeAdjudicationItem[]> {
     const res = await fetch(`${BASE_URL}/api/evaluation/adjudications`);
+    return handleResponse(res);
+  },
+
+  async listNodeAdjudications(): Promise<NodeAdjudicationItem[]> {
+    const res = await fetch(`${BASE_URL}/api/evaluation/adjudications/nodes`);
+    return handleResponse(res);
+  },
+
+  async recordNodeAdjudications(
+    payload: NodeAdjudicationRequest
+  ): Promise<NodeAdjudicationResponse> {
+    const res = await fetch(`${BASE_URL}/api/evaluation/adjudications/nodes`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    return handleResponse(res);
+  },
+
+  async listRubricDefinitions(): Promise<EvaluationRubric[]> {
+    const res = await fetch(`${BASE_URL}/api/evaluation/adjudications/rubrics/definitions`);
+    return handleResponse(res);
+  },
+
+  async listRubricAdjudications(): Promise<RubricAdjudicationItem[]> {
+    const res = await fetch(`${BASE_URL}/api/evaluation/adjudications/rubrics`);
+    return handleResponse(res);
+  },
+
+  async recordRubricAdjudications(
+    payload: RubricAdjudicationRequest
+  ): Promise<RubricAdjudicationResponse> {
+    const res = await fetch(`${BASE_URL}/api/evaluation/adjudications/rubrics`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
     return handleResponse(res);
   },
 

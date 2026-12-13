@@ -1084,11 +1084,104 @@ export interface AdjudicationRequest {
   export_dataset_path?: string | null;
 }
 
+export interface EvaluationCurationExport {
+  ledger_path: string;
+  judgments_path: string;
+  curation_ledger_fingerprint: string;
+  krippendorff_alpha?: number | null;
+}
+
 export interface AdjudicationResponse {
   adjudicated_count: number;
   stored_items: EdgeAdjudicationItem[];
   exported_gold_path?: string | null;
+  curation_export?: EvaluationCurationExport | null;
   message: string;
+}
+
+export type NodeAdjudicationDecision = "must_link" | "cannot_link";
+
+export interface NodeAdjudicationItem {
+  adjudication_id?: string;
+  run_id: string;
+  entity_ids: [string, string];
+  decision: NodeAdjudicationDecision;
+  adjudicated_by: string;
+  rationale?: string;
+  adjudicated_at?: string;
+}
+
+export interface NodeAdjudicationRequest {
+  items: NodeAdjudicationItem[];
+}
+
+export interface NodeAdjudicationResponse {
+  adjudicated_count: number;
+  stored_items: NodeAdjudicationItem[];
+  curation_export: EvaluationCurationExport;
+}
+
+export interface RubricRatingLevel {
+  level: string;
+  label: string;
+  description: string;
+  score: number;
+}
+
+export interface RubricCriterion {
+  name: string;
+  description: string;
+  levels: RubricRatingLevel[];
+}
+
+export interface EvaluationRubric {
+  rubric_id: string;
+  name: string;
+  description: string;
+  domain: string;
+  criteria: RubricCriterion[];
+  metadata?: Record<string, any>;
+  created_at?: string;
+}
+
+export interface EvaluationJudgment {
+  artifact_ref: string;
+  rubric_id: string;
+  criterion: string;
+  level: string;
+  score: number;
+  reviewer_id: string;
+  run_id: string;
+  notes: string;
+  judged_at: string;
+}
+
+export interface RubricRatingSubmission {
+  adjudication_id: string;
+  artifact_ref: string;
+  reviewer_id: string;
+  level: string;
+  notes?: string;
+  judged_at?: string | null;
+}
+
+export interface RubricAdjudicationRequest {
+  rubric_id: string;
+  criterion: string;
+  run_id: string;
+  items: RubricRatingSubmission[];
+}
+
+export interface RubricAdjudicationItem {
+  adjudication_id: string;
+  rubric_fingerprint: string;
+  judgment: EvaluationJudgment;
+}
+
+export interface RubricAdjudicationResponse {
+  adjudicated_count: number;
+  stored_items: RubricAdjudicationItem[];
+  curation_export: EvaluationCurationExport;
 }
 
 export type EvaluationJobStatus = "pending" | "running" | "completed" | "failed" | "aborted";

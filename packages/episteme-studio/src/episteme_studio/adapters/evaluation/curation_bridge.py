@@ -12,7 +12,11 @@ from threading import Lock
 from typing import Any
 
 from episteme_contracts.curation import EpistemicCurationLedger, RelationOverride
-from episteme_contracts.evaluation import EvaluationJudgment, EvaluationReport
+from episteme_contracts.evaluation import (
+    EvaluationJudgment,
+    EvaluationReport,
+    EvaluationRubric,
+)
 from episteme_contracts.fingerprint import stable_fingerprint
 from pydantic import TypeAdapter
 
@@ -21,6 +25,7 @@ from episteme_studio.adapters.evaluation.adjudication_queue import (
 )
 from episteme_studio.adapters.evaluation.rubric_adjudication import (
     build_rubric_adjudications,
+    list_rubric_definitions,
     validate_rubric_retry,
 )
 from episteme_studio.domain.errors import NodeAdjudicationConflictError
@@ -191,6 +196,10 @@ class EvaluationCurationBridge:
     def list_rubric_adjudications(self) -> list[RubricAdjudicationItem]:
         """Retrieve persisted rubric judgments and their record IDs."""
         return self._list_reviews(RubricAdjudicationItem)
+
+    def list_rubric_definitions(self) -> list[EvaluationRubric]:
+        """Discover validated rubric definitions under ``adjudications/rubrics/*.json``."""
+        return list_rubric_definitions(self.directory / "rubrics")
 
     def _list_reviews[T: AdjudicationItem](self, review_type: type[T]) -> list[T]:
         """List the records for a single review type."""

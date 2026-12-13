@@ -9,7 +9,12 @@ import {useEvaluationHotkeys} from "./useEvaluationHotkeys";
 import {AdjudicationTableView} from "./AdjudicationTableView";
 import {AdjudicationInspectorRail} from "./AdjudicationInspectorRail";
 import {SchemaAliasOmnibar} from "./SchemaAliasOmnibar";
+import {NodePairAdjudicationPanel} from "./NodePairAdjudicationPanel";
+import {RubricAdjudicationPanel} from "./RubricAdjudicationPanel";
+import {formatAdjudicationError} from "./adjudicationUtils";
 import {ResizablePanel} from "../../../ResizablePanel";
+
+export type AdjudicationMode = "edges" | "nodes" | "rubrics";
 
 export interface AdjudicationDeskViewProps {
   onOpenRunReview?: (runId: string, queue?: ReviewQueueParam) => void;
@@ -21,6 +26,7 @@ export const AdjudicationDeskView: React.FC<AdjudicationDeskViewProps> = ({
   const { activeReport } = useEvaluationStore();
   const evaluationId = activeReport?.evaluation_id || "";
   const runId = activeReport?.run_ids?.[0] || "";
+  const [mode, setMode] = useState<AdjudicationMode>("edges");
 
   // Data state
   const [queueResponse, setQueueResponse] = useState<AdjudicationQueueResponse | null>(null);
@@ -173,22 +179,50 @@ export const AdjudicationDeskView: React.FC<AdjudicationDeskViewProps> = ({
     onPrev: handlePrev,
     onCommit: handleCommit,
     onToggleExpand: handleToggleExpand,
-    enabled: !isAliasModalOpen,
+    enabled: mode === "edges" && !isAliasModalOpen,
   });
 
   return (
     <div className="flex-1 flex flex-col h-full overflow-hidden bg-app-bg select-none">
       {/* ─────────────────────────────────────────────────────────────────── */}
-      {/* Candidate Triples Desk Header + Cross-Link to /review HITL Queue   */}
+      {/* Candidate Triples Desk Header + Mode Switcher + Review Cross-Link  */}
       {/* ─────────────────────────────────────────────────────────────────── */}
-      <div className="h-9 px-4 border-b border-app-border bg-app-surface flex items-center justify-between shrink-0">
+      <div className="min-h-9 px-4 py-1 border-b border-app-border bg-app-surface flex flex-wrap items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-3 text-xs font-sans">
           <span className="font-semibold text-app-heading">
-            Candidate Triples Desk
+            Adjudication Desk
           </span>
-          <span className="text-[11px] text-app-muted hidden sm:inline">
-            Report-scoped gold vs. predicted alignment adjudication
-          </span>
+          <div
+            role="tablist"
+            aria-label="Adjudication mode"
+            className="inline-flex items-center rounded-md border border-app-border bg-app-bg p-0.5 gap-0.5"
+          >
+            {(
+              [
+                { id: "edges", label: "Edge Alignments" },
+                { id: "nodes", label: "Entity Pairs (Must/Cannot-Link)" },
+                { id: "rubrics", label: "Rubric Ratings" },
+              ] as const
+            ).map((tab) => {
+              const active = mode === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setMode(tab.id)}
+                  className={`px-2.5 py-1 rounded text-[11px] font-medium transition-colors cursor-pointer ${
+                    active
+                      ? "bg-app-surface text-app-heading shadow-xs border border-app-border"
+                      : "text-app-muted hover:text-app-heading"
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
         </div>
         {onOpenRunReview && (
           <button
@@ -203,12 +237,25 @@ export const AdjudicationDeskView: React.FC<AdjudicationDeskViewProps> = ({
         )}
       </div>
 
-      {/* ─────────────────────────────────────────────────────────────────── */}
-      {/* Main Horizontally Integrated Workspace (2-Column Architecture)     */}
-      {/* Pane 1: Continuous Proposition Table with Consolidated Action Bar   */}
-      {/* Pane 2: Cursor Draggable Resizable Right Diagnostic Inspector       */}{" "}
-      {/* ─────────────────────────────────────────────────────────────────── */}
-      <div className="flex-1 flex overflow-hidden">
+      {mode === "nodes" ? (
+        <NodePairAdjudicationPanel evaluationId={evaluationId} defaultRunId={runId} />
+      ) : mode === "rubrics" ? (
+        <RubricAdjudicationPanel defaultRunId={runId} />
+      ) : (
+        <>
+          {error && (
+            <div
+              role="alert"
+              className="mx-4 mt-2 px-3 py-1.5 rounded border border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300 text-xs font-mono shrink-0"
+            >
+              {formatAdjudicationError(error)}
+            </div>
+          )}
+
+          {/* ─────────────────────────────────────────────────────────────── */}
+          {/* Main Horizontally Integrated Workspace (2-Column Architecture) */}
+          {/* ─────────────────────────────────────────────────────────────── */}
+          <div className="flex-1 flex overflow-hidden">
         {/* Pane 1: Center Fluid Adjudication Table with Integrated Header Toolbar */}
         <AdjudicationTableView
           candidates={filteredCandidates}
@@ -282,6 +329,8 @@ export const AdjudicationDeskView: React.FC<AdjudicationDeskViewProps> = ({
         }
         onSelectAlias={handleSelectAliasTarget}
       />
+        </>
+      )}
     </div>
   );
 };

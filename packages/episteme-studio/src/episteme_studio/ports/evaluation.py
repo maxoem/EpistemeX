@@ -6,7 +6,11 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from episteme_contracts.ablation import AblationArtifact
-from episteme_contracts.evaluation import EvaluationJudgment, EvaluationReport
+from episteme_contracts.evaluation import (
+    EvaluationJudgment,
+    EvaluationReport,
+    EvaluationRubric,
+)
 from episteme_contracts.robustness import RobustnessArtifact
 
 from episteme_studio.domain.evaluation import (
@@ -189,6 +193,10 @@ class CurationLedgerPort(Protocol):
 
     def list_rubric_adjudications(self) -> list[RubricAdjudicationItem]:
         """Retrieve persisted rubric reviews."""
+        ...
+
+    def list_rubric_definitions(self) -> list[EvaluationRubric]:
+        """Discover and validate provisioned rubric definitions."""
         ...
 
     def get_judgments(

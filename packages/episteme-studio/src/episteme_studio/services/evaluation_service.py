@@ -14,6 +14,7 @@ from typing import Any
 from uuid import uuid4
 
 from episteme_contracts.ablation import AblationArtifact
+from episteme_contracts.evaluation import EvaluationRubric
 from episteme_contracts.robustness import RobustnessArtifact
 
 logger = logging.getLogger(__name__)
@@ -462,6 +463,10 @@ class EvaluationService:
     def list_rubric_adjudications(self) -> list[RubricAdjudicationItem]:
         """List recorded rubric judgments with reviewer, run, and artifact provenance."""
         return self.ledger.list_rubric_adjudications()
+
+    def list_rubric_definitions(self) -> list[EvaluationRubric]:
+        """List provisioned rubric definitions available for human rating."""
+        return self.ledger.list_rubric_definitions()
 
     def list_adjudications(self) -> list[EdgeAdjudicationItem]:
         """List all previously recorded human review adjudications.

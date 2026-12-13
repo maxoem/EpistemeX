@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from episteme_contracts.ablation import AblationArtifact
+from episteme_contracts.evaluation import EvaluationRubric
 from episteme_contracts.robustness import RobustnessArtifact
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from fastapi.responses import PlainTextResponse
@@ -381,6 +382,14 @@ async def record_node_adjudications(
 ) -> NodeAdjudicationResponse:
     """Record entity-pair reviews and publish a new curation ledger revision."""
     return service.save_node_adjudications(request)
+
+
+@router.get("/adjudications/rubrics/definitions", response_model=list[EvaluationRubric])
+async def list_rubric_definitions(
+    service: EvaluationService = Depends(get_evaluation_service),
+) -> list[EvaluationRubric]:
+    """List provisioned rubric definitions from ``adjudications/rubrics/*.json``."""
+    return service.list_rubric_definitions()
 
 
 @router.get("/adjudications/rubrics", response_model=list[RubricAdjudicationItem])
