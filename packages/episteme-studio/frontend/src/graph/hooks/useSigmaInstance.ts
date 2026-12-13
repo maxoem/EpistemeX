@@ -118,6 +118,7 @@ export function useSigmaInstance({
   const hullCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const hoveredNodeIdRef = useRef<string | null>(null);
   const paletteRef = useRef<GraphPalette>(refreshPalette(isDark));
+  const nodePositionsRef = useRef<Map<string, { x: number; y: number }>>(new Map());
 
   // Keep latest callbacks/state in refs for Sigma event listeners and reducers
   const nodesByIdRef = useRef<Map<string, StudioNode>>(new Map());
@@ -553,14 +554,23 @@ export function useSigmaInstance({
     const nextEdgesById = new Map<string, StudioEdge>();
 
     const prevNodeCount = graph.order;
+    // Cache current node positions so stage scrubbing preserves layout coordinates
+    graph.forEachNode((nid, attrs) => {
+      if (typeof attrs.x === "number" && typeof attrs.y === "number") {
+        nodePositionsRef.current.set(nid, { x: attrs.x, y: attrs.y });
+      }
+    });
+
     const syncNodes = filteredNodes.map((node) => {
       nextNodesById.set(node.id, node);
       const computed = getNodeStyle(node);
       const typeColor = resolveEntityColor(node.type, runtimeTypeColors);
 
-      // Map status ring (10%) from conformal/verification/tenability/ontology/retired flags
+      // Map status ring (10%) from explicit style overrides, conformal/verification/tenability/ontology/retired flags
       let ringColor = "rgba(0,0,0,0)";
-      if (node.props?.is_retired) {
+      if (computed.stroke && computed.lineWidth >= 3) {
+        ringColor = computed.stroke;
+      } else if (node.props?.is_retired) {
         ringColor = palette.danger;
       } else if (node.is_out_of_ontology || !node.resolved) {
         ringColor = palette.contest;
@@ -582,7 +592,12 @@ export function useSigmaInstance({
         4,
         Math.min(14, (5 + Math.min(8, Math.sqrt(deg) * 1.6)) * (graphSettings.nodeSizeMultiplier || 1)),
       );
+      const isIterOrOverride = computed.lineWidth >= 3;
+      const resolvedSize = isIterOrOverride
+        ? Math.max(5, Math.min(18, computed.size * 0.45))
+        : baseSize;
       const isSquare = Boolean(node.synthetic || node.type === "UNDERCUTS" || node.layer === 1);
+      const cachedPos = nodePositionsRef.current.get(node.id);
 
       const fullClaim =
         String(
@@ -599,15 +614,16 @@ export function useSigmaInstance({
       return {
         id: node.id,
         attributes: {
+          ...(cachedPos ? { x: cachedPos.x, y: cachedPos.y } : {}),
           label: computed.labelText || node.label || node.id,
           baseLabel: computed.labelText || node.label || node.id,
           fullLabel: fullClaim,
-          size: baseSize,
-          baseSize,
+          size: resolvedSize,
+          baseSize: resolvedSize,
           type: isSquare ? NODE_TYPE_SQUARE : NODE_TYPE_SHELL,
           typeColor,
-          color: activeOverlay ? computed.fill : fourLayer.color,
-          shellColor: modulatedShell,
+          color: activeOverlay || isIterOrOverride ? computed.fill : fourLayer.color,
+          shellColor: isIterOrOverride ? computed.fill : modulatedShell,
           borderColor:
             node.partition === "B"
               ? lerpColor(fourLayer.borderColor, palette.ok, 0.35)

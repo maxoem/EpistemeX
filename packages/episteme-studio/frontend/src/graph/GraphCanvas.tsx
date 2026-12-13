@@ -22,6 +22,11 @@ import {ViewOverlayDrawer} from "../panels/ViewOverlayDrawer";
 import {ResizablePanel} from "../panels/ResizablePanel";
 import {exportGraphImage, exportGraphToGexf, exportGraphToGraphML, exportGraphToJson,} from "./exportUtils";
 import {CanvasScrubIsland} from "./CanvasScrubIsland";
+import {
+  buildIterationSnapshots,
+  buildStageSnapshots,
+  type ScrubberAxis,
+} from "./progressionModel";
 
 // Modular Domain Hooks & Pure Styling Pipeline
 import {useGraphData} from "./hooks/useGraphData";
@@ -49,24 +54,16 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({
   // Global Store Subscriptions
   const {
     selectedRunId,
+    selectedRunDetail,
     setSearchableNodes,
     focusedNodeId,
     setFocusedNodeId,
-    phaseProgression,
   } = useRunsStore();
 
-  const progressionSnapshots = useMemo(
-    () => Object.values(phaseProgression || {}).flat(),
-    [phaseProgression],
-  );
-  const [activeProgressionIdx, setActiveProgressionIdx] = useState(0);
+  const [activeAxis, setActiveAxis] = useState<ScrubberAxis>("stages");
+  const [activeStageIdx, setActiveStageIdx] = useState(0);
+  const [activeIterationIdx, setActiveIterationIdx] = useState(0);
   const [isProgressionPlaying, setIsProgressionPlaying] = useState(false);
-
-  useEffect(() => {
-    if (progressionSnapshots.length > 0 && activeProgressionIdx >= progressionSnapshots.length) {
-      setActiveProgressionIdx(progressionSnapshots.length - 1);
-    }
-  }, [progressionSnapshots.length, activeProgressionIdx]);
   const { theme } = useThemeStore();
   const isDark = theme !== "light";
   const { settings: graphSettings } = useGraphSettingsStore();
@@ -158,6 +155,66 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({
     isNeo4j,
   } = useGraphData({ onNotify: setNotification });
 
+  // Contextual progression axes (Stages P1..P8 and Refinement/QBAF Iter 0..N)
+  const stageSnapshots = useMemo(
+    () =>
+      buildStageSnapshots(graphData, selectedRunDetail, {
+        showL1,
+        showL2,
+        showL3,
+      }),
+    [graphData, selectedRunDetail, showL1, showL2, showL3],
+  );
+
+  const iterationSnapshots = useMemo(
+    () =>
+      buildIterationSnapshots(graphData, selectedRunDetail, {
+        forceCompute: activeOverlay?.kind === "gradual_strength",
+      }),
+    [graphData, selectedRunDetail, activeOverlay?.kind],
+  );
+
+  // Reset indices to full/converged state when run or snapshot counts change
+  useEffect(() => {
+    setActiveStageIdx(Math.max(0, stageSnapshots.length - 1));
+    setIsProgressionPlaying(false);
+  }, [selectedRunId, stageSnapshots.length]);
+
+  useEffect(() => {
+    setActiveIterationIdx(Math.max(0, iterationSnapshots.length - 1));
+    setIsProgressionPlaying(false);
+  }, [selectedRunId, iterationSnapshots.length]);
+
+  // Auto-focus Diff axis when entering diff mode, or Stages when exiting
+  useEffect(() => {
+    if (isDiffActive) {
+      setActiveAxis("diff");
+      setIsProgressionPlaying(false);
+    } else if (activeAxis === "diff") {
+      setActiveAxis(stageSnapshots.length > 1 ? "stages" : "iterations");
+    }
+  }, [isDiffActive, activeAxis, stageSnapshots.length]);
+
+  const effectiveAxis: ScrubberAxis | null = useMemo(() => {
+    if (activeAxis === "diff" && isDiffActive) return "diff";
+    if (activeAxis === "iterations" && iterationSnapshots.length > 1) return "iterations";
+    if (activeAxis === "stages" && stageSnapshots.length > 1) return "stages";
+    if (stageSnapshots.length > 1) return "stages";
+    if (iterationSnapshots.length > 1) return "iterations";
+    if (isDiffActive) return "diff";
+    return null;
+  }, [activeAxis, isDiffActive, stageSnapshots.length, iterationSnapshots.length]);
+
+  const activeStageSnapshot =
+    effectiveAxis === "stages" && stageSnapshots.length > 1
+      ? stageSnapshots[Math.min(activeStageIdx, stageSnapshots.length - 1)] ?? null
+      : null;
+
+  const activeIterationSnapshot =
+    effectiveAxis === "iterations" && iterationSnapshots.length > 1
+      ? iterationSnapshots[Math.min(activeIterationIdx, iterationSnapshots.length - 1)] ?? null
+      : null;
+
   // 2. Filter Layer: Pure multi-layer, subgraph mask, diff & search filtering
   const { filteredNodes, filteredEdges } = useGraphFiltering({
     graphData,
@@ -172,6 +229,8 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({
     activeFilter,
     getPolarity,
     getPartition,
+    activeStageNodeIds: activeStageSnapshot?.includedNodeIds ?? null,
+    activeStageEdgeIds: activeStageSnapshot?.includedEdgeIds ?? null,
   });
 
   // Type aggregates for HUD & lens dropdowns
@@ -206,6 +265,7 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({
       graphSettings,
       getPartition,
       getNodeDefinition,
+      activeIterationSnapshot,
     }),
     [
       isDark,
@@ -218,6 +278,7 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({
       graphSettings,
       getPartition,
       getNodeDefinition,
+      activeIterationSnapshot,
     ]
   );
 
@@ -646,19 +707,42 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({
           <div ref={containerRef} className="w-full h-full relative cursor-grab active:cursor-grabbing" />
         )}
 
-        {/* Canvas-Integrated .u-scrub-island Progression & Diff Scrubber */}
+        {/* Canvas-Integrated .u-scrub-island Epistemic Progression & Diff Scrubber */}
         <CanvasScrubIsland
-          snapshots={progressionSnapshots}
-          activeIndex={activeProgressionIdx}
-          onChangeIndex={(idx) => setActiveProgressionIdx(idx)}
-          isPlaying={isProgressionPlaying}
-          onTogglePlay={() => setIsProgressionPlaying(!isProgressionPlaying)}
-          onResetLive={() => {
+          activeAxis={effectiveAxis ?? "stages"}
+          onChangeAxis={(axis) => {
             setIsProgressionPlaying(false);
-            if (progressionSnapshots.length > 0) {
-              setActiveProgressionIdx(progressionSnapshots.length - 1);
+            setActiveAxis(axis);
+          }}
+          stageSnapshots={stageSnapshots}
+          activeStageIndex={activeStageIdx}
+          onChangeStageIndex={(idx) => setActiveStageIdx(idx)}
+          iterationSnapshots={iterationSnapshots}
+          activeIterationIndex={activeIterationIdx}
+          onChangeIterationIndex={(idx) => setActiveIterationIdx(idx)}
+          isPlaying={isProgressionPlaying}
+          onTogglePlay={() => {
+            if (!isProgressionPlaying) {
+              if (effectiveAxis === "stages" && activeStageIdx >= stageSnapshots.length - 1) {
+                setActiveStageIdx(0);
+              } else if (
+                effectiveAxis === "iterations" &&
+                activeIterationIdx >= iterationSnapshots.length - 1
+              ) {
+                setActiveIterationIdx(0);
+              }
+            }
+            setIsProgressionPlaying((p) => !p);
+          }}
+          onResetFull={() => {
+            setIsProgressionPlaying(false);
+            if (effectiveAxis === "stages" && stageSnapshots.length > 0) {
+              setActiveStageIdx(stageSnapshots.length - 1);
+            } else if (effectiveAxis === "iterations" && iterationSnapshots.length > 0) {
+              setActiveIterationIdx(iterationSnapshots.length - 1);
             }
           }}
+          isRunRunning={selectedRunDetail?.status === "running"}
         />
       </div>
 

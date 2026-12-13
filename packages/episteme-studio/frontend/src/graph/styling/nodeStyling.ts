@@ -131,6 +131,25 @@ export function computeNodeStyle(node: StudioNode, ctx: NodeStyleContext): Compu
 
   let rawLabel = node.label || node.id;
 
+  // Refinement / D-QBAF iteration scrubbing visual state
+  const iterSnap = ctx.activeIterationSnapshot;
+  if (iterSnap && iterSnap.strengths[node.id] !== undefined) {
+    const strength = iterSnap.strengths[node.id];
+    const status = iterSnap.statuses[node.id];
+    if (status === "Accepted") {
+      stroke = "#10b981";
+      fill = isDark ? "#064e3b" : "#059669";
+    } else if (status === "Rejected") {
+      stroke = "#f43f5e";
+      fill = isDark ? "#881337" : "#e11d48";
+    } else {
+      stroke = "#f59e0b";
+      fill = isDark ? "#78350f" : "#d97706";
+    }
+    lineWidth = 3;
+    size = Math.max(12, Math.round((18 + strength * 14) * graphSettings.nodeSizeMultiplier));
+  }
+
   // Diff mode visual highlighting
   if (isDiffActive && diffData) {
     const nodeStatus = diffData.node_diff[node.id];

@@ -459,15 +459,30 @@ export const RunDetailView: React.FC<RunDetailViewProps> = ({
           {/* Subdued Stage Breadcrumb */}
           <div className="hidden md:flex items-center gap-1.5 text-[11px] text-app-muted min-w-0 truncate">
             <span className="text-app-border-subtle select-none">/</span>
-            {selectedPhaseKey === "generations" ? (
-              <span className="font-medium text-app-heading truncate">Generation & Costs</span>
-            ) : selectedPhaseKey && stageArtifactsReport ? (
-              <span className="font-medium text-app-heading truncate">
-                P{stageArtifactsReport.stageOrdinal} · {cleanStageName}
-                {phaseViewMode === "config" && (
-                  <span className="text-app-muted font-normal"> / Spec</span>
+            {selectedPhaseKey ? (
+              <div className="flex items-center gap-1.5 min-w-0 truncate">
+                <button
+                  type="button"
+                  onClick={() => setSelectedPhaseKey(null)}
+                  className="text-app-muted hover:text-app-heading transition-colors cursor-pointer shrink-0"
+                  title="Return to Cumulative Overview & Analytics"
+                >
+                  Overview
+                </button>
+                <span className="text-app-border-subtle select-none">/</span>
+                {selectedPhaseKey === "generations" ? (
+                  <span className="font-medium text-app-heading truncate">Generation & Costs</span>
+                ) : stageArtifactsReport ? (
+                  <span className="font-medium text-app-heading truncate">
+                    P{stageArtifactsReport.stageOrdinal} · {cleanStageName}
+                    {phaseViewMode === "config" && (
+                      <span className="text-app-muted font-normal"> / Spec</span>
+                    )}
+                  </span>
+                ) : (
+                  <span className="font-medium text-app-heading truncate">{selectedPhaseKey}</span>
                 )}
-              </span>
+              </div>
             ) : (
               <span className="font-medium text-app-heading truncate">Cumulative Overview</span>
             )}

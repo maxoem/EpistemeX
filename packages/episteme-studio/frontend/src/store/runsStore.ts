@@ -193,7 +193,7 @@ export const useRunsStore = create<RunsState>((set, get) => ({
   forkedRunDetail: null,
   setForkedRunDetail: (run: RunDetail | null) => set({ forkedRunDetail: run }),
   forkRun: (run: RunDetail) => set({ forkedRunDetail: run }),
-  selectedPhaseKey: "phase2",
+  selectedPhaseKey: null,
   setSelectedPhaseKey: (phaseKey: string | null) => set({ selectedPhaseKey: phaseKey }),
 
   setDefaultDriver: (driver: "artifacts" | "neo4j") => {
@@ -253,6 +253,7 @@ export const useRunsStore = create<RunsState>((set, get) => ({
     const currentSource = get().activeDataSource || getInitialDataSource();
     set({
       selectedRunId: runId,
+      selectedPhaseKey: null,
       isLoadingDetail: true,
       events: [],
       lastSeq: 0,

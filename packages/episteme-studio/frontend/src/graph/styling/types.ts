@@ -1,5 +1,6 @@
 import type {GraphDiffView, MetricResult, MetricRunInstance, Overlay} from "../../api/types.ts";
 import type {GraphSettings} from "../../store/graphSettingsStore.ts";
+import type {IterationSnapshot} from "../progressionModel.ts";
 
 export interface NodeStyleContext {
   isDark: boolean;
@@ -12,6 +13,7 @@ export interface NodeStyleContext {
   graphSettings: GraphSettings;
   getPartition: (componentType: string) => "B" | "A" | null;
   getNodeDefinition?: (nodeType: string) => string | null;
+  activeIterationSnapshot?: IterationSnapshot | null;
 }
 
 export interface EdgeStyleContext {

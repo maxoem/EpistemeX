@@ -410,30 +410,125 @@ html.light .cm-template-variable {
   animation: e-sweep var(--e-base) var(--e-ease-enter) forwards;
 }
 
-.u-scrub-island {
+.u-scrub-dock {
   position: absolute;
-  bottom: 14px;
+  bottom: 0;
   left: 50%;
   transform: translateX(-50%);
   z-index: 25;
   display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 20px 24px 14px;
+  max-width: min(920px, 100%);
+  pointer-events: auto;
+}
+
+.u-scrub-handle {
+  position: absolute;
+  bottom: 8px;
+  left: 50%;
+  transform: translateX(-50%) translateY(0);
+  display: flex;
   align-items: center;
   gap: 8px;
-  padding: 6px 10px;
-  background: var(--e-surface);
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--e-surface) 74%, transparent);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
   border: 1px solid var(--e-border);
-  border-radius: var(--radius);
-  box-shadow: 0 4px 16px var(--e-shadow);
-  max-width: min(760px, calc(100% - 28px));
+  box-shadow: 0 4px 14px var(--e-shadow);
+  cursor: pointer;
+  opacity: 0.9;
+  transition: opacity 180ms ease, transform 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.u-scrub-handle-bar {
+  width: 34px;
+  height: 3px;
+  border-radius: 999px;
+  background: var(--e-muted);
+}
+
+.u-scrub-island {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  background: color-mix(in srgb, var(--e-surface) 74%, transparent);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid var(--e-border);
+  border-radius: 16px;
+  box-shadow: 0 8px 24px var(--e-shadow);
+  max-width: min(880px, calc(100vw - 32px));
+  opacity: 0;
+  transform: translateY(calc(100% + 18px));
+  pointer-events: none;
+  transition: transform 240ms cubic-bezier(0.16, 1, 0.3, 1), opacity 180ms ease;
+}
+
+.u-scrub-dock:hover .u-scrub-island,
+.u-scrub-dock:focus-within .u-scrub-island,
+.u-scrub-dock[data-pinned="true"] .u-scrub-island {
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+
+.u-scrub-dock:hover .u-scrub-handle,
+.u-scrub-dock:focus-within .u-scrub-handle,
+.u-scrub-dock[data-pinned="true"] .u-scrub-handle {
+  opacity: 0;
+  transform: translateX(-50%) translateY(8px);
+  pointer-events: none;
 }
 
 .u-scrub-track {
   position: relative;
   display: flex;
   align-items: flex-end;
+  height: 36px;
+  min-width: 220px;
+  flex: 1 1 320px;
+  padding: 4px 6px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--e-bg) 55%, transparent);
+}
+
+.u-scrub-seg {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--e-bg) 60%, transparent);
+  border: 1px solid var(--e-border-subtle);
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.u-scrub-seg-btn {
   height: 24px;
-  min-width: 140px;
-  flex: 1 1 200px;
+  padding: 0 10px;
+  border-radius: 8px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--e-muted);
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.u-scrub-seg-btn:hover {
+  color: var(--e-text);
+}
+
+.u-scrub-seg-btn[data-active="true"] {
+  background: var(--e-hover);
+  color: var(--e-text);
 }
 
 .u-bar {
@@ -455,11 +550,12 @@ html.light .cm-template-variable {
 
 .u-scrub-head {
   position: absolute;
-  top: -2px;
+  top: 2px;
   width: 2px;
-  height: 28px;
+  height: 32px;
+  border-radius: 1px;
   background: var(--e-text);
-  box-shadow: 0 0 0 2px var(--e-surface);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--e-surface) 80%, transparent);
   pointer-events: none;
   transform: translateX(-50%);
 }
