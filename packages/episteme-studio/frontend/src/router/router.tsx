@@ -44,8 +44,10 @@ import {
   formatChunkHash,
   parseChunkHash,
   parseGraphSearch,
+  parseReviewSearch,
   parseSearchPageParams,
   pathToTab,
+  type ReviewQueueParam,
   serializeGraphSearch,
   type StudioTab,
   tabToPath,
@@ -420,6 +422,7 @@ const EvaluationRoutePage: React.FC<{ reportId?: string; adjudicate?: boolean }>
   reportId,
   adjudicate = false,
 }) => {
+  const navigate = useNavigate();
   const { setActiveReportId, setActiveMode, setActiveSubTab } =
     useEvaluationStore();
 
@@ -441,7 +444,22 @@ const EvaluationRoutePage: React.FC<{ reportId?: string; adjudicate?: boolean }>
         </div>
       }
     >
-      <EvaluationWorkspace />
+      <EvaluationWorkspace
+        onOpenRunReview={(targetRunId, queue) => {
+          if (targetRunId) {
+            void navigate({
+              to: "/runs/$runId/review",
+              params: { runId: targetRunId },
+              search: queue ? { queue } : {},
+            });
+          } else {
+            void navigate({
+              to: "/review",
+              search: queue ? { queue } : {},
+            });
+          }
+        }}
+      />
     </React.Suspense>
   );
 };
@@ -471,7 +489,10 @@ const ExecutionRoutePage: React.FC = () => {
   return <ConfigEditor onNavigateToRuns={() => void navigate({ to: "/runs" })} />;
 };
 
-const ReviewRouteView: React.FC<{ runId?: string }> = ({ runId }) => {
+const ReviewRouteView: React.FC<{ runId?: string; initialQueue?: ReviewQueueParam }> = ({
+  runId,
+  initialQueue,
+}) => {
   const navigate = useNavigate();
   const { selectedRunId, runs, selectRun, setFocusedNodeId } = useRunsStore();
   const resolvedRunId = runId || selectedRunId || runs[0]?.run_id || "";
@@ -500,6 +521,7 @@ const ReviewRouteView: React.FC<{ runId?: string }> = ({ runId }) => {
     >
       <ReviewWorkspace
         runId={resolvedRunId}
+        initialQueue={initialQueue}
         onJumpToDocChunk={(targetRunId, docId, chunkId) => {
           const to = docId
             ? `/runs/${encodeURIComponent(targetRunId)}/docs/${encodeURIComponent(docId)}`
@@ -526,11 +548,15 @@ const ReviewRouteView: React.FC<{ runId?: string }> = ({ runId }) => {
   );
 };
 
-const ReviewIndexPage: React.FC = () => <ReviewRouteView />;
+const ReviewIndexPage: React.FC = () => {
+  const { queue } = reviewRoute.useSearch();
+  return <ReviewRouteView initialQueue={queue} />;
+};
 
 const RunReviewPage: React.FC = () => {
   const { runId } = useParams({ from: "/runs/$runId/review" });
-  return <ReviewRouteView runId={runId} />;
+  const { queue } = runReviewRoute.useSearch();
+  return <ReviewRouteView runId={runId} initialQueue={queue} />;
 };
 
 const rootRoute = createRootRoute({
@@ -628,12 +654,14 @@ const engineRoute = createRoute({
 const reviewRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/review",
+  validateSearch: parseReviewSearch,
   component: ReviewIndexPage,
 });
 
 const runReviewRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/runs/$runId/review",
+  validateSearch: parseReviewSearch,
   component: RunReviewPage,
 });
 

@@ -33,6 +33,7 @@ import {
 
 export interface ReviewWorkspaceProps {
   runId: string;
+  initialQueue?: ReviewQueueFilter;
   onJumpToDocChunk: (runId: string, docId: string | null | undefined, chunkId: string) => void;
   onFocusGraphNode: (runId: string, nodeId: string) => void;
   onOpenEvaluationAdjudication: (reportId: string) => void;
@@ -44,13 +45,21 @@ export interface ReviewWorkspaceProps {
  */
 export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
   runId,
+  initialQueue,
   onJumpToDocChunk,
   onFocusGraphNode,
   onOpenEvaluationAdjudication,
 }) => {
   const queryClient = useQueryClient();
-  const [activeQueue, setActiveQueue] = useState<ReviewQueueFilter>("all");
+  const [activeQueue, setActiveQueue] = useState<ReviewQueueFilter>(initialQueue ?? "all");
   const [selectedIndex, setSelectedIndex] = useState(0);
+
+  useEffect(() => {
+    if (initialQueue) {
+      setActiveQueue(initialQueue);
+      setSelectedIndex(0);
+    }
+  }, [initialQueue]);
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [isBusy, setIsBusy] = useState(false);
   const [quickMapInputs, setQuickMapInputs] = useState<Record<string, string>>({});

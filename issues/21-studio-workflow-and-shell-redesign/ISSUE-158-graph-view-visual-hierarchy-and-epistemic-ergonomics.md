@@ -1,6 +1,6 @@
 # ISSUE-158: Graph View Visual Hierarchy, Canvas Ergonomics & Epistemic Readability
 
-- **Status:** `Proposed`
+- **Status:** `Implemented`
 - **Priority:** `High`
 - **Target:** `packages/episteme-studio/frontend/src/graph/*`, `panels/NodeInspectorPanel.tsx`, `panels/EdgeInspectorPanel.tsx`, `index.css`
 - **Depends on / Coordinates with:** `ISSUE-155` (Two-Shell IA), `ISSUE-156` (Unified Left-Rail & Single Tabbed Right Drawer)

@@ -20,8 +20,15 @@ import {LeaderboardPage} from "./leaderboard/LeaderboardPage";
 import {RunEvaluationInspector} from "./inspector/RunEvaluationInspector";
 import {LongitudinalTrajectoryStudio} from "./longitudinal/LongitudinalTrajectoryStudio";
 import {ExecuteEvaluationPage} from "./execution/ExecuteEvaluationPage";
+import type {ReviewQueueParam} from "../../router/searchParams";
 
-export const EvaluationWorkspace: React.FC = () => {
+export interface EvaluationWorkspaceProps {
+  onOpenRunReview?: (runId: string, queue?: ReviewQueueParam) => void;
+}
+
+export const EvaluationWorkspace: React.FC<EvaluationWorkspaceProps> = ({
+  onOpenRunReview,
+}) => {
   const {
     activeMode,
     setActiveMode,
@@ -270,7 +277,7 @@ export const EvaluationWorkspace: React.FC = () => {
           ) : activeMode === "execute" ? (
             <ExecuteEvaluationPage />
           ) : (
-            <RunEvaluationInspector />
+            <RunEvaluationInspector onOpenRunReview={onOpenRunReview} />
           )}
         </div>
       </div>

@@ -31,6 +31,29 @@ export interface SearchPageParams {
   layers?: string;
 }
 
+export type ReviewQueueParam =
+  | "all"
+  | "conformal_borderline"
+  | "dialectical_conflict"
+  | "entity_resolution"
+  | "unmapped_predicates"
+  | "argument_harvesting"
+  | "eval_adjudication";
+
+const VALID_REVIEW_QUEUES = new Set<ReviewQueueParam>([
+  "all",
+  "conformal_borderline",
+  "dialectical_conflict",
+  "entity_resolution",
+  "unmapped_predicates",
+  "argument_harvesting",
+  "eval_adjudication",
+]);
+
+export interface ReviewSearchParams {
+  queue?: ReviewQueueParam;
+}
+
 function cleanString(value: unknown): string | undefined {
   if (typeof value !== "string") return undefined;
   const trimmed = value.trim();
@@ -93,6 +116,19 @@ export function parseSearchPageParams(
   if (runId) out.runId = runId;
   if (layers) out.layers = layers;
   return out;
+}
+
+/**
+ * Parse and validate `/review` and `/runs/$runId/review` query parameters.
+ */
+export function parseReviewSearch(
+  raw: Record<string, unknown>,
+): ReviewSearchParams {
+  const queue = cleanString(raw.queue);
+  if (queue && VALID_REVIEW_QUEUES.has(queue as ReviewQueueParam)) {
+    return { queue: queue as ReviewQueueParam };
+  }
+  return {};
 }
 
 const CHUNK_HASH_PREFIX = "chunk-";

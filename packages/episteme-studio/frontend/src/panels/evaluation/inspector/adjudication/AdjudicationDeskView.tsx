@@ -1,21 +1,28 @@
 import React, {useCallback, useEffect, useMemo, useState} from "react";
+import {ArrowUpRight} from "lucide-react";
 import {useEvaluationStore} from "../../../../store/evaluationStore";
 import {api} from "../../../../api/client";
 import type {AdjudicationQueueItem, AdjudicationQueueResponse,} from "../../../../api/types";
+import type {ReviewQueueParam} from "../../../../router/searchParams";
 import {useAdjudicationStaging} from "./useAdjudicationStaging";
 import {useEvaluationHotkeys} from "./useEvaluationHotkeys";
 import {AdjudicationTableView} from "./AdjudicationTableView";
 import {AdjudicationInspectorRail} from "./AdjudicationInspectorRail";
 import {SchemaAliasOmnibar} from "./SchemaAliasOmnibar";
 import {ResizablePanel} from "../../../ResizablePanel";
-import {BorderlineAdjudicationQueue} from "../../adjudication/BorderlineAdjudicationQueue";
 
-export const AdjudicationDeskView: React.FC = () => {
+export interface AdjudicationDeskViewProps {
+  onOpenRunReview?: (runId: string, queue?: ReviewQueueParam) => void;
+}
+
+export const AdjudicationDeskView: React.FC<AdjudicationDeskViewProps> = ({
+  onOpenRunReview,
+}) => {
   const { activeReport } = useEvaluationStore();
   const evaluationId = activeReport?.evaluation_id || "";
+  const runId = activeReport?.run_ids?.[0] || "";
 
   // Data state
-  const [deskMode, setDeskMode] = useState<"triples" | "borderline">("triples");
   const [queueResponse, setQueueResponse] = useState<AdjudicationQueueResponse | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [filterStatus, setFilterStatus] = useState<"pending" | "adjudicated" | "all">("pending");
@@ -172,46 +179,38 @@ export const AdjudicationDeskView: React.FC = () => {
   return (
     <div className="flex-1 flex flex-col h-full overflow-hidden bg-app-bg select-none">
       {/* ─────────────────────────────────────────────────────────────────── */}
-      {/* Adjudication View Mode Switcher                                     */}
+      {/* Candidate Triples Desk Header + Cross-Link to /review HITL Queue   */}
       {/* ─────────────────────────────────────────────────────────────────── */}
       <div className="h-9 px-4 border-b border-app-border bg-app-surface flex items-center justify-between shrink-0">
-        <div className="flex items-center gap-6 text-xs font-sans h-full">
-          <button
-            type="button"
-            onClick={() => setDeskMode("triples")}
-            className={`h-full flex items-center transition-colors cursor-pointer border-b-2 font-medium ${
-              deskMode === "triples"
-                ? "border-blue-600 dark:border-blue-500 text-app-heading font-semibold"
-                : "border-transparent text-app-muted hover:text-app-heading"
-            }`}
-          >
-            <span>Candidate Triples Desk</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setDeskMode("borderline")}
-            className={`h-full flex items-center transition-colors cursor-pointer border-b-2 font-medium ${
-              deskMode === "borderline"
-                ? "border-blue-600 dark:border-blue-500 text-app-heading font-semibold"
-                : "border-transparent text-app-muted hover:text-app-heading"
-            }`}
-          >
-            <span>Borderline Decisions & Active Learning (Jev)</span>
-          </button>
+        <div className="flex items-center gap-3 text-xs font-sans">
+          <span className="font-semibold text-app-heading">
+            Candidate Triples Desk
+          </span>
+          <span className="text-[11px] text-app-muted hidden sm:inline">
+            Report-scoped gold vs. predicted alignment adjudication
+          </span>
         </div>
+        {onOpenRunReview && (
+          <button
+            type="button"
+            onClick={() => onOpenRunReview(runId, "conformal_borderline")}
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded text-[11px] font-medium text-app-muted hover:text-app-heading hover:bg-app-subtle border border-app-border transition-colors cursor-pointer"
+            title="Open run-scoped conformal borderline & HITL triage in Review"
+          >
+            <span>Run Borderline Triage (Review)</span>
+            <ArrowUpRight className="w-3.5 h-3.5" />
+          </button>
+        )}
       </div>
 
-      {deskMode === "borderline" ? (
-        <BorderlineAdjudicationQueue />
-      ) : (
-        /* ─────────────────────────────────────────────────────────────────── */
-        /* Main Horizontally Integrated Workspace (2-Column Architecture)     */
-        /* Pane 1: Continuous Proposition Table with Consolidated Action Bar   */
-        /* Pane 2: Cursor Draggable Resizable Right Diagnostic Inspector       */
-        /* ─────────────────────────────────────────────────────────────────── */
-        <div className="flex-1 flex overflow-hidden">
-          {/* Pane 1: Center Fluid Adjudication Table with Integrated Header Toolbar */}
-          <AdjudicationTableView
+      {/* ─────────────────────────────────────────────────────────────────── */}
+      {/* Main Horizontally Integrated Workspace (2-Column Architecture)     */}
+      {/* Pane 1: Continuous Proposition Table with Consolidated Action Bar   */}
+      {/* Pane 2: Cursor Draggable Resizable Right Diagnostic Inspector       */}{" "}
+      {/* ─────────────────────────────────────────────────────────────────── */}
+      <div className="flex-1 flex overflow-hidden">
+        {/* Pane 1: Center Fluid Adjudication Table with Integrated Header Toolbar */}
+        <AdjudicationTableView
           candidates={filteredCandidates}
           selectedIndex={selectedIndex}
           onSelectIndex={setSelectedIndex}
@@ -270,7 +269,6 @@ export const AdjudicationDeskView: React.FC = () => {
           />
         </ResizablePanel>
       </div>
-    )}
 
       {/* Schema Alias cmdk Omnibar Modal */}
       <SchemaAliasOmnibar

@@ -4,6 +4,7 @@ import {
   formatChunkHash,
   parseChunkHash,
   parseGraphSearch,
+  parseReviewSearch,
   parseSearchPageParams,
   pathToTab,
   serializeGraphSearch,
@@ -51,6 +52,15 @@ test("parseSearchPageParams validates q, runId, and layers", () => {
     { q: "expectancy", runId: "run_1", layers: "1,2" },
   );
   assert.deepEqual(parseSearchPageParams({ q: "   " }), {});
+});
+
+test("parseReviewSearch accepts valid review queue filters and ignores unknown values", () => {
+  assert.deepEqual(
+    parseReviewSearch({ queue: " conformal_borderline " }),
+    { queue: "conformal_borderline" },
+  );
+  assert.deepEqual(parseReviewSearch({ queue: "unknown_queue" }), {});
+  assert.deepEqual(parseReviewSearch({}), {});
 });
 
 test("chunk hash codec round-trips chunk IDs with special characters", () => {
