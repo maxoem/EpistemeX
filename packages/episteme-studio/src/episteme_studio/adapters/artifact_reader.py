@@ -8,12 +8,11 @@ import os
 from collections.abc import Sequence
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from episteme_contracts.artifact_payloads import LinkedEntityPayload
-from episteme_contracts.runs import RunUsageSummary
-from pydantic import ValidationError
 
+from episteme_studio.adapters.catalog_index import SqliteCatalogIndex
 from episteme_studio.adapters.schema_mapper import SchemaMapper
 from episteme_studio.domain.graph import (
     GraphView,
@@ -24,16 +23,15 @@ from episteme_studio.domain.graph import (
 )
 from episteme_studio.domain.runs import (
     ArtifactRef,
-    DecisionRunMetrics,
+    DocumentDetail,
+    DocumentSummary,
     EvidenceChunk,
     EvidenceSpan,
     EvidenceTrail,
-    GlobalStructuralAnchor,
-    PhaseStatus,
     RunDetail,
-    RunStatus,
     RunSummary,
 )
+from episteme_studio.domain.search import SearchHit
 from episteme_studio.security import resolve_safe_child, validate_safe_identifier
 
 logger = logging.getLogger(__name__)
@@ -240,6 +238,17 @@ class ArtifactReader:
             except Exception:  # noqa: BLE001, S110 baseline
                 pass
 
+        self.catalog_index = SqliteCatalogIndex(
+            db_path=self.artifacts_dir / ".studio_index.sqlite",
+            runs_dirs=[self.runs_dir, *self.extra_runs_dirs],
+            artifacts_dirs=[self.artifacts_dir, *self.extra_artifacts_dirs],
+            langfuse_host=self.langfuse_host,
+        )
+
+    def close(self) -> None:
+        """Close the underlying SQLite catalog index connection."""
+        self.catalog_index.close()
+
     def _find_manifest_path(self, run_id: str) -> Path | None:
         """Find the on-disk JSON manifest path for a given run ID across search dirs."""
         try:
@@ -273,7 +282,7 @@ class ArtifactReader:
         return False
 
     def get_manifest(self, run_id: str) -> dict[str, Any] | None:
-        """Read the raw JSON manifest for a run.
+        """Read the raw JSON manifest for a run via the catalog index.
 
         Parameters
         ----------
@@ -285,13 +294,7 @@ class ArtifactReader:
         dict of str to Any or None
             Parsed manifest dictionary if it exists, None otherwise.
         """
-        manifest_path = self._find_manifest_path(run_id)
-        if not manifest_path or not manifest_path.is_file():
-            return None
-        try:
-            return json.loads(manifest_path.read_text(encoding="utf-8"))
-        except Exception:  # noqa: BLE001 baseline
-            return None
+        return self.catalog_index.get_manifest(run_id)
 
     def _get_run_artifacts_dir(self, run_id: str) -> Path:
         primary = self.artifacts_dir / run_id
@@ -340,7 +343,7 @@ class ArtifactReader:
         return self._collect_run_envelopes(run_id)
 
     def _collect_run_envelopes(self, run_id: str) -> list[tuple[dict[str, Any], Path]]:
-        """Collect all artifact envelopes visible to run_id, walking the parent-run chain.
+        """Collect all artifact envelopes visible to run_id via the catalog index.
 
         Walks the lineage nearest-first, with earlier occurrences (closer to current run)
         taking precedence by identity_key or artifact_id.
@@ -355,36 +358,7 @@ class ArtifactReader:
         list of tuple of (dict, Path)
             List of parsed envelopes and their source file paths, deduplicated.
         """
-        lineage = self._get_lineage_run_ids(run_id)
-        seen_keys: set[str] = set()
-        envelopes: list[tuple[dict[str, Any], Path]] = []
-
-        for rid in lineage:
-            run_art_dirs = [
-                self.artifacts_dir / rid,
-                *[d / rid for d in self.extra_artifacts_dirs],
-            ]
-            found = False
-            for run_art_dir in run_art_dirs:
-                if not run_art_dir.is_dir():
-                    continue
-                found = True
-                for p in sorted(run_art_dir.glob("*.json")):
-                    try:
-                        data = json.loads(p.read_text(encoding="utf-8"))
-                    except Exception:  # noqa: BLE001, S112 baseline
-                        continue
-                    if not isinstance(data, dict):
-                        continue
-                    key = data.get("identity_key") or data.get("artifact_id") or p.stem
-                    if key in seen_keys:
-                        continue
-                    seen_keys.add(key)
-                    envelopes.append((data, p))
-                if found:
-                    break
-
-        return envelopes
+        return self.catalog_index.collect_run_envelopes(run_id)
 
     def _calculate_run_size_bytes(
         self, run_id: str, manifest_path: Path | None = None
@@ -414,215 +388,17 @@ class ArtifactReader:
         return counts
 
     def list_runs(self) -> list[RunSummary]:
-        """List all discoverable pipeline runs from manifest files across primary and extra run dirs.
+        """List all discoverable pipeline runs via the SQLite catalog index.
 
         Returns
         -------
         list of RunSummary
             Summaries sorted by creation time descending.
         """
-        candidate_dirs = [self.runs_dir, *self.extra_runs_dirs]
-        seen_run_ids: set[str] = set()
-        summaries: list[RunSummary] = []
-
-        for r_dir in candidate_dirs:
-            if not r_dir.is_dir():
-                continue
-            for p in sorted(r_dir.glob("*.json")):
-                try:
-                    data = json.loads(p.read_text(encoding="utf-8"))
-                except (OSError, json.JSONDecodeError):
-                    continue
-
-                if not isinstance(data, dict) or "run_id" not in data:
-                    continue
-
-                run_id = data["run_id"]
-                if run_id in seen_run_ids:
-                    continue
-                seen_run_ids.add(run_id)
-
-                status = RunStatus(data.get("status", "planned"))
-                created_at = data.get("created_at")
-                completed_at = data.get("completed_at")
-
-                # If marked running but no process is alive, heal status
-                if status == RunStatus.RUNNING and not self._is_run_alive(run_id):
-                    status = RunStatus.FAILED
-                    if not completed_at:
-                        completed_at = data.get("started_at") or created_at
-                    try:
-                        data["status"] = "failed"
-                        data["completed_at"] = completed_at
-                        if not data.get("failure"):
-                            data["failure"] = {
-                                "type": "run-interrupted",
-                                "title": "Run Interrupted",
-                                "status": 500,
-                                "detail": "Execution process terminated before completion.",
-                            }
-                        p.write_text(json.dumps(data, indent=2), encoding="utf-8")
-                    except Exception:  # noqa: BLE001, S110 baseline
-                        pass
-
-                pipeline_version = data.get("pipeline_version", "0.1.0")
-                schema_version = data.get("schema_version")
-                input_fp_inputs = data.get("input_fingerprint_inputs", {})
-                input_sources = (
-                    data.get("input_sources")
-                    or (
-                        input_fp_inputs.get("source_paths")
-                        if isinstance(input_fp_inputs, dict)
-                        else None
-                    )
-                    or data.get("source_paths")
-                    or []
-                )
-                tags = data.get("tags", [])
-                parent_run_id = data.get("parent_run_id")
-
-                # Resolve models gracefully
-                models: dict[str, str] = {}
-                cfg_snapshot = data.get("config_snapshot", {})
-                if isinstance(cfg_snapshot, dict):
-                    raw_models = cfg_snapshot.get("models")
-                    if isinstance(raw_models, dict):
-                        models = {
-                            str(k): str(v)
-                            for k, v in raw_models.items()
-                            if v is not None
-                        }
-                    else:
-                        if "default_embedding_model" in cfg_snapshot:
-                            models["embedding_model"] = str(
-                                cfg_snapshot["default_embedding_model"]
-                            )
-                        if "default_reranker_model" in cfg_snapshot:
-                            models["reranker_model"] = str(
-                                cfg_snapshot["default_reranker_model"]
-                            )
-                    if "llm_model" not in models:
-                        models["llm_model"] = str(
-                            cfg_snapshot.get("llm_model") or "openai/gpt-4o-mini"
-                        )
-
-                # Artifact count
-                phase_records = data.get("phase_records", [])
-                artifact_count = 0
-                for pr in phase_records:
-                    if isinstance(pr, dict):
-                        artifact_count += pr.get(
-                            "artifact_count", len(pr.get("artifact_ids", []))
-                        )
-
-                # If phase records had 0, count on disk
-                if artifact_count == 0:
-                    run_art_dir = self._get_run_artifacts_dir(run_id)
-                    if run_art_dir.is_dir():
-                        artifact_count = len(list(run_art_dir.glob("*.json")))
-
-                size_bytes = self._calculate_run_size_bytes(run_id, p)
-
-                primary_input = None
-                if input_sources:
-                    first_src = str(input_sources[0])
-                    base = (
-                        Path(first_src).name
-                        if ("/" in first_src or "\\" in first_src)
-                        else first_src
-                    )
-                    if len(input_sources) > 1:
-                        primary_input = f"{base} (+{len(input_sources) - 1})"
-                    else:
-                        primary_input = base
-
-                duration_s = None
-                if created_at and completed_at:
-                    try:
-                        c_dt = datetime.fromisoformat(str(created_at))
-                        e_dt = datetime.fromisoformat(str(completed_at))
-                        duration_s = max(0.0, (e_dt - c_dt).total_seconds())
-                    except Exception:  # noqa: BLE001, S110 baseline
-                        pass
-
-                reused_phase_count = sum(
-                    1
-                    for pr in phase_records
-                    if isinstance(pr, dict) and pr.get("reused")
-                )
-                total_phase_count = len(phase_records)
-
-                bib_sources = (
-                    data.get("bib_sources")
-                    or (
-                        input_fp_inputs.get("bib_paths")
-                        if isinstance(input_fp_inputs, dict)
-                        else None
-                    )
-                    or []
-                )
-                run_meta = (
-                    data.get("metadata")
-                    or (
-                        input_fp_inputs.get("metadata")
-                        if isinstance(input_fp_inputs, dict)
-                        else None
-                    )
-                    or {}
-                )
-                anchor_raw = data.get("structural_anchor") or (
-                    input_fp_inputs.get("structural_anchor")
-                    if isinstance(input_fp_inputs, dict)
-                    else None
-                )
-                anchor_obj = None
-                if anchor_raw and isinstance(anchor_raw, dict):
-                    try:
-                        anchor_obj = GlobalStructuralAnchor(**anchor_raw)
-                    except Exception:  # noqa: BLE001 baseline
-                        anchor_obj = None
-                elif isinstance(anchor_raw, GlobalStructuralAnchor):
-                    anchor_obj = anchor_raw
-
-                decision_metrics_raw = data.get("decision_metrics")
-                decision_metrics_obj = None
-                if decision_metrics_raw and isinstance(decision_metrics_raw, dict):
-                    try:
-                        decision_metrics_obj = DecisionRunMetrics(
-                            **decision_metrics_raw
-                        )
-                    except Exception:  # noqa: BLE001 baseline
-                        decision_metrics_obj = None
-
-                summary = RunSummary(
-                    run_id=run_id,
-                    status=status,
-                    created_at=created_at,
-                    completed_at=completed_at,
-                    duration_seconds=duration_s,
-                    pipeline_version=pipeline_version,
-                    schema_version=schema_version,
-                    input_sources=input_sources,
-                    bib_sources=bib_sources,
-                    metadata=run_meta,
-                    structural_anchor=anchor_obj,
-                    primary_input=primary_input,
-                    models=models,
-                    artifact_count=artifact_count,
-                    size_bytes=size_bytes,
-                    reused_phase_count=reused_phase_count,
-                    total_phase_count=total_phase_count,
-                    tags=tags,
-                    parent_run_id=parent_run_id,
-                    decision_metrics=decision_metrics_obj,
-                )
-                summaries.append(summary)
-
-        summaries.sort(key=lambda r: r.created_at, reverse=True)
-        return summaries
+        return self.catalog_index.list_runs()
 
     def get_run(self, run_id: str) -> RunDetail | None:
-        """Load full detail for a run manifest by its identifier.
+        """Load full detail for a run manifest by its identifier via the catalog index.
 
         Parameters
         ----------
@@ -634,280 +410,18 @@ class ArtifactReader:
         RunDetail or None
             Detail model if manifest was found and parsed, None otherwise.
         """
+        detail = self.catalog_index.get_run(run_id)
+        if detail is not None:
+            return detail
         manifest_path = self._find_manifest_path(run_id)
-        if not manifest_path or not manifest_path.is_file():
-            return None
-
-        try:
-            data = json.loads(manifest_path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError) as err:
-            raise ArtifactStoreError(
-                f"Corrupted run manifest for '{run_id}': {err}"
-            ) from err
-
-        status = RunStatus(data.get("status", "planned"))
-        created_at = data.get("created_at")
-        completed_at = data.get("completed_at")
-
-        if status == RunStatus.RUNNING and not self._is_run_alive(run_id):
-            status = RunStatus.FAILED
-            if not completed_at:
-                completed_at = data.get("started_at") or created_at
+        if manifest_path and manifest_path.is_file():
             try:
-                data["status"] = "failed"
-                data["completed_at"] = completed_at
-                manifest_path.write_text(json.dumps(data, indent=2), encoding="utf-8")
-            except Exception:  # noqa: BLE001, S110 baseline
-                pass
-
-        # Group envelopes by phase_name and collect artifact_id kinds
-        phase_artifact_counts: dict[str, dict[str, int]] = {}
-        artifact_id_to_kind: dict[str, str] = {}
-        for art_data, p in self._collect_run_envelopes(run_id):
-            art_id = art_data.get("artifact_id", p.stem)
-            art_kind = art_data.get("kind", "unknown")
-            art_phase = art_data.get("phase_name")
-            artifact_id_to_kind[art_id] = art_kind
-            artifact_id_to_kind[p.stem] = art_kind
-            if art_phase:
-                counts_dict = phase_artifact_counts.setdefault(art_phase, {})
-                counts_dict[art_kind] = counts_dict.get(art_kind, 0) + 1
-
-        raw_phase_records = data.get("phase_records", [])
-        phase_records: list[PhaseStatus] = []
-        for pr in raw_phase_records:
-            if not isinstance(pr, dict):
-                continue
-            ordinal = pr.get("ordinal", pr.get("phase_ordinal", 0))
-            phase_name = pr.get("phase_name", f"Phase {ordinal}")
-            p_status = RunStatus(pr.get("status", "planned"))
-            reused = bool(pr.get("reused", False))
-            art_count = pr.get("artifact_count", len(pr.get("artifact_ids", [])))
-
-            # Per-phase duration
-            phase_duration_s = None
-            started_at_str = pr.get("started_at")
-            completed_at_str = pr.get("completed_at")
-            if started_at_str and completed_at_str:
-                try:
-                    s_dt = datetime.fromisoformat(str(started_at_str))
-                    c_dt = datetime.fromisoformat(str(completed_at_str))
-                    phase_duration_s = max(0.0, (c_dt - s_dt).total_seconds())
-                except Exception:  # noqa: BLE001, S110 baseline
-                    pass
-
-            # Per-phase counts by kind
-            counts_for_phase = dict(phase_artifact_counts.get(phase_name, {}))
-            if not counts_for_phase and "artifact_ids" in pr:
-                for aid in pr["artifact_ids"]:
-                    kind = artifact_id_to_kind.get(aid, "unknown")
-                    counts_for_phase[kind] = counts_for_phase.get(kind, 0) + 1
-
-            yield_summary = _format_yield_summary(counts_for_phase, phase_name)
-
-            phase_records.append(
-                PhaseStatus(
-                    phase_name=phase_name,
-                    phase_ordinal=ordinal,
-                    status=p_status,
-                    started_at=started_at_str,
-                    completed_at=completed_at_str,
-                    duration_seconds=phase_duration_s,
-                    reused=reused,
-                    artifact_count=art_count,
-                    yield_summary=yield_summary,
-                    artifact_counts_by_kind=counts_for_phase,
-                )
-            )
-
-        config_snapshot = data.get("config_snapshot", {})
-        graph_schema = (
-            config_snapshot.get("graph_schema", {})
-            if isinstance(config_snapshot, dict)
-            else {}
-        )
-        sanitized_config = redact_secrets(config_snapshot)
-
-        artifact_counts_by_kind = self._count_artifacts_by_kind(run_id)
-        artifact_count = sum(artifact_counts_by_kind.values())
-        if artifact_count == 0:
-            artifact_count = sum(p.artifact_count for p in phase_records)
-
-        size_bytes = self._calculate_run_size_bytes(run_id, manifest_path)
-
-        # Resolve models
-        models: dict[str, str] = {}
-        if isinstance(config_snapshot, dict):
-            raw_models = config_snapshot.get("models")
-            if isinstance(raw_models, dict):
-                models = {
-                    str(k): str(v) for k, v in raw_models.items() if v is not None
-                }
-            else:
-                if "default_embedding_model" in config_snapshot:
-                    models["embedding_model"] = str(
-                        config_snapshot["default_embedding_model"]
-                    )
-                if "default_reranker_model" in config_snapshot:
-                    models["reranker_model"] = str(
-                        config_snapshot["default_reranker_model"]
-                    )
-            if "llm_model" not in models:
-                models["llm_model"] = str(
-                    config_snapshot.get("llm_model") or "openai/gpt-4o-mini"
-                )
-            if "temperature" not in models:
-                models["temperature"] = "0.0"
-            p4_cfg = config_snapshot.get("phase4")
-            if isinstance(p4_cfg, dict) and p4_cfg.get("acc_decoding_strategy"):
-                models["decoding_strategy"] = str(p4_cfg["acc_decoding_strategy"])
-            p3_cfg = config_snapshot.get("phase3")
-            if (
-                isinstance(p3_cfg, dict)
-                and p3_cfg.get("reranker_threshold") is not None
-            ):
-                models["reranker_threshold"] = str(p3_cfg["reranker_threshold"])
-
-        run_duration_s = None
-        if created_at and completed_at:
-            try:
-                c_dt = datetime.fromisoformat(str(created_at))
-                e_dt = datetime.fromisoformat(str(completed_at))
-                run_duration_s = max(0.0, (e_dt - c_dt).total_seconds())
-            except Exception:  # noqa: BLE001, S110 baseline
-                pass
-
-        input_fp_inputs = data.get("input_fingerprint_inputs", {})
-        input_sources = (
-            data.get("input_sources")
-            or (
-                input_fp_inputs.get("source_paths")
-                if isinstance(input_fp_inputs, dict)
-                else None
-            )
-            or data.get("source_paths")
-            or []
-        )
-        primary_input = None
-        if input_sources:
-            first_src = str(input_sources[0])
-            base = (
-                Path(first_src).name
-                if ("/" in first_src or "\\" in first_src)
-                else first_src
-            )
-            if len(input_sources) > 1:
-                primary_input = f"{base} (+{len(input_sources) - 1})"
-            else:
-                primary_input = base
-
-        reused_phase_count = sum(1 for p in phase_records if p.reused)
-        total_phase_count = len(phase_records)
-
-        langfuse_url = f"{self.langfuse_host}/traces?search={run_id}"
-
-        bib_sources = (
-            data.get("bib_sources")
-            or (
-                input_fp_inputs.get("bib_paths")
-                if isinstance(input_fp_inputs, dict)
-                else None
-            )
-            or []
-        )
-        run_meta = (
-            data.get("metadata")
-            or (
-                input_fp_inputs.get("metadata")
-                if isinstance(input_fp_inputs, dict)
-                else None
-            )
-            or {}
-        )
-        anchor_raw = data.get("structural_anchor") or (
-            input_fp_inputs.get("structural_anchor")
-            if isinstance(input_fp_inputs, dict)
-            else None
-        )
-        anchor_obj = None
-        if anchor_raw and isinstance(anchor_raw, dict):
-            try:
-                anchor_obj = GlobalStructuralAnchor(**anchor_raw)
-            except Exception:  # noqa: BLE001 baseline
-                anchor_obj = None
-        elif isinstance(anchor_raw, GlobalStructuralAnchor):
-            anchor_obj = anchor_raw
-
-        decision_metrics_raw = data.get("decision_metrics")
-        decision_metrics_obj = None
-        if decision_metrics_raw and isinstance(decision_metrics_raw, dict):
-            try:
-                decision_metrics_obj = DecisionRunMetrics(**decision_metrics_raw)
-            except Exception:  # noqa: BLE001 baseline
-                decision_metrics_obj = None
-
-        phase_config_fps = data.get("phase_config_fingerprints") or {}
-        norm_phase_config_fps = (
-            {str(k): str(v) for k, v in phase_config_fps.items()}
-            if isinstance(phase_config_fps, dict)
-            else {}
-        )
-        raw_method_fps = data.get("method_fingerprints") or {}
-        norm_method_fps = (
-            {str(k): str(v) for k, v in raw_method_fps.items()}
-            if isinstance(raw_method_fps, dict)
-            else {}
-        )
-        raw_fps = data.get("fingerprints") or {}
-        norm_fps = (
-            {str(k): v for k, v in raw_fps.items()} if isinstance(raw_fps, dict) else {}
-        )
-        combined_fps = {
-            **norm_phase_config_fps,
-            **norm_method_fps,
-            **norm_fps,
-        }
-
-        usage_summary = None
-        if data.get("usage_summary") is not None:
-            try:
-                usage_summary = RunUsageSummary.model_validate(data["usage_summary"])
-            except ValidationError:
-                logger.warning("Ignoring invalid usage summary for run %s", run_id)
-
-        return RunDetail(
-            usage_summary=usage_summary,
-            run_id=run_id,
-            status=status,
-            created_at=created_at,
-            completed_at=completed_at,
-            duration_seconds=run_duration_s,
-            pipeline_version=data.get("pipeline_version", "0.1.0"),
-            schema_version=data.get("schema_version"),
-            input_sources=input_sources,
-            bib_sources=bib_sources,
-            metadata=run_meta,
-            structural_anchor=anchor_obj,
-            primary_input=primary_input,
-            models=models,
-            artifact_count=artifact_count,
-            size_bytes=size_bytes,
-            reused_phase_count=reused_phase_count,
-            total_phase_count=total_phase_count,
-            tags=data.get("tags", []),
-            parent_run_id=data.get("parent_run_id"),
-            phase_records=phase_records,
-            artifact_counts_by_kind=artifact_counts_by_kind,
-            graph_schema=graph_schema,
-            config_snapshot=sanitized_config,
-            fingerprints=combined_fps,
-            method_fingerprints=norm_method_fps,
-            unresolved_count=0,
-            failure=data.get("failure"),
-            cancellation_reason=data.get("cancellation_reason"),
-            langfuse_url=langfuse_url,
-            decision_metrics=decision_metrics_obj,
-        )
+                json.loads(manifest_path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError) as err:
+                raise ArtifactStoreError(
+                    f"Corrupted run manifest for '{run_id}': {err}"
+                ) from err
+        return None
 
     def abort_run(self, run_id: str, reason: str = "Cancelled by user") -> RunSummary:
         """Mark a run manifest on disk as aborted and record completion timestamp.
@@ -990,6 +504,7 @@ class ArtifactReader:
                     f"Run manifest for '{run_id}' not found on disk."
                 )
 
+        self.catalog_index.invalidate_run(run_id)
         updated = self.get_run(run_id)
         if not updated:
             raise ArtifactStoreError(
@@ -998,7 +513,7 @@ class ArtifactReader:
         return updated
 
     def list_artifacts(self, run_id: str, kind: str | None = None) -> list[ArtifactRef]:
-        """List individual artifact envelopes for a run, optionally filtered by kind.
+        """List individual artifact envelopes for a run via the catalog index.
 
         Parameters
         ----------
@@ -1012,29 +527,77 @@ class ArtifactReader:
         list of ArtifactRef
             Matching artifact references.
         """
-        refs: list[ArtifactRef] = []
-        for data, p in self._collect_run_envelopes(run_id):
-            art_kind = data.get("kind", "unknown")
-            if kind and art_kind != kind:
-                continue
+        return self.catalog_index.list_artifacts(run_id, kind=kind)
 
-            refs.append(
-                ArtifactRef(
-                    artifact_id=data.get("artifact_id", p.stem),
-                    identity_key=data.get("identity_key", p.stem),
-                    kind=art_kind,
-                    phase_name=data.get("phase_name"),
-                    created_at=data.get("created_at"),
-                    size_bytes=p.stat().st_size,
-                )
-            )
-        return refs
+    def list_documents(self, run_id: str) -> list[DocumentSummary]:
+        """List ingested L1 source documents for a run.
+
+        Parameters
+        ----------
+        run_id : str
+            Unique run identifier.
+
+        Returns
+        -------
+        list of DocumentSummary
+            Source document summaries with chunk and L2/L3 counts.
+        """
+        return self.catalog_index.list_documents(run_id)
+
+    def get_document(self, run_id: str, doc_id: str) -> DocumentDetail | None:
+        """Load an L1 document with ordered chunks and L2/L3 span backlinks.
+
+        Parameters
+        ----------
+        run_id : str
+            Unique run identifier.
+        doc_id : str
+            Document identifier.
+
+        Returns
+        -------
+        DocumentDetail or None
+            Ordered chunks and backlinks if found, else None.
+        """
+        return self.catalog_index.get_document(run_id, doc_id)
+
+    def search(
+        self,
+        query: str,
+        run_id: str | None = None,
+        layers: Sequence[int] | None = None,
+        limit: int = 50,
+    ) -> list[SearchHit]:
+        """Search indexed L1 chunks, L2 entities, L3 atoms, and run manifests.
+
+        Parameters
+        ----------
+        query : str
+            Search query string.
+        run_id : str or None, optional
+            Optional run identifier to restrict search scope.
+        layers : Sequence of int or None, optional
+            Optional layer filter (0=runs, 1=L1, 2=L2, 3=L3).
+        limit : int, default 50
+            Maximum number of hits to return.
+
+        Returns
+        -------
+        list of SearchHit
+            Ranked search hits.
+        """
+        return self.catalog_index.search(
+            query=query, run_id=run_id, layers=layers, limit=limit
+        )
 
     def get_graph(
         self,
         run_id: str,
-        budget: int = 500,
+        budget: int = 2500,
         use_run_schema: bool = False,
+        ranking_strategy: Literal[
+            "salience_degree", "layer_balanced", "query_slice"
+        ] = "salience_degree",
     ) -> GraphView:
         """Construct normalized GraphView from artifact envelopes for a run.
 
@@ -1042,11 +605,13 @@ class ArtifactReader:
         ----------
         run_id : str
             Identifier of run to materialize.
-        budget : int, default 500
+        budget : int, default 2500
             Maximum element budget to prevent overwhelming the client canvas.
         use_run_schema : bool, default False
             If True, uses the run's embedded schema snapshot. If False, evaluates against
             the active pipeline schema (revealing unmapped predicates per D-15).
+        ranking_strategy : Literal["salience_degree", "layer_balanced", "query_slice"], default "salience_degree"
+            Deterministic node selection strategy when total_nodes exceeds budget.
 
         Returns
         -------
@@ -1438,23 +1003,52 @@ class ArtifactReader:
 
         # Apply budget
         total_nodes = len(nodes_by_id)
+        total_edges = len(edges)
+        effective_budget = max(1, min(budget, 10000))
         truncated = False
         dropped_count = 0
 
-        if total_nodes > budget:
-            truncated = True
-            dropped_count = total_nodes - budget
-            sorted_nodes = sorted(
-                nodes_by_id.values(), key=lambda n: n.degree, reverse=True
+        def _salience_key(node: StudioNode) -> tuple[int, float, str]:
+            salience = (
+                node.qbaf_tau
+                if node.qbaf_tau is not None
+                else (node.plausibility if node.plausibility is not None else 0.0)
             )
-            active_nodes = sorted_nodes[:budget]
+            return (-node.degree, -float(salience), node.id)
+
+        if total_nodes > effective_budget:
+            truncated = True
+            dropped_count = total_nodes - effective_budget
+            if ranking_strategy == "layer_balanced":
+                buckets: dict[int, list[StudioNode]] = {3: [], 2: [], 1: []}
+                for n in nodes_by_id.values():
+                    buckets.setdefault(int(n.layer), []).append(n)
+                for b_list in buckets.values():
+                    b_list.sort(key=_salience_key)
+                active_nodes: list[StudioNode] = []
+                idx = 0
+                while len(active_nodes) < effective_budget:
+                    progressed = False
+                    for layer_key in (3, 2, 1):
+                        b_list = buckets.get(layer_key, [])
+                        if idx < len(b_list):
+                            active_nodes.append(b_list[idx])
+                            progressed = True
+                            if len(active_nodes) >= effective_budget:
+                                break
+                    if not progressed:
+                        break
+                    idx += 1
+            else:
+                sorted_nodes = sorted(nodes_by_id.values(), key=_salience_key)
+                active_nodes = sorted_nodes[:effective_budget]
             active_ids = {n.id for n in active_nodes}
             nodes = active_nodes
             edges = [
                 e for e in edges if e.source in active_ids and e.target in active_ids
             ]
         else:
-            nodes = list(nodes_by_id.values())
+            nodes = sorted(nodes_by_id.values(), key=_salience_key)
 
         graph_version = f"{run_id}:{len(nodes)}:{len(edges)}"
         schema_version = (
@@ -1473,6 +1067,9 @@ class ArtifactReader:
             unmapped_predicates=unmapped_predicates,
             unresolved_count=unresolved_count,
             layer_counts=layer_counts,
+            total_nodes=total_nodes,
+            total_edges=total_edges,
+            ranking_strategy=ranking_strategy,
         )
 
     def get_evidence(self, run_id: str, node_id: str) -> EvidenceTrail:

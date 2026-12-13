@@ -1,4 +1,4 @@
-import React, {useCallback, useEffect, useRef, useState} from "react";
+import React, {useCallback, useEffect, useMemo, useRef, useState} from "react";
 import {Command} from "cmdk";
 import {Button} from "@/ui/Button";
 import {Dialog, DialogClose} from "@/ui/Dialog";
@@ -32,6 +32,31 @@ interface GlobalCommandOmnibarProps {
   onOpenCreds: () => void;
   className?: string;
 }
+
+const INITIAL_SWITCHER_RUNS = 20;
+const SWITCHER_RUNS_STEP = 30;
+
+const getRunDocName = (run: RunSummary): string => {
+  if (run.primary_input) {
+    return run.primary_input.split(/[/\\]/).pop() || run.primary_input;
+  }
+  if (run.input_sources && run.input_sources[0]) {
+    return run.input_sources[0].split(/[/\\]/).pop() || run.input_sources[0];
+  }
+  return "default";
+};
+
+const getRunSearchText = (run: RunSummary, docName: string): string => {
+  const tags = run.tags && run.tags.length > 0 ? run.tags.join(" ") : "";
+  return `${run.run_id} ${run.primary_input || ""} ${docName} ${run.status} ${tags}`.trim();
+};
+
+const matchesRunQuery = (run: RunSummary, query: string): boolean => {
+  const tokens = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (tokens.length === 0) return true;
+  const haystack = getRunSearchText(run, getRunDocName(run)).toLowerCase();
+  return tokens.every((token) => haystack.includes(token));
+};
 
 const formatDuration = (seconds?: number | null): string => {
   if (seconds === null || seconds === undefined) return "—";
@@ -81,6 +106,7 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
   const afterCloseRef = useRef<(() => void) | null>(null);
   const [paletteMode, setPaletteMode] = useState<"all" | "runs">("all");
   const [search, setSearch] = useState("");
+  const [switcherLimit, setSwitcherLimit] = useState(INITIAL_SWITCHER_RUNS);
   const {
     runs,
     selectRun,
@@ -159,14 +185,23 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
     };
   }, [closeAndOpen, isOpen, openPreferences]);
 
+  useEffect(() => {
+    setSwitcherLimit(INITIAL_SWITCHER_RUNS);
+  }, [isOpen, paletteMode, search]);
+
   // Group nodes by layer for structured search results
   const l3Nodes = nodes.filter((n) => n.layer === 3);
   const l2Nodes = nodes.filter((n) => n.layer === 2 || !n.layer);
   const l1Nodes = nodes.filter((n) => n.layer === 1);
 
-  // Filter runs (recent runs vs switcher runs)
-  const recentRuns = runs.slice(0, 5);
-  const switcherRuns = runs.slice(0, 20);
+  // Filter all runs by search query before capping so older/demo runs remain searchable
+  const trimmedSearch = search.trim();
+  const matchingRuns = useMemo(
+    () => (trimmedSearch ? runs.filter((r) => matchesRunQuery(r, trimmedSearch)) : runs),
+    [runs, trimmedSearch],
+  );
+  const recentRuns = trimmedSearch ? matchingRuns.slice(0, 20) : matchingRuns.slice(0, 5);
+  const switcherRuns = matchingRuns.slice(0, switcherLimit);
 
   const isUsingNeo4j = activeDataSource === "neo4j" && Boolean(capabilities?.neo4j);
 
@@ -270,7 +305,16 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
                 </div>
 
               {/* Categorical Results & Actions List */}
-              <Command.List className="min-h-0 max-h-96 overflow-y-auto p-2 scrollbar-thin">
+              <Command.List
+                onScroll={(e) => {
+                  if (paletteMode !== "runs" || switcherLimit >= matchingRuns.length) return;
+                  const el = e.currentTarget;
+                  if (el.scrollTop + el.clientHeight >= el.scrollHeight - 48) {
+                    setSwitcherLimit((prev) => Math.min(prev + SWITCHER_RUNS_STEP, matchingRuns.length));
+                  }
+                }}
+                className="min-h-0 max-h-96 overflow-y-auto p-2 scrollbar-thin"
+              >
                 <Command.Empty className="p-6 text-center text-small text-app-muted">
                   No matching results or actions found.
                 </Command.Empty>
@@ -278,7 +322,7 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
                 {/* Dedicated Run Switcher Grid View (Linear-style high density) */}
                 {paletteMode === "runs" && (
                   <Command.Group
-                    heading={`Switch Active Pipeline Run (${switcherRuns.length} available)`}
+                    heading={`Switch Active Pipeline Run (${matchingRuns.length} available)`}
                     className="px-2 py-1.5 [&_[cmdk-group-heading]]:text-fine [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:text-app-muted [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:mb-1.5"
                   >
                     {/* Linear-style Grid Column Headers */}
@@ -295,18 +339,14 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
                     </div>
 
                     {switcherRuns.map((r: RunSummary) => {
-                      const docName = r.primary_input
-                        ? r.primary_input.split(/[/\\]/).pop() || r.primary_input
-                        : (r.input_sources && r.input_sources[0]
-                        ? r.input_sources[0].split(/[/\\]/).pop() || r.input_sources[0]
-                        : "default");
+                      const docName = getRunDocName(r);
                       const durStr = formatDuration(r.duration_seconds);
                       const isSelected = selectedRunId === r.run_id;
 
                       return (
                         <Command.Item
                           key={r.run_id}
-                          value={`${r.run_id} ${r.primary_input || ""} ${docName} ${r.status}`}
+                          value={getRunSearchText(r, docName)}
                           onSelect={() => {
                             selectRun(r.run_id);
                             if (activeTab !== "runs" && activeTab !== "graph") {
@@ -364,6 +404,21 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
                         </Command.Item>
                       );
                     })}
+                    {switcherRuns.length < matchingRuns.length && (
+                      <div className="px-3 py-2 text-center">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setSwitcherLimit((prev) =>
+                              Math.min(prev + SWITCHER_RUNS_STEP, matchingRuns.length),
+                            )
+                          }
+                          className="text-fine text-app-muted hover:text-app-heading transition-colors cursor-pointer"
+                        >
+                          Showing {switcherRuns.length} of {matchingRuns.length} runs · Scroll or click to load more
+                        </button>
+                      </div>
+                    )}
                   </Command.Group>
                 )}
 
@@ -680,17 +735,13 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
                     className="px-2 py-1.5 mt-2 [&_[cmdk-group-heading]]:text-fine [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:text-app-muted [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:mb-1.5"
                   >
                     {recentRuns.map((r: RunSummary) => {
-                      const docName = r.primary_input
-                        ? r.primary_input.split(/[/\\]/).pop() || r.primary_input
-                        : (r.input_sources && r.input_sources[0]
-                        ? r.input_sources[0].split(/[/\\]/).pop() || r.input_sources[0]
-                        : "default");
+                      const docName = getRunDocName(r);
                       const durStr = formatDuration(r.duration_seconds);
 
                       return (
                         <Command.Item
                           key={r.run_id}
-                          value={`${r.run_id} ${r.primary_input || ""} ${docName} ${r.status} run`}
+                          value={`${getRunSearchText(r, docName)} run`}
                           onSelect={() => {
                             selectRun(r.run_id);
                             if (activeTab !== "runs" && activeTab !== "graph") {
@@ -732,6 +783,21 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
                         </Command.Item>
                       );
                     })}
+                    {switcherRuns.length < matchingRuns.length && (
+                      <div className="px-3 py-2 text-center">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setSwitcherLimit((prev) =>
+                              Math.min(prev + SWITCHER_RUNS_STEP, matchingRuns.length),
+                            )
+                          }
+                          className="text-fine text-app-muted hover:text-app-heading transition-colors cursor-pointer"
+                        >
+                          Showing {switcherRuns.length} of {matchingRuns.length} runs · Scroll or click to load more
+                        </button>
+                      </div>
+                    )}
                   </Command.Group>
                 )}
 

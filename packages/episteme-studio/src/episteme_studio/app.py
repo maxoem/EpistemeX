@@ -23,6 +23,7 @@ from episteme_studio.api.graph import router as graph_router
 from episteme_studio.api.metrics import router as metrics_router
 from episteme_studio.api.overlays import router as overlays_router
 from episteme_studio.api.runs import router as runs_router
+from episteme_studio.api.search import router as search_router
 from episteme_studio.api.system import router as system_router
 from episteme_studio.domain.errors import (
     InvalidConfigPatchError,
@@ -176,6 +177,7 @@ def create_app(settings: StudioSettings | None = None) -> FastAPI:
     # Register API routers
     app.include_router(system_router)
     app.include_router(runs_router)
+    app.include_router(search_router)
     app.include_router(graph_router)
     app.include_router(overlays_router)
     app.include_router(metrics_router)

@@ -62,6 +62,7 @@ def compose_services(app: FastAPI, settings: StudioSettings) -> None:
         extra_runs_dirs=settings.extra_runs_dirs,
         extra_artifacts_dirs=settings.extra_artifacts_dirs,
     )
+    state.catalog_reader = reader
 
     pipeline_config = None
     resolve_engine = None
@@ -92,8 +93,14 @@ def compose_services(app: FastAPI, settings: StudioSettings) -> None:
         default_budget=settings.node_budget,
         query_timeout_seconds=settings.query_timeout_seconds,
     )
-    state.overlay_service = OverlayService()
-    state.metric_service = MetricService()
+    state.overlay_service = OverlayService(
+        max_entries=settings.overlay_cache_max_entries,
+        ttl_seconds=settings.overlay_cache_ttl_seconds,
+    )
+    state.metric_service = MetricService(
+        max_executions=settings.metric_cache_max_entries,
+        ttl_seconds=settings.metric_cache_ttl_seconds,
+    )
     state.engine_settings_service = EngineSettingsService(
         storage=FileEngineSettingsStorage(
             settings.runs_dir.parent / ".pipeline_engine_settings.json"
@@ -237,6 +244,11 @@ def create_lifespan(settings: StudioSettings):
                             pass
                         if handle.process.is_alive():
                             handle.process.kill()
+
+            # Teardown: close SQLite catalog index connection
+            catalog_reader = read_app_state(app.state, lambda s: s.catalog_reader)
+            if catalog_reader is not None:
+                catalog_reader.close()
 
     return lifespan
 

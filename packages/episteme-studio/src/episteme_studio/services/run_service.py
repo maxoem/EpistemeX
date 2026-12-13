@@ -13,6 +13,8 @@ from episteme_studio.api.errors import (
     WorkerExtraRequiredException,
 )
 from episteme_studio.domain.runs import (
+    DocumentDetail,
+    DocumentSummary,
     RunDetail,
     RunStatus,
     RunSummary,
@@ -231,6 +233,54 @@ class RunService:
             detail=f"Run manifest for '{run_id}' does not exist on disk or in active registry.",
             instance=f"/api/runs/{run_id}",
         )
+
+    def list_documents(self, run_id: str) -> list[DocumentSummary]:
+        """List ingested L1 source documents for a pipeline run.
+
+        Parameters
+        ----------
+        run_id : str
+            Unique run identifier.
+
+        Returns
+        -------
+        list of DocumentSummary
+            Source document summaries with chunk and L2/L3 counts.
+        """
+        self.get_run(run_id)
+        return self.reader.list_documents(run_id)
+
+    def get_document(self, run_id: str, doc_id: str) -> DocumentDetail:
+        """Retrieve ordered L1 chunks and L2/L3 span backlinks for a document.
+
+        Parameters
+        ----------
+        run_id : str
+            Unique run identifier.
+        doc_id : str
+            Document identifier.
+
+        Returns
+        -------
+        DocumentDetail
+            Ordered document chunks with L1->L2/L3 span backlinks.
+
+        Raises
+        ------
+        StudioProblemException
+            If the run or document does not exist.
+        """
+        self.get_run(run_id)
+        detail = self.reader.get_document(run_id, doc_id)
+        if detail is None:
+            raise StudioProblemException(
+                type="document-not-found",
+                title="Document Not Found",
+                status=404,
+                detail=f"Document '{doc_id}' was not found in run '{run_id}'.",
+                instance=f"/api/runs/{run_id}/documents/{doc_id}",
+            )
+        return detail
 
     def start_run(self, request: StartRunRequest) -> RunSummary:
         """Initiate a new pipeline execution in a subprocess.

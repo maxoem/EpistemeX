@@ -7,6 +7,7 @@ from typing import Any, cast
 
 from fastapi import Request
 
+from episteme_studio.ports.read import CatalogIndexPort
 from episteme_studio.runtime.broker import EventBroker
 from episteme_studio.services.config_service import ConfigService
 from episteme_studio.services.engine_settings_service import EngineSettingsService
@@ -84,3 +85,8 @@ def get_engine_settings_service(request: Request) -> EngineSettingsService:
 def get_evaluation_service(request: Request) -> EvaluationService:
     """Return the composed evaluation service."""
     return cast(EvaluationService, request.app.state.evaluation_service)
+
+
+def get_catalog_reader(request: Request) -> CatalogIndexPort:
+    """Return the composed catalog index port."""
+    return cast(CatalogIndexPort, request.app.state.catalog_reader)

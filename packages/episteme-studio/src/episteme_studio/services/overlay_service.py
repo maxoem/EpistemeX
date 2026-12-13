@@ -19,6 +19,7 @@ from episteme_studio.adapters.metrics_adapter import (
 from episteme_studio.domain.errors import OverlayNotImplementedError
 from episteme_studio.domain.graph import GraphView
 from episteme_studio.domain.overlays import Overlay, OverlayKind
+from episteme_studio.services.cache import BoundedLRUCache
 
 OverlayComputeFn = Callable[[GraphView, dict[str, Any] | None], Overlay]
 
@@ -32,11 +33,15 @@ class OverlayService:
         Plugin dispatch table for supported overlay kinds.
     _reserved_kinds : set of OverlayKind
         Reserved overlay kinds that must return 501 Not Implemented.
-    _cache : dict of tuple to Overlay
-        In-memory cache keyed by (graph_version, kind_value, params_json).
+    _cache : BoundedLRUCache of tuple to Overlay
+        Bounded LRU + TTL cache keyed by (graph_version, kind_value, params_json).
     """
 
-    def __init__(self) -> None:
+    def __init__(
+        self,
+        max_entries: int = 128,
+        ttl_seconds: float = 3600.0,
+    ) -> None:
         self._plugins: dict[OverlayKind, OverlayComputeFn] = {
             OverlayKind.GRADUAL_STRENGTH: compute_gradual_strength,
             OverlayKind.MODAL_STRENGTH: compute_modal_strength,
@@ -51,7 +56,10 @@ class OverlayService:
             OverlayKind.B_CONSISTENCY,
             OverlayKind.STABLE_EXTENSION,
         }
-        self._cache: dict[tuple[str, str, str], Overlay] = {}
+        self._cache: BoundedLRUCache[tuple[str, str, str], Overlay] = BoundedLRUCache(
+            max_entries=max_entries,
+            ttl_seconds=ttl_seconds,
+        )
 
     def list_registered_kinds(self) -> list[OverlayKind]:
         """Return overlay kinds with registered computation handlers."""
@@ -107,11 +115,12 @@ class OverlayService:
         params_key = json.dumps(param_dict, sort_keys=True)
         cache_key = (graph.graph_version, overlay_kind.value, params_key)
 
-        if cache_key in self._cache:
-            return self._cache[cache_key]
+        cached = self._cache.get(cache_key)
+        if cached is not None:
+            return cached
 
         overlay = handler(graph, param_dict)
-        self._cache[cache_key] = overlay
+        self._cache.put(cache_key, overlay)
         return overlay
 
     def list_overlays(self, graph_version: str | None = None) -> list[Overlay]:
@@ -138,3 +147,7 @@ class OverlayService:
     def clear_cache(self) -> None:
         """Clear all entries from the overlay cache."""
         self._cache.clear()
+
+    def cache_stats(self) -> dict[str, int | float]:
+        """Return bounded LRU cache utilization and hit/miss telemetry."""
+        return self._cache.stats()

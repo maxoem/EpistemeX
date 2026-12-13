@@ -212,6 +212,12 @@ class GraphView(BaseModel):
         Count of unresolved/dangling nodes materialized.
     layer_counts : dict of int to int, optional
         Element counts per layer to drive visibility toggles.
+    total_nodes : int, default 0
+        Total number of nodes before budget truncation.
+    total_edges : int, default 0
+        Total number of edges before budget truncation.
+    ranking_strategy : Literal["salience_degree", "layer_balanced", "query_slice"], default "salience_degree"
+        Ranking strategy used to select nodes under budget constraints.
     """
 
     nodes: list[StudioNode]
@@ -225,6 +231,11 @@ class GraphView(BaseModel):
     unmapped_predicates: dict[str, int] = Field(default_factory=dict)
     unresolved_count: int = 0
     layer_counts: dict[int, int] = Field(default_factory=dict)
+    total_nodes: int = 0
+    total_edges: int = 0
+    ranking_strategy: Literal["salience_degree", "layer_balanced", "query_slice"] = (
+        "salience_degree"
+    )
 
 
 class CypherResult(BaseModel):

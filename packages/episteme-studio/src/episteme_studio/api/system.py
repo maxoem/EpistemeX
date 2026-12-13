@@ -56,9 +56,10 @@ router = APIRouter(tags=["system"])
 
 
 class HealthResponse(BaseModel):
-    """Return the liveness status of Studio."""
+    """Return the liveness status and cache telemetry of Studio."""
 
     status: str = "ok"
+    caches: dict[str, dict[str, int | float]] = Field(default_factory=dict)
 
 
 class PackageCapability(BaseModel):
@@ -115,9 +116,18 @@ def _package(name: str, available: bool | None = None) -> PackageCapability:
 
 
 @router.get("/api/health", response_model=HealthResponse)
-async def get_health() -> HealthResponse:
-    """Return liveness independently of optional runtime dependencies."""
-    return HealthResponse()
+async def get_health(request: Request) -> HealthResponse:
+    """Return liveness and bounded LRU cache statistics."""
+    from episteme_studio.api.deps import read_app_state
+
+    overlay_service = read_app_state(request.app.state, lambda s: s.overlay_service)
+    metric_service = read_app_state(request.app.state, lambda s: s.metric_service)
+    caches: dict[str, dict[str, int | float]] = {}
+    if overlay_service is not None:
+        caches["overlays"] = overlay_service.cache_stats()
+    if metric_service is not None:
+        caches["metrics"] = metric_service.cache_stats()
+    return HealthResponse(status="ok", caches=caches)
 
 
 @router.get("/api/capabilities", response_model=CapabilitiesResponse)

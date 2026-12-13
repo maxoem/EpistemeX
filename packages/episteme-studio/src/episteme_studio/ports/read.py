@@ -2,18 +2,22 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Any, Literal, Protocol
 
 from episteme_studio.domain.graph import GraphView
 from episteme_studio.domain.metrics import MetricDescriptor
 from episteme_studio.domain.overlays import OverlayKind
 from episteme_studio.domain.runs import (
     ArtifactRef,
+    DocumentDetail,
+    DocumentSummary,
     EvidenceTrail,
     RunDetail,
     RunSummary,
 )
+from episteme_studio.domain.search import SearchHit
 
 
 class CatalogIndexPort(Protocol):
@@ -35,6 +39,24 @@ class CatalogIndexPort(Protocol):
         """List individual artifact envelopes for a run, optionally filtered by kind."""
         ...
 
+    def list_documents(self, run_id: str) -> list[DocumentSummary]:
+        """List ingested L1 source documents for a run."""
+        ...
+
+    def get_document(self, run_id: str, doc_id: str) -> DocumentDetail | None:
+        """Load an L1 document with ordered chunks and L2/L3 span backlinks."""
+        ...
+
+    def search(
+        self,
+        query: str,
+        run_id: str | None = None,
+        layers: Sequence[int] | None = None,
+        limit: int = 50,
+    ) -> list[SearchHit]:
+        """Search indexed L1 chunks, L2 entities, L3 atoms, and run manifests."""
+        ...
+
 
 class GraphProjectionPort(Protocol):
     """Project a run graph and trace its nodes back to artifact evidence."""
@@ -42,8 +64,11 @@ class GraphProjectionPort(Protocol):
     def get_graph(
         self,
         run_id: str,
-        budget: int = 500,
+        budget: int = 2500,
         use_run_schema: bool = False,
+        ranking_strategy: Literal[
+            "salience_degree", "layer_balanced", "query_slice"
+        ] = "salience_degree",
     ) -> GraphView:
         """Construct normalized GraphView from artifact envelopes for a run."""
         ...

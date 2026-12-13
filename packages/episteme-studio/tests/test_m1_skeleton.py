@@ -21,7 +21,9 @@ async def test_health_endpoint() -> None:
     ) as client:
         response = await client.get("/api/health")
         assert response.status_code == 200
-        assert response.json() == {"status": "ok"}
+        payload = response.json()
+        assert payload["status"] == "ok"
+        assert "caches" in payload
 
 
 @pytest.mark.asyncio

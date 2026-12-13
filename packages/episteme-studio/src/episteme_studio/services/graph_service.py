@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 
 from episteme_contracts.schema import SchemaConfig
 
@@ -37,7 +37,7 @@ class GraphService:
     def __init__(
         self,
         reader: CatalogIndexPort | None = None,
-        default_budget: int = 500,
+        default_budget: int = 2500,
         neo4j_reader: Neo4jReader | None = None,
         query_timeout_seconds: float = 30.0,
         projection: GraphProjectionPort | None = None,
@@ -141,6 +141,9 @@ class GraphService:
         run_id: str,
         budget: int | None = None,
         use_run_schema: bool = False,
+        ranking_strategy: Literal[
+            "salience_degree", "layer_balanced", "query_slice"
+        ] = "salience_degree",
     ) -> GraphView:
         """Retrieve the materialized GraphView for a pipeline run.
 
@@ -149,9 +152,11 @@ class GraphService:
         run_id : str
             Unique run ID.
         budget : int or None, optional
-            Node budget override.
+            Node budget override (capped at 10000).
         use_run_schema : bool, default False
             If True, uses the run's embedded schema. Otherwise active schema.
+        ranking_strategy : Literal["salience_degree", "layer_balanced", "query_slice"], default "salience_degree"
+            Node selection strategy when total_nodes exceeds budget.
 
         Returns
         -------
@@ -163,7 +168,8 @@ class GraphService:
         StudioProblemException
             If run does not exist.
         """
-        active_budget = budget or self.default_budget
+        raw_budget = budget if budget is not None else self.default_budget
+        active_budget = max(1, min(raw_budget, 10000))
         reader = self.require_reader()
         run = reader.get_run(run_id)
         if run is None:
@@ -175,7 +181,10 @@ class GraphService:
                 instance=f"/api/runs/{run_id}/graph",
             )
         return self.require_projection().get_graph(
-            run_id, budget=active_budget, use_run_schema=use_run_schema
+            run_id,
+            budget=active_budget,
+            use_run_schema=use_run_schema,
+            ranking_strategy=ranking_strategy,
         )
 
     def get_run_schema_mapper(self, run_id: str) -> SchemaMapper | None:

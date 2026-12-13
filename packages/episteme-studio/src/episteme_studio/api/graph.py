@@ -42,7 +42,7 @@ class CypherRequest(BaseModel):
 
 @router.get("/view", response_model=GraphView)
 async def get_graph_view(
-    limit: int = Query(500, description="Node budget limit."),
+    limit: int = Query(2500, ge=1, le=10000, description="Node budget limit."),
     layer: int | None = Query(
         None, description="Optional filter for Layer 1, 2, or 3."
     ),
@@ -52,8 +52,8 @@ async def get_graph_view(
 
     Parameters
     ----------
-    limit : int, default 500
-        Maximum node count budget.
+    limit : int, default 2500
+        Maximum node count budget (up to 10000).
     layer : int or None, optional
         Optional layer filter.
     service : GraphService
@@ -71,7 +71,7 @@ async def get_graph_view(
 async def expand_graph(
     seeds: list[str] = Query(..., description="List of seed node IDs to expand from."),
     depth: int = Query(1, ge=1, le=5, description="Expansion hop depth (1 to 5)."),
-    limit: int = Query(500, description="Node budget limit."),
+    limit: int = Query(2500, ge=1, le=10000, description="Node budget limit."),
     service: GraphService = Depends(get_graph_service),
 ) -> GraphView:
     """Expand k-hop neighborhood from seed node identifiers.
@@ -82,8 +82,8 @@ async def expand_graph(
         Seed node IDs.
     depth : int, default 1
         Traversal depth between 1 and 5.
-    limit : int, default 500
-        Maximum node budget limit.
+    limit : int, default 2500
+        Maximum node budget limit (up to 10000).
     service : GraphService
         Injected graph coordination service.
 

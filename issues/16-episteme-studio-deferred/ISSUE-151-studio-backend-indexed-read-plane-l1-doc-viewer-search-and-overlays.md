@@ -86,3 +86,17 @@ Implement `CatalogIndexPort` (`ISSUE-152`) via an ephemeral, self-healing, rebui
   - `test_overlays_dung_and_lru.py`: `b_consistency` and Dung extension overlays (`grounded`/`preferred`/`stable`) plus LRU eviction bounds.
   - `test_metrics_sse.py`: SSE delivery, reconnect replay, and cancellation.
 - **Full Suite:** `rtk uv run pytest tests/architecture packages/episteme-studio/tests`.
+
+---
+
+## 5. Slice 1 Implementation & Verification Summary
+
+**Implemented (WP-2B Slice 1):**
+- **SQLite WAL + FTS5 Catalog Index (`adapters/catalog_index.py`, `adapters/artifact_reader.py`, `lifespan.py`):** Implemented `SqliteCatalogIndex` backing `CatalogIndexPort` at `{artifacts_dir}/.studio_index.sqlite` with WAL mode, FTS5 (`unicode61`), incremental `mtime_ns` invalidation, parent-run lineage deduplication, and transparent self-healing rebuild on missing/corrupt DB. Routed `list_runs()`, `get_run()`, `get_manifest()`, `list_artifacts()`, `_collect_run_envelopes()`, and `search()` through the index.
+- **L1 Document Grounding & Unified Search (`api/runs.py`, `api/search.py`, `services/run_service.py`, `domain/runs.py`, `domain/search.py`):** Added `GET /api/runs/{run_id}/documents`, `GET /api/runs/{run_id}/documents/{doc_id}` (ordered chunks with char/page offsets and L1->L2/L3 span backlink anchors), and `GET /api/search` (BM25 + exact-ID/label ranking with `<mark>` snippets).
+- **Scalable `GraphView` Projection Budgets (`domain/graph.py`, `adapters/artifact_reader.py`, `services/graph_service.py`, `api/graph.py`, `settings.py`):** Added `total_nodes`, `total_edges`, and `ranking_strategy` (`salience_degree`, `layer_balanced`, `query_slice`), raised default budget to `2500` (configurable up to `10000`), and implemented deterministic salience/degree truncation.
+- **Bounded LRU Caches & Metric SSE (`services/cache.py`, `services/overlay_service.py`, `services/metric_service.py`, `api/metrics.py`, `api/system.py`):** Replaced unbounded dicts with `BoundedLRUCache` (`OrderedDict` + TTL), exposed cache stats in `GET /api/health`, and added `GET /api/metric-executions/{execution_id}/events` SSE with `Last-Event-ID` replay while preserving the 250ms fast-path.
+
+**Deferred to Slice 2 (Upstream-Gated):**
+- `OverlayKind.STABLE_EXTENSION` / Dung worldview overlays (`grounded`/`preferred`/`stable`) and `OverlayKind.B_CONSISTENCY` remain gated on `ISSUE-144` (`epistemetrics` discrete Dung solvers).
+- `GraphProjectionPort` query-slice adapters remain gated on `ISSUE-140` (`episteme_contracts.protocols.query`).

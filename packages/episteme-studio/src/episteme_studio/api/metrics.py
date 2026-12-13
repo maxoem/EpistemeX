@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import json
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, Response, status
+from fastapi import APIRouter, Depends, Query, Request, Response, status
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
+from sse_starlette.sse import EventSourceResponse
 
 from episteme_studio.api.deps import (
     get_engine_settings_service,
@@ -288,3 +290,63 @@ async def cancel_metric_execution(
         "execution_id": execution_id,
         "status": "cancelled",
     }
+
+
+@router.get("/api/metric-executions/{execution_id}/events")
+async def stream_metric_execution_events(
+    execution_id: str,
+    request: Request,
+    since: int | None = Query(
+        None, description="Sequence number threshold to replay after."
+    ),
+    metric_service: MetricService = Depends(get_metric_service),
+) -> EventSourceResponse:
+    """Stream metric execution lifecycle events via Server-Sent Events (SSE).
+
+    Supports ``Last-Event-ID`` header or ``since`` query parameter for reconnect replay.
+
+    Parameters
+    ----------
+    execution_id : str
+        Execution job identifier.
+    request : Request
+        Incoming HTTP request.
+    since : int or None, optional
+        Sequence number threshold to replay after.
+    metric_service : MetricService
+        Injected metric service.
+
+    Returns
+    -------
+    EventSourceResponse
+        SSE stream emitting ``metric.execution.started``,
+        ``metric.execution.progress``, ``metric.execution.completed``,
+        and ``metric.execution.failed``.
+
+    Raises
+    ------
+    MetricExecutionNotFoundException
+        If the execution ID is unknown (HTTP 404).
+    """
+    job = metric_service.get_execution(execution_id)
+    if job is None:
+        raise MetricExecutionNotFoundException(execution_id)
+
+    last_event_id = request.headers.get("last-event-id")
+    since_seq = since
+    if last_event_id and last_event_id.isdigit():
+        since_seq = int(last_event_id)
+
+    async def event_generator():
+        async for seq, event_name, payload in metric_service.subscribe_execution(
+            execution_id, since_seq=since_seq
+        ):
+            if await request.is_disconnected():
+                break
+            yield {
+                "id": str(seq),
+                "event": event_name,
+                "data": json.dumps(payload),
+            }
+
+    return EventSourceResponse(event_generator())
