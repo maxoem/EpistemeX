@@ -2,9 +2,13 @@ import React, { useEffect, useRef, useState } from "react";
 import {
   Activity,
   AlertCircle,
+  GitFork,
   Info,
+  Layers,
   Loader2,
   Maximize2,
+  MoreHorizontal,
+  Orbit,
   RefreshCw,
   RotateCcw,
   Search,
@@ -177,15 +181,15 @@ export const GraphCanvasHud: React.FC<GraphCanvasHudProps> = ({
 
   return (
     <>
-      {/* 1. Top-Left Floating Bar: Search + Layer Chips + Dung Worldview */}
+      {/* 1. Top-Left Detached Floating Pills: Search | L1/L2/L3 | Dung Worldview */}
       <aside
         aria-label="Graph Filter and Worldview Controls"
-        className="absolute top-3 left-3 z-20 flex items-center gap-1.5 bg-app-surface/95 backdrop-blur-md border border-app-border rounded p-1 shadow-md text-small select-none max-w-[calc(100%-260px)] flex-wrap"
+        className="absolute top-3 left-3 z-20 flex items-center gap-2 flex-wrap text-small select-none pointer-events-none max-w-[calc(100%-240px)]"
       >
-        {/* Quick Node Filter */}
+        {/* Quick Node Filter Pill */}
         {onSearchChange && (
-          <div className="relative flex items-center">
-            <Search className="w-3.5 h-3.5 text-app-muted absolute left-2 pointer-events-none" />
+          <div className="pointer-events-auto relative flex items-center bg-app-surface/95 backdrop-blur-md border border-app-border rounded-full px-1 py-0.5 shadow-sm">
+            <Search className="w-3.5 h-3.5 text-app-muted absolute left-2.5 pointer-events-none" />
             <Input
               ref={searchInputRef}
               type="text"
@@ -193,14 +197,14 @@ export const GraphCanvasHud: React.FC<GraphCanvasHudProps> = ({
               onChange={(e) => onSearchChange(e.target.value)}
               placeholder="Filter nodes…"
               aria-label="Filter graph nodes"
-              className="h-6 w-36 pl-7 pr-6 text-fine bg-app-bg border-app-border-subtle rounded"
+              className="h-6 w-36 pl-7 pr-6 text-fine bg-transparent border-transparent focus:border-transparent rounded-full"
             />
             {searchTerm && (
               <IconButton
                 aria-label="Clear node filter"
                 size="compact"
                 onClick={() => onSearchChange("")}
-                className="absolute right-0.5 text-app-muted hover:text-app-heading"
+                className="absolute right-1 text-app-muted hover:text-app-heading"
               >
                 <X className="w-3 h-3" />
               </IconButton>
@@ -208,10 +212,8 @@ export const GraphCanvasHud: React.FC<GraphCanvasHudProps> = ({
           </div>
         )}
 
-        <div className="h-3.5 w-px bg-app-border shrink-0" />
-
-        {/* Compact Layer Filter Chips (L1, L2, L3) */}
-        <div role="group" aria-label="Ontological Layers" className="flex items-center gap-0.5 shrink-0">
+        {/* Detached Layer Filter Pills (L1, L2, L3) */}
+        <div role="group" aria-label="Ontological Layers" className="pointer-events-auto flex items-center gap-1.5 shrink-0">
           {[
             { key: "L1", active: showL1, count: layerCounts?.[1] ?? 0, onToggle: onToggleL1, dotClass: "bg-blue-500", title: "L1 Chunks & Evidence" },
             { key: "L2", active: showL2, count: layerCounts?.[2] ?? 0, onToggle: onToggleL2, dotClass: "bg-purple-500", title: "L2 Entities & Relations" },
@@ -222,10 +224,10 @@ export const GraphCanvasHud: React.FC<GraphCanvasHudProps> = ({
               variant={layer.active ? "secondary" : "ghost"}
               onClick={layer.onToggle}
               title={`${layer.title} (${layer.count})`}
-              className={`h-6 px-2 text-fine flex items-center gap-1.5 ${
+              className={`h-7 px-2.5 rounded-full text-fine flex items-center gap-1.5 backdrop-blur-md shadow-sm ${
                 layer.active
-                  ? "bg-app-subtle text-app-heading border-app-border font-medium"
-                  : "text-app-muted border-transparent opacity-60 hover:opacity-100"
+                  ? "bg-app-surface/95 text-app-heading border-app-border font-medium"
+                  : "bg-app-surface/75 text-app-muted border-app-border/60 opacity-65 hover:opacity-100"
               }`}
             >
               <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${layer.dotClass}`} />
@@ -235,49 +237,46 @@ export const GraphCanvasHud: React.FC<GraphCanvasHudProps> = ({
           ))}
         </div>
 
-        {/* Dung Worldview Segmented Control */}
+        {/* Detached Dung Worldview Pill */}
         {onWorldviewChange && (
-          <>
-            <div className="h-3.5 w-px bg-app-border shrink-0" />
-            <div
-              role="group"
-              aria-label="Dung Argumentation Worldview"
-              className="flex items-center gap-0.5 rounded bg-app-bg border border-app-border-subtle p-0.5 shrink-0"
-            >
-              {(["raw", "grounded", "preferred", "stable"] as const).map((wv) => {
-                const active = worldview === wv;
-                const count = worldviewCounts?.[wv];
-                const label =
-                  wv === "raw"
-                    ? "Raw"
-                    : wv === "grounded"
-                      ? "Grounded"
-                      : wv === "preferred"
-                        ? "Preferred"
-                        : "Stable";
-                return (
-                  <Button
-                    key={wv}
-                    variant={active ? "secondary" : "ghost"}
-                    onClick={() => onWorldviewChange(wv)}
-                    className={`h-5 px-1.5 text-fine font-medium ${
-                      active
-                        ? "bg-app-subtle text-app-heading border-app-border"
-                        : "text-app-muted border-transparent hover:text-app-heading"
-                    }`}
-                    title={`Switch Dung extension worldview: ${label}`}
-                  >
-                    <span>{label}</span>
-                    {count !== undefined && <span className="font-mono u-num ml-1 text-app-muted">{count}</span>}
-                  </Button>
-                );
-              })}
-            </div>
-          </>
+          <div
+            role="group"
+            aria-label="Dung Argumentation Worldview"
+            className="pointer-events-auto flex items-center gap-0.5 rounded-full bg-app-surface/95 backdrop-blur-md border border-app-border p-0.5 shadow-sm shrink-0"
+          >
+            {(["raw", "grounded", "preferred", "stable"] as const).map((wv) => {
+              const active = worldview === wv;
+              const count = worldviewCounts?.[wv];
+              const label =
+                wv === "raw"
+                  ? "Raw"
+                  : wv === "grounded"
+                    ? "Grounded"
+                    : wv === "preferred"
+                      ? "Preferred"
+                      : "Stable";
+              return (
+                <Button
+                  key={wv}
+                  variant={active ? "secondary" : "ghost"}
+                  onClick={() => onWorldviewChange(wv)}
+                  className={`h-6 px-2 rounded-full text-fine font-medium ${
+                    active
+                      ? "bg-app-subtle text-app-heading border-app-border"
+                      : "text-app-muted border-transparent hover:text-app-heading"
+                  }`}
+                  title={`Switch Dung extension worldview: ${label}`}
+                >
+                  <span>{label}</span>
+                  {count !== undefined && <span className="font-mono u-num ml-1 text-app-muted">{count}</span>}
+                </Button>
+              );
+            })}
+          </div>
         )}
 
         {isExpanding && (
-          <span className="flex items-center gap-1 pl-1 text-fine text-app-muted font-mono">
+          <span className="pointer-events-auto flex items-center gap-1 px-2.5 h-7 rounded-full bg-app-surface/95 border border-app-border shadow-sm text-fine text-app-muted font-mono">
             <Loader2 className="w-3 h-3 animate-spin" />
             <span>Expanding…</span>
           </span>
@@ -357,48 +356,155 @@ export const GraphCanvasHud: React.FC<GraphCanvasHudProps> = ({
         </div>
       </aside>
 
-      {/* 3. Bottom-Left Vertical Icon Rail: Zoom, Fit, Layout Popover, Legend Popover */}
+      {/* 3. Bottom-Left Grouped Vertical Pill Rail: Semantic/Legend | Layout Switchers | Viewport */}
       <aside
         aria-label="Canvas Viewport and Layout Rail"
-        className="absolute bottom-3 left-3 z-20 flex flex-col items-center gap-0.5 bg-app-surface/95 backdrop-blur-md border border-app-border rounded p-1 shadow-md select-none"
+        className="absolute bottom-3 left-3 z-20 flex flex-col items-start gap-2 select-none pointer-events-none"
       >
-        <IconButton aria-label="Zoom In" onClick={onZoomIn} title="Zoom In">
-          <ZoomIn className="w-3.5 h-3.5" />
-        </IconButton>
-        <IconButton aria-label="Zoom Out" onClick={onZoomOut} title="Zoom Out">
-          <ZoomOut className="w-3.5 h-3.5" />
-        </IconButton>
-        <IconButton aria-label="Fit Graph to Screen" onClick={onFitView} title="Fit Graph to Screen">
-          <Maximize2 className="w-3.5 h-3.5" />
-        </IconButton>
-        <IconButton aria-label="Recenter View" onClick={onFitCenter} title="Recenter View">
-          <RotateCcw className="w-3.5 h-3.5" />
-        </IconButton>
-        {onRefresh && (
+        {/* Group 1: Semantic Toggles, Legend & Refresh */}
+        <div className="pointer-events-auto flex flex-col items-center gap-0.5 bg-app-surface/95 backdrop-blur-md border border-app-border rounded p-1 shadow-sm">
+          <div className="relative" ref={legendRef}>
+            <IconButton
+              aria-label="Toggle Legend and Telemetry"
+              variant={isLegendOpen ? "secondary" : "ghost"}
+              onClick={() => {
+                setIsLegendOpen((v) => !v);
+                setIsLayoutOpen(false);
+              }}
+              title="Metadata & Legend"
+            >
+              <Info className="w-3.5 h-3.5" />
+            </IconButton>
+
+            {isLegendOpen && (
+              <div className="absolute bottom-0 left-full ml-2 w-64 p-2.5 bg-app-surface border border-app-border rounded shadow-lg z-30 space-y-2 text-fine text-app-muted">
+                <div className="flex items-center justify-between font-semibold text-app-heading border-b border-app-border-subtle pb-1.5">
+                  <span>Metadata & Legend</span>
+                  <span className="font-mono u-num text-app-muted">
+                    {nodeCount}n · {edgeCount}e
+                  </span>
+                </div>
+
+                {unmappedCount > 0 && onToggleUnmapped && (
+                  <Button
+                    variant={showUnmapped ? "secondary" : "ghost"}
+                    onClick={onToggleUnmapped}
+                    className="w-full justify-between h-6 px-2 text-fine border border-app-border-subtle"
+                  >
+                    <span className="flex items-center gap-1.5 text-app-heading">
+                      <AlertCircle className="w-3 h-3 text-amber-500 shrink-0" />
+                      <span>Unmapped predicates</span>
+                    </span>
+                    <span className="font-mono u-num text-app-muted">{unmappedCount}</span>
+                  </Button>
+                )}
+
+                <div className="grid grid-cols-2 gap-x-2 gap-y-1">
+                  <div className="flex items-center gap-1.5">
+                    <span className="w-2 h-2 rounded-full bg-blue-500 inline-block shrink-0" />
+                    <span>L1 Chunks</span>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <span className="w-2 h-2 rounded-full bg-purple-500 inline-block shrink-0" />
+                    <span>L2 Entities</span>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <span className="w-2 h-2 rounded-full bg-emerald-500 inline-block shrink-0" />
+                    <span>L3 TheoryNet</span>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <span className="w-2 h-2 rounded-full bg-amber-600 inline-block shrink-0" />
+                    <span>Unresolved</span>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <span className="w-3.5 h-0.5 bg-emerald-600 dark:bg-emerald-400 inline-block shrink-0" />
+                    <span>Support (+1)</span>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <span className="w-3.5 h-0.5 bg-red-600 dark:bg-red-400 inline-block shrink-0" />
+                    <span>Attack (-1)</span>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <span className="w-3.5 h-0.5 bg-slate-500 inline-block shrink-0" />
+                    <span>Neutral (0)</span>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <span className="w-3.5 h-0.5 border-b border-dashed border-slate-500 inline-block shrink-0" />
+                    <span>Unmapped</span>
+                  </div>
+                </div>
+
+                <div className="text-fine text-app-muted border-t border-app-border-subtle pt-1.5">
+                  {dataSource === "neo4j"
+                    ? "Click to inspect. Double-click or right-click to expand 1-hop."
+                    : "Click node or edge to inspect evidence trail and attributes."}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {unmappedCount > 0 && onToggleUnmapped && (
+            <IconButton
+              aria-label="Toggle Unmapped Predicates"
+              variant={showUnmapped ? "secondary" : "ghost"}
+              onClick={onToggleUnmapped}
+              title={`Unmapped predicates (${unmappedCount})`}
+            >
+              <AlertCircle className="w-3.5 h-3.5 text-amber-500" />
+            </IconButton>
+          )}
+
+          {onRefresh && (
+            <IconButton
+              aria-label="Refresh Graph"
+              onClick={onRefresh}
+              disabled={isLoading || isExpanding}
+              title="Refresh Graph"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? "animate-spin" : ""}`} />
+            </IconButton>
+          )}
+        </div>
+
+        {/* Group 2: Layout Switchers (Visible at a glance + full popover) */}
+        <div
+          ref={layoutRef}
+          className="pointer-events-auto relative flex flex-col items-center gap-0.5 bg-app-surface/95 backdrop-blur-md border border-app-border rounded p-1 shadow-sm"
+        >
           <IconButton
-            aria-label="Refresh Graph"
-            onClick={onRefresh}
-            disabled={isLoading || isExpanding}
-            title="Refresh Graph"
+            aria-label="ForceAtlas2 Layout"
+            variant={layoutType === "fa2" ? "secondary" : "ghost"}
+            onClick={() => onLayoutChange("fa2")}
+            title="ForceAtlas2 (Exploratory L2)"
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? "animate-spin" : ""}`} />
+            <Orbit className="w-3.5 h-3.5" />
           </IconButton>
-        )}
-
-        <div className="w-4 h-px bg-app-border my-0.5" />
-
-        {/* Layout Switcher Popover */}
-        <div className="relative" ref={layoutRef}>
           <IconButton
-            aria-label="Switch Graph Layout"
-            variant={isLayoutOpen ? "secondary" : "ghost"}
+            aria-label="Dialectical DAG Layout"
+            variant={layoutType === "dialectical" ? "secondary" : "ghost"}
+            onClick={() => onLayoutChange("dialectical")}
+            title="Dialectical DAG (L3 Chains)"
+          >
+            <GitFork className="w-3.5 h-3.5" />
+          </IconButton>
+          <IconButton
+            aria-label="Poset Stratified Layout"
+            variant={layoutType === "poset" ? "secondary" : "ghost"}
+            onClick={() => onLayoutChange("poset")}
+            title="Poset (L1 → L2 → L3)"
+          >
+            <Layers className="w-3.5 h-3.5" />
+          </IconButton>
+          <IconButton
+            aria-label="More Graph Layouts"
+            variant={isLayoutOpen || !["fa2", "dialectical", "poset"].includes(layoutType) ? "secondary" : "ghost"}
             onClick={() => {
               setIsLayoutOpen((v) => !v);
               setIsLegendOpen(false);
             }}
-            title={`Layout: ${LAYOUT_OPTIONS.find((l) => l.value === layoutType)?.label ?? layoutType}`}
+            title={`More Layouts (Current: ${LAYOUT_OPTIONS.find((l) => l.value === layoutType)?.label ?? layoutType})`}
           >
-            <Sliders className="w-3.5 h-3.5" />
+            <MoreHorizontal className="w-3.5 h-3.5" />
           </IconButton>
 
           {isLayoutOpen && (
@@ -432,85 +538,20 @@ export const GraphCanvasHud: React.FC<GraphCanvasHudProps> = ({
           )}
         </div>
 
-        {/* Collapsible Legend & Telemetry Popover */}
-        <div className="relative" ref={legendRef}>
-          <IconButton
-            aria-label="Toggle Legend and Telemetry"
-            variant={isLegendOpen ? "secondary" : "ghost"}
-            onClick={() => {
-              setIsLegendOpen((v) => !v);
-              setIsLayoutOpen(false);
-            }}
-            title="Metadata & Legend"
-          >
-            <Info className="w-3.5 h-3.5" />
+        {/* Group 3: Viewport Controls */}
+        <div className="pointer-events-auto flex flex-col items-center gap-0.5 bg-app-surface/95 backdrop-blur-md border border-app-border rounded p-1 shadow-sm">
+          <IconButton aria-label="Zoom In" onClick={onZoomIn} title="Zoom In">
+            <ZoomIn className="w-3.5 h-3.5" />
           </IconButton>
-
-          {isLegendOpen && (
-            <div className="absolute bottom-0 left-full ml-2 w-64 p-2.5 bg-app-surface border border-app-border rounded shadow-lg z-30 space-y-2 text-fine text-app-muted">
-              <div className="flex items-center justify-between font-semibold text-app-heading border-b border-app-border-subtle pb-1.5">
-                <span>Metadata & Legend</span>
-                <span className="font-mono u-num text-app-muted">
-                  {nodeCount}n · {edgeCount}e
-                </span>
-              </div>
-
-              {unmappedCount > 0 && onToggleUnmapped && (
-                <Button
-                  variant={showUnmapped ? "secondary" : "ghost"}
-                  onClick={onToggleUnmapped}
-                  className="w-full justify-between h-6 px-2 text-fine border border-app-border-subtle"
-                >
-                  <span className="flex items-center gap-1.5 text-app-heading">
-                    <AlertCircle className="w-3 h-3 text-amber-500 shrink-0" />
-                    <span>Unmapped predicates</span>
-                  </span>
-                  <span className="font-mono u-num text-app-muted">{unmappedCount}</span>
-                </Button>
-              )}
-
-              <div className="grid grid-cols-2 gap-x-2 gap-y-1">
-                <div className="flex items-center gap-1.5">
-                  <span className="w-2 h-2 rounded-full bg-blue-500 inline-block shrink-0" />
-                  <span>L1 Chunks</span>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <span className="w-2 h-2 rounded-full bg-purple-500 inline-block shrink-0" />
-                  <span>L2 Entities</span>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <span className="w-2 h-2 rounded-full bg-emerald-500 inline-block shrink-0" />
-                  <span>L3 TheoryNet</span>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <span className="w-2 h-2 rounded-full bg-amber-600 inline-block shrink-0" />
-                  <span>Unresolved</span>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <span className="w-3.5 h-0.5 bg-emerald-600 dark:bg-emerald-400 inline-block shrink-0" />
-                  <span>Support (+1)</span>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <span className="w-3.5 h-0.5 bg-red-600 dark:bg-red-400 inline-block shrink-0" />
-                  <span>Attack (-1)</span>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <span className="w-3.5 h-0.5 bg-slate-500 inline-block shrink-0" />
-                  <span>Neutral (0)</span>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <span className="w-3.5 h-0.5 border-b border-dashed border-slate-500 inline-block shrink-0" />
-                  <span>Unmapped</span>
-                </div>
-              </div>
-
-              <div className="text-fine text-app-muted border-t border-app-border-subtle pt-1.5">
-                {dataSource === "neo4j"
-                  ? "Click to inspect. Double-click or right-click to expand 1-hop."
-                  : "Click node or edge to inspect evidence trail and attributes."}
-              </div>
-            </div>
-          )}
+          <IconButton aria-label="Zoom Out" onClick={onZoomOut} title="Zoom Out">
+            <ZoomOut className="w-3.5 h-3.5" />
+          </IconButton>
+          <IconButton aria-label="Fit Graph to Screen" onClick={onFitView} title="Fit Graph to Screen">
+            <Maximize2 className="w-3.5 h-3.5" />
+          </IconButton>
+          <IconButton aria-label="Recenter View" onClick={onFitCenter} title="Recenter View">
+            <RotateCcw className="w-3.5 h-3.5" />
+          </IconButton>
         </div>
       </aside>
     </>

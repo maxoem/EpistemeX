@@ -253,8 +253,8 @@ export interface EpistemeNodeDisplayData extends NodeDisplayData {
   layer?: number;
 }
 
-const SEMANTIC_ZOOM_THRESHOLD = 0.55;
-const MAX_CLAIM_PILL_WIDTH = 220;
+const SEMANTIC_ZOOM_THRESHOLD = 0.85;
+const MAX_CLAIM_PILL_WIDTH = 210;
 const MAX_CLAIM_LINES = 3;
 
 function wrapCanvasText(
@@ -314,16 +314,20 @@ export function drawNodeLabel(
   context.save();
   context.font = `${weight} ${fontSize}px ${fontFamily}`;
 
+  const isFocused = Boolean(data.labelInvert || data.labelLift);
+  const isZoomedIn = cameraRatio !== undefined && cameraRatio < SEMANTIC_ZOOM_THRESHOLD;
+  const hasFullLabel = Boolean(data.fullLabel) && (data.fullLabel?.length ?? 0) > data.label.length;
+
   const useSemanticExpand =
     data.layer === 3 &&
-    cameraRatio !== undefined &&
-    cameraRatio < SEMANTIC_ZOOM_THRESHOLD &&
-    Boolean(data.fullLabel) &&
-    (data.fullLabel?.length ?? 0) > data.label.length;
+    (isFocused || isZoomedIn) &&
+    hasFullLabel;
 
   const lines = useSemanticExpand
     ? wrapCanvasText(context, data.fullLabel!, MAX_CLAIM_PILL_WIDTH, MAX_CLAIM_LINES)
-    : [data.label];
+    : isFocused && hasFullLabel
+      ? wrapCanvasText(context, data.fullLabel!, 280, 2)
+      : [data.label];
 
   const padX = 8;
   const padY = 4;
@@ -333,7 +337,7 @@ export function drawNodeLabel(
   const w = maxLineW + padX * 2;
 
   const dx = Math.max(size * 0.7, 12);
-  const dy = Math.max(size * 0.9, 10) + fontSize / 2 + 3;
+  const dy = Math.max(size * 0.9, 10) + fontSize / 2 + (data.labelInvert ? 7 : 3);
 
   const vw = context.canvas.clientWidth || context.canvas.width;
   let rx = data.x + dx;

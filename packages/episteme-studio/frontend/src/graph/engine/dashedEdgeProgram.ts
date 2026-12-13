@@ -30,6 +30,7 @@ attribute vec4 a_id;
 attribute vec4 a_color;
 attribute vec2 a_position;
 attribute vec2 a_normal;
+attribute vec2 a_delta;
 attribute float a_thickness;
 attribute float a_along;
 attribute float a_dashLength;
@@ -63,9 +64,11 @@ void main() {
   vec2 unitPxNormal = pxLen > 0.0001 ? pxNormal / pxLen : vec2(0.0, 1.0);
 
   vec2 offsetClip = (unitPxNormal * (thickness * 0.5 + u_feather)) / (u_dimensions * 0.5);
-  gl_Position = vec4(clipPos + offsetClip * sign(length(a_normal)), 0.0, 1.0);
+  gl_Position = vec4(clipPos + offsetClip, 0.0, 1.0);
 
-  v_along = a_along * u_pixelRatio;
+  vec2 clipDelta = (u_matrix * vec3(a_position + a_delta, 1.0)).xy - clipPos;
+  float pxEdgeLen = length(clipDelta * u_dimensions * 0.5);
+  v_along = a_along * pxEdgeLen * u_pixelRatio;
   v_dashLength = a_dashLength * u_pixelRatio;
   v_dashGap = a_dashGap * u_pixelRatio;
 
@@ -127,6 +130,7 @@ export class DashedEdgeProgram<
       ATTRIBUTES: [
         { name: "a_position", size: 2, type: WebGLRenderingContext.FLOAT },
         { name: "a_normal", size: 2, type: WebGLRenderingContext.FLOAT },
+        { name: "a_delta", size: 2, type: WebGLRenderingContext.FLOAT },
         { name: "a_thickness", size: 1, type: WebGLRenderingContext.FLOAT },
         { name: "a_along", size: 1, type: WebGLRenderingContext.FLOAT },
         { name: "a_dashLength", size: 1, type: WebGLRenderingContext.FLOAT },
@@ -160,7 +164,6 @@ export class DashedEdgeProgram<
     const dashLength = data.dashLength ?? 6;
     const dashGap = data.dashGap ?? 4;
     const color = floatColor(data.color);
-    const alongEnd = worldLen * 400;
 
     const array = this.array;
     const stride = this.STRIDE;
@@ -171,6 +174,8 @@ export class DashedEdgeProgram<
       array[o++] = py;
       array[o++] = vx;
       array[o++] = vy;
+      array[o++] = dx;
+      array[o++] = dy;
       array[o++] = thickness;
       array[o++] = along;
       array[o++] = dashLength;
@@ -181,10 +186,10 @@ export class DashedEdgeProgram<
 
     writeVertex(startIndex + stride * 0, x1, y1, nx, ny, 0);
     writeVertex(startIndex + stride * 1, x1, y1, -nx, -ny, 0);
-    writeVertex(startIndex + stride * 2, x2, y2, nx, ny, alongEnd);
-    writeVertex(startIndex + stride * 3, x2, y2, nx, ny, alongEnd);
+    writeVertex(startIndex + stride * 2, x2, y2, nx, ny, 1);
+    writeVertex(startIndex + stride * 3, x2, y2, nx, ny, 1);
     writeVertex(startIndex + stride * 4, x1, y1, -nx, -ny, 0);
-    writeVertex(startIndex + stride * 5, x2, y2, -nx, -ny, alongEnd);
+    writeVertex(startIndex + stride * 5, x2, y2, -nx, -ny, 1);
   }
 
   setUniforms(params: RenderParams, { gl, uniformLocations }: ProgramInfo): void {

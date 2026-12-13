@@ -418,8 +418,20 @@ export function useSigmaInstance({
             res.type = drawLast(baseType);
             res.color = res.isContested ? pal.edgeContestFocus : res.color;
             res.size = Math.max(Number(res.size || 1.5), 2.2);
-            res.label = baseLabel;
-            res.forceLabel = true;
+            // Suppress edge label on very short edges (<64px) so it doesn't collide with node pills
+            let showShortLabel = true;
+            const sigmaInst = sigmaRef.current;
+            if (sigmaInst && graphRef.current.hasNode(src) && graphRef.current.hasNode(tgt)) {
+              const sAttr = graphRef.current.getNodeAttributes(src);
+              const tAttr = graphRef.current.getNodeAttributes(tgt);
+              const sVp = sigmaInst.graphToViewport({ x: Number(sAttr.x ?? 0), y: Number(sAttr.y ?? 0) });
+              const tVp = sigmaInst.graphToViewport({ x: Number(tAttr.x ?? 0), y: Number(tAttr.y ?? 0) });
+              if (Math.hypot(tVp.x - sVp.x, tVp.y - sVp.y) < 64) {
+                showShortLabel = false;
+              }
+            }
+            res.label = showShortLabel ? baseLabel : "";
+            res.forceLabel = showShortLabel;
             res.zIndex = 4;
             return res;
           }
@@ -578,6 +590,8 @@ export function useSigmaInstance({
             node.props?.statement ||
             node.props?.claim_text ||
             node.props?.argument_statement ||
+            node.props?.claim ||
+            node.props?.proposition ||
             node.label ||
             node.id,
         );
@@ -618,8 +632,7 @@ export function useSigmaInstance({
         edge.type.includes("UNDERCUT") ||
         edge.type.includes("ATTACK");
 
-      const rawLabel = computed.labelText || edge.type;
-      const label = isContested && !rawLabel.startsWith("⚠ ") ? `⚠ ${rawLabel}` : rawLabel;
+      const label = computed.labelText || edge.type;
 
       return {
         id: edge.id,

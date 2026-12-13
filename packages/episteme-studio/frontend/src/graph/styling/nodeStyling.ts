@@ -298,7 +298,11 @@ export function computeNodeStyle(node: StudioNode, ctx: NodeStyleContext): Compu
     }
   }
 
-  const maxLen = graphSettings.labelMaxLength;
+  // L2 entities/paradigms get a wider ~32-char 1-line cap; L3 claims stay compact at macro zoom
+  const maxLen =
+    node.layer === 2
+      ? Math.max(graphSettings.labelMaxLength, 32)
+      : graphSettings.labelMaxLength;
   const displayLabel =
     rawLabel.length > maxLen
       ? rawLabel.slice(0, Math.max(3, maxLen - 2)) + "…"

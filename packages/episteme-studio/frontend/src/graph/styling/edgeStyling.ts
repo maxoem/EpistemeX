@@ -170,19 +170,16 @@ export function computeEdgeStyle(edge: StudioEdge, ctx: EdgeStyleContext): Compu
     haloLineWidth = 3.5;
   }
 
-  // Dual-Attribute Label Text [Acc • I] (always computed for 1-hop focus; hidden at rest via edgeReducer)
+  // Clean relation label (color + arrowhead already encode polarity)
   let labelText = edge.type;
-  const polarityTag = polarity === 1 ? " (+1)" : polarity === -1 ? " (-1)" : "";
-  labelText += polarityTag;
   const hasAcc = edge.empirical_accuracy !== null && edge.empirical_accuracy !== undefined;
   const hasInf = edge.inferential_force !== null && edge.inferential_force !== undefined;
   if (hasAcc && hasInf) {
-    labelText += ` [${edge.empirical_accuracy!.toFixed(2)} • ${edge.inferential_force!.toFixed(2)}]`;
+    labelText += ` · ${edge.empirical_accuracy!.toFixed(2)} / ${edge.inferential_force!.toFixed(2)}`;
   } else if (hasAcc) {
-    labelText += ` [Acc: ${edge.empirical_accuracy!.toFixed(2)}]`;
-  }
-  if (!graphSettings.showEdgeLabels) {
-    // Keep labelText populated for 1-hop focus; edgeReducer gates rest visibility
+    labelText += ` · ${edge.empirical_accuracy!.toFixed(2)}`;
+  } else if (edge.weight !== null && edge.weight !== undefined && edge.weight !== 1) {
+    labelText += ` · ${edge.weight.toFixed(2)}`;
   }
 
   return {

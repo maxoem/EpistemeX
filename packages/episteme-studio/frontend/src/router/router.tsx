@@ -173,7 +173,6 @@ const StudioRootLayout: React.FC = () => {
 
   const showRunSidebar =
     activeTab === "runs" ||
-    activeTab === "graph" ||
     activeTab === "docs" ||
     activeTab === "review";
 
