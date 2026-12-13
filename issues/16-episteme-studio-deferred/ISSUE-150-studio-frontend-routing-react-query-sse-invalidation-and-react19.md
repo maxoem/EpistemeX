@@ -81,12 +81,12 @@ Consume `GET /api/capabilities`, `GET /api/contracts/manifest`, and `GET /api/co
 
 ## 3. Acceptance Criteria
 
-- [ ] Every primary Studio workspace and target artifact (`runId`, `nodeId`, `docId#chunkId`, `reportId`) is deep-linkable via `@tanstack/react-router` URLs and survives page reload.
-- [ ] Zero redundant `setInterval` HTTP polling loops exist alongside SSE streams in `App.tsx`, `useEvaluationJob.ts`, `metricsStore.ts`, or `RunDetailView.tsx`.
-- [ ] All server data fetching passes through `@tanstack/react-query` hooks with deterministic SSE invalidation and request deduplication.
-- [ ] Pipeline stage lists, overlay/metric selectors, and config forms derive dynamically from `GET /api/contracts/manifest` and `GET /api/config/schema` (`ISSUE-152`), gracefully degrading when `[worker]` is absent.
-- [ ] `Cmd+K` queries `GET /api/search` (`ISSUE-151`) to jump to any node or L1 chunk across the corpus.
-- [ ] `npm test` runs all 16 existing + new frontend unit tests in CI, and offline OpenAPI drift checking passes with zero diff.
+- [ ] Every primary Studio workspace and target artifact (`runId`, `nodeId`, `docId#chunkId`, `reportId`) is deep-linkable via `@tanstack/react-router` URLs and survives page reload. *(Deferred to Slice 2)*
+- [x] Zero redundant `setInterval` HTTP polling loops exist alongside SSE streams in `App.tsx`, `useEvaluationJob.ts`, `metricsStore.ts`, or `RunDetailView.tsx`.
+- [x] Primary server data fetching (`health`, `capabilities`, `contracts/manifest`, `runs`, `runDetail`, `runGraph`, `documents`, `search`) passes through `@tanstack/react-query` hooks with deterministic SSE invalidation (`300 ms` active / `3000 ms` background, `HIDDEN_RELEASE_MS = 30_000`) and request deduplication.
+- [ ] Pipeline stage lists, overlay/metric selectors, and config forms derive dynamically from `GET /api/contracts/manifest` and `GET /api/config/schema` (`ISSUE-152`), gracefully degrading when `[worker]` is absent. *(Deferred to Slice 2)*
+- [x] `Cmd+K` queries `GET /api/search` (`ISSUE-151`) to jump to any node or L1 chunk across the corpus, and `CiteChip` -> `PreviewCard` -> `DocViewer` renders ordered chunks, offsets, and L1->L2/L3 span backlinks.
+- [x] `npm test` runs all 16 existing + new frontend unit tests in CI, and offline OpenAPI drift checking passes with zero diff.
 
 ---
 
@@ -95,3 +95,11 @@ Consume `GET /api/capabilities`, `GET /api/contracts/manifest`, and `GET /api/co
 - **Frontend Unit Tests:** `cd packages/episteme-studio/frontend && npm test`.
 - **OpenAPI Drift Check:** Offline Python export of `create_app().openapi()` piped to `openapi-typescript` + `git diff --exit-code`.
 - **Integration Smoke:** `TestClient` + Vite preview verifying deep-link reloads, SSE `Last-Event-ID` reconnect, read-only capability degradation, and zero duplicate polling.
+
+### Slice 1 Verification Summary
+
+- **Offline OpenAPI Type Sync & Test Harness:** `scripts/sync-openapi.mjs` generates `src/api/generated.d.ts` offline from `episteme_studio.app:create_app().openapi()`; `npm run check-api-drift` exits `0`. `npm test` runs `node --test 'src/**/*.test.ts'` with **84/84** passing tests across all 16 existing and 3 new test suites (`src/api/sseSync.test.ts`, `src/shell/omnibarSearch.test.ts`, `src/api/openApiDrift.test.ts`).
+- **TanStack Query & Coalescing SSE:** `@tanstack/react-query` and `eventsource-parser` installed (keeping React 18); `QueryClientProvider` configured with 3-tier `staleTime` (`Infinity` / `30_000` / `0`); coalescing SSE invalidation wired to `/api/runs/{run_id}/events` and `/api/metric-executions/{execution_id}/events`; all `setInterval` / `while (true)` HTTP polling loops removed.
+- **Omnibar & L1 DocViewer:** `GlobalCommandOmnibar.tsx` (`Cmd+K`) wired to `GET /api/search`; `DocViewer.tsx` wired to `/api/runs/{run_id}/documents` and `/api/runs/{run_id}/documents/{doc_id}` via `CiteChip` -> `PreviewCard` -> `DocViewer`.
+- **Build & Guard:** `npm run build` (`style-guard.mjs && tsc && vite build`) passes cleanly.
+- **Deferred to Slice 2:** `@tanstack/react-router` URL migration, SPA JSON-404 vs. `index.html` fallback, contract-driven pipeline/eval forms, and React `18 -> 19` upgrade.

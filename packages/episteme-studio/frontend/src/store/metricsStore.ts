@@ -1,5 +1,7 @@
 import {create} from "zustand";
 import {api} from "../api/client.ts";
+import {studioQueryClient} from "../api/queryDefaults.ts";
+import {subscribeMetricExecutionSse} from "../api/sseSync.ts";
 import type {
     ExecuteMetricRequest,
     ExecutionStatusResponse,
@@ -471,7 +473,7 @@ export const useMetricsStore = create<MetricsState>((set, get) => ({
         return;
       }
 
-      // 202 Accepted: poll execution status
+      // 202 Accepted: wait for terminal SSE event on /api/metric-executions/{execution_id}/events
       const queued = initialResponse as MetricExecutionQueuedResponse;
       set((state) => ({
         instances: state.instances.map((i) =>
@@ -479,73 +481,123 @@ export const useMetricsStore = create<MetricsState>((set, get) => ({
         ),
       }));
 
-      while (true) {
-        if (abortController.signal.aborted) return;
-        await new Promise((resolve) => setTimeout(resolve, 350));
+      const statusRes: ExecutionStatusResponse = await new Promise((resolve, reject) => {
+        let settled = false;
+        let unsubscribeSse = () => {};
 
-        const statusRes: ExecutionStatusResponse = await api.getMetricExecution(
+        const finish = (fn: () => void) => {
+          if (settled) return;
+          settled = true;
+          abortController.signal.removeEventListener("abort", onAbort);
+          unsubscribeSse();
+          fn();
+        };
+
+        const onAbort = () => {
+          finish(() => reject(new DOMException("Aborted", "AbortError")));
+        };
+        abortController.signal.addEventListener("abort", onAbort, { once: true });
+
+        const resolveFromServer = async () => {
+          try {
+            const latest = await api.getMetricExecution(
+              queued.execution_id,
+              abortController.signal
+            );
+            if (
+              latest.status === "completed" ||
+              latest.status === "failed" ||
+              latest.status === "cancelled"
+            ) {
+              finish(() => resolve(latest));
+            }
+          } catch (fetchErr) {
+            finish(() => reject(fetchErr));
+          }
+        };
+
+        unsubscribeSse = subscribeMetricExecutionSse(
           queued.execution_id,
-          abortController.signal
+          studioQueryClient,
+          {
+            onEvent: (eventName, eventPayload) => {
+              if (
+                eventName === "metric.execution.completed" ||
+                eventName === "metric.execution.failed" ||
+                eventName === "metric.execution.cancelled" ||
+                eventPayload.status === "completed" ||
+                eventPayload.status === "failed" ||
+                eventPayload.status === "cancelled"
+              ) {
+                void resolveFromServer();
+              }
+            },
+            onError: () => {
+              void resolveFromServer();
+            },
+          }
         );
 
-        if (statusRes.status === "completed" && statusRes.result) {
-          clearInterval(timerInterval);
-          instanceTasks.delete(instanceId);
+        void resolveFromServer();
+      });
 
-          set((state) => {
-            const next = state.instances.map((i) =>
-              i.instanceId === instanceId
-                ? {
-                    ...i,
-                    status: "completed" as const,
-                    result: statusRes.result!,
-                    elapsedSeconds: statusRes.result!.duration_ms / 1000,
-                  }
-                : i
-            );
-            return {
-              stylingVersion: state.stylingVersion + 1,
-              instances: next,
-              isCalculating: next.some((i) => i.status === "running"),
-              activeMetricResult:
-                state.activeInstanceId === instanceId
-                  ? statusRes.result!
-                  : state.activeMetricResult || statusRes.result!,
-            };
-          });
-          return;
-        } else if (statusRes.status === "failed") {
-          clearInterval(timerInterval);
-          instanceTasks.delete(instanceId);
-          set((state) => {
-            const errMsg = statusRes.error?.detail || "Execution failed.";
-            const next = state.instances.map((i) =>
-              i.instanceId === instanceId
-                ? { ...i, status: "failed" as const, error: errMsg }
-                : i
-            );
-            return {
-              instances: next,
-              isCalculating: next.some((i) => i.status === "running"),
-            };
-          });
-          return;
-        } else if (statusRes.status === "cancelled") {
-          clearInterval(timerInterval);
-          instanceTasks.delete(instanceId);
-          set((state) => {
-            const next = state.instances.map((i) =>
-              i.instanceId === instanceId
-                ? { ...i, status: "idle" as const, error: "Execution cancelled." }
-                : i
-            );
-            return {
-              instances: next,
-              isCalculating: next.some((i) => i.status === "running"),
-            };
-          });
-          return;
-        }
+      if (statusRes.status === "completed" && statusRes.result) {
+        clearInterval(timerInterval);
+        instanceTasks.delete(instanceId);
+
+        set((state) => {
+          const next = state.instances.map((i) =>
+            i.instanceId === instanceId
+              ? {
+                  ...i,
+                  status: "completed" as const,
+                  result: statusRes.result!,
+                  elapsedSeconds: statusRes.result!.duration_ms / 1000,
+                }
+              : i
+          );
+          return {
+            stylingVersion: state.stylingVersion + 1,
+            instances: next,
+            isCalculating: next.some((i) => i.status === "running"),
+            activeMetricResult:
+              state.activeInstanceId === instanceId
+                ? statusRes.result!
+                : state.activeMetricResult || statusRes.result!,
+          };
+        });
+        return;
+      } else if (statusRes.status === "failed") {
+        clearInterval(timerInterval);
+        instanceTasks.delete(instanceId);
+        set((state) => {
+          const errMsg = statusRes.error?.detail || "Execution failed.";
+          const next = state.instances.map((i) =>
+            i.instanceId === instanceId
+              ? { ...i, status: "failed" as const, error: errMsg }
+              : i
+          );
+          return {
+            instances: next,
+            isCalculating: next.some((i) => i.status === "running"),
+          };
+        });
+        return;
+      } else if (statusRes.status === "cancelled") {
+        clearInterval(timerInterval);
+        instanceTasks.delete(instanceId);
+        set((state) => {
+          const next = state.instances.map((i) =>
+            i.instanceId === instanceId
+              ? { ...i, status: "idle" as const, error: "Execution cancelled." }
+              : i
+          );
+          return {
+            instances: next,
+            isCalculating: next.some((i) => i.status === "running"),
+          };
+        });
+        return;
       }
     } catch (err: any) {
       clearInterval(timerInterval);

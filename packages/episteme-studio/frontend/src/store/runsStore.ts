@@ -1,6 +1,6 @@
 import {create} from "zustand";
-import {api} from "../api/client";
-import {
+import {api} from "../api/client.ts";
+import type {
     Capabilities,
     GlobalStructuralAnchor,
     RunDetail,
@@ -8,11 +8,11 @@ import {
     StartRunPayload,
     StudioEvent,
     StudioNode,
-} from "../api/types";
-import {useCredentialStore} from "./credentialStore";
-import {useProjectSettingsStore} from "./projectSettingsStore";
-import {resolvePhaseKey} from "../panels/phaseConfig/phaseConfigResolver";
-import {calculateProgressionSnapshots} from "../panels/progressionUtils";
+} from "../api/types.ts";
+import {useCredentialStore} from "./credentialStore.ts";
+import {useProjectSettingsStore} from "./projectSettingsStore.ts";
+import {resolvePhaseKey} from "../panels/phaseConfig/phaseConfigResolver.ts";
+import {calculateProgressionSnapshots} from "../panels/progressionUtils.ts";
 
 export interface ProgressionSnapshot {
   step: number;

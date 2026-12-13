@@ -1331,4 +1331,14 @@ export interface RegisterBenchmarkRequest {
   queries_yaml?: string | null;
 }
 
+import type { components } from "./generated.d.ts";
+
+export type ContractsManifest = components["schemas"]["ContractsManifest"];
+export type DocumentBacklink = components["schemas"]["DocumentBacklink"];
+export type DocumentChunk = components["schemas"]["DocumentChunk"];
+export type DocumentDetail = components["schemas"]["DocumentDetail"];
+export type DocumentSummary = components["schemas"]["DocumentSummary"];
+export type SearchHit = components["schemas"]["SearchHit"];
+export type SearchResponse = components["schemas"]["SearchResponse"];
+
 

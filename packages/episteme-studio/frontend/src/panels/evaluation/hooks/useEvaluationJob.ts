@@ -131,17 +131,10 @@ export function useEvaluationJob({
       lastSeqRef.current
     );
 
-    const pollInterval = setInterval(() => {
-      if (status !== "completed" && status !== "failed" && status !== "aborted") {
-        fetchJobStatus(jobId);
-      }
-    }, 3000);
-
     return () => {
       unsubscribe();
-      clearInterval(pollInterval);
     };
-  }, [jobId, fetchJobStatus, status]);
+  }, [jobId, fetchJobStatus]);
 
   const cancelJob = useCallback(async () => {
     if (!jobId || isCancelling) return;

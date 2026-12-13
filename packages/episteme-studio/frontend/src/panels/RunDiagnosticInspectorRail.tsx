@@ -2,7 +2,8 @@ import React, {useEffect, useState} from "react";
 import {Activity, AlertTriangle, Check, X,} from "lucide-react";
 import {PhaseStatus, RunDetail} from "../api/types";
 import {StageArtifactsReport} from "./stageModel";
-import {LiveProgress, SubtaskProgress} from "../store/runsStore";
+import {LiveProgress, SubtaskProgress, useRunsStore} from "../store/runsStore";
+import {useDocViewerStore} from "../store/docViewerStore";
 import {PredicateCompositionDonutChart} from "./EpistemicCharts";
 import {formatPredicate, StageTripleItem} from "./StageArtifactsView";
 import type {PredicateSchemaRow} from "./RunOverviewView";
@@ -571,6 +572,12 @@ export const RunDiagnosticInspectorRail: React.FC<RunDiagnosticInspectorRailProp
                           spanLabel={`${activeTriple.provenanceChunks[0].tokenCount ?? "—"} tok`}
                           text={`${activeTriple.provenanceChunks[0].textBefore}${activeTriple.provenanceChunks[0].highlightedText}${activeTriple.provenanceChunks[0].textAfter}`}
                           highlightSubstring={activeTriple.provenanceChunks[0].highlightedText}
+                          onJumpToChunk={(chunkId) => {
+                            const runId = useRunsStore.getState().selectedRunId;
+                            if (runId) {
+                              useDocViewerStore.getState().openDocViewer({ runId, chunkId });
+                            }
+                          }}
                         />
                         <span>{activeTriple.provenanceChunks[0].label || "Chunk A · Subject Grounding"}</span>
                       </span>
@@ -610,6 +617,12 @@ export const RunDiagnosticInspectorRail: React.FC<RunDiagnosticInspectorRailProp
                           spanLabel={`${activeTriple.provenanceChunks[1].tokenCount ?? "—"} tok`}
                           text={`${activeTriple.provenanceChunks[1].textBefore}${activeTriple.provenanceChunks[1].highlightedText}${activeTriple.provenanceChunks[1].textAfter}`}
                           highlightSubstring={activeTriple.provenanceChunks[1].highlightedText}
+                          onJumpToChunk={(chunkId) => {
+                            const runId = useRunsStore.getState().selectedRunId;
+                            if (runId) {
+                              useDocViewerStore.getState().openDocViewer({ runId, chunkId });
+                            }
+                          }}
                         />
                         <span>{activeTriple.provenanceChunks[1].label || "Chunk B · Object Grounding"}</span>
                       </span>
@@ -650,6 +663,12 @@ export const RunDiagnosticInspectorRail: React.FC<RunDiagnosticInspectorRailProp
                             spanLabel={`${singleChunk?.tokenCount || activeTriple.chunkTokens || "—"} tok`}
                             text={`${textBefore ?? ""}${firstText ?? ""}${midText ?? ""}${relText ?? ""}${midAfterRel ?? ""}${secondText ?? ""}${textAfter ?? ""}`}
                             highlightSubstring={firstText}
+                            onJumpToChunk={(chunkId) => {
+                              const runId = useRunsStore.getState().selectedRunId;
+                              if (runId) {
+                                useDocViewerStore.getState().openDocViewer({ runId, chunkId });
+                              }
+                            }}
                           />
                           <span>{singleChunk?.chunkId || activeTriple.sourceChunkId}</span>
                         </span>

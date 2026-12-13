@@ -10,8 +10,17 @@ import {useRunsStore} from "./store/runsStore";
 import {useDiffStore} from "./store/diffStore";
 import {useEngineSettingsStore} from "./store/engineSettingsStore";
 import {useNavigationStore} from "./store/navigationStore";
+import {useQueryClient} from "@tanstack/react-query";
 import {EngineSettingsPage} from "./panels/engine/EngineSettingsPage";
-import {subscribeToRunEvents} from "./api/sse";
+import {DocViewer} from "./panels/DocViewer";
+import {
+  useCapabilitiesQuery,
+  useContractsManifestQuery,
+  useHealthQuery,
+  useRunDetailQuery,
+  useRunsQuery,
+} from "./api/queries";
+import {subscribeRunSseInvalidation} from "./api/sseSync";
 
 const CypherConsole = React.lazy(() =>
   import("./console/CypherConsole").then((m) => ({ default: m.CypherConsole }))
@@ -31,56 +40,55 @@ export const App: React.FC = () => {
   const { activeTab, setActiveTab } = useNavigationStore();
   const [stagingOverride, setStagingOverride] = useState(false);
   const { isDiffActive, diffData } = useDiffStore();
+  const queryClient = useQueryClient();
   const {
     capabilities,
-    fetchCapabilities,
-    fetchRuns,
     selectedRunId,
     selectedRunDetail,
-    addEvent,
     addEvents,
     setIsStreaming,
-    refreshActiveRun,
   } = useRunsStore();
 
   const { fetchEngineSettings } = useEngineSettingsStore();
 
-  // Initial load
+  useHealthQuery();
+  useContractsManifestQuery();
+  const capabilitiesQuery = useCapabilitiesQuery();
+  const runsQuery = useRunsQuery();
+  const runDetailQuery = useRunDetailQuery(selectedRunId);
+
   useEffect(() => {
-    fetchCapabilities();
-    fetchRuns();
+    if (capabilitiesQuery.data) {
+      useRunsStore.setState({ capabilities: capabilitiesQuery.data });
+    }
+  }, [capabilitiesQuery.data]);
+
+  useEffect(() => {
+    if (runsQuery.data) {
+      useRunsStore.setState({ runs: runsQuery.data });
+    }
+  }, [runsQuery.data]);
+
+  useEffect(() => {
+    if (runDetailQuery.data && runDetailQuery.data.run_id === selectedRunId) {
+      useRunsStore.setState({ selectedRunDetail: runDetailQuery.data });
+    }
+  }, [runDetailQuery.data, selectedRunId]);
+
+  // Initial engine settings load
+  useEffect(() => {
     fetchEngineSettings();
-  }, [fetchCapabilities, fetchRuns, fetchEngineSettings]);
+  }, [fetchEngineSettings]);
 
-  // Periodic sync when a run is active to keep manifests, durations, and DAG synced
+  // Live coalescing SSE invalidation + event stream when a run is selected
   useEffect(() => {
     if (!selectedRunId) return;
-    const isRunning =
-      selectedRunDetail?.status === "running" || selectedRunDetail?.status === "planned";
-    if (!isRunning) return;
-
-    const interval = setInterval(() => {
-      refreshActiveRun();
-    }, 1500);
-
-    return () => clearInterval(interval);
-  }, [selectedRunId, selectedRunDetail?.status, refreshActiveRun]);
-
-  // Live SSE connection when run is active
-  useEffect(() => {
-    if (!selectedRunId) return;
-
-    const isRunning =
-      selectedRunDetail?.status === "running" || selectedRunDetail?.status === "planned";
 
     setIsStreaming(true);
 
-    const unsubscribe = subscribeToRunEvents(selectedRunId, {
+    const unsubscribe = subscribeRunSseInvalidation(selectedRunId, queryClient, {
       onEvents: (events) => {
         addEvents(events);
-      },
-      onEvent: (event) => {
-        addEvent(event);
       },
       onOpen: () => {
         setIsStreaming(true);
@@ -94,7 +102,7 @@ export const App: React.FC = () => {
       unsubscribe();
       setIsStreaming(false);
     };
-  }, [selectedRunId, selectedRunDetail?.status, addEvent, addEvents, setIsStreaming]);
+  }, [selectedRunId, selectedRunDetail?.status, queryClient, addEvents, setIsStreaming]);
 
   return (
     <AppShell activeTab={activeTab} setActiveTab={setActiveTab}>
@@ -178,6 +186,7 @@ export const App: React.FC = () => {
           }}
         />
       </div>
+      <DocViewer />
     </AppShell>
   );
 };

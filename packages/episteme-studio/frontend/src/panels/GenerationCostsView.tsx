@@ -517,17 +517,12 @@ export const GenerationCostsView: React.FC<GenerationCostsViewProps> = ({
     }
   };
 
-  // Auto-refresh Langfuse statistics at configurable interval
+  // Initial Langfuse statistics fetch (manual refresh button handles updates without polling)
   useEffect(() => {
     if (runId) {
       fetchStats();
-      const intervalMs = Math.max(5, stageRefreshIntervalSeconds || 30) * 1000;
-      const timer = setInterval(() => {
-        fetchStats();
-      }, intervalMs);
-      return () => clearInterval(timer);
     }
-  }, [runId, isConfigured, langfuseHost, langfusePublicKey, langfuseSecretKey, stageRefreshIntervalSeconds]);
+  }, [runId, isConfigured, langfuseHost, langfusePublicKey, langfuseSecretKey]);
 
   // Filtered observations
   const filteredObservations = useMemo(() => {

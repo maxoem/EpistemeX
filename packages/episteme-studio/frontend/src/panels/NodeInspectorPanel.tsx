@@ -16,6 +16,7 @@ import {
     X,
 } from "lucide-react";
 import {useEngineSchema} from "../store/engineSettingsStore";
+import {useDocViewerStore} from "../store/docViewerStore";
 import {CiteChip, QuotedText} from "@/ui/Provenance";
 
 interface NodeInspectorPanelProps {
@@ -1021,6 +1022,12 @@ export const NodeInspectorPanel: React.FC<NodeInspectorPanelProps> = ({
                           endChar={primarySpan?.mode === "exact" ? primarySpan.end_char : null}
                           highlightSubstring={primarySpan?.mode === "substring" ? primarySpan.text : null}
                           onJumpToChunk={(targetChunkId) => {
+                            if (runId) {
+                              useDocViewerStore.getState().openDocViewer({
+                                runId,
+                                chunkId: targetChunkId,
+                              });
+                            }
                             const el = document.getElementById(`chunk-${targetChunkId}`);
                             if (el) {
                               el.scrollIntoView({block: "nearest"});

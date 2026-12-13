@@ -19,9 +19,17 @@ import {
     Search,
     Settings,
 } from "lucide-react";
-import {RunSummary, StudioNode} from "../api/types";
+import type {RunSummary, SearchHit, StudioNode} from "../api/types";
+import {useSearchQuery} from "../api/queries";
 import {useRunsStore} from "../store/runsStore";
 import {useProjectSettingsStore} from "../store/projectSettingsStore";
+import {useDocViewerStore} from "../store/docViewerStore";
+import {
+  formatLayerBadge,
+  resolveSearchHitAction,
+  SEARCH_DEBOUNCE_MS,
+  splitSnippetHighlights,
+} from "./omnibarSearch";
 
 interface GlobalCommandOmnibarProps {
   nodes?: StudioNode[];
@@ -106,17 +114,40 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
   const afterCloseRef = useRef<(() => void) | null>(null);
   const [paletteMode, setPaletteMode] = useState<"all" | "runs">("all");
   const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [switcherLimit, setSwitcherLimit] = useState(INITIAL_SWITCHER_RUNS);
   const {
     runs,
     selectRun,
     selectedRunId,
     selectedRunDetail,
+    setFocusedNodeId,
     capabilities,
     activeDataSource,
     setActiveDataSource,
   } = useRunsStore();
   const { openProjectSettings } = useProjectSettingsStore();
+  const { openDocViewer } = useDocViewerStore();
+
+  useEffect(() => {
+    const trimmed = search.trim();
+    if (!trimmed) {
+      setDebouncedSearch("");
+      return;
+    }
+    const timer = setTimeout(() => {
+      setDebouncedSearch(trimmed);
+    }, SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [search]);
+
+  const searchQuery = useSearchQuery({
+    q: paletteMode === "all" && isOpen ? debouncedSearch : "",
+    runId: selectedRunId,
+    layers: "0,1,2,3",
+    limit: 50,
+  });
+  const serverHits = searchQuery.data?.hits ?? [];
 
   /** Open another dialog after Radix releases the palette's focus scope. */
   const closeAndOpen = useCallback((openDialog: () => void) => {
@@ -798,6 +829,82 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
                         </button>
                       </div>
                     )}
+                  </Command.Group>
+                )}
+
+                {/* Categorical Header: Indexed Corpus Search (GET /api/search) */}
+                {debouncedSearch.length > 0 && (serverHits.length > 0 || searchQuery.isFetching) && (
+                  <Command.Group
+                    heading={`Corpus Search (${serverHits.length})`}
+                    className="px-2 py-1.5 mt-2 [&_[cmdk-group-heading]]:text-fine [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:text-app-muted [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:mb-1.5"
+                  >
+                    {serverHits.map((hit: SearchHit) => {
+                      const badge = formatLayerBadge(hit.layer);
+                      const segments = splitSnippetHighlights(hit.snippet);
+                      return (
+                        <Command.Item
+                          key={`search-${hit.layer}-${hit.run_id}-${hit.id}`}
+                          value={`${search} ${hit.title} ${hit.id} ${hit.kind} ${badge.shortLabel}`}
+                          onSelect={() => {
+                            const action = resolveSearchHitAction(hit);
+                            if (action.kind === "run") {
+                              selectRun(action.runId);
+                              setActiveTab("runs");
+                            } else if (action.kind === "l1_chunk") {
+                              selectRun(action.runId);
+                              openDocViewer({
+                                runId: action.runId,
+                                docId: action.docId,
+                                chunkId: action.chunkId,
+                              });
+                            } else {
+                              selectRun(action.runId);
+                              const matchedNode = nodes.find((n) => n.id === action.nodeId);
+                              if (matchedNode) {
+                                onSelectNode(matchedNode);
+                              } else {
+                                setFocusedNodeId(action.nodeId);
+                                setActiveTab("graph");
+                              }
+                            }
+                            setIsOpen(false);
+                          }}
+                          className="flex flex-col gap-1 px-2.5 py-2 rounded-md cursor-pointer text-small text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-app-hover data-[selected=true]:text-app-heading transition-colors"
+                        >
+                          <div className="flex items-center justify-between gap-2 min-w-0">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span
+                                className={`px-1.5 py-0.2 rounded border font-mono text-fine shrink-0 ${badge.toneClass}`}
+                              >
+                                {badge.shortLabel}
+                              </span>
+                              <span className="font-medium truncate text-app-heading">
+                                {hit.title || hit.id}
+                              </span>
+                              <span className="text-fine font-mono text-app-muted shrink-0">
+                                {hit.match_type ?? "bm25"}
+                              </span>
+                            </div>
+                            <span className="text-fine font-mono text-app-muted truncate max-w-[120px] shrink-0">
+                              {hit.id}
+                            </span>
+                          </div>
+                          {segments.length > 0 && (
+                            <p className="text-fine text-app-muted line-clamp-2 leading-relaxed">
+                              {segments.map((seg, idx) =>
+                                seg.highlighted ? (
+                                  <mark key={idx} className="u-mark">
+                                    {seg.text}
+                                  </mark>
+                                ) : (
+                                  <React.Fragment key={idx}>{seg.text}</React.Fragment>
+                                ),
+                              )}
+                            </p>
+                          )}
+                        </Command.Item>
+                      );
+                    })}
                   </Command.Group>
                 )}
 

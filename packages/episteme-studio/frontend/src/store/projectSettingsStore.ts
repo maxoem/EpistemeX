@@ -1,6 +1,6 @@
 import {create} from "zustand";
-import {api} from "../api/client";
-import {LangfuseStatusResponse} from "../api/types";
+import {api} from "../api/client.ts";
+import type {LangfuseStatusResponse} from "../api/types.ts";
 
 interface ProjectSettingsState {
   langfuseHost: string;

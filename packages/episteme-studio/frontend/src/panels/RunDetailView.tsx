@@ -273,15 +273,7 @@ export const RunDetailView: React.FC<RunDetailViewProps> = ({
     }
   }, [isRunActive, liveRunningPhaseKey]);
 
-  // Auto-refresh stage statistics and yields at configurable interval during live execution
-  React.useEffect(() => {
-    if (!isRunActive) return;
-    const intervalMs = Math.max(5, stageRefreshIntervalSeconds || 30) * 1000;
-    const timer = setInterval(() => {
-      refreshActiveRun();
-    }, intervalMs);
-    return () => clearInterval(timer);
-  }, [isRunActive, stageRefreshIntervalSeconds, refreshActiveRun]);
+  // Stage statistics and yields update via coalescing SSE invalidation in App.tsx.
 
   const [inspectorTab, setInspectorTab] = useState<"params" | "prompts" | "raw" | "validation">("params");
 

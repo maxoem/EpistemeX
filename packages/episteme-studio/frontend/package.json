@@ -7,8 +7,10 @@
     "dev": "vite",
     "build": "node scripts/style-guard.mjs && tsc && vite build",
     "style-guard:strict": "node scripts/style-guard.mjs --strict",
-    "preview": "vite preview",
-    "generate-api": "openapi-typescript http://127.0.0.1:8000/openapi.json -o src/api/generated.d.ts"
+    "test": "node --test 'src/**/*.test.ts'",
+    "generate-api": "node scripts/sync-openapi.mjs",
+    "check-api-drift": "node scripts/sync-openapi.mjs --check",
+    "preview": "vite preview"
   },
   "dependencies": {
     "@antv/g6": "^5.1.1",
@@ -19,11 +21,13 @@
     "@neo4j-cypher/react-codemirror": "^2.0.0-next.40",
     "@radix-ui/react-dialog": "^1.1.23",
     "@tailwindcss/vite": "^4.3.3",
+    "@tanstack/react-query": "^5.108.7",
     "@tanstack/react-table": "^9.2.4",
     "@tanstack/react-virtual": "^3.14.10",
     "clsx": "^2.1.1",
     "cmdk": "^1.1.1",
     "echarts": "^6.1.0",
+    "eventsource-parser": "^3.1.1",
     "lucide-react": "^1.41.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",

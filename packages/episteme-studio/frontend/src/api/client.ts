@@ -22,11 +22,14 @@ import type {
     ComputeOverlayRequest,
     ConfigPatch,
     ConfigView,
+    ContractsManifest,
     CypherResult,
     DecisionAdjudicationRequest,
     DecisionEngineStatusResponse,
     DecisionTestRequest,
     DecisionTestResponse,
+    DocumentDetail,
+    DocumentSummary,
     DynamicsTrajectoryRequest,
     DynamicsTrajectoryResponse,
     EdgeAdjudicationItem,
@@ -65,6 +68,7 @@ import type {
     RunLangfuseResponse,
     RunSummary,
     SchemaConfig,
+    SearchResponse,
     StartRunPayload,
     StressTestRequest,
     UnmappedPredicateInfo,
@@ -759,6 +763,41 @@ export const api = {
       `${BASE_URL}/api/evaluation/reports/${encodeURIComponent(evaluationId)}/export?format=${format}`
     );
     return handleTextResponse(res);
+  },
+
+  async getContractsManifest(): Promise<ContractsManifest> {
+    const res = await fetch(`${BASE_URL}/api/contracts/manifest`);
+    return handleResponse(res);
+  },
+
+  async listRunDocuments(runId: string): Promise<DocumentSummary[]> {
+    const res = await fetch(`${BASE_URL}/api/runs/${encodeURIComponent(runId)}/documents`);
+    return handleResponse(res);
+  },
+
+  async getRunDocument(runId: string, docId: string): Promise<DocumentDetail> {
+    const res = await fetch(
+      `${BASE_URL}/api/runs/${encodeURIComponent(runId)}/documents/${encodeURIComponent(docId)}`
+    );
+    return handleResponse(res);
+  },
+
+  async searchCatalog(params: {
+    q: string;
+    run_id?: string | null;
+    layers?: string | null;
+    limit?: number;
+    signal?: AbortSignal;
+  }): Promise<SearchResponse> {
+    const query = new URLSearchParams();
+    query.set("q", params.q);
+    if (params.run_id) query.set("run_id", params.run_id);
+    if (params.layers) query.set("layers", params.layers);
+    if (params.limit !== undefined) query.set("limit", String(params.limit));
+    const res = await fetch(`${BASE_URL}/api/search?${query.toString()}`, {
+      signal: params.signal,
+    });
+    return handleResponse(res);
   },
 };
 
