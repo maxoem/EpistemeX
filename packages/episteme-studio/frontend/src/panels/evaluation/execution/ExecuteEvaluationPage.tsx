@@ -20,6 +20,8 @@ import {
 import {useEvaluationStore} from "../../../store/evaluationStore";
 import {useRunsStore} from "../../../store/runsStore";
 import {useNavigationStore} from "../../../store/navigationStore";
+import {useCapabilitiesQuery, useContractsManifestQuery} from "../../../api/queries";
+import {deriveCapabilityGates} from "../../../api/contractForms";
 import {apiClient} from "../../../api/client";
 import {useEvaluationJob} from "../hooks/useEvaluationJob";
 import {JobProgressStepper} from "../components/JobProgressStepper";
@@ -53,6 +55,12 @@ export const ExecuteEvaluationPage: React.FC<ExecuteEvaluationPageProps> = ({
 
   const { runs, fetchRuns } = useRunsStore();
   const { setActiveTab } = useNavigationStore();
+  const capabilitiesQuery = useCapabilitiesQuery();
+  const manifestQuery = useContractsManifestQuery();
+  const capabilityGates = deriveCapabilityGates(
+    capabilitiesQuery.data,
+    manifestQuery.data
+  );
 
   // Mode and Targets
   const [mode, setMode] = useState<EvalMode>("benchmark_alignment");
@@ -979,10 +987,19 @@ export const ExecuteEvaluationPage: React.FC<ExecuteEvaluationPageProps> = ({
               </div>
 
               <div className="flex items-center gap-3">
+                {capabilitiesQuery.data && !capabilityGates.evalWorkerAvailable && (
+                  <span className="text-fine font-mono text-app-muted">
+                    Read-only mode ([worker] / episteme-eval unavailable)
+                  </span>
+                )}
                 <button
                   type="button"
                   onClick={handleExecute}
-                  disabled={isSubmitting || !runId.trim()}
+                  disabled={
+                    isSubmitting ||
+                    !runId.trim() ||
+                    (Boolean(capabilitiesQuery.data) && !capabilityGates.evalWorkerAvailable)
+                  }
                   className="flex items-center gap-2 px-5 py-2 rounded-md text-xs font-semibold bg-blue-600 text-white hover:bg-blue-700 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {isSubmitting ? (

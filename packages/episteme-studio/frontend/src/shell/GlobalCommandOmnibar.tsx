@@ -31,11 +31,13 @@ import {
   splitSnippetHighlights,
 } from "./omnibarSearch";
 
+import type {StudioTab} from "../router/searchParams";
+
 interface GlobalCommandOmnibarProps {
   nodes?: StudioNode[];
   onSelectNode: (node: StudioNode) => void;
-  activeTab: "runs" | "graph" | "cypher" | "config" | "engine" | "evaluation";
-  setActiveTab: (tab: "runs" | "graph" | "cypher" | "config" | "engine" | "evaluation") => void;
+  activeTab: StudioTab;
+  setActiveTab: (tab: StudioTab) => void;
   onOpenSettings: (opener: HTMLElement | null) => void;
   onOpenCreds: () => void;
   className?: string;

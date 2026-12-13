@@ -17,6 +17,8 @@ export const queryKeys = {
   health: ["health"] as const,
   capabilities: ["capabilities"] as const,
   contractsManifest: ["contracts", "manifest"] as const,
+  configSchema: (runId?: string | null) =>
+    ["config", "schema", { runId: runId ?? null }] as const,
   runs: ["runs"] as const,
   runDetail: (runId: string) => ["runs", runId, "detail"] as const,
   runGraph: (runId: string, budget?: number, useRunSchema = false) =>
@@ -58,6 +60,14 @@ export function useContractsManifestQuery() {
   return useQuery({
     queryKey: queryKeys.contractsManifest,
     queryFn: () => api.getContractsManifest(),
+    staleTime: STALE_STATIC,
+  });
+}
+
+export function useConfigSchemaQuery(runId?: string | null) {
+  return useQuery({
+    queryKey: queryKeys.configSchema(runId),
+    queryFn: () => api.getConfigSchema(runId),
     staleTime: STALE_STATIC,
   });
 }

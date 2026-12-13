@@ -2,9 +2,11 @@ import React, {useEffect} from "react";
 import {useDiffStore} from "../store/diffStore";
 import {ChevronRight, GitCompare, MinusCircle, Network, Play, PlusCircle, Sliders, Square, X, Zap,} from "lucide-react";
 
+import type {StudioTab} from "../router/searchParams";
+
 interface AppDiffBottomDockProps {
-  activeTab: "runs" | "graph" | "cypher" | "config" | "engine" | "evaluation";
-  onNavigateTab: (tab: "runs" | "graph" | "cypher" | "config" | "engine" | "evaluation") => void;
+  activeTab: StudioTab;
+  onNavigateTab: (tab: StudioTab) => void;
 }
 
 export const AppDiffBottomDock: React.FC<AppDiffBottomDockProps> = ({

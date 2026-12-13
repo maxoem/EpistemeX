@@ -225,6 +225,8 @@ export interface Capabilities {
   neo4j: boolean;
   execution: boolean;
   overlays: string[];
+  dialectical_inquiry?: boolean;
+  packages?: Record<string, { available: boolean; version?: string | null }>;
 }
 
 export interface StartRunPayload {

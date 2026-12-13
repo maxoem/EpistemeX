@@ -9,10 +9,12 @@ import {GlobalCommandOmnibar} from "./GlobalCommandOmnibar";
 import {ConnectionProvenancePill} from "./ConnectionProvenancePill";
 import {Activity, Cpu, Layers, Network, Sliders, Terminal,} from "lucide-react";
 
+import type {StudioTab} from "../router/searchParams";
+
 interface AppShellProps {
   children: React.ReactNode;
-  activeTab: "runs" | "graph" | "cypher" | "config" | "engine" | "evaluation";
-  setActiveTab: (tab: "runs" | "graph" | "cypher" | "config" | "engine" | "evaluation") => void;
+  activeTab: StudioTab;
+  setActiveTab: (tab: StudioTab) => void;
   contextSelector?: React.ReactNode;
 }
 
@@ -128,6 +130,12 @@ export const AppShell: React.FC<AppShellProps> = ({
                                         <span
                                             className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0"
                                             title="Neo4j connection offline"
+                                        />
+                                    )}
+                                    {tab.id === "config" && capabilities && !capabilities.execution && (
+                                        <span
+                                            className="w-1.5 h-1.5 rounded-full bg-app-muted shrink-0"
+                                            title="Read-only inspection ([worker] unavailable)"
                                         />
                                     )}
                                 </button>

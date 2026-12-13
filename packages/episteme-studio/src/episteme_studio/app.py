@@ -7,7 +7,7 @@ from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from episteme_studio.api.config import router as config_router
@@ -200,10 +200,11 @@ def create_app(settings: StudioSettings | None = None) -> FastAPI:
 
         @app.get("/{full_path:path}", response_model=None)
         async def serve_vite_dev(full_path: str):
-            if full_path.startswith("api/"):
+            if full_path == "api" or full_path.startswith("api/"):
                 return JSONResponse(
                     status_code=404,
                     content={"type": "not-found", "title": "Not Found", "status": 404},
+                    media_type="application/problem+json",
                 )
             dev_html = (
                 "<!DOCTYPE html>\n"
@@ -216,7 +217,7 @@ def create_app(settings: StudioSettings | None = None) -> FastAPI:
                 "    <script>\n"
                 "      (function() {\n"
                 "        try {\n"
-                "          var stored = localStorage.getItem('episteme-studio-theme');\n"
+                "          var stored = localStorage.getItem('episteme.theme');\n"
                 "          var theme = stored || (window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');\n"
                 "          if (theme === 'light') {\n"
                 "            document.documentElement.setAttribute('data-theme', 'light');\n"
@@ -244,12 +245,13 @@ def create_app(settings: StudioSettings | None = None) -> FastAPI:
             "/assets", StaticFiles(directory=str(static_dir / "assets")), name="assets"
         )
 
-        @app.get("/{full_path:path}")
-        async def serve_spa(full_path: str) -> HTMLResponse:
-            if full_path.startswith("api/"):
+        @app.get("/{full_path:path}", response_model=None)
+        async def serve_spa(full_path: str):
+            if full_path == "api" or full_path.startswith("api/"):
                 return JSONResponse(
                     status_code=404,
                     content={"type": "not-found", "title": "Not Found", "status": 404},
+                    media_type="application/problem+json",
                 )
             if full_path:
                 try:
@@ -262,15 +264,16 @@ def create_app(settings: StudioSettings | None = None) -> FastAPI:
                             "title": "Not Found",
                             "status": 404,
                         },
+                        media_type="application/problem+json",
                     )
                 if target_file.is_file():
-                    return HTMLResponse(target_file.read_text(encoding="utf-8"))
+                    return FileResponse(target_file)
             return HTMLResponse(index_html.read_text(encoding="utf-8"))
     else:
 
-        @app.get("/{full_path:path}")
+        @app.get("/{full_path:path}", response_model=None)
         async def frontend_not_built(request: Request, full_path: str):
-            if full_path.startswith("api/"):
+            if full_path == "api" or full_path.startswith("api/"):
                 return JSONResponse(
                     status_code=404,
                     content={"type": "not-found", "title": "Not Found", "status": 404},

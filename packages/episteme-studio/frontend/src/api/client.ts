@@ -770,6 +770,12 @@ export const api = {
     return handleResponse(res);
   },
 
+  async getConfigSchema(runId?: string | null): Promise<Record<string, any>> {
+    const query = runId ? `?run_id=${encodeURIComponent(runId)}` : "";
+    const res = await fetch(`${BASE_URL}/api/config/schema${query}`);
+    return handleResponse(res);
+  },
+
   async listRunDocuments(runId: string): Promise<DocumentSummary[]> {
     const res = await fetch(`${BASE_URL}/api/runs/${encodeURIComponent(runId)}/documents`);
     return handleResponse(res);

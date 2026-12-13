@@ -14,6 +14,16 @@ import {useRunsStore} from "../store/runsStore";
 import {useProjectSettingsStore} from "../store/projectSettingsStore";
 import {useNavigationStore} from "../store/navigationStore";
 import {
+    useCapabilitiesQuery,
+    useConfigSchemaQuery,
+    useContractsManifestQuery,
+} from "../api/queries";
+import {
+    deriveCapabilityGates,
+    deriveManifestStages,
+    extractSchemaDefaults,
+} from "../api/contractForms";
+import {
     CORE_DAG_PHASE_KEYS,
     isPhaseMandatory,
     isPhasePostProcessor,
@@ -48,6 +58,24 @@ export type { ConfigEditorProps };
 
 export const ConfigEditor: React.FC<ConfigEditorProps> = ({ onNavigateToRuns }) => {
   const { startNewRun, runs, forkedRunDetail, setForkedRunDetail } = useRunsStore();
+  const capabilitiesQuery = useCapabilitiesQuery();
+  const manifestQuery = useContractsManifestQuery();
+  const configSchemaQuery = useConfigSchemaQuery(forkedRunDetail?.run_id);
+  const capabilityGates = useMemo(
+    () => deriveCapabilityGates(capabilitiesQuery.data, manifestQuery.data),
+    [capabilitiesQuery.data, manifestQuery.data]
+  );
+  const manifestStages = useMemo(
+    () => deriveManifestStages(manifestQuery.data, CORE_DAG_PHASE_KEYS),
+    [manifestQuery.data]
+  );
+  const schemaDefaults = useMemo(
+    () =>
+      extractSchemaDefaults(
+        configSchemaQuery.data ?? manifestQuery.data?.pipeline_config_schema
+      ),
+    [configSchemaQuery.data, manifestQuery.data?.pipeline_config_schema]
+  );
   const hasRunBaseline = useMemo(
     () => runs.some((r) => r.status === "completed") || Boolean(forkedRunDetail),
     [runs, forkedRunDetail]
@@ -156,9 +184,22 @@ export const ConfigEditor: React.FC<ConfigEditorProps> = ({ onNavigateToRuns }) 
   // Active selected stage in Stage Workspace (defaults to "phase0" Baseline Setup)
   const [selectedPhaseKey, setSelectedPhaseKey] = useState<string>(PIPELINE_DEFAULTS_KEY);
 
-  // Active pipeline stages in run
+  // Active pipeline stages in run (derived from /api/contracts/manifest when available)
   const [corePhaseKeys, setCorePhaseKeys] = useState<string[]>(CORE_DAG_PHASE_KEYS);
   const [postProcessorKeys, setPostProcessorKeys] = useState<string[]>(POST_PROCESSOR_KEYS);
+
+  useEffect(() => {
+    if (!manifestQuery.data?.stages?.length) return;
+    const mapped = manifestStages.map((s) => s.phaseKey);
+    const nextCore = mapped.filter((k) => !isPhasePostProcessor(k));
+    const nextPost = mapped.filter((k) => isPhasePostProcessor(k));
+    if (nextCore.length > 0) {
+      setCorePhaseKeys(nextCore);
+    }
+    if (nextPost.length > 0) {
+      setPostProcessorKeys(nextPost);
+    }
+  }, [manifestQuery.data?.stages, manifestStages]);
 
   // Slide-over Phase & Processor Catalog Drawer open state
   const [isPhaseDrawerOpen, setIsPhaseDrawerOpen] = useState<boolean>(false);
@@ -483,6 +524,12 @@ export const ConfigEditor: React.FC<ConfigEditorProps> = ({ onNavigateToRuns }) 
 
   // Launch pipeline execution with database collision check
   const handleLaunchRun = useCallback(async () => {
+    if (!capabilityGates.pipelineWorkerAvailable) {
+      setErrorMessage(
+        "Pipeline execution is unavailable in read-only mode ([worker] / episteme-pipeline not active)."
+      );
+      return;
+    }
     const lastCreds = useCredentialStore.getState().lastUsedCredentials;
     const targetDb = String(
       patch["execution.neo4j_database"] ||
@@ -501,7 +548,7 @@ export const ConfigEditor: React.FC<ConfigEditorProps> = ({ onNavigateToRuns }) 
     }
 
     await doLaunchRun();
-  }, [patch, configView?.values, doLaunchRun]);
+  }, [capabilityGates.pipelineWorkerAvailable, patch, configView?.values, doLaunchRun]);
 
   // Header launch event listener
   useEffect(() => {
@@ -797,6 +844,15 @@ export const ConfigEditor: React.FC<ConfigEditorProps> = ({ onNavigateToRuns }) 
           patchCount={Object.keys(patch).length}
           clearPatch={clearPatch}
         />
+
+        {/* Read-only worker gate banner when [worker] is absent */}
+        {capabilitiesQuery.data && !capabilityGates.pipelineWorkerAvailable && (
+          <div className="mx-6 mt-3 px-4 py-2 rounded-cell bg-app-bg border border-app-border text-small flex items-center justify-between gap-3 text-app-muted">
+            <span>
+              Read-only inspection mode: pipeline worker (<code className="font-mono text-app-heading">[worker]</code>) is unavailable or execution is disabled. Schema defaults loaded ({Object.keys(schemaDefaults).length} fields).
+            </span>
+          </div>
+        )}
 
         {/* Forked Run Indicator Banner */}
         {forkedRunDetail && (
