@@ -819,6 +819,35 @@ export interface EvaluationReportSummary {
   has_baseline: boolean;
 }
 
+export interface CostLatencyProfile {
+  wall_clock_seconds: number;
+  stage_latencies_seconds?: Record<string, number>;
+  billed_prompt_tokens: number;
+  billed_completion_tokens: number;
+  cached_prompt_tokens: number;
+  cached_completion_tokens: number;
+  prompt_tokens: number;
+  completion_tokens: number;
+  cached_llm_hits: number;
+  estimated_billed_cost_usd: number;
+  estimated_total_cost_usd: number;
+  peak_memory_mb?: number | null;
+  system1_fast_exit_rate?: number | null;
+  lean_kernel_seconds?: number | null;
+}
+
+export interface ContractEvaluationReport {
+  evaluation_id: string;
+  dataset_id: string;
+  provenance?: Record<string, unknown>;
+  cost_profile?: CostLatencyProfile;
+  slices?: Array<Record<string, unknown>>;
+  alignments?: Array<Record<string, unknown>>;
+  outcome: EvaluationOutcome;
+  summary?: string;
+  created_at?: string;
+}
+
 export interface EvaluationReportDetail extends EvaluationReportSummary {
   results_by_level: Record<string, EvaluationLevelResult[]>;
   model_decomposition: ModelDecompositionEntry[];
@@ -829,7 +858,7 @@ export interface EvaluationReportDetail extends EvaluationReportSummary {
   summary_markdown: string;
   omitted_components: string[];
   violations: Record<string, any>[];
-  contract_report?: Record<string, unknown> | null;
+  contract_report?: ContractEvaluationReport | Record<string, unknown> | null;
 }
 
 export interface BenchmarkSplitResource {
@@ -1071,6 +1100,7 @@ export interface EvaluationJobDescriptor {
   completed_at?: string | null;
   request_type: string;
   report_id?: string | null;
+  study_id?: string | null;
   error?: string | null;
   report?: any | null;
 }
@@ -1273,7 +1303,12 @@ export interface LeaderboardResponse {
   summary_markdown: string;
 }
 
-export type PerturbationType = "typo_insertion" | "synonym_replacement" | "sentence_shuffle" | "composite";
+export type SupportedPerturbationType = "typo_insertion" | "sentence_shuffle";
+
+export type PerturbationType =
+  | SupportedPerturbationType
+  | "synonym_replacement"
+  | "composite";
 
 export interface PerturbationSweepPoint {
   noise_level: number;
@@ -1294,11 +1329,54 @@ export interface NoiseRobustnessReportDetail {
   chart_series: Record<string, any>;
 }
 
-export interface StressTestRequest {
+export interface RDFPoint {
+  metric_name: string;
+  domain: string;
+  intensity: number;
+  higher_is_better: boolean;
+  clean_value: number;
+  perturbed_value: number;
+  rdf?: number | null;
+  raw_delta: number;
+  guard_reason?: string | null;
+}
+
+export interface RobustnessIntensityRun {
+  intensity: number;
   run_id: string;
-  benchmark_id?: string | null;
-  perturbation_types?: PerturbationType[];
+  source_fingerprint?: string | null;
+  text_mutated: boolean;
+  fingerprint_changed_from_clean: boolean;
+  report: ContractEvaluationReport;
+  rdf_points: RDFPoint[];
+}
+
+export interface RobustnessSweepReport {
+  dataset_id: string;
+  perturbator_name: string;
+  perturbator_fingerprint: string;
+  truth_preserving: boolean;
+  seed: number;
+  intensities: number[];
+  clean_run_id: string;
+  clean_source_fingerprint?: string | null;
+  runs: RobustnessIntensityRun[];
+  aupc_by_metric: Record<string, number>;
+  all_perturbed_fingerprints_distinct: boolean;
+}
+
+export interface RobustnessArtifact {
+  schema_version: 1;
+  evaluation_id: string;
+  sweeps: RobustnessSweepReport[];
+}
+
+export interface StressTestRequest {
+  benchmark_id: string;
+  source_paths: string[];
+  perturbation_types?: SupportedPerturbationType[];
   noise_levels?: number[];
+  seed?: number;
 }
 
 export interface RetrievedCandidateItem {
@@ -1386,6 +1464,16 @@ export type ReviewActionKind =
   | "mark_paradigm_tension"
   | "unstage";
 export type AblationArtifact = components["schemas"]["AblationArtifact"];
+export type AblationStudyResult = components["schemas"]["AblationStudyResult"];
+export type AblationTableRow = components["schemas"]["AblationTableRow"];
+export type AblationVariantResult = components["schemas"]["AblationVariantResult"];
+export type AblationRunTelemetry = components["schemas"]["AblationRunTelemetry"];
+export type OracleVsCompoundedResult = components["schemas"]["OracleVsCompoundedResult"];
+export type StageAblationRequest = components["schemas"]["StageAblationRequest"];
+export type StageAblationVariant = components["schemas"]["StageAblationVariant"];
+export type StageAblationStageKey = StageAblationRequest["stage_key"];
+export type EvaluationComparison = components["schemas"]["EvaluationComparison"];
+export type PairedMetricDelta = components["schemas"]["PairedMetricDelta"];
 export type BDUProjection = components["schemas"]["BDUProjection"];
 export type ReviewEvidenceAnchor = components["schemas"]["ReviewEvidenceAnchor"];
 export type StagedReviewOperation = components["schemas"]["StagedReviewOperation"];

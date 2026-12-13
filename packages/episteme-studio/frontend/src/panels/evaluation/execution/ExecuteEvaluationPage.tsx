@@ -8,6 +8,7 @@ import {
   ChevronRight,
   Clock,
   ExternalLink,
+  GitBranch,
   Layers,
   Network,
   Play,
@@ -25,13 +26,28 @@ import {deriveCapabilityGates} from "../../../api/contractForms";
 import {apiClient} from "../../../api/client";
 import {useEvaluationJob} from "../hooks/useEvaluationJob";
 import {JobProgressStepper} from "../components/JobProgressStepper";
-import type {EvaluateRunRequest} from "../../../api/types";
+import type {
+  EvaluateRunRequest,
+  StageAblationStageKey,
+  StressTestRequest,
+  SupportedPerturbationType,
+} from "../../../api/types";
+import {
+  STAGE_ABLATION_STAGE_OPTIONS,
+  validateStageAblationForm,
+} from "../inspector/suite15/ablationUtils";
+import {
+  parseApiProblem,
+  parseNoiseLevels,
+  parseSourcePaths,
+} from "../inspector/retrieval/robustnessUtils";
 
 export type EvalMode =
   | "benchmark_alignment"
   | "structuralist"
   | "competency_retrieval"
-  | "stress_test";
+  | "stress_test"
+  | "stage_ablation";
 
 export interface ExecuteEvaluationPageProps {
   initialRunId?: string;
@@ -47,6 +63,7 @@ export const ExecuteEvaluationPage: React.FC<ExecuteEvaluationPageProps> = ({
     targetRunId,
     setTargetRunId,
     setActiveReportId,
+    setActiveAblationStudyId,
     setActiveMode,
     setActiveSubTab,
     fetchReports,
@@ -105,6 +122,26 @@ export const ExecuteEvaluationPage: React.FC<ExecuteEvaluationPageProps> = ({
   const [baselineRunId, setBaselineRunId] = useState("");
   const [persistReport, setPersistReport] = useState(true);
 
+  // Pre-Stage-1 Stress Test Sweep state (StressTestRequest)
+  const [stressSourcePathsRaw, setStressSourcePathsRaw] = useState("");
+  const [stressOperators, setStressOperators] = useState<SupportedPerturbationType[]>([
+    "typo_insertion",
+    "sentence_shuffle",
+  ]);
+  const [stressNoiseLevelsRaw, setStressNoiseLevelsRaw] = useState("0.0, 0.05, 0.1, 0.2");
+  const [stressSeed, setStressSeed] = useState<number>(42);
+  const [stressResultEvalId, setStressResultEvalId] = useState<string | null>(null);
+
+  // Stage Ablation state (StageAblationRequest)
+  const [ablationStageKey, setAblationStageKey] =
+    useState<StageAblationStageKey>("global_relations");
+  const [ablationSourcePathsRaw, setAblationSourcePathsRaw] = useState("");
+  const [ablationBaselineName, setAblationBaselineName] = useState("csls_off");
+  const [ablationBaselineCsls, setAblationBaselineCsls] = useState(false);
+  const [ablationCandidateName, setAblationCandidateName] = useState("csls_on");
+  const [ablationCandidateCsls, setAblationCandidateCsls] = useState(true);
+  const [ablationSeedsRaw, setAblationSeedsRaw] = useState("42");
+
   // Active Job State
   const [activeJobId, setActiveJobId] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -136,20 +173,117 @@ export const ExecuteEvaluationPage: React.FC<ExecuteEvaluationPageProps> = ({
     }
   }, [fetchBenchmarks, fetchRuns, runs.length]);
 
+  const selectedBenchmark = benchmarks.find((b) => b.id === benchmarkId);
+  const isSciErcBenchmark = selectedBenchmark?.task_type?.toLowerCase() === "scierc";
+
+  useEffect(() => {
+    if (isSciErcBenchmark && ablationStageKey === "argument_mining") {
+      setAblationStageKey("global_relations");
+    }
+  }, [isSciErcBenchmark, ablationStageKey]);
+
+  const handleOpenAblationStudy = (studyId: string) => {
+    setActiveAblationStudyId(studyId);
+    setActiveMode("inspector");
+    setActiveSubTab("suite15");
+  };
+
   const jobHook = useEvaluationJob({
     jobId: activeJobId,
-    onCompleted: (_reportId) => {
+    onCompleted: (_id, descriptor) => {
       fetchReports();
+      if (descriptor.request_type === "ablation" && descriptor.study_id) {
+        handleOpenAblationStudy(descriptor.study_id);
+      }
     },
   });
 
   const handleExecute = async () => {
+    setSubmitError(null);
+    setStressResultEvalId(null);
+
+    if (mode === "stage_ablation") {
+      const validation = validateStageAblationForm({
+        benchmarkId,
+        benchmarkTaskType: selectedBenchmark?.task_type ?? null,
+        sourcePaths: parseSourcePaths(ablationSourcePathsRaw),
+        stageKey: ablationStageKey,
+        baselineName: ablationBaselineName,
+        baselineUseCsls: ablationBaselineCsls,
+        candidateName: ablationCandidateName,
+        candidateUseCsls: ablationCandidateCsls,
+        seedsRaw: ablationSeedsRaw,
+      });
+      if (validation.error || !validation.payload) {
+        setSubmitError(validation.error ?? "Invalid stage ablation configuration.");
+        return;
+      }
+
+      setIsSubmitting(true);
+      try {
+        const descriptor = await apiClient.startStageAblationJob(validation.payload);
+        setActiveJobId(descriptor.job_id);
+      } catch (e: unknown) {
+        const problem = parseApiProblem(e);
+        setSubmitError(
+          problem.isWorkerUnavailable
+            ? `Worker extra required (501 worker-extra-required): ${problem.message}`
+            : problem.message,
+        );
+      } finally {
+        setIsSubmitting(false);
+      }
+      return;
+    }
+
+    if (mode === "stress_test") {
+      const parsedPaths = parseSourcePaths(stressSourcePathsRaw);
+      const parsedLevels = parseNoiseLevels(stressNoiseLevelsRaw);
+      if (!benchmarkId.trim()) {
+        setSubmitError("Please select or enter a valid Benchmark ID.");
+        return;
+      }
+      if (parsedPaths.length === 0) {
+        setSubmitError(
+          "Pre-Stage-1 stress testing requires at least one server-local corpus path (source_paths).",
+        );
+        return;
+      }
+      if (parsedLevels.length === 0 || Math.max(...parsedLevels) <= 0) {
+        setSubmitError("Specify at least one positive noise level in (0, 1].");
+        return;
+      }
+
+      setIsSubmitting(true);
+      try {
+        const stressPayload: StressTestRequest = {
+          benchmark_id: benchmarkId.trim(),
+          source_paths: parsedPaths,
+          perturbation_types: stressOperators,
+          noise_levels: parsedLevels,
+          seed: Number.isFinite(stressSeed) ? stressSeed : 42,
+        };
+        const artifact = await apiClient.stressTestEvaluation(stressPayload);
+        await fetchReports();
+        setStressResultEvalId(artifact.evaluation_id);
+      } catch (e: unknown) {
+        const problem = parseApiProblem(e);
+        setSubmitError(
+          problem.isWorkerUnavailable
+            ? `Worker extra required (501 worker-extra-required): ${problem.message}`
+            : problem.message,
+        );
+      } finally {
+        setIsSubmitting(false);
+      }
+      return;
+    }
+
     if (!runId.trim()) {
       setSubmitError("Please enter or select a valid target Pipeline Run ID.");
       return;
     }
 
-    setSubmitError(null);
     setIsSubmitting(true);
 
     try {
@@ -179,8 +313,13 @@ export const ExecuteEvaluationPage: React.FC<ExecuteEvaluationPageProps> = ({
 
       const descriptor = await apiClient.startRunEvaluationJob(payload);
       setActiveJobId(descriptor.job_id);
-    } catch (e: any) {
-      setSubmitError(e.message || "Failed to dispatch evaluation job.");
+    } catch (e: unknown) {
+      const problem = parseApiProblem(e);
+      setSubmitError(
+        problem.isWorkerUnavailable
+          ? `Worker extra required (501 worker-extra-required): ${problem.message}`
+          : problem.message,
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -203,6 +342,12 @@ export const ExecuteEvaluationPage: React.FC<ExecuteEvaluationPageProps> = ({
     setCustomQueriesPath("");
     setBaselineRunId("");
     setPersistReport(true);
+    setAblationStageKey("global_relations");
+    setAblationBaselineName("csls_off");
+    setAblationBaselineCsls(false);
+    setAblationCandidateName("csls_on");
+    setAblationCandidateCsls(true);
+    setAblationSeedsRaw("42");
     setSubmitError(null);
   };
 
@@ -285,7 +430,18 @@ export const ExecuteEvaluationPage: React.FC<ExecuteEvaluationPageProps> = ({
                   </span>
                 </div>
                 <span className="font-mono text-[11px] text-app-muted">
-                  Target Run: <span className="text-app-heading font-medium">{runId}</span>
+                  {mode === "stage_ablation" ? (
+                    <>
+                      Study ID:{" "}
+                      <span className="text-app-heading font-medium">
+                        {jobHook.studyId ?? "pending..."}
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      Target Run: <span className="text-app-heading font-medium">{runId}</span>
+                    </>
+                  )}
                 </span>
               </div>
               <p className="text-[11px] text-app-muted">
@@ -332,6 +488,17 @@ export const ExecuteEvaluationPage: React.FC<ExecuteEvaluationPageProps> = ({
                   >
                     <ExternalLink className="w-3.5 h-3.5" />
                     <span>Navigate to Report Inspector</span>
+                  </button>
+                )}
+
+                {jobHook.studyId && (
+                  <button
+                    type="button"
+                    onClick={() => handleOpenAblationStudy(jobHook.studyId!)}
+                    className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-md text-xs font-semibold bg-blue-600 text-white hover:bg-blue-700 transition-colors cursor-pointer"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    <span>Inspect Ablation Study</span>
                   </button>
                 )}
               </div>
@@ -452,6 +619,30 @@ export const ExecuteEvaluationPage: React.FC<ExecuteEvaluationPageProps> = ({
                     Simulate OCR typos, sentence permutations, and measure semantic drift and degradation factor.
                   </p>
                 </button>
+
+                {/* Stage Ablation (Suite 15) */}
+                <button
+                  type="button"
+                  onClick={() => setMode("stage_ablation")}
+                  className={`p-3.5 rounded-lg border text-left transition-all cursor-pointer sm:col-span-2 ${
+                    mode === "stage_ablation"
+                      ? "bg-indigo-500/10 border-indigo-500/70 ring-1 ring-indigo-500/20"
+                      : "bg-app-subtle/50 hover:bg-app-subtle border-app-border"
+                  }`}
+                >
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2 font-medium text-xs text-app-heading">
+                      <GitBranch className="w-4 h-4 text-indigo-500" />
+                      <span>Stage Ablation (CSLS)</span>
+                    </div>
+                    {mode === "stage_ablation" && (
+                      <Check className="w-3.5 h-3.5 text-indigo-500" />
+                    )}
+                  </div>
+                  <p className="text-[11px] text-app-muted mt-1.5 leading-relaxed">
+                    Run same-backbone CSLS on/off ablations from a target stage with verified upstream phase reuse and multi-seed paired statistics.
+                  </p>
+                </button>
               </div>
             </div>
 
@@ -461,7 +652,8 @@ export const ExecuteEvaluationPage: React.FC<ExecuteEvaluationPageProps> = ({
                 2. Target Pipeline Run & Benchmark Binding
               </h4>
 
-              {/* Target Pipeline Run */}
+              {/* Target Pipeline Run (not used by stress_test or stage_ablation) */}
+              {mode !== "stress_test" && mode !== "stage_ablation" && (
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between">
                   <label className="text-xs font-medium text-app-heading">
@@ -506,9 +698,12 @@ export const ExecuteEvaluationPage: React.FC<ExecuteEvaluationPageProps> = ({
                   Completed pipeline run whose materialization artifacts and TheoryNet graph will be evaluated.
                 </span>
               </div>
+              )}
 
-              {/* Gold Standard Benchmark Selection (when benchmark_alignment) */}
-              {mode === "benchmark_alignment" && (
+              {/* Gold Standard Benchmark Selection (when benchmark_alignment, stress_test, or stage_ablation) */}
+              {(mode === "benchmark_alignment" ||
+                mode === "stress_test" ||
+                mode === "stage_ablation") && (
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between">
                     <label className="text-xs font-medium text-app-heading">
@@ -539,6 +734,240 @@ export const ExecuteEvaluationPage: React.FC<ExecuteEvaluationPageProps> = ({
                   <span className="text-[11px] text-app-muted block">
                     Curated epistemological reference graph registered in Benchmark Catalog.
                   </span>
+                </div>
+              )}
+
+              {/* Stage Ablation Controls (StageAblationRequest) */}
+              {mode === "stage_ablation" && (
+                <div className="space-y-3.5 p-3.5 rounded-md border border-indigo-500/30 bg-indigo-500/5">
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <label className="text-xs font-medium text-app-heading">
+                        Server-Local Corpus Source Paths
+                      </label>
+                      <span className="font-mono text-[10px] text-app-muted/80">
+                        request.source_paths
+                      </span>
+                    </div>
+                    <input
+                      type="text"
+                      value={ablationSourcePathsRaw}
+                      onChange={(e) => setAblationSourcePathsRaw(e.target.value)}
+                      placeholder="/path/to/corpus_a.txt, /path/to/corpus_b.txt"
+                      className="w-full h-8 px-3 rounded-md bg-app-surface text-app-heading border border-app-border text-xs font-mono"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between">
+                        <label className="text-xs font-medium text-app-heading">
+                          Ablated Stage
+                        </label>
+                        <span className="font-mono text-[10px] text-app-muted/80">
+                          request.stage_key
+                        </span>
+                      </div>
+                      <select
+                        value={ablationStageKey}
+                        onChange={(e) =>
+                          setAblationStageKey(e.target.value as StageAblationStageKey)
+                        }
+                        className="w-full h-8 px-2.5 rounded-md bg-app-surface text-app-heading border border-app-border text-xs"
+                      >
+                        {STAGE_ABLATION_STAGE_OPTIONS.map((opt) => {
+                          const disabled =
+                            isSciErcBenchmark && opt.key === "argument_mining";
+                          return (
+                            <option key={opt.key} value={opt.key} disabled={disabled}>
+                              {opt.label}
+                              {disabled ? " (Unavailable for SciERC)" : ""}
+                            </option>
+                          );
+                        })}
+                      </select>
+                      {isSciErcBenchmark && (
+                        <span className="text-[11px] text-amber-600 dark:text-amber-400 block">
+                          SciERC KG pipeline ends before argument_mining.
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between">
+                        <label className="text-xs font-medium text-app-heading">
+                          Distinct Random Seeds
+                        </label>
+                        <span className="font-mono text-[10px] text-app-muted/80">
+                          request.seeds
+                        </span>
+                      </div>
+                      <input
+                        type="text"
+                        value={ablationSeedsRaw}
+                        onChange={(e) => setAblationSeedsRaw(e.target.value)}
+                        placeholder="42, 43, 44"
+                        className="w-full h-8 px-2.5 rounded-md bg-app-surface text-app-heading border border-app-border text-xs font-mono"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                    <div className="p-2.5 rounded border border-app-border bg-app-surface space-y-2">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-semibold text-app-heading">
+                          Baseline Variant
+                        </span>
+                        <label className="inline-flex items-center gap-1.5 text-[11px] font-mono text-app-text cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={ablationBaselineCsls}
+                            onChange={(e) => {
+                              const next = e.target.checked;
+                              setAblationBaselineCsls(next);
+                              setAblationCandidateCsls(!next);
+                            }}
+                            className="rounded border-app-border accent-indigo-600"
+                          />
+                          use_csls
+                        </label>
+                      </div>
+                      <input
+                        type="text"
+                        value={ablationBaselineName}
+                        onChange={(e) => setAblationBaselineName(e.target.value)}
+                        placeholder="csls_off"
+                        className="w-full h-8 px-2.5 rounded-md bg-app-bg text-app-heading border border-app-border text-xs font-mono"
+                      />
+                    </div>
+
+                    <div className="p-2.5 rounded border border-app-border bg-app-surface space-y-2">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-semibold text-app-heading">
+                          Candidate Variant
+                        </span>
+                        <label className="inline-flex items-center gap-1.5 text-[11px] font-mono text-app-text cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={ablationCandidateCsls}
+                            onChange={(e) => {
+                              const next = e.target.checked;
+                              setAblationCandidateCsls(next);
+                              setAblationBaselineCsls(!next);
+                            }}
+                            className="rounded border-app-border accent-indigo-600"
+                          />
+                          use_csls
+                        </label>
+                      </div>
+                      <input
+                        type="text"
+                        value={ablationCandidateName}
+                        onChange={(e) => setAblationCandidateName(e.target.value)}
+                        placeholder="csls_on"
+                        className="w-full h-8 px-2.5 rounded-md bg-app-bg text-app-heading border border-app-border text-xs font-mono"
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Pre-Stage-1 StressTestRequest Controls */}
+              {mode === "stress_test" && (
+                <div className="space-y-3 p-3.5 rounded-md border border-amber-500/30 bg-amber-500/5">
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <label className="text-xs font-medium text-app-heading">
+                        Server-Local Corpus Source Paths
+                      </label>
+                      <span className="font-mono text-[10px] text-app-muted/80">
+                        request.source_paths
+                      </span>
+                    </div>
+                    <input
+                      type="text"
+                      value={stressSourcePathsRaw}
+                      onChange={(e) => setStressSourcePathsRaw(e.target.value)}
+                      placeholder="/path/to/corpus_a.txt, /path/to/corpus_b.txt"
+                      className="w-full h-8 px-3 rounded-md bg-app-surface text-app-heading border border-app-border text-xs font-mono"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="space-y-1.5">
+                      <span className="text-xs font-medium text-app-heading block">
+                        Perturbation Operators (<code>perturbation_types</code>)
+                      </span>
+                      <div className="flex flex-wrap gap-2">
+                        {(["typo_insertion", "sentence_shuffle"] as const).map((op) => {
+                          const active = stressOperators.includes(op);
+                          return (
+                            <button
+                              key={op}
+                              type="button"
+                              onClick={() =>
+                                setStressOperators((prev) =>
+                                  prev.includes(op)
+                                    ? prev.length > 1
+                                      ? prev.filter((x) => x !== op)
+                                      : prev
+                                    : [...prev, op],
+                                )
+                              }
+                              className={`px-2.5 py-1 rounded border text-[11px] font-mono cursor-pointer ${
+                                active
+                                  ? "bg-amber-500/15 border-amber-500/60 text-app-heading"
+                                  : "bg-app-surface border-app-border text-app-muted"
+                              }`}
+                            >
+                              {op}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2">
+                      <div className="space-y-1">
+                        <label className="text-xs font-medium text-app-heading block">
+                          Noise Levels
+                        </label>
+                        <input
+                          type="text"
+                          value={stressNoiseLevelsRaw}
+                          onChange={(e) => setStressNoiseLevelsRaw(e.target.value)}
+                          placeholder="0.0, 0.05, 0.1, 0.2"
+                          className="w-full h-8 px-2.5 rounded-md bg-app-surface text-app-heading border border-app-border text-xs font-mono"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <label className="text-xs font-medium text-app-heading block">
+                          Seed
+                        </label>
+                        <input
+                          type="number"
+                          value={stressSeed}
+                          onChange={(e) => setStressSeed(Number(e.target.value))}
+                          className="w-full h-8 px-2.5 rounded-md bg-app-surface text-app-heading border border-app-border text-xs font-mono"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  {stressResultEvalId && (
+                    <div className="flex items-center justify-between rounded border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs">
+                      <span className="font-mono text-emerald-600 dark:text-emerald-400">
+                        RobustnessArtifact published: {stressResultEvalId}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleOpenReport(stressResultEvalId)}
+                        className="underline font-medium text-app-heading cursor-pointer"
+                      >
+                        Open Report
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -987,18 +1416,30 @@ export const ExecuteEvaluationPage: React.FC<ExecuteEvaluationPageProps> = ({
               </div>
 
               <div className="flex items-center gap-3">
-                {capabilitiesQuery.data && !capabilityGates.evalWorkerAvailable && (
-                  <span className="text-fine font-mono text-app-muted">
-                    Read-only mode ([worker] / episteme-eval unavailable)
-                  </span>
-                )}
+                {capabilitiesQuery.data &&
+                  (!capabilityGates.evalWorkerAvailable ||
+                    (mode === "stage_ablation" &&
+                      !capabilityGates.pipelineWorkerAvailable)) && (
+                    <span className="text-fine font-mono text-app-muted">
+                      Read-only mode ([worker] / episteme-eval unavailable)
+                    </span>
+                  )}
                 <button
                   type="button"
                   onClick={handleExecute}
                   disabled={
                     isSubmitting ||
-                    !runId.trim() ||
-                    (Boolean(capabilitiesQuery.data) && !capabilityGates.evalWorkerAvailable)
+                    (mode === "stage_ablation"
+                      ? !benchmarkId.trim() ||
+                        parseSourcePaths(ablationSourcePathsRaw).length === 0
+                      : mode === "stress_test"
+                        ? !benchmarkId.trim() ||
+                          parseSourcePaths(stressSourcePathsRaw).length === 0
+                        : !runId.trim()) ||
+                    (Boolean(capabilitiesQuery.data) &&
+                      (!capabilityGates.evalWorkerAvailable ||
+                        (mode === "stage_ablation" &&
+                          !capabilityGates.pipelineWorkerAvailable)))
                   }
                   className="flex items-center gap-2 px-5 py-2 rounded-md text-xs font-semibold bg-blue-600 text-white hover:bg-blue-700 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >

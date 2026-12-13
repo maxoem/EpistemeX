@@ -4,6 +4,7 @@
 
 import type {
     AblationArtifact,
+  StageAblationRequest,
     ActiveLearningExportResponse,
     AdjudicateAndRecalculateRequest,
     AdjudicateAndRecalculateResponse,
@@ -71,6 +72,7 @@ import type {
     ReviewQueuePage,
     ReviewStagingState,
     ReviewSummary,
+    RobustnessArtifact,
     RunDetail,
     RunLangfuseResponse,
     RunSummary,
@@ -731,7 +733,7 @@ export const api = {
     return handleResponse(res);
   },
 
-  async stressTestEvaluation(payload: StressTestRequest): Promise<NoiseRobustnessReportDetail> {
+  async stressTestEvaluation(payload: StressTestRequest): Promise<RobustnessArtifact> {
     const res = await fetch(`${BASE_URL}/api/evaluation/stress-test`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -740,7 +742,9 @@ export const api = {
     return handleResponse(res);
   },
 
-  async getNoiseRobustness(evaluationId: string): Promise<NoiseRobustnessReportDetail> {
+  async getNoiseRobustness(
+    evaluationId: string
+  ): Promise<RobustnessArtifact | NoiseRobustnessReportDetail> {
     const res = await fetch(
       `${BASE_URL}/api/evaluation/reports/${encodeURIComponent(evaluationId)}/robustness`
     );
@@ -876,6 +880,17 @@ export const api = {
     const res = await fetch(
       `${BASE_URL}/api/evaluation/ablations/${encodeURIComponent(studyId)}`
     );
+    return handleResponse(res);
+  },
+
+  async startStageAblationJob(
+    payload: StageAblationRequest
+  ): Promise<EvaluationJobDescriptor> {
+    const res = await fetch(`${BASE_URL}/api/evaluation/jobs/ablation`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
     return handleResponse(res);
   },
 };

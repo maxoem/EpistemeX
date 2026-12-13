@@ -41,6 +41,7 @@ export interface EvaluationState {
   reports: EvaluationReportSummary[];
   activeReportId: string | null;
   activeReport: EvaluationReportDetail | null;
+  activeAblationStudyId: string | null;
 
   // Benchmarks
   benchmarks: BenchmarkDescriptor[];
@@ -85,6 +86,7 @@ export interface EvaluationState {
   setActiveSubTab: (tab: EvaluationSubTab) => void;
   setActiveReportId: (id: string | null) => void;
   setActiveReport: (report: EvaluationReportDetail | null) => void;
+  setActiveAblationStudyId: (id: string | null) => void;
   setSelectedBenchmarkId: (id: string | null) => void;
   setTargetRunId: (id: string | null) => void;
 
@@ -152,6 +154,7 @@ export const useEvaluationStore = create<EvaluationState>((set, get) => ({
   reports: [],
   activeReportId: null,
   activeReport: null,
+  activeAblationStudyId: null,
 
   benchmarks: [],
   selectedBenchmarkId: null,
@@ -232,6 +235,7 @@ export const useEvaluationStore = create<EvaluationState>((set, get) => ({
 
   setSelectedBenchmarkId: (id) => set({ selectedBenchmarkId: id }),
   setTargetRunId: (id) => set({ targetRunId: id }),
+  setActiveAblationStudyId: (id) => set({ activeAblationStudyId: id }),
 
   fetchReports: async (params) => {
     set({ isLoading: true, error: null });

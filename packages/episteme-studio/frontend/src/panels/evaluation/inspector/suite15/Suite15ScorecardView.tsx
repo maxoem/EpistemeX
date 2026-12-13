@@ -1,4 +1,4 @@
-import React, {useMemo, useState} from "react";
+import React, {useCallback, useEffect, useMemo, useState} from "react";
 import {
     AlertTriangle,
     ArrowRight,
@@ -15,8 +15,10 @@ import {Button} from "../../../../ui/Button";
 import {Input} from "../../../../ui/Field";
 import {api} from "../../../../api/client";
 import type {AblationArtifact} from "../../../../api/types";
+import {AblationStudyPanel} from "./AblationStudyPanel";
 import {
     EVALUATION_DOMAIN_LABELS,
+    extractCostProfile,
     extractGraphQALift,
     extractSuite15Slices,
     type Suite15ConfusionMatrix,
@@ -31,12 +33,13 @@ export const Suite15ScorecardView: React.FC<Suite15ScorecardViewProps> = ({
   onOpenCanvas,
   onOpenLeaderboard,
 }) => {
-  const { activeReport } = useEvaluationStore();
+  const { activeReport, activeAblationStudyId, setActiveAblationStudyId } =
+    useEvaluationStore();
   const [selectedDomain, setSelectedDomain] = useState<string>("all");
   const [matrixMode, setMatrixMode] = useState<"unconditioned" | "conditioned">(
     "unconditioned",
   );
-  const [ablationStudyId, setAblationStudyId] = useState("");
+  const [ablationStudyId, setAblationStudyId] = useState(activeAblationStudyId ?? "");
   const [ablationStudy, setAblationStudy] = useState<AblationArtifact | null>(null);
   const [ablationError, setAblationError] = useState<string | null>(null);
   const [isLoadingAblation, setIsLoadingAblation] = useState(false);
@@ -67,37 +70,48 @@ export const Suite15ScorecardView: React.FC<Suite15ScorecardViewProps> = ({
 
   const graphQaLift = useMemo(() => extractGraphQALift(slices), [slices]);
 
-  const costProfile = useMemo(() => {
-    const cr = activeReport?.contract_report as Record<string, unknown> | undefined;
-    if (!cr || typeof cr !== "object") return null;
-    const cp = cr.cost_latency as Record<string, unknown> | undefined;
-    if (!cp || typeof cp !== "object") return null;
-    return {
-      totalCostUsd: typeof cp.total_cost_usd === "number" ? cp.total_cost_usd : null,
-      totalTokens: typeof cp.total_tokens === "number" ? cp.total_tokens : null,
-      durationSeconds: typeof cp.duration_seconds === "number" ? cp.duration_seconds : null,
-    };
-  }, [activeReport?.contract_report]);
+  const costProfile = useMemo(
+    () => extractCostProfile(activeReport?.contract_report),
+    [activeReport?.contract_report],
+  );
+
+  const loadAblationById = useCallback(
+    async (rawId: string) => {
+      const id = rawId.trim();
+      if (!id) return;
+      setIsLoadingAblation(true);
+      setAblationError(null);
+      try {
+        const detail = await api.getAblationStudy(id);
+        setAblationStudy(detail);
+        setActiveAblationStudyId(id);
+      } catch (err) {
+        setAblationStudy(null);
+        setAblationError(
+          err instanceof Error ? err.message : "Failed to load ablation study.",
+        );
+      } finally {
+        setIsLoadingAblation(false);
+      }
+    },
+    [setActiveAblationStudyId],
+  );
+
+  useEffect(() => {
+    if (
+      activeAblationStudyId &&
+      ablationStudy?.result.study_id !== activeAblationStudyId
+    ) {
+      setAblationStudyId(activeAblationStudyId);
+      void loadAblationById(activeAblationStudyId);
+    }
+  }, [activeAblationStudyId, ablationStudy?.result.study_id, loadAblationById]);
 
   const handleLoadAblation = async () => {
-    const id = ablationStudyId.trim();
-    if (!id) return;
-    setIsLoadingAblation(true);
-    setAblationError(null);
-    try {
-      const detail = await api.getAblationStudy(id);
-      setAblationStudy(detail);
-    } catch (err) {
-      setAblationStudy(null);
-      setAblationError(
-        err instanceof Error ? err.message : "Failed to load ablation study.",
-      );
-    } finally {
-      setIsLoadingAblation(false);
-    }
+    await loadAblationById(ablationStudyId);
   };
 
-  if (!activeReport) {
+  if (!activeReport && !activeAblationStudyId && !ablationStudy) {
     return null;
   }
 
@@ -117,15 +131,24 @@ export const Suite15ScorecardView: React.FC<Suite15ScorecardViewProps> = ({
 
         <div className="flex flex-wrap items-center gap-2">
           {costProfile && (
-            <div className="flex items-center gap-3 rounded-cell border border-app-border bg-app-surface px-3 py-1.5 text-fine font-mono text-app-text">
-              {costProfile.totalCostUsd !== null && (
-                <span>${costProfile.totalCostUsd.toFixed(4)}</span>
+            <div className="flex flex-wrap items-center gap-3 rounded-cell border border-app-border bg-app-surface px-3 py-1.5 text-fine font-mono text-app-text">
+              <span title="Billed vs. total logical USD cost">
+                ${costProfile.estimated_billed_cost_usd.toFixed(4)} billed / $
+                {costProfile.estimated_total_cost_usd.toFixed(4)} total
+              </span>
+              <span title="Billed vs. cached tokens">
+                {costProfile.billed_tokens.toLocaleString()} billed /{" "}
+                {costProfile.cached_tokens.toLocaleString()} cached tok
+              </span>
+              <span>{costProfile.cached_llm_hits.toLocaleString()} cache hits</span>
+              <span>{costProfile.wall_clock_seconds.toFixed(2)}s</span>
+              {costProfile.system1_fast_exit_rate !== null && (
+                <span>
+                  S1 fast-exit {(costProfile.system1_fast_exit_rate * 100).toFixed(1)}%
+                </span>
               )}
-              {costProfile.totalTokens !== null && (
-                <span>{costProfile.totalTokens.toLocaleString()} tok</span>
-              )}
-              {costProfile.durationSeconds !== null && (
-                <span>{costProfile.durationSeconds.toFixed(2)}s</span>
+              {costProfile.peak_memory_mb !== null && (
+                <span>{costProfile.peak_memory_mb.toFixed(1)} MiB</span>
               )}
             </div>
           )}
@@ -161,7 +184,7 @@ export const Suite15ScorecardView: React.FC<Suite15ScorecardViewProps> = ({
       </div>
 
       {/* 1. Domain & Role-View Scorecard with Cluster Bootstrap CIs & N<20 Guard */}
-      {filteredSlices.length === 0 ? (
+      {!activeReport ? null : filteredSlices.length === 0 ? (
         <div className="rounded-card border border-app-border bg-app-surface p-5 text-small text-app-muted">
           <p className="font-medium text-app-heading mb-1">
             Summary-Only Report (No Canonical Suite 15 Slices)
@@ -196,8 +219,13 @@ export const Suite15ScorecardView: React.FC<Suite15ScorecardViewProps> = ({
                     {EVALUATION_DOMAIN_LABELS[slice.domain] ?? slice.domain}
                   </span>
                   <span className="text-fine text-app-muted font-mono">
-                    role: {slice.role_view}
+                    slice: {slice.slice_name}
                   </span>
+                  {slice.evaluator_name && (
+                    <span className="text-fine text-app-muted font-mono">
+                      ({slice.evaluator_name})
+                    </span>
+                  )}
                 </div>
                 <span className="text-fine text-app-muted">
                   {slice.metrics.length} metric(s)
@@ -303,15 +331,66 @@ export const Suite15ScorecardView: React.FC<Suite15ScorecardViewProps> = ({
 
       {/* 3. 5-Condition Graph-QA Reasoning Lift View (ISSUE-134) */}
       <section className="rounded-card border border-app-border bg-app-surface p-4 space-y-3">
-        <div className="flex items-center justify-between gap-2 border-b border-app-border-subtle pb-2">
-          <h3 className="text-small font-semibold text-app-heading">
-            Graph-QA 5-Condition Reasoning Lift
-          </h3>
-          {graphQaLift?.token_budget !== null && graphQaLift?.token_budget !== undefined && (
-            <span className="font-mono text-fine text-app-muted">
-              B_ctx = {graphQaLift.token_budget} tokens
-            </span>
-          )}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-app-border-subtle pb-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className="text-small font-semibold text-app-heading">
+              Graph-QA 5-Condition Reasoning Lift
+            </h3>
+            {graphQaLift?.corpus_regime && (
+              <span className="rounded-cell border border-app-border bg-app-bg px-2 py-0.5 font-mono text-fine text-app-muted">
+                regime: {graphQaLift.corpus_regime}
+              </span>
+            )}
+            {graphQaLift?.upper_bound_kind && (
+              <span className="rounded-cell border border-app-border bg-app-bg px-2 py-0.5 font-mono text-fine text-app-muted">
+                upper bound: {graphQaLift.upper_bound_kind}
+              </span>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {graphQaLift?.closed_book_memorization_saturated !== null &&
+              graphQaLift?.closed_book_memorization_saturated !== undefined && (
+                <span
+                  className={
+                    graphQaLift.closed_book_memorization_saturated
+                      ? "rounded-cell border border-app-warning/40 bg-app-warning/10 px-2 py-0.5 font-mono text-fine text-app-warning"
+                      : "rounded-cell border border-app-success/40 bg-app-success/10 px-2 py-0.5 font-mono text-fine text-app-success"
+                  }
+                >
+                  {graphQaLift.closed_book_memorization_saturated
+                    ? "Closed-Book Saturated"
+                    : "Closed-Book Not Saturated"}
+                </span>
+              )}
+            {graphQaLift?.zero_memorization_claim_eligible !== null &&
+              graphQaLift?.zero_memorization_claim_eligible !== undefined && (
+                <span
+                  className={
+                    graphQaLift.zero_memorization_claim_eligible
+                      ? "rounded-cell border border-app-success/40 bg-app-success/10 px-2 py-0.5 font-mono text-fine text-app-success"
+                      : "rounded-cell border border-app-border bg-app-bg px-2 py-0.5 font-mono text-fine text-app-muted"
+                  }
+                >
+                  {graphQaLift.zero_memorization_claim_eligible
+                    ? "Zero-Mem Eligible"
+                    : "Zero-Mem Ineligible"}
+                </span>
+              )}
+            {graphQaLift?.unmemorized_subset_count !== null &&
+              graphQaLift?.unmemorized_subset_count !== undefined && (
+                <span className="rounded-cell border border-app-border bg-app-bg px-2 py-0.5 font-mono text-fine text-app-text">
+                  Unmemorized N={graphQaLift.unmemorized_subset_count}
+                  {graphQaLift.unmemorized_delta_rag !== null
+                    ? ` (Δ_RAG ${graphQaLift.unmemorized_delta_rag >= 0 ? "+" : ""}${graphQaLift.unmemorized_delta_rag.toFixed(3)})`
+                    : ""}
+                </span>
+              )}
+            {graphQaLift?.token_budget !== null && graphQaLift?.token_budget !== undefined && (
+              <span className="font-mono text-fine text-app-muted">
+                B_ctx = {graphQaLift.token_budget} tokens
+              </span>
+            )}
+          </div>
         </div>
 
         {!graphQaLift ? (
@@ -319,14 +398,35 @@ export const Suite15ScorecardView: React.FC<Suite15ScorecardViewProps> = ({
             No <code>extrinsic_retrieval</code> Graph-QA 5-condition lift slice is recorded in this report.
           </p>
         ) : (
-          <div className="space-y-3">
+          <div className="space-y-4">
             <div className="grid grid-cols-2 md:grid-cols-5 gap-2.5">
               {[
-                { label: "Δ_mem (RAG − Closed)", value: graphQaLift.delta_mem },
-                { label: "Δ_RAG (TheoryNet − RAG)", value: graphQaLift.delta_rag },
-                { label: "Δ_L3-L2 (TheoryNet − L2)", value: graphQaLift.delta_l3_l2 },
-                { label: "Δ_extract_loss (Oracle − L3)", value: graphQaLift.delta_extract_loss },
-                { label: "S_con (Consistency)", value: graphQaLift.s_con },
+                { label: "Δ_mem (TheoryNet − Closed)", value: graphQaLift.delta_mem, sub: null as string | null },
+                { label: "Δ_RAG (TheoryNet − Dense)", value: graphQaLift.delta_rag, sub: null as string | null },
+                { label: "Δ_L3-L2 (TheoryNet − L2)", value: graphQaLift.delta_l3_l2, sub: null as string | null },
+                {
+                  label:
+                    graphQaLift.graph_extraction_loss !== null ||
+                    graphQaLift.upper_bound_kind === "gold_graph"
+                      ? "Graph Extraction Loss"
+                      : graphQaLift.oracle_passage_gap !== null ||
+                          graphQaLift.upper_bound_kind === "gold_passages"
+                        ? "Oracle Passage Gap"
+                        : "Δ_extract_loss",
+                  value: graphQaLift.delta_extract_loss,
+                  sub:
+                    graphQaLift.reader_serialization_ceiling !== null
+                      ? `ceiling ${graphQaLift.reader_serialization_ceiling.toFixed(3)}`
+                      : null,
+                },
+                {
+                  label: "S_con (Consistency)",
+                  value: graphQaLift.s_con,
+                  sub:
+                    graphQaLift.s_con_coverage !== null
+                      ? `cov ${(graphQaLift.s_con_coverage * 100).toFixed(0)}%`
+                      : null,
+                },
               ].map((kpi) => (
                 <div
                   key={kpi.label}
@@ -336,6 +436,9 @@ export const Suite15ScorecardView: React.FC<Suite15ScorecardViewProps> = ({
                   <div className="mt-1 font-mono text-body font-semibold text-app-heading u-num">
                     {kpi.value !== null ? kpi.value.toFixed(3) : "—"}
                   </div>
+                  {kpi.sub && (
+                    <div className="mt-0.5 font-mono text-fine text-app-muted">{kpi.sub}</div>
+                  )}
                 </div>
               ))}
             </div>
@@ -343,19 +446,70 @@ export const Suite15ScorecardView: React.FC<Suite15ScorecardViewProps> = ({
             {graphQaLift.conditions.length > 0 && (
               <div className="space-y-1.5 pt-1">
                 {graphQaLift.conditions.map((cond) => (
-                  <div key={cond.label} className="flex items-center gap-3 text-fine">
-                    <span className="w-44 shrink-0 text-app-text">{cond.label}</span>
+                  <div key={cond.key} className="flex items-center gap-3 text-fine">
+                    <span className="w-52 shrink-0 text-app-text">{cond.label}</span>
                     <div className="flex-1 h-2 rounded-full bg-app-bg overflow-hidden border border-app-border-subtle">
                       <div
                         className="h-full bg-app-accent"
-                        style={{ width: `${Math.max(0, Math.min(100, cond.score * 100))}%` }}
+                        style={{ width: `${Math.max(0, Math.min(100, cond.accuracy * 100))}%` }}
                       />
                     </div>
                     <span className="w-14 text-right font-mono text-app-heading u-num">
-                      {cond.score.toFixed(3)}
+                      {cond.accuracy.toFixed(3)}
                     </span>
                   </div>
                 ))}
+              </div>
+            )}
+
+            {graphQaLift.conditions.some(
+              (c) =>
+                c.context_supporting_fact_recall !== null ||
+                c.signal_to_token_density !== null ||
+                c.answer_groundedness !== null ||
+                c.nli_entailment_accuracy !== null,
+            ) && (
+              <div className="overflow-x-auto border-t border-app-border-subtle pt-3">
+                <table className="w-full text-left text-fine border-collapse">
+                  <thead>
+                    <tr className="border-b border-app-border text-app-muted">
+                      <th className="py-1.5 pr-3">Condition</th>
+                      <th className="py-1.5 pr-3 text-right">Ctx Recall</th>
+                      <th className="py-1.5 pr-3 text-right">Sig / 1k Tok</th>
+                      <th className="py-1.5 pr-3 text-right">Groundedness</th>
+                      <th className="py-1.5 pr-3 text-right">NLI Entail</th>
+                      <th className="py-1.5 text-right">Mean Tok</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {graphQaLift.conditions.map((c) => (
+                      <tr key={`${c.key}-triad`} className="border-b border-app-border-subtle">
+                        <td className="py-1.5 pr-3 text-app-heading">{c.label}</td>
+                        <td className="py-1.5 pr-3 text-right font-mono u-num">
+                          {c.context_supporting_fact_recall !== null
+                            ? c.context_supporting_fact_recall.toFixed(3)
+                            : "—"}
+                        </td>
+                        <td className="py-1.5 pr-3 text-right font-mono u-num">
+                          {c.signal_to_token_density !== null
+                            ? c.signal_to_token_density.toFixed(2)
+                            : "—"}
+                        </td>
+                        <td className="py-1.5 pr-3 text-right font-mono u-num">
+                          {c.answer_groundedness !== null ? c.answer_groundedness.toFixed(3) : "—"}
+                        </td>
+                        <td className="py-1.5 pr-3 text-right font-mono u-num">
+                          {c.nli_entailment_accuracy !== null
+                            ? c.nli_entailment_accuracy.toFixed(3)
+                            : "—"}
+                        </td>
+                        <td className="py-1.5 text-right font-mono u-num">
+                          {c.mean_context_tokens !== null ? c.mean_context_tokens.toFixed(0) : "—"}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
             )}
           </div>
@@ -392,23 +546,9 @@ export const Suite15ScorecardView: React.FC<Suite15ScorecardViewProps> = ({
           <p className="text-fine text-app-danger">{ablationError}</p>
         )}
 
-        {ablationStudy && (
-          <div className="rounded-cell border border-app-border bg-app-bg p-3 text-fine space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="font-mono font-semibold text-app-heading">
-                {ablationStudy.result.study_id} ({ablationStudy.result.stage_key})
-              </span>
-              <span className="text-app-muted">
-                {"comparisons_vs_baseline" in ablationStudy.result
-                  ? ablationStudy.result.comparisons_vs_baseline.length
-                  : 1}{" "}
-                comparison(s)
-              </span>
-            </div>
-          </div>
-        )}
+        {ablationStudy && <AblationStudyPanel artifact={ablationStudy} />}
 
-        {activeReport.comparative_deltas && activeReport.comparative_deltas.length > 0 ? (
+        {activeReport?.comparative_deltas && activeReport.comparative_deltas.length > 0 ? (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-fine border-collapse">
               <thead>
@@ -453,10 +593,14 @@ const ConfusionMatrixCard: React.FC<{
   const rows =
     mode === "unconditioned" && matrix.unconditioned_matrix.length > 0
       ? matrix.unconditioned_matrix
-      : matrix.conditioned_matrix;
+      : matrix.matrix;
   const colLabels =
-    mode === "unconditioned" && rows.length === matrix.labels.length + 2
-      ? [...matrix.labels, "OMITTED", "SPURIOUS"]
+    mode === "unconditioned"
+      ? matrix.unconditioned_labels.length > 0
+        ? matrix.unconditioned_labels
+        : rows.length === matrix.labels.length + 2
+          ? [...matrix.labels, "OMITTED", "SPURIOUS"]
+          : matrix.labels
       : matrix.labels;
 
   const maxCell = Math.max(1, ...rows.flat());
@@ -465,9 +609,37 @@ const ConfusionMatrixCard: React.FC<{
     <div className="rounded-cell border border-app-border bg-app-bg p-3 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-small font-medium text-app-heading">{matrix.title}</span>
-        <div className="flex items-center gap-3 font-mono text-fine text-app-muted">
-          {matrix.mcc !== null && <span>MCC: {matrix.mcc.toFixed(3)}</span>}
-          {matrix.cohen_kappa !== null && <span>κ: {matrix.cohen_kappa.toFixed(3)}</span>}
+        <div className="flex flex-wrap items-center gap-2 font-mono text-fine text-app-muted">
+          {matrix.matthews_corrcoef !== null && (
+            <span className="rounded-cell border border-app-border bg-app-surface px-2 py-0.5">
+              MCC: {matrix.matthews_corrcoef.toFixed(3)}
+            </span>
+          )}
+          {matrix.cohens_kappa !== null && (
+            <span className="rounded-cell border border-app-border bg-app-surface px-2 py-0.5">
+              κ: {matrix.cohens_kappa.toFixed(3)}
+            </span>
+          )}
+          {matrix.aligned_recall_coverage !== null && (
+            <span className="rounded-cell border border-app-border bg-app-surface px-2 py-0.5">
+              Aligned Cov: {(matrix.aligned_recall_coverage * 100).toFixed(1)}%
+            </span>
+          )}
+          {matrix.macro_f1 !== null && (
+            <span className="rounded-cell border border-app-border bg-app-surface px-2 py-0.5">
+              Macro F1: {matrix.macro_f1.toFixed(3)}
+            </span>
+          )}
+          {matrix.weighted_f1 !== null && (
+            <span className="rounded-cell border border-app-border bg-app-surface px-2 py-0.5">
+              Weighted F1: {matrix.weighted_f1.toFixed(3)}
+            </span>
+          )}
+          {matrix.accuracy !== null && (
+            <span className="rounded-cell border border-app-border bg-app-surface px-2 py-0.5">
+              Acc: {matrix.accuracy.toFixed(3)}
+            </span>
+          )}
           {onInspectCanvas && (
             <Button variant="ghost" onClick={onInspectCanvas}>
               <span>Inspect Alignment</span>
@@ -522,6 +694,20 @@ const ConfusionMatrixCard: React.FC<{
         </div>
       ) : (
         <p className="text-fine text-app-muted">Matrix cells not populated.</p>
+      )}
+
+      {matrix.top_confusions.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5 border-t border-app-border-subtle pt-2 text-fine font-mono">
+          <span className="text-app-muted mr-1">Top confusions:</span>
+          {matrix.top_confusions.map(([gold, pred, count], idx) => (
+            <span
+              key={`${gold}-${pred}-${idx}`}
+              className="rounded-cell border border-app-border bg-app-surface px-2 py-0.5 text-app-text"
+            >
+              {gold} → {pred} ({count})
+            </span>
+          ))}
+        </div>
       )}
     </div>
   );

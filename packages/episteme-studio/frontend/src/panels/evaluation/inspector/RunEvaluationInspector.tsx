@@ -19,10 +19,10 @@ export const RunEvaluationInspector: React.FC<RunEvaluationInspectorProps> = ({
   onOpenConfigEditor,
   onOpenRunReview,
 }) => {
-  const { activeReport, activeSubTab, setActiveSubTab, setActiveMode } =
+  const { activeReport, activeAblationStudyId, activeSubTab, setActiveSubTab, setActiveMode } =
     useEvaluationStore();
 
-  if (!activeReport) {
+  if (!activeReport && !(activeSubTab === "suite15" && activeAblationStudyId)) {
     return (
       <div className="flex flex-col items-center justify-center h-full p-8 text-center text-app-muted select-none">
         <Activity className="w-10 h-10 text-app-muted/40 mb-3" />

@@ -26,6 +26,22 @@ Because `episteme-studio` was originally built before the 5-package monorepo spl
 | **7** | [**ISSUE-153**](ISSUE-153-studio-unified-hitl-review-and-epistemic-curation-workspace.md) | **Unified HITL `/review`** | **Unified `/review` Triage Workspace (6 Epistemic Queues, $\langle B, D, U \rangle$ Conflicts, `CARD_ACTIONS` & `StagingDrawer` $\to$ `EpistemicCurationLedger`)** | `episteme-studio`, `episteme-contracts` | High | `Deferred` |
 | **8 (Gated H2/3)** | [**ISSUE-154**](ISSUE-154-studio-gated-eqr-dialectical-inquiry-and-graph-qa-view.md) | **Gated EQR Inquiry (`/ask`)** | **Gated Horizon 2/3 EQR Dialectical Inquiry & Graph-QA Workbench (`CommitmentStore` Trace, `CiteChip` Grounding & CQ Harvesting)** | `episteme-studio`, `episteme-contracts` | Medium | `Deferred` |
 
+### Post-Suite 15 Studio Evaluation Workbench Follow-Up Issues (`ISSUE-160`–`ISSUE-168`)
+
+Each issue below is scoped for a single-conversation implementation pass closing the remaining seams between finished Suite 15 (`episteme-eval` / `episteme-contracts`) and `episteme-studio` (`ISSUE-133` §2.2 & §3):
+
+| Order | Issue ID | Category | Title & Scope | Target Package(s) | Priority | Status |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **1** | [**ISSUE-160**](ISSUE-160-studio-suite15-scorecard-and-graphqa-contract-alignment.md) | **Scorecard Contract Fix** | **Align `Suite15ScorecardView` & `suite15Utils` with `ConfusionMatrixResult`, `CostLatencyProfile`, `EvaluationSliceResult` & `GraphQAReasoningEvaluator`** | `episteme-studio/frontend` | Critical | `Implemented` |
+| **2** | [**ISSUE-161**](ISSUE-161-studio-measured-robustness-artifact-plot-and-stress-wiring.md) | **Measured Robustness** | **Measured `RobustnessArtifact` Plot (`aupc_by_metric`, `guard_reason`) & Pre-Stage-1 `POST /stress-test` Wiring** | `episteme-studio/frontend` | High | `Implemented` |
+| **3** | [**ISSUE-162**](ISSUE-162-studio-stage-ablation-workbench-and-job-execution.md) | **Stage Ablation UI** | **Stage Ablation Workbench (`AblationArtifact` / `OracleVsCompoundedResult`) & `POST /jobs/ablation` Execution Flow** | `episteme-studio/frontend` | High | `Open` |
+| **4** | [**ISSUE-163**](ISSUE-163-studio-node-pair-and-rubric-adjudication-ui.md) | **HITL Node & Rubric UI** | **Entity-Pair (`must_link`/`cannot_link`) & `EvaluationRubric` Adjudication UI (`CurationLedgerPort` + Rubric Definitions Endpoint)** | `episteme-studio` | High | `Open` |
+| **5** | [**ISSUE-164**](ISSUE-164-studio-conformal-cascade-coverage-and-ipw-bias-lab.md) | **Conformal Cascade Lab** | **Conformal Cascade Coverage, Clopper-Pearson Bounds, Mondrian Strata & IPW Selection-Bias View** | `episteme-studio` | High | `Open` |
+| **6** | [**ISSUE-165**](ISSUE-165-studio-faithfulness-error-buckets-and-paired-significance-views.md) | **Faithfulness & Stats** | **2×2 `ReasoningFaithfulnessMatrix`, `EvaluationErrorBucket` & Paired Significance (`PairedMetricDelta` CIs / Holm-Bonferroni)** | `episteme-studio` | High | `Open` |
+| **7** | [**ISSUE-166**](ISSUE-166-studio-canvas-owa-surplus-attribute-agreement-and-hyperedges.md) | **Canvas & Pass-3 Fidelity** | **`GROUNDED_OWA_SURPLUS` Filter/Style, `AttributeAgreementMatrix`, `directionality_inversion_rate` & Reified Hyperedges** | `episteme-studio` | Medium | `Open` |
+| **8** | [**ISSUE-167**](ISSUE-167-studio-three-tier-benchmark-catalog-and-graphqa-metadata-ui.md) | **3-Tier Catalog UI** | **Three-Tier Benchmark Catalog UI, `GraphQABenchmarkReference` Metadata & Companion-Aware Validation** | `episteme-studio` | Medium | `Open` |
+| **9** | [**ISSUE-168**](ISSUE-168-studio-incremental-stability-and-cross-schema-transfer-views.md) | **Advanced Orchestration** | **Persisted `IncrementalStabilityReport` & `CrossSchemaTransferReport` Contracts, Endpoints & Diagnostic Views** | `episteme-contracts`, `episteme-studio` | Low / Medium | `Open` |
+
 ---
 
 ## Design & UI/UX Reference (Utopia)
