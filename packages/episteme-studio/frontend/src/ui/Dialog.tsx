@@ -7,8 +7,8 @@ import {IconButton} from "./Button";
 interface DialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  returnFocusRef: RefObject<HTMLElement>;
-  initialFocusRef?: RefObject<HTMLElement>;
+  returnFocusRef: RefObject<HTMLElement | null>;
+  initialFocusRef?: RefObject<HTMLElement | null>;
   onCloseAutoFocus?: (event: Event) => void;
   title: string;
   description: string;

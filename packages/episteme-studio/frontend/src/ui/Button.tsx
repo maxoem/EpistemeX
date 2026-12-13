@@ -2,7 +2,7 @@ import {forwardRef, type ComponentPropsWithoutRef} from "react";
 import {clsx} from "clsx";
 
 type ButtonProps = ComponentPropsWithoutRef<"button"> & {
-  variant?: "primary" | "secondary" | "ghost";
+  variant?: "primary" | "secondary" | "ghost" | "danger";
   busy?: boolean;
 };
 
