@@ -3,6 +3,7 @@
  */
 
 import type {
+    AblationArtifact,
     ActiveLearningExportResponse,
     AdjudicateAndRecalculateRequest,
     AdjudicateAndRecalculateResponse,
@@ -43,6 +44,7 @@ import type {
     EvaluationReportSummary,
     ExecuteMetricRequest,
     ExecutionStatusResponse,
+    ExportCurationLedgerResponse,
     GraphDiffView,
     GraphView,
     GroundingEvaluationDetail,
@@ -64,10 +66,16 @@ import type {
     PromptResolveResponse,
     RegisterBenchmarkRequest,
     RetrievalDiagnosticsResponse,
+    ReviewItemStatus,
+    ReviewQueueKind,
+    ReviewQueuePage,
+    ReviewStagingState,
+    ReviewSummary,
     RunDetail,
     RunLangfuseResponse,
     RunSummary,
     SchemaConfig,
+    StagedReviewOperationInput,
     SearchResponse,
     StartRunPayload,
     StressTestRequest,
@@ -803,6 +811,71 @@ export const api = {
     const res = await fetch(`${BASE_URL}/api/search?${query.toString()}`, {
       signal: params.signal,
     });
+    return handleResponse(res);
+  },
+
+  async getReviewSummary(runId: string): Promise<ReviewSummary> {
+    const res = await fetch(`${BASE_URL}/api/runs/${encodeURIComponent(runId)}/review/summary`);
+    return handleResponse(res);
+  },
+
+  async listReviewItems(
+    runId: string,
+    params?: {
+      queue?: ReviewQueueKind | null;
+      status?: ReviewItemStatus | null;
+      cursor?: string | null;
+      limit?: number;
+    }
+  ): Promise<ReviewQueuePage> {
+    const query = new URLSearchParams();
+    if (params?.queue) query.set("queue", params.queue);
+    if (params?.status) query.set("status", params.status);
+    if (params?.cursor) query.set("cursor", params.cursor);
+    if (params?.limit !== undefined) query.set("limit", String(params.limit));
+    const qs = query.toString();
+    const res = await fetch(
+      `${BASE_URL}/api/runs/${encodeURIComponent(runId)}/review/items${qs ? `?${qs}` : ""}`
+    );
+    return handleResponse(res);
+  },
+
+  async getReviewStaging(runId: string): Promise<ReviewStagingState> {
+    const res = await fetch(`${BASE_URL}/api/runs/${encodeURIComponent(runId)}/review/staging`);
+    return handleResponse(res);
+  },
+
+  async stageReviewOperations(
+    runId: string,
+    operations: StagedReviewOperationInput[]
+  ): Promise<ReviewStagingState> {
+    const res = await fetch(`${BASE_URL}/api/runs/${encodeURIComponent(runId)}/review/stage`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ operations }),
+    });
+    return handleResponse(res);
+  },
+
+  async exportReviewLedger(
+    runId: string,
+    payload?: { reviewer_id?: string; output_filename?: string | null; trigger_replay?: boolean }
+  ): Promise<ExportCurationLedgerResponse> {
+    const res = await fetch(
+      `${BASE_URL}/api/runs/${encodeURIComponent(runId)}/review/export-ledger`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload ?? {}),
+      }
+    );
+    return handleResponse(res);
+  },
+
+  async getAblationStudy(studyId: string): Promise<AblationArtifact> {
+    const res = await fetch(
+      `${BASE_URL}/api/evaluation/ablations/${encodeURIComponent(studyId)}`
+    );
     return handleResponse(res);
   },
 };

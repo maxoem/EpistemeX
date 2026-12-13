@@ -7,6 +7,7 @@ import {AdjudicationDeskView} from "./adjudication/AdjudicationDeskView";
 import {CalibrationLabView} from "./calibration/CalibrationLabView";
 import {DocumentGroundingView} from "./grounding/DocumentGroundingView";
 import {RetrievalStressView} from "./retrieval/RetrievalStressView";
+import {Suite15ScorecardView} from "./suite15/Suite15ScorecardView";
 
 export interface RunEvaluationInspectorProps {
   onOpenConfigEditor?: () => void;
@@ -15,7 +16,8 @@ export interface RunEvaluationInspectorProps {
 export const RunEvaluationInspector: React.FC<RunEvaluationInspectorProps> = ({
   onOpenConfigEditor,
 }) => {
-  const { activeReport, activeSubTab } = useEvaluationStore();
+  const { activeReport, activeSubTab, setActiveSubTab, setActiveMode } =
+    useEvaluationStore();
 
   if (!activeReport) {
     return (
@@ -36,7 +38,12 @@ export const RunEvaluationInspector: React.FC<RunEvaluationInspectorProps> = ({
     <div className="flex-1 flex flex-col h-full overflow-hidden bg-app-bg select-none">
       {/* Sub-View Content Body */}
       <div className="flex-1 overflow-hidden relative">
-        {activeSubTab === "canvas" ? (
+        {activeSubTab === "suite15" ? (
+          <Suite15ScorecardView
+            onOpenCanvas={() => setActiveSubTab("canvas")}
+            onOpenLeaderboard={() => setActiveMode("leaderboard")}
+          />
+        ) : activeSubTab === "canvas" ? (
           /* Sub-View 3.1: Topological Alignment Canvas (Phase 2) */
           <TopologicalCanvasView />
         ) : activeSubTab === "epistemics" ? (

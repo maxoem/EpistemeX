@@ -1,4 +1,5 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import type { ReviewItemStatus, ReviewQueueKind } from "./types.ts";
 import { api } from "./client.ts";
 import {
   STALE_GRAPH_LIST,
@@ -26,6 +27,13 @@ export const queryKeys = {
   runDocuments: (runId: string) => ["runs", runId, "documents"] as const,
   runDocument: (runId: string, docId: string) =>
     ["runs", runId, "documents", docId] as const,
+  reviewSummary: (runId: string) => ["runs", runId, "review", "summary"] as const,
+  reviewItems: (
+    runId: string,
+    queue?: ReviewQueueKind | null,
+    status?: ReviewItemStatus | null,
+  ) => ["runs", runId, "review", "items", { queue: queue ?? null, status: status ?? null }] as const,
+  reviewStaging: (runId: string) => ["runs", runId, "review", "staging"] as const,
   metricExecution: (executionId: string) =>
     ["metric-executions", executionId] as const,
   search: (params: SearchQueryParams) =>
@@ -138,5 +146,37 @@ export function useSearchQuery(params: SearchQueryParams) {
     enabled: trimmed.length > 0,
     staleTime: STALE_TELEMETRY,
     placeholderData: keepPreviousData,
+  });
+}
+
+export function useReviewSummaryQuery(runId: string | null | undefined) {
+  return useQuery({
+    queryKey: queryKeys.reviewSummary(runId ?? ""),
+    queryFn: () => api.getReviewSummary(runId!),
+    enabled: Boolean(runId),
+    staleTime: STALE_TELEMETRY,
+  });
+}
+
+export function useReviewItemsQuery(
+  runId: string | null | undefined,
+  queue?: ReviewQueueKind | null,
+  status?: ReviewItemStatus | null,
+) {
+  return useQuery({
+    queryKey: queryKeys.reviewItems(runId ?? "", queue, status),
+    queryFn: () => api.listReviewItems(runId!, { queue, status, limit: 100 }),
+    enabled: Boolean(runId),
+    staleTime: STALE_TELEMETRY,
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useReviewStagingQuery(runId: string | null | undefined) {
+  return useQuery({
+    queryKey: queryKeys.reviewStaging(runId ?? ""),
+    queryFn: () => api.getReviewStaging(runId!),
+    enabled: Boolean(runId),
+    staleTime: STALE_TELEMETRY,
   });
 }

@@ -15,6 +15,7 @@ from episteme_studio.adapters.evaluation.benchmark_catalog import BenchmarkCatal
 from episteme_studio.adapters.evaluation.curation_bridge import EvaluationCurationBridge
 from episteme_studio.adapters.evaluation.report_reader import EvaluationReportReader
 from episteme_studio.adapters.neo4j_reader import Neo4jReader
+from episteme_studio.adapters.review_reader import ReviewQueueReader
 from episteme_studio.api.deps import read_app_state
 from episteme_studio.runtime.broker import EventBroker
 from episteme_studio.runtime.executor import PipelineExecutor
@@ -25,6 +26,7 @@ from episteme_studio.services.evaluation_service import EvaluationService
 from episteme_studio.services.graph_service import GraphService
 from episteme_studio.services.metric_service import MetricService
 from episteme_studio.services.overlay_service import OverlayService
+from episteme_studio.services.review_service import ReviewService
 from episteme_studio.services.run_service import RunService
 
 if TYPE_CHECKING:
@@ -138,6 +140,14 @@ def compose_services(app: FastAPI, settings: StudioSettings) -> None:
         reports_dir=settings.reports_dir,
         settings=settings,
         worker=evaluation_worker,
+    )
+    curation_root = settings.reports_dir or settings.runs_dir or settings.artifacts_dir
+    state.review_service = ReviewService(
+        port=ReviewQueueReader(
+            catalog=reader,
+            reports=evaluation_reader,
+            storage_root=curation_root,
+        )
     )
 
 

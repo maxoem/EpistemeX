@@ -22,6 +22,7 @@ from episteme_studio.api.evaluation import router as evaluation_router
 from episteme_studio.api.graph import router as graph_router
 from episteme_studio.api.metrics import router as metrics_router
 from episteme_studio.api.overlays import router as overlays_router
+from episteme_studio.api.review import router as review_router
 from episteme_studio.api.runs import router as runs_router
 from episteme_studio.api.search import router as search_router
 from episteme_studio.api.system import router as system_router
@@ -185,6 +186,7 @@ def create_app(settings: StudioSettings | None = None) -> FastAPI:
     app.include_router(diff_router)
     app.include_router(engine_router)
     app.include_router(evaluation_router)
+    app.include_router(review_router)
 
     static_dir = resolve_static_dir(current_settings)
     index_html = static_dir / "index.html"

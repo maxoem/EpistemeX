@@ -3,23 +3,33 @@ import {ChevronDown, ChevronRight, FileCode, GitMerge, Info, Layers,} from "luci
 import type {AdjudicationQueueItem, EdgeAdjudicationItem,} from "../../../../api/types";
 import {ComparativeOverlayGraph} from "./ComparativeOverlayGraph";
 import {formatPredicate} from "../../../StageArtifactsView";
+import {CiteChip} from "../../../../ui/Provenance";
+import {CardActionsFooter} from "../../../../ui/CardActions";
 
 export interface AdjudicationInspectorRailProps {
   candidate: AdjudicationQueueItem | null;
   stagedItem: EdgeAdjudicationItem | null;
   onOpenAlias: () => void;
+  onAccept?: () => void;
+  onReject?: () => void;
   exportPath: string;
   onChangeExportPath: (path: string) => void;
   stagedCount: number;
+  krippendorffAlpha?: number | null;
+  ledgerFingerprint?: string | null;
 }
 
 export const AdjudicationInspectorRail: React.FC<AdjudicationInspectorRailProps> = ({
   candidate,
   stagedItem,
   onOpenAlias,
+  onAccept,
+  onReject,
   exportPath,
   onChangeExportPath,
   stagedCount,
+  krippendorffAlpha,
+  ledgerFingerprint,
 }) => {
   // Secondary tool accordions (collapsed by default to keep evidence & graph front-and-center)
   const [isAliasAccordionOpen, setIsAliasAccordionOpen] = useState(false);
@@ -79,8 +89,55 @@ export const AdjudicationInspectorRail: React.FC<AdjudicationInspectorRailProps>
                   <h3 className="text-xs font-semibold text-app-heading font-sans">
                     Literature Provenance
                   </h3>
+                  {candidate.evidence_snippet && (
+                    <CiteChip
+                      index={1}
+                      chunkId={candidate.candidate_id}
+                      text={candidate.evidence_snippet}
+                    />
+                  )}
                 </div>
+                {(krippendorffAlpha !== null && krippendorffAlpha !== undefined) || ledgerFingerprint ? (
+                  <span className="font-mono text-fine text-app-muted">
+                    {krippendorffAlpha !== null && krippendorffAlpha !== undefined
+                      ? `α=${krippendorffAlpha.toFixed(3)}`
+                      : ""}
+                    {ledgerFingerprint ? ` · ${ledgerFingerprint.slice(0, 8)}` : ""}
+                  </span>
+                ) : null}
               </div>
+
+              {(onAccept || onReject) && (
+                <CardActionsFooter
+                  constructiveActions={[
+                    ...(onAccept
+                      ? [
+                          {
+                            id: "accept-tp",
+                            label: "Accept (TP)",
+                            active: stagedItem?.decision === "true_positive",
+                            onClick: onAccept,
+                          },
+                        ]
+                      : []),
+                    {
+                      id: "map-alias",
+                      label: "Map Alias",
+                      active: stagedItem?.decision === "schema_alias",
+                      onClick: onOpenAlias,
+                    },
+                  ]}
+                  destructiveAction={
+                    onReject
+                      ? {
+                          id: "reject-fp",
+                          label: "Reject (FP)",
+                          onClick: onReject,
+                        }
+                      : undefined
+                  }
+                />
+              )}
 
               {/* Chunk Tag & Token Metrology */}
               <div className="flex items-center justify-between text-[11px] font-mono text-app-muted">

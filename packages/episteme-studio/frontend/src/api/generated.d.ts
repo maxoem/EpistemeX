@@ -2707,6 +2707,106 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/runs/{run_id}/review/export-ledger": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Export Review Ledger
+         * @description Export staged operations as a deterministic EpistemicCurationLedger JSON.
+         */
+        post: operations["export_review_ledger_api_runs__run_id__review_export_ledger_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/runs/{run_id}/review/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Review Items
+         * @description Return prioritized review queue items with L1 anchors and ⟨B,D,U⟩ projections.
+         */
+        get: operations["list_review_items_api_runs__run_id__review_items_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/runs/{run_id}/review/stage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stage Review Operations
+         * @description Stage or unstage non-destructive curation operations for a run.
+         */
+        post: operations["stage_review_operations_api_runs__run_id__review_stage_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/runs/{run_id}/review/staging": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Review Staging
+         * @description Return the current non-destructive staging buffer for a run.
+         */
+        get: operations["get_review_staging_api_runs__run_id__review_staging_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/runs/{run_id}/review/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Review Summary
+         * @description Return per-queue open/staged/resolved counts and top bottlenecks.
+         */
+        get: operations["get_review_summary_api_runs__run_id__review_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/schema": {
         parameters: {
             query?: never;
@@ -3414,6 +3514,41 @@ export interface components {
              * @default 0
              */
             size_bytes: number;
+        };
+        /**
+         * BDUProjection
+         * @description Neutral 3-state epistemic belief-disbelief-uncertainty projection.
+         *
+         *     Attributes
+         *     ----------
+         *     b : float
+         *         Belief / acceptance mass in ``[0, 1]``.
+         *     d : float
+         *         Disbelief / rejection mass in ``[0, 1]``.
+         *     u : float
+         *         Epistemic uncertainty / undecidability mass in ``[0, 1]``.
+         *     worldview : str, default 'grounded'
+         *         Dung extension semantics used for the projection.
+         *     controversy_volatility : float, default 0.0
+         *         D-QBAF controversy volatility score.
+         */
+        BDUProjection: {
+            /** B */
+            b: number;
+            /**
+             * Controversy Volatility
+             * @default 0
+             */
+            controversy_volatility: number;
+            /** D */
+            d: number;
+            /** U */
+            u: number;
+            /**
+             * Worldview
+             * @default grounded
+             */
+            worldview: string;
         };
         /**
          * BenchmarkDescriptor
@@ -6917,6 +7052,64 @@ export interface components {
             status: "queued" | "running" | "completed" | "failed" | "cancelled";
         };
         /**
+         * ExportCurationLedgerRequest
+         * @description Request to compile and export a versioned ``EpistemicCurationLedger``.
+         *
+         *     Attributes
+         *     ----------
+         *     reviewer_id : str, default 'studio-reviewer'
+         *         Reviewer identifier recorded in provenance.
+         *     output_filename : str or None, optional
+         *         Optional custom filename inside the run's curation export directory.
+         *     trigger_replay : bool, default False
+         *         Whether to request optional ``[worker]`` replay after export.
+         */
+        ExportCurationLedgerRequest: {
+            /** Output Filename */
+            output_filename?: string | null;
+            /**
+             * Reviewer Id
+             * @default studio-reviewer
+             */
+            reviewer_id: string;
+            /**
+             * Trigger Replay
+             * @default false
+             */
+            trigger_replay: boolean;
+        };
+        /**
+         * ExportCurationLedgerResponse
+         * @description Result of exporting a versioned ``EpistemicCurationLedger`` artifact.
+         *
+         *     Attributes
+         *     ----------
+         *     run_id : str
+         *         Target pipeline run identifier.
+         *     ledger_path : str
+         *         Filesystem path to the exported ledger JSON.
+         *     ledger_fingerprint : str
+         *         Deterministic SHA-256 fingerprint of the exported ledger.
+         *     ledger : dict of str to Any
+         *         Serialized ``EpistemicCurationLedger`` payload.
+         *     operation_count : int
+         *         Number of staged operations compiled into the ledger.
+         */
+        ExportCurationLedgerResponse: {
+            /** Ledger */
+            ledger: {
+                [key: string]: unknown;
+            };
+            /** Ledger Fingerprint */
+            ledger_fingerprint: string;
+            /** Ledger Path */
+            ledger_path: string;
+            /** Operation Count */
+            operation_count: number;
+            /** Run Id */
+            run_id: string;
+        };
+        /**
          * ExtractionSpecialization
          * @description Domain specialization payload for Scientific Information Extraction (SciERC).
          *
@@ -9187,6 +9380,334 @@ export interface components {
             similarity_score: number;
         };
         /**
+         * ReviewEvidenceAnchor
+         * @description L1 span provenance anchor attached to a review queue item.
+         *
+         *     Attributes
+         *     ----------
+         *     chunk_id : str
+         *         Source chunk identifier.
+         *     doc_id : str or None, optional
+         *         Source document identifier for deep-linking.
+         *     doc_title : str or None, optional
+         *         Human-readable document title.
+         *     text : str
+         *         Excerpt or full chunk text.
+         *     start_char : int or None, optional
+         *         Optional inclusive character start offset.
+         *     end_char : int or None, optional
+         *         Optional exclusive character end offset.
+         *     highlight_substring : str or None, optional
+         *         Fallback substring to highlight when char offsets are absent.
+         */
+        ReviewEvidenceAnchor: {
+            /** Chunk Id */
+            chunk_id: string;
+            /** Doc Id */
+            doc_id?: string | null;
+            /** Doc Title */
+            doc_title?: string | null;
+            /** End Char */
+            end_char?: number | null;
+            /** Highlight Substring */
+            highlight_substring?: string | null;
+            /** Start Char */
+            start_char?: number | null;
+            /** Text */
+            text: string;
+        };
+        /**
+         * ReviewQueueCount
+         * @description Per-queue triage counters.
+         *
+         *     Attributes
+         *     ----------
+         *     queue : ReviewQueueKind
+         *         Epistemic queue identifier.
+         *     open_count : int, default 0
+         *         Number of open items.
+         *     staged_count : int, default 0
+         *         Number of staged items.
+         *     resolved_count : int, default 0
+         *         Number of resolved items.
+         *     preserved_count : int, default 0
+         *         Number of items preserved as paradigm tension.
+         */
+        ReviewQueueCount: {
+            /**
+             * Open Count
+             * @default 0
+             */
+            open_count: number;
+            /**
+             * Preserved Count
+             * @default 0
+             */
+            preserved_count: number;
+            /**
+             * Queue
+             * @enum {string}
+             */
+            queue: "conformal_borderline" | "dialectical_conflict" | "entity_resolution" | "unmapped_predicates" | "argument_harvesting" | "eval_adjudication";
+            /**
+             * Resolved Count
+             * @default 0
+             */
+            resolved_count: number;
+            /**
+             * Staged Count
+             * @default 0
+             */
+            staged_count: number;
+        };
+        /**
+         * ReviewQueueItem
+         * @description Typed HITL triage item projected in the pure read plane.
+         *
+         *     Attributes
+         *     ----------
+         *     item_id : str
+         *         Deterministic item identifier.
+         *     run_id : str
+         *         Target pipeline run identifier.
+         *     queue : ReviewQueueKind
+         *         Epistemic queue category.
+         *     status : ReviewItemStatus, default 'open'
+         *         Current triage state.
+         *     title : str
+         *         Concise human-readable title.
+         *     rationale : str
+         *         Epistemic rationale explaining why this item requires review.
+         *     impact_score : float
+         *         Deterministic priority score in ``[0, 1]``.
+         *     is_t0_root : bool, default False
+         *         Whether the item touches a foundational :math:`T_0` axiom root.
+         *     conformal_set_size : int or None, optional
+         *         Conformal prediction set cardinality :math:`|C(X)|`.
+         *     conformal_set : list of str, optional
+         *         Candidate labels in :math:`C(X)`.
+         *     bdu : BDUProjection or None, optional
+         *         Neutral 3-state :math:`\langle B, D, U \rangle` projection for conflicts.
+         *     node_ids : list of str, optional
+         *         Affected graph node identifiers for canvas pinning.
+         *     edge_id : str or None, optional
+         *         Affected graph edge identifier.
+         *     predicate : str or None, optional
+         *         Predicate label when applicable.
+         *     frequency : int or None, optional
+         *         Occurrence count (e.g., for unmapped predicates).
+         *     evaluation_report_id : str or None, optional
+         *         Linked evaluation report ID for ``eval_adjudication`` items.
+         *     candidate_actions : list of ReviewActionKind, optional
+         *         Supported curation actions for this item.
+         *     evidence : list of ReviewEvidenceAnchor, optional
+         *         Grounded L1 source anchors.
+         *     staged_operation : StagedReviewOperation or None, optional
+         *         Currently staged non-destructive operation, if any.
+         */
+        ReviewQueueItem: {
+            bdu?: components["schemas"]["BDUProjection"] | null;
+            /** Candidate Actions */
+            candidate_actions?: ("merge" | "split" | "invert_polarity" | "retire_spurious" | "map_predicate" | "conformal_resolve" | "harvest_warrant" | "mark_paradigm_tension" | "unstage")[];
+            /** Conformal Set */
+            conformal_set?: string[];
+            /** Conformal Set Size */
+            conformal_set_size?: number | null;
+            /** Edge Id */
+            edge_id?: string | null;
+            /** Evaluation Report Id */
+            evaluation_report_id?: string | null;
+            /** Evidence */
+            evidence?: components["schemas"]["ReviewEvidenceAnchor"][];
+            /** Frequency */
+            frequency?: number | null;
+            /** Impact Score */
+            impact_score: number;
+            /**
+             * Is T0 Root
+             * @default false
+             */
+            is_t0_root: boolean;
+            /** Item Id */
+            item_id: string;
+            /** Node Ids */
+            node_ids?: string[];
+            /** Predicate */
+            predicate?: string | null;
+            /**
+             * Queue
+             * @enum {string}
+             */
+            queue: "conformal_borderline" | "dialectical_conflict" | "entity_resolution" | "unmapped_predicates" | "argument_harvesting" | "eval_adjudication";
+            /** Rationale */
+            rationale: string;
+            /** Run Id */
+            run_id: string;
+            staged_operation?: components["schemas"]["StagedReviewOperation"] | null;
+            /**
+             * Status
+             * @default open
+             * @enum {string}
+             */
+            status: "open" | "staged" | "resolved" | "preserved";
+            /** Title */
+            title: string;
+        };
+        /**
+         * ReviewQueuePage
+         * @description Paginated slice of review queue items.
+         *
+         *     Attributes
+         *     ----------
+         *     run_id : str
+         *         Target pipeline run identifier.
+         *     items : list of ReviewQueueItem
+         *         Projected items sorted deterministically by impact score.
+         *     total : int
+         *         Total matching items before pagination.
+         *     next_cursor : str or None, optional
+         *         Opaque cursor for the next page, if available.
+         */
+        ReviewQueuePage: {
+            /** Items */
+            items?: components["schemas"]["ReviewQueueItem"][];
+            /** Next Cursor */
+            next_cursor?: string | null;
+            /** Run Id */
+            run_id: string;
+            /**
+             * Total
+             * @default 0
+             */
+            total: number;
+        };
+        /**
+         * ReviewStagingState
+         * @description Current non-destructive staging buffer summary for a run.
+         *
+         *     Attributes
+         *     ----------
+         *     run_id : str
+         *         Target pipeline run identifier.
+         *     staged_operations : list of StagedReviewOperation
+         *         Active staged operations.
+         *     must_link_count : int, default 0
+         *         Number of staged ``must_link_entities`` pairs.
+         *     cannot_link_count : int, default 0
+         *         Number of staged ``cannot_link_entities`` pairs.
+         *     relation_override_count : int, default 0
+         *         Number of staged ``RelationOverride`` entries.
+         *     modality_override_count : int, default 0
+         *         Number of staged ``modality_overrides`` entries.
+         *     predicate_alias_count : int, default 0
+         *         Number of staged predicate mappings.
+         *     preserved_tension_count : int, default 0
+         *         Number of staged paradigm-tension preservations.
+         */
+        ReviewStagingState: {
+            /**
+             * Cannot Link Count
+             * @default 0
+             */
+            cannot_link_count: number;
+            /**
+             * Modality Override Count
+             * @default 0
+             */
+            modality_override_count: number;
+            /**
+             * Must Link Count
+             * @default 0
+             */
+            must_link_count: number;
+            /**
+             * Predicate Alias Count
+             * @default 0
+             */
+            predicate_alias_count: number;
+            /**
+             * Preserved Tension Count
+             * @default 0
+             */
+            preserved_tension_count: number;
+            /**
+             * Relation Override Count
+             * @default 0
+             */
+            relation_override_count: number;
+            /** Run Id */
+            run_id: string;
+            /** Staged Operations */
+            staged_operations?: components["schemas"]["StagedReviewOperation"][];
+        };
+        /**
+         * ReviewSummary
+         * @description Overview metrics and bottleneck highlights for a run's ``/review`` workspace.
+         *
+         *     Attributes
+         *     ----------
+         *     run_id : str
+         *         Target pipeline run identifier.
+         *     total_open : int, default 0
+         *         Total open items across all 6 queues.
+         *     total_staged : int, default 0
+         *         Total staged operations awaiting ledger export.
+         *     total_resolved : int, default 0
+         *         Total resolved items.
+         *     total_preserved : int, default 0
+         *         Total preserved paradigm tensions.
+         *     high_impact_count : int, default 0
+         *         Count of items with ``impact_score >= 0.7`` or ``is_t0_root``.
+         *     staged_ledger_delta_count : int, default 0
+         *         Number of effective ledger deltas in the staging buffer.
+         *     krippendorff_alpha : float or None, optional
+         *         Inter-annotator agreement when multi-reviewer records exist.
+         *     queues : list of ReviewQueueCount, optional
+         *         Per-queue breakdown across all 6 epistemic queues.
+         *     top_bottlenecks : list of ReviewQueueItem, optional
+         *         Highest-impact open items across queues.
+         */
+        ReviewSummary: {
+            /**
+             * High Impact Count
+             * @default 0
+             */
+            high_impact_count: number;
+            /** Krippendorff Alpha */
+            krippendorff_alpha?: number | null;
+            /** Queues */
+            queues?: components["schemas"]["ReviewQueueCount"][];
+            /** Run Id */
+            run_id: string;
+            /**
+             * Staged Ledger Delta Count
+             * @default 0
+             */
+            staged_ledger_delta_count: number;
+            /** Top Bottlenecks */
+            top_bottlenecks?: components["schemas"]["ReviewQueueItem"][];
+            /**
+             * Total Open
+             * @default 0
+             */
+            total_open: number;
+            /**
+             * Total Preserved
+             * @default 0
+             */
+            total_preserved: number;
+            /**
+             * Total Resolved
+             * @default 0
+             */
+            total_resolved: number;
+            /**
+             * Total Staged
+             * @default 0
+             */
+            total_staged: number;
+        };
+        /**
          * RobustnessArtifact
          * @description Versioned result for a completed evaluation across perturbation operators.
          */
@@ -9759,6 +10280,154 @@ export interface components {
             label: string;
             /** Ordinal */
             ordinal: number;
+        };
+        /**
+         * StageReviewRequest
+         * @description Batch request to stage or unstage non-destructive review operations.
+         *
+         *     Attributes
+         *     ----------
+         *     operations : list of StagedReviewOperationInput
+         *         Operations to apply to the run-scoped staging buffer.
+         */
+        StageReviewRequest: {
+            /** Operations */
+            operations: components["schemas"]["StagedReviewOperationInput"][];
+        };
+        /**
+         * StagedReviewOperation
+         * @description Non-destructive staged curation operation for a review item.
+         *
+         *     Attributes
+         *     ----------
+         *     operation_id : str
+         *         Deterministic operation identifier.
+         *     item_id : str
+         *         Target review queue item identifier.
+         *     action : ReviewActionKind
+         *         Selected curation action.
+         *     queue : ReviewQueueKind
+         *         Originating epistemic queue.
+         *     target_ids : list of str, optional
+         *         Affected node or edge identifiers.
+         *     source_id : str or None, optional
+         *         Source entity/atom ID for relation or pair operations.
+         *     target_id : str or None, optional
+         *         Target entity/atom ID for relation or pair operations.
+         *     predicate : str or None, optional
+         *         Original predicate label.
+         *     mapped_predicate : str or None, optional
+         *         Target canonical predicate when mapping an unmapped predicate.
+         *     polarity : str or None, optional
+         *         Updated polarity (e.g. ``'positive'``, ``'negative'``, ``'neutral'``).
+         *     rationale : str or None, optional
+         *         Optional reviewer rationale.
+         *     reviewer_id : str, default 'studio-reviewer'
+         *         Reviewer provenance identifier.
+         *     staged_at : datetime
+         *         UTC timestamp when the operation was staged.
+         */
+        StagedReviewOperation: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "merge" | "split" | "invert_polarity" | "retire_spurious" | "map_predicate" | "conformal_resolve" | "harvest_warrant" | "mark_paradigm_tension" | "unstage";
+            /** Item Id */
+            item_id: string;
+            /** Mapped Predicate */
+            mapped_predicate?: string | null;
+            /** Operation Id */
+            operation_id: string;
+            /** Polarity */
+            polarity?: string | null;
+            /** Predicate */
+            predicate?: string | null;
+            /**
+             * Queue
+             * @enum {string}
+             */
+            queue: "conformal_borderline" | "dialectical_conflict" | "entity_resolution" | "unmapped_predicates" | "argument_harvesting" | "eval_adjudication";
+            /** Rationale */
+            rationale?: string | null;
+            /**
+             * Reviewer Id
+             * @default studio-reviewer
+             */
+            reviewer_id: string;
+            /** Source Id */
+            source_id?: string | null;
+            /**
+             * Staged At
+             * Format: date-time
+             */
+            staged_at?: string;
+            /** Target Id */
+            target_id?: string | null;
+            /** Target Ids */
+            target_ids?: string[];
+        };
+        /**
+         * StagedReviewOperationInput
+         * @description Input payload to stage or unstage a single review operation.
+         *
+         *     Attributes
+         *     ----------
+         *     item_id : str
+         *         Target review queue item identifier.
+         *     action : ReviewActionKind
+         *         Selected curation action (``'unstage'`` removes staged state).
+         *     queue : ReviewQueueKind
+         *         Originating queue identifier.
+         *     target_ids : list of str, optional
+         *         Affected node/edge identifiers.
+         *     source_id : str or None, optional
+         *         Source entity/atom identifier.
+         *     target_id : str or None, optional
+         *         Target entity/atom identifier.
+         *     predicate : str or None, optional
+         *         Original predicate label.
+         *     mapped_predicate : str or None, optional
+         *         Canonical predicate target for mapping.
+         *     polarity : str or None, optional
+         *         Updated polarity value.
+         *     rationale : str or None, optional
+         *         Optional reviewer rationale.
+         *     reviewer_id : str, default 'studio-reviewer'
+         *         Reviewer provenance identifier.
+         */
+        StagedReviewOperationInput: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "merge" | "split" | "invert_polarity" | "retire_spurious" | "map_predicate" | "conformal_resolve" | "harvest_warrant" | "mark_paradigm_tension" | "unstage";
+            /** Item Id */
+            item_id: string;
+            /** Mapped Predicate */
+            mapped_predicate?: string | null;
+            /** Polarity */
+            polarity?: string | null;
+            /** Predicate */
+            predicate?: string | null;
+            /**
+             * Queue
+             * @enum {string}
+             */
+            queue: "conformal_borderline" | "dialectical_conflict" | "entity_resolution" | "unmapped_predicates" | "argument_harvesting" | "eval_adjudication";
+            /** Rationale */
+            rationale?: string | null;
+            /**
+             * Reviewer Id
+             * @default studio-reviewer
+             */
+            reviewer_id: string;
+            /** Source Id */
+            source_id?: string | null;
+            /** Target Id */
+            target_id?: string | null;
+            /** Target Ids */
+            target_ids?: string[];
         };
         /**
          * StartRunRequest
@@ -12884,6 +13553,174 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_review_ledger_api_runs__run_id__review_export_ledger_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExportCurationLedgerRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExportCurationLedgerResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_review_items_api_runs__run_id__review_items_get: {
+        parameters: {
+            query?: {
+                queue?: ("conformal_borderline" | "dialectical_conflict" | "entity_resolution" | "unmapped_predicates" | "argument_harvesting" | "eval_adjudication") | null;
+                status?: ("open" | "staged" | "resolved" | "preserved") | null;
+                cursor?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewQueuePage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    stage_review_operations_api_runs__run_id__review_stage_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StageReviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewStagingState"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_review_staging_api_runs__run_id__review_staging_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewStagingState"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_review_summary_api_runs__run_id__review_summary_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewSummary"];
                 };
             };
             /** @description Validation Error */

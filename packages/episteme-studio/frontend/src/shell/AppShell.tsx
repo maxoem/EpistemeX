@@ -7,7 +7,7 @@ import {ProjectSettingsModal} from "./ProjectSettingsModal";
 import {RunCredentialsModal} from "../panels/RunCredentialsModal";
 import {GlobalCommandOmnibar} from "./GlobalCommandOmnibar";
 import {ConnectionProvenancePill} from "./ConnectionProvenancePill";
-import {Activity, Cpu, Layers, Network, Sliders, Terminal,} from "lucide-react";
+import {Activity, CheckSquare, Cpu, Layers, Network, Sliders, Terminal,} from "lucide-react";
 
 import type {StudioTab} from "../router/searchParams";
 
@@ -36,6 +36,12 @@ const NAV_TABS = [
     label: "Evaluation",
     title: "Evaluation Workbench: Benchmark Verification, Calibration & Alignment",
     icon: Activity,
+  },
+  {
+    id: "review" as const,
+    label: "Review",
+    title: "Unified HITL Review: 6 Epistemic Queues, Conflicts ⟨B,D,U⟩ & Ledger Staging",
+    icon: CheckSquare,
   },
   {
     id: "cypher" as const,

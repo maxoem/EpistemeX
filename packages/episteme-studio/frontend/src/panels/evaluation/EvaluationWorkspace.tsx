@@ -115,6 +115,16 @@ export const EvaluationWorkspace: React.FC = () => {
               },
               children: [
                 {
+                  id: "suite15",
+                  label: "Suite 15 Scorecard",
+                  icon: Layers,
+                  active: activeMode === "inspector" && activeSubTab === "suite15",
+                  onClick: () => {
+                    setActiveMode("inspector");
+                    setActiveSubTab("suite15");
+                  },
+                },
+                {
                   id: "canvas",
                   label: "Topological Canvas",
                   icon: Network,

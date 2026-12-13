@@ -38,6 +38,8 @@ export const AdjudicationDeskView: React.FC = () => {
     isCommittingBatch,
     localMessage,
     error,
+    krippendorffAlpha,
+    ledgerFingerprint,
     stageDecision,
     undoLastDecision,
     commitBatch,
@@ -258,9 +260,13 @@ export const AdjudicationDeskView: React.FC = () => {
             candidate={activeCandidate}
             stagedItem={currentStagedItem}
             onOpenAlias={handleOpenAlias}
+            onAccept={handleAccept}
+            onReject={handleReject}
             exportPath={exportPath}
             onChangeExportPath={setExportPath}
             stagedCount={stagedCount}
+            krippendorffAlpha={krippendorffAlpha}
+            ledgerFingerprint={ledgerFingerprint}
           />
         </ResizablePanel>
       </div>

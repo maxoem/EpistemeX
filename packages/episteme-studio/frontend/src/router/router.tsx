@@ -65,6 +65,12 @@ const EvaluationWorkspace = React.lazy(() =>
   })),
 );
 
+const ReviewWorkspace = React.lazy(() =>
+  import("../panels/review/ReviewWorkspace").then((m) => ({
+    default: m.ReviewWorkspace,
+  })),
+);
+
 const StudioRootLayout: React.FC = () => {
   const location = useLocation();
   const navigate = useNavigate();
@@ -166,7 +172,10 @@ const StudioRootLayout: React.FC = () => {
   }, [selectedRunId, selectedRunDetail?.status, queryClient, addEvents, setIsStreaming]);
 
   const showRunSidebar =
-    activeTab === "runs" || activeTab === "graph" || activeTab === "docs";
+    activeTab === "runs" ||
+    activeTab === "graph" ||
+    activeTab === "docs" ||
+    activeTab === "review";
 
   return (
     <AppShell activeTab={activeTab} setActiveTab={navigateToTab}>
@@ -463,6 +472,68 @@ const ExecutionRoutePage: React.FC = () => {
   return <ConfigEditor onNavigateToRuns={() => void navigate({ to: "/runs" })} />;
 };
 
+const ReviewRouteView: React.FC<{ runId?: string }> = ({ runId }) => {
+  const navigate = useNavigate();
+  const { selectedRunId, runs, selectRun, setFocusedNodeId } = useRunsStore();
+  const resolvedRunId = runId || selectedRunId || runs[0]?.run_id || "";
+
+  useEffect(() => {
+    if (runId && runId !== selectedRunId) {
+      void selectRun(runId);
+    }
+  }, [runId, selectedRunId, selectRun]);
+
+  if (!resolvedRunId) {
+    return (
+      <div className="flex items-center justify-center h-full text-xs text-app-muted">
+        Select or run a pipeline execution to triage its epistemic review queues.
+      </div>
+    );
+  }
+
+  return (
+    <React.Suspense
+      fallback={
+        <div className="flex items-center justify-center h-full text-xs text-app-muted">
+          Loading Review Workspace...
+        </div>
+      }
+    >
+      <ReviewWorkspace
+        runId={resolvedRunId}
+        onJumpToDocChunk={(targetRunId, docId, chunkId) => {
+          const to = docId
+            ? `/runs/${encodeURIComponent(targetRunId)}/docs/${encodeURIComponent(docId)}`
+            : `/runs/${encodeURIComponent(targetRunId)}/docs`;
+          void navigate({
+            to,
+            hash: formatChunkHash(chunkId),
+          });
+        }}
+        onFocusGraphNode={(targetRunId, nodeId) => {
+          setFocusedNodeId(nodeId);
+          void navigate({
+            to: `/runs/${encodeURIComponent(targetRunId)}/graph`,
+            search: serializeGraphSearch({ node: nodeId }),
+          });
+        }}
+        onOpenEvaluationAdjudication={(reportId) => {
+          void navigate({
+            to: `/evaluation/${encodeURIComponent(reportId)}/adjudicate`,
+          });
+        }}
+      />
+    </React.Suspense>
+  );
+};
+
+const ReviewIndexPage: React.FC = () => <ReviewRouteView />;
+
+const RunReviewPage: React.FC = () => {
+  const { runId } = useParams({ from: "/runs/$runId/review" });
+  return <ReviewRouteView runId={runId} />;
+};
+
 const rootRoute = createRootRoute({
   component: StudioRootLayout,
 });
@@ -555,6 +626,18 @@ const engineRoute = createRoute({
   component: EngineSettingsPage,
 });
 
+const reviewRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/review",
+  component: ReviewIndexPage,
+});
+
+const runReviewRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/runs/$runId/review",
+  component: RunReviewPage,
+});
+
 const routeTree = rootRoute.addChildren([
   indexRoute,
   runsRoute,
@@ -562,6 +645,8 @@ const routeTree = rootRoute.addChildren([
   runGraphRoute,
   runDocsRoute,
   runDocDetailRoute,
+  runReviewRoute,
+  reviewRoute,
   ontologyRoute,
   searchRoute,
   cypherRoute,

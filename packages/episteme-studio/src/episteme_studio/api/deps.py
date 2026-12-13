@@ -15,6 +15,7 @@ from episteme_studio.services.evaluation_service import EvaluationService
 from episteme_studio.services.graph_service import GraphService
 from episteme_studio.services.metric_service import MetricService
 from episteme_studio.services.overlay_service import OverlayService
+from episteme_studio.services.review_service import ReviewService
 from episteme_studio.services.run_service import RunService
 from episteme_studio.settings import StudioSettings
 
@@ -90,3 +91,8 @@ def get_evaluation_service(request: Request) -> EvaluationService:
 def get_catalog_reader(request: Request) -> CatalogIndexPort:
     """Return the composed catalog index port."""
     return cast(CatalogIndexPort, request.app.state.catalog_reader)
+
+
+def get_review_service(request: Request) -> ReviewService:
+    """Return the composed unified HITL review service."""
+    return cast(ReviewService, request.app.state.review_service)

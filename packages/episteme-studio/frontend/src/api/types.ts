@@ -810,6 +810,7 @@ export interface EvaluationReportDetail extends EvaluationReportSummary {
   summary_markdown: string;
   omitted_components: string[];
   violations: Record<string, any>[];
+  contract_report?: Record<string, unknown> | null;
 }
 
 export interface BenchmarkSplitResource {
@@ -960,6 +961,7 @@ export interface EvaluateManifestRequest {
 }
 
 export type EvaluationSubTab =
+  | "suite15"
   | "canvas"
   | "epistemics"
   | "adjudication"
@@ -1138,6 +1140,10 @@ export interface AdjudicateAndRecalculateResponse {
   updated_report: any;
   metric_deltas: Record<string, number>;
   message: string;
+  curation_export?: {
+    krippendorff_alpha?: number | null;
+    ledger_fingerprint?: string | null;
+  } | null;
 }
 
 export interface CalibrationBinDetail {
@@ -1342,5 +1348,34 @@ export type DocumentDetail = components["schemas"]["DocumentDetail"];
 export type DocumentSummary = components["schemas"]["DocumentSummary"];
 export type SearchHit = components["schemas"]["SearchHit"];
 export type SearchResponse = components["schemas"]["SearchResponse"];
+export type ReviewQueueKind =
+  | "conformal_borderline"
+  | "dialectical_conflict"
+  | "entity_resolution"
+  | "unmapped_predicates"
+  | "argument_harvesting"
+  | "eval_adjudication";
+export type ReviewItemStatus = "open" | "staged" | "resolved" | "preserved";
+export type ReviewActionKind =
+  | "merge"
+  | "split"
+  | "invert_polarity"
+  | "retire_spurious"
+  | "map_predicate"
+  | "conformal_resolve"
+  | "harvest_warrant"
+  | "mark_paradigm_tension"
+  | "unstage";
+export type AblationArtifact = components["schemas"]["AblationArtifact"];
+export type BDUProjection = components["schemas"]["BDUProjection"];
+export type ReviewEvidenceAnchor = components["schemas"]["ReviewEvidenceAnchor"];
+export type StagedReviewOperation = components["schemas"]["StagedReviewOperation"];
+export type ReviewQueueItem = components["schemas"]["ReviewQueueItem"];
+export type ReviewQueueCount = components["schemas"]["ReviewQueueCount"];
+export type ReviewSummary = components["schemas"]["ReviewSummary"];
+export type ReviewQueuePage = components["schemas"]["ReviewQueuePage"];
+export type StagedReviewOperationInput = components["schemas"]["StagedReviewOperationInput"];
+export type ReviewStagingState = components["schemas"]["ReviewStagingState"];
+export type ExportCurationLedgerResponse = components["schemas"]["ExportCurationLedgerResponse"];
 
 
