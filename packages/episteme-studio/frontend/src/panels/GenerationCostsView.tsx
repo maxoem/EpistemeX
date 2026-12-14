@@ -1201,7 +1201,7 @@ export const GenerationCostsView: React.FC<GenerationCostsViewProps> = ({
     bimodalChartInstance.current.setOption(option);
   }, [aggregates.generationCount, decisionMetrics, isDark]);
 
-  // Window resize listener
+  // Window resize listener and unmount chart disposal
   useEffect(() => {
     const handleResize = () => {
       tokenChartInstance.current?.resize();
@@ -1211,7 +1211,14 @@ export const GenerationCostsView: React.FC<GenerationCostsViewProps> = ({
       bimodalChartInstance.current?.resize();
     };
     window.addEventListener("resize", handleResize);
-    return () => window.removeEventListener("resize", handleResize);
+    return () => {
+      window.removeEventListener("resize", handleResize);
+      echarts.disposeEChartsRef(tokenChartInstance);
+      echarts.disposeEChartsRef(costModelChartInstance);
+      echarts.disposeEChartsRef(timelineChartInstance);
+      echarts.disposeEChartsRef(waterfallChartInstance);
+      echarts.disposeEChartsRef(bimodalChartInstance);
+    };
   }, []);
 
   return (

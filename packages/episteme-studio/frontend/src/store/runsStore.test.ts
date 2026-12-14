@@ -226,3 +226,35 @@ test("phase matching isolates Phase 4 Maturation from Phase 4 Argument Mining", 
   assert.equal(records[1].status, "planned");
   assert.equal(records[1].artifact_count, 0);
 });
+
+test("phaseScores is capped at 5000 and avoids eager O(N^2) phaseProgression snapshots", () => {
+  useRunsStore.getState().clearEvents();
+
+  const batch: StudioEvent[] = [];
+  for (let i = 1; i <= 5200; i++) {
+    batch.push({
+      seq: i,
+      run_id: "test-run-scores",
+      ts: new Date().toISOString(),
+      kind: "decision.evaluated",
+      level: "info",
+      phase: "Phase 4: Argument Mining",
+      message: `Score ${i}`,
+      payload: {
+        phase_ordinal: 6,
+        confidence: (i % 100) / 100,
+      },
+      dropped_before: 0,
+    });
+  }
+
+  useRunsStore.getState().addEvents(batch);
+  const state = useRunsStore.getState();
+  const scores = state.phaseScores["phase4"] || [];
+  assert.equal(scores.length, 5000);
+  assert.deepEqual(state.phaseProgression, {});
+
+  const snapshots = state.getOrGenerateProgressionSnapshots("phase4", 1000);
+  assert.equal(snapshots.length, 5);
+  assert.equal(snapshots[4].count, 5000);
+});

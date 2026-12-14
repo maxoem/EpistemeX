@@ -22,7 +22,10 @@ export const DecisionDetailDrawer: React.FC<DecisionDetailDrawerProps> = ({
   const probChartInstance = useRef<echarts.ECharts | null>(null);
 
   useEffect(() => {
-    if (!decision || !probChartRef.current) return;
+    if (!decision || !probChartRef.current) {
+      echarts.disposeEChartsRef(probChartInstance);
+      return;
+    }
     if (!probChartInstance.current) {
       probChartInstance.current = echarts.init(
         probChartRef.current,
@@ -102,7 +105,10 @@ export const DecisionDetailDrawer: React.FC<DecisionDetailDrawerProps> = ({
   useEffect(() => {
     const handleResize = () => probChartInstance.current?.resize();
     window.addEventListener("resize", handleResize);
-    return () => window.removeEventListener("resize", handleResize);
+    return () => {
+      window.removeEventListener("resize", handleResize);
+      echarts.disposeEChartsRef(probChartInstance);
+    };
   }, []);
 
   if (!decision) return null;

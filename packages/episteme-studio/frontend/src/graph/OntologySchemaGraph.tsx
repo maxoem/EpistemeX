@@ -20,6 +20,7 @@ import {
   drawLast,
   focusNode,
   hoveredNode,
+  killSigmaAndReleaseCanvases,
   mutedNode,
   neighborNodeState,
   NODE_TYPE_SHELL,
@@ -27,6 +28,7 @@ import {
   selectedNodeState,
   softMutedNode,
   syncGraph,
+  syncOverlayCanvas,
 } from "./engine/graphCanvas";
 import { drawWorldGrid, lerpColor, refreshPalette } from "./engine/graphVisuals";
 import { assignDagreLayout } from "./engine/layouts";
@@ -178,14 +180,8 @@ export const OntologySchemaGraph: React.FC<OntologySchemaGraphProps> = ({
       if (!c || !gCanvas) return;
       const w = c.clientWidth;
       const h = c.clientHeight;
-      const dpr = window.devicePixelRatio || 1;
-      if (gCanvas.width !== Math.round(w * dpr) || gCanvas.height !== Math.round(h * dpr)) {
-        gCanvas.width = Math.round(w * dpr);
-        gCanvas.height = Math.round(h * dpr);
-      }
-      const ctx = gCanvas.getContext("2d");
+      const ctx = syncOverlayCanvas(gCanvas, w, h);
       if (ctx) {
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         drawWorldGrid(ctx, w, h, (pt) => sigma.graphToViewport(pt), paletteRef.current.inkRgb);
       }
     };
@@ -209,8 +205,9 @@ export const OntologySchemaGraph: React.FC<OntologySchemaGraphProps> = ({
 
     return () => {
       detachDrag();
-      sigma.kill();
+      killSigmaAndReleaseCanvases(sigma, container);
       sigmaRef.current = null;
+      gridCanvasRef.current = null;
       gridCanvas.remove();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -5,9 +5,12 @@ import {
   buildSigmaOptions,
   computeFourLayerColors,
   focusNode,
+  killSigmaAndReleaseCanvases,
   NODE_TYPE_SHELL,
   NODE_TYPE_SQUARE,
+  releaseOverlayCanvas,
   syncGraph,
+  syncOverlayCanvas,
 } from "../../../../graph/engine/graphCanvas";
 import { drawClusterHulls, refreshPalette, type ClusterHullSpec } from "../../../../graph/engine/graphVisuals";
 import { applyStaticLayout } from "../../../../graph/engine/layouts";
@@ -348,8 +351,9 @@ export const TopologicalCanvasView: React.FC = () => {
 
     return () => {
       resizeObserver?.disconnect();
-      sigma.kill();
+      killSigmaAndReleaseCanvases(sigma, container);
       sigmaRef.current = null;
+      hullCanvasRef.current = null;
       hullCanvas.remove();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -365,16 +369,13 @@ export const TopologicalCanvasView: React.FC = () => {
       const width = container.clientWidth;
       const height = container.clientHeight;
       if (width === 0 || height === 0) return;
-      const dpr = window.devicePixelRatio || 1;
-      if (hullCanvas.width !== Math.round(width * dpr) || hullCanvas.height !== Math.round(height * dpr)) {
-        hullCanvas.width = Math.round(width * dpr);
-        hullCanvas.height = Math.round(height * dpr);
+      if (!bourbakiHullEnabled) {
+        releaseOverlayCanvas(hullCanvas);
+        return;
       }
-      const ctx = hullCanvas.getContext("2d");
+      const ctx = syncOverlayCanvas(hullCanvas, width, height);
       if (!ctx) return;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, width, height);
-      if (!bourbakiHullEnabled) return;
       const clusters: Record<string, { x: number; y: number }[]> = {};
       for (const node of filteredNodes) {
         const cat = getNodeClassCategory(node);

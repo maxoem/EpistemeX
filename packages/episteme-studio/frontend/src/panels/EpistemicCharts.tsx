@@ -335,6 +335,12 @@ export const ConfidenceKdeChart: React.FC<ConfidenceKdeChartProps> = ({
     }
   }, [primaryScores, comparisonScoresClean, isDark, epistemic, labelA, labelB]);
 
+  useEffect(() => {
+    return () => {
+      echarts.disposeEChartsRef(chartInstance);
+    };
+  }, []);
+
   return (
     <div
       ref={chartRef}
@@ -528,6 +534,12 @@ export const NodeDegreeDistributionChart: React.FC<NodeDegreeDistributionChartPr
     }
   }, [degreeData, isDark, epistemic]);
 
+  useEffect(() => {
+    return () => {
+      echarts.disposeEChartsRef(chartInstance);
+    };
+  }, []);
+
   return (
     <div
       ref={chartRef}
@@ -637,6 +649,12 @@ export const LayerYieldDonutChart: React.FC<LayerYieldDonutChartProps> = ({
       window.removeEventListener("resize", handleResize);
     };
   }, [l1Count, l2Count, l3Count, l4Count, isDark]);
+
+  useEffect(() => {
+    return () => {
+      echarts.disposeEChartsRef(chartInstance);
+    };
+  }, []);
 
   return (
     <div
@@ -756,6 +774,12 @@ export const PredicateCompositionDonutChart: React.FC<PredicateCompositionDonutC
       window.removeEventListener("resize", handleResize);
     };
   }, [hierarchical, associative, causal, dialectical, unmapped, isDark]);
+
+  useEffect(() => {
+    return () => {
+      echarts.disposeEChartsRef(chartInstance);
+    };
+  }, []);
 
   return (
     <div
@@ -1006,7 +1030,10 @@ export const LakatosianDegenerationTrajectoryChart: React.FC<LakatosianDegenerat
   useEffect(() => {
     const handleResize = () => chartInstance.current?.resize();
     window.addEventListener("resize", handleResize);
-    return () => window.removeEventListener("resize", handleResize);
+    return () => {
+      window.removeEventListener("resize", handleResize);
+      echarts.disposeEChartsRef(chartInstance);
+    };
   }, []);
 
   return (

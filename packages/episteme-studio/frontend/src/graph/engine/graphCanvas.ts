@@ -291,3 +291,51 @@ export function attachDrag(
     sigma.getMouseCaptor().off("mouseup", onUp);
   };
 }
+
+/**
+ * Resize an overlay 2D canvas (capped at `dpr <= 2`) only when dimensions change
+ * and return its scaled 2D context.
+ */
+export function syncOverlayCanvas(
+  canvas: HTMLCanvasElement,
+  width: number,
+  height: number,
+  maxDpr = 2,
+): CanvasRenderingContext2D | null {
+  if (width <= 0 || height <= 0) return null;
+  const rawDpr = typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1;
+  const dpr = Math.min(rawDpr, maxDpr);
+  const targetW = Math.round(width * dpr);
+  const targetH = Math.round(height * dpr);
+  if (canvas.width !== targetW || canvas.height !== targetH) {
+    canvas.width = targetW;
+    canvas.height = targetH;
+  }
+  const ctx = canvas.getContext("2d");
+  if (ctx) {
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  return ctx;
+}
+
+/**
+ * Zero a canvas's dimensions so WebKit/Safari immediately frees its backing store
+ * instead of waiting for garbage collection.
+ */
+export function releaseOverlayCanvas(canvas: HTMLCanvasElement | null | undefined): void {
+  if (!canvas) return;
+  if (canvas.width !== 0) canvas.width = 0;
+  if (canvas.height !== 0) canvas.height = 0;
+}
+
+/**
+ * Kill a Sigma instance and explicitly zero all canvas backing stores inside its
+ * container so WebGL/2D IOSurface buffers are released promptly in Safari.
+ */
+export function killSigmaAndReleaseCanvases(sigma: Sigma, container: HTMLElement | null): void {
+  const canvases = container ? Array.from(container.querySelectorAll("canvas")) : [];
+  sigma.kill();
+  for (const canvas of canvases) {
+    releaseOverlayCanvas(canvas);
+  }
+}

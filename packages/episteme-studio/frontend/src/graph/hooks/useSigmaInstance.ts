@@ -20,13 +20,16 @@ import {
   focusNode,
   frameEndpoints,
   hoveredNode,
+  killSigmaAndReleaseCanvases,
   mutedNode,
   neighborNodeState,
   NODE_TYPE_SHELL,
   NODE_TYPE_SQUARE,
+  releaseOverlayCanvas,
   selectedNodeState,
   softMutedNode,
   syncGraph,
+  syncOverlayCanvas,
   type FourLayerColors,
 } from "../engine/graphCanvas";
 import {
@@ -168,19 +171,13 @@ export function useSigmaInstance({
     const height = container.clientHeight;
     if (width === 0 || height === 0) return;
 
-    const dpr = window.devicePixelRatio || 1;
     const palette = paletteRef.current;
 
     // 1. Background world coordinate grid
     const gridCanvas = gridCanvasRef.current;
     if (gridCanvas) {
-      if (gridCanvas.width !== Math.round(width * dpr) || gridCanvas.height !== Math.round(height * dpr)) {
-        gridCanvas.width = Math.round(width * dpr);
-        gridCanvas.height = Math.round(height * dpr);
-      }
-      const gCtx = gridCanvas.getContext("2d");
+      const gCtx = syncOverlayCanvas(gridCanvas, width, height);
       if (gCtx) {
-        gCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
         drawWorldGrid(
           gCtx,
           width,
@@ -194,25 +191,22 @@ export function useSigmaInstance({
     // 2. Synchronized 2D convex hull overlay (Leiden communities or Tenability clusters)
     const hullCanvas = hullCanvasRef.current;
     if (hullCanvas) {
-      if (hullCanvas.width !== Math.round(width * dpr) || hullCanvas.height !== Math.round(height * dpr)) {
-        hullCanvas.width = Math.round(width * dpr);
-        hullCanvas.height = Math.round(height * dpr);
-      }
-      const hCtx = hullCanvas.getContext("2d");
-      if (hCtx) {
-        hCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        hCtx.clearRect(0, 0, width, height);
+      const overlay = activeOverlayRef.current;
+      const metric = activeMetricRef.current;
+      const showLeiden =
+        overlay?.kind === "leiden" ||
+        metric?.metric_id?.toLowerCase().includes("leiden");
+      const showTenability =
+        overlay?.kind === "tenability" ||
+        metric?.metric_id?.toLowerCase().includes("tenability");
 
-        const overlay = activeOverlayRef.current;
-        const metric = activeMetricRef.current;
-        const showLeiden =
-          overlay?.kind === "leiden" ||
-          metric?.metric_id?.toLowerCase().includes("leiden");
-        const showTenability =
-          overlay?.kind === "tenability" ||
-          metric?.metric_id?.toLowerCase().includes("tenability");
-
-        if (showLeiden || showTenability) {
+      if (!showLeiden && !showTenability) {
+        // Free the full-viewport backing store whenever no hull overlay is active
+        releaseOverlayCanvas(hullCanvas);
+      } else {
+        const hCtx = syncOverlayCanvas(hullCanvas, width, height);
+        if (hCtx) {
+          hCtx.clearRect(0, 0, width, height);
           const buckets = new Map<string, { points: { x: number; y: number }[]; label: string }>();
           const graph = graphRef.current;
           graph.forEachNode((nodeId, attrs) => {
@@ -515,8 +509,10 @@ export function useSigmaInstance({
       isGraphReadyRef.current = false;
       detachDrag();
       fa2Ref.current.stop();
-      sigma.kill();
+      killSigmaAndReleaseCanvases(sigma, container);
       sigmaRef.current = null;
+      gridCanvasRef.current = null;
+      hullCanvasRef.current = null;
       gridCanvas.remove();
       hullCanvas.remove();
     };

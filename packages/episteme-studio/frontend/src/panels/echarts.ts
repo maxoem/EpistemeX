@@ -58,3 +58,14 @@ export type EChartsOption = echarts.ComposeOption<
 >;
 
 export * from "echarts/core";
+
+/**
+ * Dispose an ECharts instance held in a React ref and clear the reference
+ * so its canvas backing store and listeners are released immediately.
+ */
+export function disposeEChartsRef(ref: { current: echarts.ECharts | null }): void {
+  if (ref.current) {
+    ref.current.dispose();
+    ref.current = null;
+  }
+}
