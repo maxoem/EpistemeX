@@ -48,6 +48,7 @@ SCIFACT_SCHEMA: SchemaConfig = SchemaConfig(
     functional_relations=frozenset(),
 )
 
+
 def _resolve_claim_verdict(evidence_map: dict[str, Any]) -> GraphQAVerdict:
     """Resolve SciFact document-evidence map into a ternary verdict."""
     return scifact_verdict(

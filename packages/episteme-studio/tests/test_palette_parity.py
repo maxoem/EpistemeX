@@ -50,4 +50,6 @@ def test_python_ts_fnv1a_palette_parity() -> None:
     for row in ts_payload["results"]:
         label = row["label"]
         assert str(fnv1a_64(label)) == row["hash"], f"Hash mismatch for {label!r}"
-        assert mapper.resolve_entity_color(label) == row["color"], f"Color mismatch for {label!r}"
+        assert mapper.resolve_entity_color(label) == row["color"], (
+            f"Color mismatch for {label!r}"
+        )

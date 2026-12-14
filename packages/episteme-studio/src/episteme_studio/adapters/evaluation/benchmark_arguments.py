@@ -73,7 +73,9 @@ def inspect_grapat(
         match edge["type"]:
             case "seg":
                 if src not in edus or trg not in adus:
-                    raise ValueError(f"GraPat seg edge {identifier!r} must connect an EDU to an ADU.")
+                    raise ValueError(
+                        f"GraPat seg edge {identifier!r} must connect an EDU to an ADU."
+                    )
                 segments[trg].append(src)
                 continue
             case "sup" | "exa" | "reb":
@@ -83,7 +85,9 @@ def inspect_grapat(
             case "und":
                 targets = first_order_ids | adus.keys()
             case other:
-                raise ValueError(f"GraPat edge {identifier!r} has unknown type {other!r}.")
+                raise ValueError(
+                    f"GraPat edge {identifier!r} has unknown type {other!r}."
+                )
         if src not in adus or trg not in targets:
             raise ValueError(
                 f"GraPat {edge['type']} edge {identifier!r} has invalid endpoints {src!r}, {trg!r}."
@@ -127,13 +131,23 @@ def inspect_abstrct(
         location = f"AbstRCT annotation line {number}"
         identifier, *fields = line.split("\t", maxsplit=2)
         if not _BRAT_ID.fullmatch(identifier) or not fields:
-            raise ValueError(f"{location} needs a BRAT T/R identifier and tab-separated fields.")
+            raise ValueError(
+                f"{location} needs a BRAT T/R identifier and tab-separated fields."
+            )
         _require_identifier(identifier, location, ids)
         if identifier.startswith("T"):
             component, _, raw_spans = fields[0].partition(" ")
-            if component not in _ABSTRCT_COMPONENTS or len(fields) != 2 or not fields[1].strip():
-                raise ValueError(f"{location} {identifier} needs a component type, spans, and quote.")
-            spans = _check_brat_spans(raw_spans, fields[1], text, f"{location} {identifier}")
+            if (
+                component not in _ABSTRCT_COMPONENTS
+                or len(fields) != 2
+                or not fields[1].strip()
+            ):
+                raise ValueError(
+                    f"{location} {identifier} needs a component type, spans, and quote."
+                )
+            spans = _check_brat_spans(
+                raw_spans, fields[1], text, f"{location} {identifier}"
+            )
             atoms.add(identifier)
             if len(records) < preview_limit:
                 records.append(
@@ -151,13 +165,20 @@ def inspect_abstrct(
             if (
                 len(fields) != 1
                 or len(tokens) != 3
-                or tokens[0].lower().replace("-", "").replace("_", "") not in _ABSTRCT_RELATIONS
+                or tokens[0].lower().replace("-", "").replace("_", "")
+                not in _ABSTRCT_RELATIONS
             ):
-                raise ValueError(f"{location} {identifier} needs a relation label, Arg1, and Arg2.")
-            arguments = dict(token.split(":", 1) for token in tokens[1:] if ":" in token)
+                raise ValueError(
+                    f"{location} {identifier} needs a relation label, Arg1, and Arg2."
+                )
+            arguments = dict(
+                token.split(":", 1) for token in tokens[1:] if ":" in token
+            )
             if arguments.keys() != {"Arg1", "Arg2"}:
                 raise ValueError(f"{location} {identifier} must name Arg1 and Arg2.")
-            relations.append((identifier, tokens[0], arguments["Arg1"], arguments["Arg2"]))
+            relations.append(
+                (identifier, tokens[0], arguments["Arg1"], arguments["Arg2"])
+            )
     if not atoms:
         raise ValueError("AbstRCT requires at least one text-bound annotation.")
     for identifier, label, source, target in relations:
@@ -167,7 +188,11 @@ def inspect_abstrct(
             )
         if len(records) < preview_limit:
             record = _relation_record(
-                identifier, normalize_abstrct_relation(label), source, target, source_doc
+                identifier,
+                normalize_abstrct_relation(label),
+                source,
+                target,
+                source_doc,
             )
             record.extra["source_label"] = label
             records.append(record)
@@ -184,15 +209,21 @@ def _check_brat_spans(
         try:
             start, end = map(int, segment.split())
         except ValueError as error:
-            raise ValueError(f"{location} has an invalid start/end span {segment!r}.") from error
+            raise ValueError(
+                f"{location} has an invalid start/end span {segment!r}."
+            ) from error
         if not previous_end <= start < end or (text is not None and end > len(text)):
-            raise ValueError(f"{location} has an out-of-bounds or overlapping span {start}:{end}.")
+            raise ValueError(
+                f"{location} has an out-of-bounds or overlapping span {start}:{end}."
+            )
         spans.append((start, end))
         previous_end = end
     if text is not None:
         source_quote = " ".join(text[start:end] for start, end in spans)
         if source_quote.split() != quote.split():
-            raise ValueError(f"{location} quote does not match the declared text offsets.")
+            raise ValueError(
+                f"{location} quote does not match the declared text offsets."
+            )
     return spans
 
 

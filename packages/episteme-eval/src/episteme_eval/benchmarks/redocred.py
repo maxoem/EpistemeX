@@ -134,9 +134,7 @@ def load_redocred(
     observed_node_types: set[str] = set(REDOCRED_DEFAULT_NODE_DEFINITIONS.keys())
 
     for doc_idx, row in enumerate(raw_docs):
-        doc_id, title = redocred_document_identity(
-            doc_idx, str(row.get("title") or "")
-        )
+        doc_id, title = redocred_document_identity(doc_idx, str(row.get("title") or ""))
         doc_ids.append(doc_id)
         sents: list[list[str]] = [list(s) for s in row.get("sents", [])]
 

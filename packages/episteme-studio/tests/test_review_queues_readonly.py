@@ -186,7 +186,11 @@ def test_review_queues_readonly_isolation_and_ledger_export(
 
     for mod_name in list(sys.modules):
         if mod_name.startswith(
-            ("episteme_pipeline", "episteme_eval", "episteme_studio.adapters.evaluation.job_worker")
+            (
+                "episteme_pipeline",
+                "episteme_eval",
+                "episteme_studio.adapters.evaluation.job_worker",
+            )
         ):
             monkeypatch.delitem(sys.modules, mod_name, raising=False)
 

@@ -62,7 +62,9 @@ def validate_benchmark(
                 if kind == "arg_microtexts":
                     _, atoms, relations = inspect_grapat(raw_content)
                 else:
-                    _, atoms, relations = inspect_abstrct(raw_content, companion_content)
+                    _, atoms, relations = inspect_abstrct(
+                        raw_content, companion_content
+                    )
                 return BenchmarkValidationResult(
                     is_valid=True, total_entities=atoms, total_triples=relations
                 )

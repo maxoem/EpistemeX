@@ -180,9 +180,7 @@ class EvaluationReportReader:
         if not target_file:
             # Fallback search across directory
             for s_dir in search_dirs:
-                for p in s_dir.glob("*.json"):
-                    if p.name.startswith("overlay_"):
-                        continue
+                for p in sorted(s_dir.glob("report_*.json")):
                     try:
                         with open(p, "r", encoding="utf-8") as f:
                             d = json.load(f)
