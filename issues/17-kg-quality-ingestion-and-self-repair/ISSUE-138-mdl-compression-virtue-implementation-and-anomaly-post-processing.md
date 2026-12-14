@@ -17,7 +17,7 @@
 
 1. **Missing Implementations in `packages/epistemetrics/src/epistemetrics/`:**
    - Auditing all 28 source files in `packages/epistemetrics/src/epistemetrics/` revealed that although `packages/epistemetrics/README.md` and `ARCHITECTURE_DECISIONS.md` describe Schurzian unification (`philosophy.py`) and Thagardian coherence (`coherence.py`), **neither module is implemented in `src/epistemetrics/`**. Currently `src/epistemetrics/epistemic/` contains only `qbaf.py`, `model_evaluation.py`, `poset_evaluation.py`, `reduction_evaluation.py`, and `dynamics.py`.
-   - This directly blocks [`ISSUE-129`](../15-scientific-evaluation-and-benchmarking/ISSUE-129-domain-evaluators-kg-argumentation-theorynet-and-calibration.md#L52)'s `ReferenceFreeVirtueEvaluator` from computing Schurzian unification, MDL parsimony, and Thagardian coherence.
+   - This directly blocks [`ISSUE-129`](../15-scientific-evaluation-and-benchmarking/resolved/ISSUE-129-domain-evaluators-kg-argumentation-theorynet-and-calibration.md#L52)'s `ReferenceFreeVirtueEvaluator` from computing Schurzian unification, MDL parsimony, and Thagardian coherence.
 2. **MDL Summarization for KG Anomaly & Missing-Link Discovery (`KGist`, Xue & Zou, 2023 §5.4):**
    - Belth et al. (2020, `KGist`) demonstrate that Minimum Description Length (MDL) motif compression naturally unifies **parsimony evaluation** with **problem discovery**: edges that cannot be compressed by recurring structural motifs carry high residual bit-cost ("surprise"), flagging likely extraction errors or missing motif links without LLM calls.
 

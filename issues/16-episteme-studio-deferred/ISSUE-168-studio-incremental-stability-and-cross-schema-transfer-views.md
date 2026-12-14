@@ -7,7 +7,7 @@
 | **Target Package(s)** | `packages/episteme-contracts/` (if persisting versioned artifacts) + `packages/episteme-studio/` (`ports/evaluation.py`, `adapters/evaluation/`, `api/evaluation.py`, `frontend/src/panels/evaluation/`) |
 | **Priority** | **Low / Medium** *(Currently CLI/library-only in `episteme-eval`; Studio surfaces everything else first)* |
 | **Status** | `Open` |
-| **Prerequisites** | Suite 15 (`ISSUE-131`), [ISSUE-133](ISSUE-133-studio-evaluation-read-plane-decoupling-and-curation-loop.md), [ISSUE-162](ISSUE-162-studio-stage-ablation-workbench-and-job-execution.md) |
+| **Prerequisites** | Suite 15 (`ISSUE-131`), [ISSUE-133](ISSUE-133-studio-evaluation-read-plane-decoupling-and-curation-loop.md), [ISSUE-162](resolved/ISSUE-162-studio-stage-ablation-workbench-and-job-execution.md) |
 | **Related Issues** | [ISSUE-161](ISSUE-161-studio-measured-robustness-artifact-plot-and-stress-wiring.md), [ISSUE-165](ISSUE-165-studio-faithfulness-error-buckets-and-paired-significance-views.md) |
 
 ---

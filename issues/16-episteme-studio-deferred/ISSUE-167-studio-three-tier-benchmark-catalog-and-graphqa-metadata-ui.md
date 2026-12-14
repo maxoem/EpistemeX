@@ -8,7 +8,7 @@
 | **Priority** | **Medium** *(Closes the open three-tier portfolio catalog UI criterion in `ISSUE-133`)* |
 | **Status** | `Open` |
 | **Prerequisites** | Suite 15 (`ISSUE-132`, `ISSUE-134`), [ISSUE-133](ISSUE-133-studio-evaluation-read-plane-decoupling-and-curation-loop.md) |
-| **Related Issues** | [ISSUE-160](ISSUE-160-studio-suite15-scorecard-and-graphqa-contract-alignment.md), [ISSUE-162](ISSUE-162-studio-stage-ablation-workbench-and-job-execution.md) |
+| **Related Issues** | [ISSUE-160](resolved/ISSUE-160-studio-suite15-scorecard-and-graphqa-contract-alignment.md), [ISSUE-162](resolved/ISSUE-162-studio-stage-ablation-workbench-and-job-execution.md) |
 
 ---
 

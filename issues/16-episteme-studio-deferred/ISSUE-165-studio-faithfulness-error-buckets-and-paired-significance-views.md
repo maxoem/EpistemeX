@@ -8,7 +8,7 @@
 | **Priority** | **High** *(Drops `ReasoningFaithfulnessMatrix`, `EvaluationErrorBucket`, and `PairedMetricDelta` statistical significance fields)* |
 | **Status** | `Open` |
 | **Prerequisites** | Suite 15 (`ISSUE-129`, `ISSUE-132`, `ISSUE-134`), [ISSUE-160](ISSUE-160-studio-suite15-scorecard-and-graphqa-contract-alignment.md) |
-| **Related Issues** | [ISSUE-133](ISSUE-133-studio-evaluation-read-plane-decoupling-and-curation-loop.md), [ISSUE-162](ISSUE-162-studio-stage-ablation-workbench-and-job-execution.md) |
+| **Related Issues** | [ISSUE-133](ISSUE-133-studio-evaluation-read-plane-decoupling-and-curation-loop.md), [ISSUE-162](resolved/ISSUE-162-studio-stage-ablation-workbench-and-job-execution.md) |
 
 ---
 

@@ -48,7 +48,7 @@ Implement a zero-external-solver, leaf-isolated discrete extension engine operat
    - Evaluate acyclic components deterministically in topological order and run bounded backtracking / exact enumeration only inside non-trivial attack SCCs (with explicit `max_extensions` and `max_scc_size` safety bounds).
 
 ### 2.3 Downstream Query & Retrieval Integration
-- Expose `ExtensionPartition` projection options in Suite 18 [`ISSUE-140`](../18-graph-information-extraction-and-querying/ISSUE-140-modular-graph-information-extraction-and-query-requirements.md) and [`ISSUE-134`](../15-scientific-evaluation-and-benchmarking/ISSUE-134-schema-agnostic-graph-qa-and-reasoning-lift-evaluation.md) (`TheoryGraphSubgraphRetriever`) so retrieved contexts separate `[Uncontested Grounded Core]` from `[Coherent Position 1]` vs. `[Coherent Position 2]`.
+- Expose `ExtensionPartition` projection options in Suite 18 [`ISSUE-140`](../18-graph-information-extraction-and-querying/ISSUE-140-modular-graph-information-extraction-and-query-requirements.md) and [`ISSUE-134`](../15-scientific-evaluation-and-benchmarking/resolved/ISSUE-134-schema-agnostic-graph-qa-and-reasoning-lift-evaluation.md) (`TheoryGraphSubgraphRetriever`) so retrieved contexts separate `[Uncontested Grounded Core]` from `[Coherent Position 1]` vs. `[Coherent Position 2]`.
 
 ---
 

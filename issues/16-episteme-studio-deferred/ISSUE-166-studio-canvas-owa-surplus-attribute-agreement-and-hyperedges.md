@@ -8,7 +8,7 @@
 | **Priority** | **Medium** *(Completes visual parity with `GraphAlignment` Pass-1/2a/2b/3 & OWA grounding sieve)* |
 | **Status** | `Open` |
 | **Prerequisites** | Suite 15 (`ISSUE-128`, `ISSUE-129`), [ISSUE-133](ISSUE-133-studio-evaluation-read-plane-decoupling-and-curation-loop.md) |
-| **Related Issues** | [ISSUE-163](ISSUE-163-studio-node-pair-and-rubric-adjudication-ui.md) |
+| **Related Issues** | [ISSUE-163](resolved/ISSUE-163-studio-node-pair-and-rubric-adjudication-ui.md) |
 
 ---
 
