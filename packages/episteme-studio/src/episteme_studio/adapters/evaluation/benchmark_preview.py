@@ -28,7 +28,6 @@ from episteme_studio.domain.evaluation import (
     BenchmarkPreviewResponse,
 )
 
-
 _MAX_DECLARED_PREVIEW_RECORDS = 100
 
 
@@ -92,7 +91,10 @@ def _preview_declared(
     if gold is None or (companion_name and companion is None):
         missing = [
             f"corpus.{field}_path"
-            for field, resource in (("gold_standard", gold), (companion_name, companion))
+            for field, resource in (
+                ("gold_standard", gold),
+                (companion_name, companion),
+            )
             if field and resource is None
         ]
         raise ValueError(f"Declare existing local files for {', '.join(missing)}.")
@@ -111,7 +113,10 @@ def _preview_declared(
             return records, atoms + relations
         case "abstrct":
             records, atoms, relations = inspect_abstrct(
-                content, companion_content, preview_limit=limit, source_doc=gold_path.stem
+                content,
+                companion_content,
+                preview_limit=limit,
+                source_doc=gold_path.stem,
             )
             return records, atoms + relations
         case "scifact":

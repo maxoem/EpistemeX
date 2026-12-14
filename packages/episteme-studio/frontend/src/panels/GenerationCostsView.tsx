@@ -1148,7 +1148,7 @@ export const GenerationCostsView: React.FC<GenerationCostsViewProps> = ({
         axisPointer: { type: "shadow" },
         formatter: (params: any) => {
           const tar = params[0];
-          return `${tar.name.replace("\n", " ")}<br/>Evaluations: <b>${tar.value.toLocaleString()}</b>`;
+          return `${tar.name.replaceAll("\n", " ")}<br/>Evaluations: <b>${tar.value.toLocaleString()}</b>`;
         },
       },
       grid: {

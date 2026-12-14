@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field, TypeAdapter, ValidationError, model_valid
 from episteme_studio.adapters.evaluation.benchmark_formats import Index, NonBlank
 from episteme_studio.domain.evaluation import BenchmarkPreviewRecord
 
+
 class ReDocREDMention(BaseModel):
     """A mention with a sentence index and half-open token offsets."""
 
@@ -70,9 +71,7 @@ class ReDocREDDocument(BaseModel):
                 )
         return self
 
-    def preview(
-        self, index: int, relations: dict[str, str]
-    ) -> BenchmarkPreviewRecord:
+    def preview(self, index: int, relations: dict[str, str]) -> BenchmarkPreviewRecord:
         """Project the document and source annotation references for inspection."""
         doc_id, title = redocred_document_identity(index, self.title)
         extra = self.model_dump(mode="json", exclude={"title", "sents"})
@@ -85,7 +84,9 @@ class ReDocREDDocument(BaseModel):
             record_id=doc_id,
             type="document",
             class_or_category="Re-DocRED",
-            label_or_text=" ".join(token for sentence in self.sents for token in sentence),
+            label_or_text=" ".join(
+                token for sentence in self.sents for token in sentence
+            ),
             source_doc=doc_id,
             extra=extra,
         )
@@ -142,7 +143,9 @@ def _ontology_relations(raw: str) -> set[str]:
     except json.JSONDecodeError as error:
         raise ValueError(f"Invalid ontology companion JSON: {error}") from error
     if not isinstance(ontology, dict):
-        raise ValueError("Expected an ontology object with concepts and relations lists.")
+        raise TypeError(
+            "Expected an ontology object with concepts and relations lists."
+        )
     predicates: set[str] = set()
     for field, key in (("concepts", "qid"), ("relations", "pid")):
         entries = ontology.get(field)
@@ -181,9 +184,9 @@ def inspect_kg_split(
 
 def _describe_errors(error: ValidationError) -> str:
     """Report the first actionable field error without echoing source input."""
-    issue = error.errors(
-        include_url=False, include_context=False, include_input=False
-    )[0]
+    issue = error.errors(include_url=False, include_context=False, include_input=False)[
+        0
+    ]
     field = ".".join(map(str, issue["loc"]))
     return f"{field}: {issue['msg']}" if field else issue["msg"]
 

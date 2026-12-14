@@ -5,7 +5,13 @@ from __future__ import annotations
 from typing import Annotated, TypeVar
 
 from episteme_contracts.scifact import SCIFACT_EVIDENCE_LABELS, scifact_verdict
-from pydantic import BaseModel, Field, StringConstraints, ValidationError, field_validator
+from pydantic import (
+    BaseModel,
+    Field,
+    StringConstraints,
+    ValidationError,
+    field_validator,
+)
 
 from episteme_studio.adapters.evaluation.benchmark_formats import Index, NonBlank
 from episteme_studio.domain.evaluation import BenchmarkPreviewRecord
@@ -48,7 +54,9 @@ class SciFactAbstract(BaseModel):
     abstract: list[NonBlank] = Field(min_length=1)
 
 
-def _read_rows(raw: str, model: type[_Row], resource: str) -> list[_Row]:
+def _read_rows[Row: BaseModel](
+    raw: str, model: type[_Row], resource: str
+) -> list[_Row]:
     """Parse JSON Lines with errors that identify the resource and source line."""
     rows = []
     for number, line in enumerate(raw.splitlines(), start=1):
@@ -141,7 +149,9 @@ def _preview_claim(
         for doc_id, groups in claim.evidence.items()
     }
     category = (
-        scifact_verdict(group.label for groups in claim.evidence.values() for group in groups)
+        scifact_verdict(
+            group.label for groups in claim.evidence.values() for group in groups
+        )
         if "evidence" in claim.model_fields_set
         else "Unlabeled"
     )
