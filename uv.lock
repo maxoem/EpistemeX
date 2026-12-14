@@ -613,11 +613,10 @@ dependencies = [
     { name = "llama-index-llms-openai" },
     { name = "llama-index-llms-openai-like" },
     { name = "nest-asyncio" },
-    { name = "networkx", extra = ["default"] },
+    { name = "networkx" },
     { name = "nltk" },
     { name = "numpy" },
     { name = "ollama" },
-    { name = "pandas-stubs" },
     { name = "pydantic-settings" },
     { name = "python-dotenv" },
     { name = "rich" },
@@ -667,12 +666,11 @@ requires-dist = [
     { name = "llama-index-llms-openai-like", specifier = ">=0.7.2" },
     { name = "neo4j", marker = "extra == 'neo4j'", specifier = "==6.3.0" },
     { name = "nest-asyncio", specifier = ">=1.6.0" },
-    { name = "networkx", extras = ["default"], specifier = ">=3.6.1" },
+    { name = "networkx", specifier = ">=3.6.1" },
     { name = "nltk", specifier = "==3.10.3" },
     { name = "numpy", specifier = ">=2.5.3" },
     { name = "ollama", specifier = ">=0.6.1" },
     { name = "openinference-instrumentation-llama-index", marker = "extra == 'langfuse'", specifier = "==4.4.8" },
-    { name = "pandas-stubs", specifier = "==3.0.5.260730" },
     { name = "pydantic-settings", specifier = ">=2.15.0" },
     { name = "python-dotenv", specifier = ">=1.2.2" },
     { name = "rich", specifier = ">=15.0.0" },
@@ -706,9 +704,12 @@ dependencies = [
 ]
 
 [package.optional-dependencies]
+neo4j = [
+    { name = "neo4j" },
+]
 worker = [
     { name = "episteme-eval", extra = ["pipeline"] },
-    { name = "episteme-pipeline" },
+    { name = "episteme-pipeline", extra = ["langfuse", "neo4j"] },
 ]
 
 [package.dev-dependencies]
@@ -721,17 +722,18 @@ dev = [
 requires-dist = [
     { name = "episteme-contracts", editable = "packages/episteme-contracts" },
     { name = "episteme-eval", extras = ["pipeline"], marker = "extra == 'worker'", editable = "packages/episteme-eval" },
-    { name = "episteme-pipeline", marker = "extra == 'worker'", editable = "packages/episteme-pipeline" },
+    { name = "episteme-pipeline", extras = ["neo4j", "langfuse"], marker = "extra == 'worker'", editable = "packages/episteme-pipeline" },
     { name = "epistemetrics", editable = "packages/epistemetrics" },
     { name = "fastapi", specifier = ">=0.115.0" },
     { name = "httpx", specifier = ">=0.27.0" },
+    { name = "neo4j", marker = "extra == 'neo4j'", specifier = "==6.3.0" },
     { name = "pydantic", specifier = ">=2.0" },
     { name = "pydantic-settings", specifier = ">=2.0" },
     { name = "python-multipart", specifier = ">=0.0.9" },
     { name = "sse-starlette", specifier = ">=2.0.0" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.30.0" },
 ]
-provides-extras = ["worker"]
+provides-extras = ["neo4j", "worker"]
 
 [package.metadata.requires-dev]
 dev = [
@@ -2085,14 +2087,6 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/9e/c9/b2622292ea83fbb4ec318f5b9ab867d0a28ab43c5717bb85b0a5f6b3b0a4/networkx-3.6.1-py3-none-any.whl", hash = "sha256:d47fbf302e7d9cbbb9e2555a0d267983d2aa476bac30e90dfbe5669bd57f3762", size = 2068504, upload-time = "2025-12-08T17:02:38.159Z" },
 ]
 
-[package.optional-dependencies]
-default = [
-    { name = "matplotlib" },
-    { name = "numpy" },
-    { name = "pandas" },
-    { name = "scipy" },
-]
-
 [[package]]
 name = "nltk"
 version = "3.10.3"
@@ -2571,18 +2565,6 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/a4/1e/1bac1a839d12e6a82ec6cb40cda2edde64a2013a66963293696bbf31fbbb/pandas-2.3.3-cp314-cp314t-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:2e3ebdb170b5ef78f19bfb71b0dc5dc58775032361fa188e814959b74d726dd5", size = 12121582, upload-time = "2025-09-29T23:30:43.391Z" },
     { url = "https://files.pythonhosted.org/packages/44/91/483de934193e12a3b1d6ae7c8645d083ff88dec75f46e827562f1e4b4da6/pandas-2.3.3-cp314-cp314t-musllinux_1_2_aarch64.whl", hash = "sha256:d051c0e065b94b7a3cea50eb1ec32e912cd96dba41647eb24104b6c6c14c5788", size = 12699963, upload-time = "2025-09-29T23:31:10.009Z" },
     { url = "https://files.pythonhosted.org/packages/70/44/5191d2e4026f86a2a109053e194d3ba7a31a2d10a9c2348368c63ed4e85a/pandas-2.3.3-cp314-cp314t-musllinux_1_2_x86_64.whl", hash = "sha256:3869faf4bd07b3b66a9f462417d0ca3a9df29a9f6abd5d0d0dbab15dac7abe87", size = 13202175, upload-time = "2025-09-29T23:31:59.173Z" },
-]
-
-[[package]]
-name = "pandas-stubs"
-version = "3.0.5.260730"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "numpy" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/c2/d2/dea4a3a56b7b5f69c5fbca9f14625fcf28e1a39a657e9833d4a10bcac593/pandas_stubs-3.0.5.260730.tar.gz", hash = "sha256:f70a232c57d93a5a2c81f8a53953e10891a5374bc92652277deb325e2e4d0ff3", size = 114631, upload-time = "2026-07-30T14:31:42.271Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/60/c2/959caec5c46f484b5f8bb6def4b0cf7a45ba6acda26f12b75142d98cc5ae/pandas_stubs-3.0.5.260730-py3-none-any.whl", hash = "sha256:60e90e3e1eda6937e337e243cbe6217e151c11137cd7eddf832af537c7310bfd", size = 174807, upload-time = "2026-07-30T14:31:41.17Z" },
 ]
 
 [[package]]
