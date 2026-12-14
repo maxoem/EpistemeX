@@ -703,6 +703,99 @@ class ProgressCompleted(BaseEvent):
     task_name: str
 
 
+class EvaluationStarted(BaseEvent):
+    """An evaluation run has started.
+
+    Attributes
+    ----------
+    evaluation_id : str
+        Unique identifier of the evaluation execution.
+    run_id : str
+        Target pipeline run identifier being evaluated.
+    dataset_id : str or None, optional
+        Benchmark or dataset identifier, when applicable.
+    domains : list of str, optional
+        Evaluation domains scheduled for execution.
+    evaluator_names : list of str, optional
+        Names of evaluators participating in the suite.
+    """
+
+    evaluation_id: str
+    run_id: str
+    dataset_id: str | None = None
+    domains: list[str] = Field(default_factory=list)
+    evaluator_names: list[str] = Field(default_factory=list)
+
+
+class AlignmentCompleted(BaseEvent):
+    """A graph alignment pass between predicted and reference structures completed.
+
+    Attributes
+    ----------
+    alignment_id : str
+        Deterministic identifier of the computed :class:`GraphAlignment`.
+    run_id : str
+        Evaluated pipeline run identifier.
+    dataset_id : str
+        Reference dataset identifier.
+    domain : str
+        Evaluation domain scoped by the alignment.
+    aligner_fingerprint : str
+        Deterministic fingerprint of the aligner configuration.
+    matched_nodes : int, default 0
+        Number of aligned predicted-to-reference node pairs.
+    matched_edges : int, default 0
+        Number of aligned predicted-to-reference edge or hyperedge pairs.
+    duration_seconds : float, default 0.0
+        Wall-clock alignment execution time in seconds.
+    cache_hit : bool, default False
+        Whether the alignment was served from disk cache.
+    """
+
+    alignment_id: str
+    run_id: str
+    dataset_id: str
+    domain: str
+    aligner_fingerprint: str
+    matched_nodes: int = 0
+    matched_edges: int = 0
+    duration_seconds: float = 0.0
+    cache_hit: bool = False
+
+
+class EvaluatorSliceCompleted(BaseEvent):
+    """A single evaluator slice completed scoring.
+
+    Attributes
+    ----------
+    evaluation_id : str
+        Parent evaluation identifier.
+    run_id : str
+        Evaluated pipeline run identifier.
+    evaluator_name : str
+        Name of the evaluator producing the slice.
+    domain : str
+        Evaluation domain of the slice.
+    slice_name : str, default "overall"
+        Slice or stratum label (e.g., ``"overall"``, ``"language:de"``).
+    metrics : dict of str to float, optional
+        Scalar metric values computed for this slice.
+    duration_seconds : float, default 0.0
+        Wall-clock evaluator slice execution time in seconds.
+    evaluator_fingerprint : str or None, optional
+        Deterministic fingerprint of the evaluator instance.
+    """
+
+    evaluation_id: str
+    run_id: str
+    evaluator_name: str
+    domain: str
+    slice_name: str = "overall"
+    metrics: dict[str, float] = Field(default_factory=dict)
+    duration_seconds: float = 0.0
+    evaluator_fingerprint: str | None = None
+
+
 class EvaluationCompleted(BaseEvent):
     """An evaluation run has completed.
 
@@ -716,12 +809,27 @@ class EvaluationCompleted(BaseEvent):
         Metrics computed during evaluation.
     outcome : str
         Overall outcome of the evaluation.
+    dataset_id : str or None, optional
+        Benchmark or dataset identifier, when applicable.
+    domain : str or None, optional
+        Primary evaluation domain when scoped to a single domain.
+    duration_seconds : float, default 0.0
+        Total evaluation wall-clock duration in seconds.
+    authoritative : bool, default True
+        Whether provenance and usage telemetry bindings are authoritative.
+    evaluator_fingerprints : dict of str to str, optional
+        Mapping of evaluator name to deterministic fingerprint.
     """
 
     evaluation_id: str
     run_id: str
     metrics: dict[str, float]
     outcome: str
+    dataset_id: str | None = None
+    domain: str | None = None
+    duration_seconds: float = 0.0
+    authoritative: bool = True
+    evaluator_fingerprints: dict[str, str] = Field(default_factory=dict)
 
 
 class EvaluationScoreLogged(BaseEvent):
@@ -1049,6 +1157,9 @@ PipelineEvent = (
     | ProgressStarted
     | ProgressAdvanced
     | ProgressCompleted
+    | EvaluationStarted
+    | AlignmentCompleted
+    | EvaluatorSliceCompleted
     | EvaluationCompleted
     | EvaluationScoreLogged
     | ValidationViolationDetected

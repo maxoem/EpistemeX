@@ -1,365 +1,85 @@
 # Reproducibility Practices
 
-Ensuring reproducible research is a cornerstone of the Episteme project. This document outlines our comprehensive
-approach to enabling others to replicate our results and build upon our work.
+Ensuring reproducible research is a cornerstone of the Episteme project. This document outlines the cryptographic lineage, deterministic configuration, statistical inference, and verification practices governing pipeline and evaluation execution.
 
-## Run Manifests and Artifact Tracking
+---
 
-### Content-Addressed Storage
+## Run Manifests, Telemetry & Provenance Binding
 
-All pipeline executions are tracked through run manifests that capture:
+### Content-Addressed Run Lineage (`episteme-contracts` & `episteme-pipeline`)
 
-**Complete Configuration**:
+Every pipeline execution writes an immutable `RunManifest` (`episteme_contracts.runs.RunManifest`) and content-addressed phase artifacts:
 
-- All pipeline configuration parameters
-- LLM provider and model specifications
-- Prompt templates with version information
-- Environment variables and system settings
+* **Configuration & Schema Snapshots:** Pure JSON-serializable `PipelineConfig` and `SchemaConfig` SHA-256 fingerprints (`config_fingerprint`, `schema_version`).
+* **Input & Curation Fingerprints:** Cryptographic SHA-256 hashes of source documents, chunks, and active HITL `EpistemicCurationLedger` constraints (`input_fingerprint`, `curation_ledger_fingerprint`).
+* **Component & Prompt Fingerprints:** Deterministic `Fingerprintable.fingerprint()` digests across every bound stage runner, strategy, and `StructuredPromptBundle` (`method_fingerprints`, `prompts_fingerprints`).
+* **Always-On Cost & Conformal Telemetry:** `UsageTelemetryObserver` records billed vs. cached prompt/completion tokens, cache hits, per-stage latencies, and USD estimates into `RunManifest.usage_summary` (`RunUsageSummary`), while `ArtifactExecutionEngine` persists per-item `ConformalDecisionRecord` logs.
 
-**Input Fingerprints**:
+### Provenance-Bound Evaluation Reports (`episteme-eval`)
 
-- Cryptographic hashes of all input documents
-- Source paths and modification timestamps
-- Bibliography file checksums
-- Any preprocessing parameters
+`EvaluationSuiteBuilder` binds every `EvaluationReport` to a `ProvenanceBinding` (`episteme_contracts.evaluation.ProvenanceBinding`) and `CostLatencyProfile`. Any report hydrated without valid run lineage or `RunUsageSummary` is explicitly flagged `authoritative = False`.
 
-**Method Fingerprints**:
+---
 
-- LLM method identifiers and versions
-- Embedding model specifications
-- Component implementation checksums
-- Library dependency versions
+## Environment Specification & Package Isolation
 
-### Artifact Persistence
+* **Python & Lockfile:** Python `>=3.13` across all workspace members, pinned deterministically via `uv.lock`.
+* **Workspace Package Stratification:**
+  * `episteme-contracts`: Python stdlib + `pydantic>=2.0` only (zero disk I/O).
+  * `epistemetrics`: Standalone leaf graph-math & D-QBAF solver library.
+  * `episteme-eval`: Sovereign offline evaluation engine (`networkx`, `numpy`, `scipy`, `pyyaml`, `tiktoken`), runnable with zero `episteme-pipeline`, LLM, or Neo4j installation; live pipelines and ablations opt into `episteme-eval[pipeline]`.
+  * Automated AST and packaging boundaries are continuously enforced by `tests/architecture/`.
 
-Intermediate and final artifacts are stored with:
+---
 
-**Version Control**:
+## Canonical Execution Commands
 
-- Content-addressed storage using cryptographic hashes
-- Automatic deduplication of identical artifacts
-- Clear lineage tracking between artifacts
-
-**Metadata Enrichment**:
-
-- Creation timestamps and execution context
-- Performance metrics and resource usage
-- Quality scores and confidence estimates
-- Provenance information for all elements
-
-## Environment Specification
-
-### Dependency Management
-
-**uv.lock File**:
-Precise specification of all Python dependencies:
-
-- Exact package versions
-- Dependency resolution trees
-- Platform-specific considerations
-- Security vulnerability assessments
-
-**System Requirements**:
-
-- Minimum hardware specifications
-- Required system packages
-- Network and storage requirements
-- Optional component dependencies
-
-### Containerization Support
-
-**Docker Configuration**:
-
-- Base image specifications
-- Installation scripts for all dependencies
-- Environment variable setup
-- Volume mounting recommendations
-
-**Reproducible Builds**:
-
-- Multi-stage Dockerfiles for optimization
-- Build timestamp and author information
-- Security scanning integration
-- Size optimization practices
-
-## Execution Documentation
-
-### Command-Line Interface
-
-Standardized execution patterns ensure consistent operation:
-
-**Basic Invocation**:
+### Pipeline & Evaluation Commands
 
 ```bash
-uv run python pipeline/pipeline.py --config config.yaml --input documents/
+# Sync workspace dependencies
+rtk uv sync
+
+# Verify standalone evaluation CLI and STNB primary text anchors
+rtk uv run episteme-eval --version
+rtk uv run episteme-eval verify-stnb datasets/stnb_freud_unbewusste_1915_de.jsonld
+
+# Verify STNB corpus SHA-256 checksums and character span offsets
+rtk uv run python scripts/fetch_stnb_corpora.py --verify --corpus freud_unbewusste_1915_de
+rtk uv run python scripts/fetch_stnb_corpora.py --verify --corpus wundt_grundriss_1896_de
 ```
 
-**Advanced Options**:
+### Verification, Lint, Docs & Performance Gates
 
-- Phase-specific execution controls
-- Resume and restart capabilities
-- Parallel processing configurations
-- Debug and verbose logging modes
+```bash
+# Architecture fitness guards (zero-getattr, package boundaries, schema SSOT)
+rtk uv run pytest tests/architecture
 
-### Script Templates
+# Full workspace deterministic unit & integration suite (sockets blocked)
+rtk uv run pytest
 
-Pre-configured example scripts for common workflows:
+# Offline asymptotic scaling & memory benchmarks (pytest-benchmark + tracemalloc)
+rtk uv run pytest -m benchmark
 
-- Batch processing of document collections
-- Incremental updates to existing graphs
-- Evaluation runs with specific metrics
-- Export operations for external analysis
+# Lint, format, and strict documentation build
+rtk uv run ruff check .
+rtk uv run ruff format --check .
+rtk uv run zensical build --strict
+```
 
-## Result Verification
+---
 
-### Automated Validation
+## Statistical Reproducibility & Multi-Seed Reporting
 
-Built-in checks ensure result integrity:
+* **Deterministic Resampling:** `StatisticalComparisonEngine` (`episteme_eval.statistics.bootstrap`) runs seeded ($B = 10{,}000$) document/query-level cluster block bootstraps and paired randomization tests (`Yeh, 2000`), with Holm-Bonferroni family-wise correction (`Holm, 1979`) and automatic `low_power = True` guards for $N < 20$.
+* **Multi-Seed Summaries:** `aggregate_multi_seed_runs` reports mean, sample standard deviation, min/max envelopes, and billed-vs-cached token hit breakdowns across $k \ge 3$ stochastic decoding seeds.
+* **Human Review & IAA:** Human adjudications (`EvaluationRubric`, `EvaluationJudgment`) are quantified via Krippendorff's $\alpha$ and character-span unitizing $\alpha_U$ (`InterAnnotatorAgreement`).
 
-**Schema Compliance**:
+---
 
-- Automatic validation against graph schema
-- Constraint enforcement for entity relationships
-- Type consistency verification
-- Cardinality restriction checking
+## Related Documentation
 
-**Quality Gates**:
-
-- Minimum confidence thresholds
-- Completeness requirement verification
-- Performance benchmark comparisons
-- Anomaly detection for unexpected patterns
-
-### Manual Verification Protocols
-
-Guided procedures for human review:
-
-**Sampling Strategies**:
-
-- Statistically representative subsets
-- Interesting case identification
-- Error pattern clustering
-- Edge case exploration
-
-**Review Checklists**:
-
-- Entity extraction accuracy
-- Relationship validity assessment
-- Argument structure coherence
-- Theoretical fidelity evaluation
-
-## Data Sharing Policies
-
-### Dataset Distribution
-
-Clear guidelines for sharing evaluation data:
-
-**Licensing Compliance**:
-
-- Respect for all copyright restrictions
-- Proper attribution mechanisms
-- Redistribution permission verification
-- Modification rights clarification
-
-**Format Standardization**:
-
-- Common interchange formats
-- Metadata inclusion requirements
-- Version control integration
-- Documentation completeness
-
-### Model Artifacts
-
-Sharing practices for trained components:
-
-**Model Card Requirements**:
-
-- Intended use cases and limitations
-- Performance characteristics
-- Ethical considerations
-- Maintenance commitments
-
-**Export Procedures**:
-
-- Safe serialization formats
-- Dependency specification
-- Compatibility testing
-- Import verification
-
-## Publication Standards
-
-### Pre-Registration
-
-Commitment to transparent research practices:
-
-**Study Protocols**:
-
-- Detailed methodology descriptions
-- Planned analysis approaches
-- Success criteria definition
-- Deviation reporting procedures
-
-**Timing Commitments**:
-
-- Advance registration timelines
-- Result disclosure schedules
-- Amendment procedures
-- Completion verification
-
-### Supplementary Materials
-
-Comprehensive documentation for replication:
-
-**Full Source Code**:
-
-- Complete repository snapshots
-- Branch and tag organization
-- Contribution history preservation
-- Issue tracker accessibility
-
-**Detailed Documentation**:
-
-- Setup instructions for all components
-- Troubleshooting guides
-- Performance optimization tips
-- Extension development resources
-
-## Continuous Integration
-
-### Automated Testing
-
-Regular validation of reproducibility:
-
-**Regression Tests**:
-
-- Canonical input/output pairs
-- Performance benchmark monitoring
-- Dependency update impact assessment
-- Platform compatibility verification
-
-**Integration Checks**:
-
-- Cross-component interaction testing
-- Upgrade path validation
-- Backward compatibility assurance
-- Security vulnerability scanning
-
-### Release Management
-
-Structured approach to version releases:
-
-**Semantic Versioning**:
-
-- Clear numbering scheme for releases
-- Breaking change communication
-- Deprecation warning policies
-- Migration assistance provision
-
-**Release Notes**:
-
-- Summary of changes and improvements
-- Known issues and workarounds
-- Upgrade instructions and precautions
-- Contributor acknowledgment
-
-## Community Engagement
-
-### Reproduction Reports
-
-Mechanisms for community feedback:
-
-**Issue Reporting**:
-
-- Standardized templates for problems
-- Reproduction step documentation
-- Environment specification requirements
-- Expected vs. actual behavior descriptions
-
-**Success Stories**:
-
-- Positive reproduction experiences
-- Performance improvement suggestions
-- New application discoveries
-- Best practice sharing
-
-### Collaborative Development
-
-Support for external contributions:
-
-**Contribution Guidelines**:
-
-- Code style requirements
-- Testing expectations
-- Documentation standards
-- Review process explanation
-
-**Recognition Systems**:
-
-- Contributor acknowledgment
-- Citation guidance for derivatives
-- Collaboration opportunity advertisement
-- Community showcase features
-
-## Long-term Sustainability
-
-### Archive Planning
-
-Strategies for preserving reproducibility over time:
-
-**Format Migration**:
-
-- Regular updates to current standards
-- Backward compatibility layers
-- Obsolescence warning systems
-- Migration tool development
-
-**Repository Health**:
-
-- Regular dependency audits
-- Security update monitoring
-- Performance regression tracking
-- User feedback incorporation
-
-### Institutional Partnerships
-
-Collaborations to ensure ongoing availability:
-
-**Archive Services**:
-
-- Integration with institutional repositories
-- Submission to permanent archives
-- DOI assignment for releases
-- Preservation format adoption
-
-**Funding Sustainability**:
-
-- Grant support for maintenance activities
-- Service-level agreement establishment
-- Community funding mechanisms
-- Commercial partnership exploration
-
-## Future Enhancements
-
-### Enhanced Tracking Features
-
-Planned improvements to reproducibility support:
-
-**Advanced Provenance**:
-
-- Fine-grained execution tracing
-- Real-time collaboration support
-- Interactive debugging sessions
-- Remote execution replay
-
-**Improved Documentation**:
-
-- Automated documentation generation
-- Interactive tutorials and examples
-- Video demonstration resources
-- Community-contributed guides
-
-## Conclusion
-
-By implementing these comprehensive reproducibility practices, Episteme enables robust scientific validation of our
-approach while facilitating adoption and extension by the broader research community. Our commitment to transparency and
-replicability reflects the scholarly values we seek to computationally enhance.
+* **Evaluation Methodology**: [Evaluation Methodology](evaluation_methodology.md)
+* **Evaluation Harness**: [Evaluation Harness](evaluation_harness.md)
+* **Datasets Strategy**: [Datasets Strategy](datasets.md)
+* **Structuralist Benchmark (STNB)**: [STNB Specification](structuralist_theory_benchmark.md)

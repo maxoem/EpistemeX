@@ -16,7 +16,7 @@ export interface GraphSettings {
 
   // Edge Appearance
   edgeThicknessMultiplier: number; // default: 1.0 (range: 0.5 - 3.0)
-  showEdgeLabels: boolean; // default: true
+  showEdgeLabels: boolean; // default: false (edge labels appear on hover/selection)
 }
 
 export const DEFAULT_GRAPH_SETTINGS: GraphSettings = {
@@ -30,10 +30,11 @@ export const DEFAULT_GRAPH_SETTINGS: GraphSettings = {
   labelMaxLength: 22,
   labelFontSize: 10,
   edgeThicknessMultiplier: 1.0,
-  showEdgeLabels: true,
+  showEdgeLabels: false,
 };
 
-const STORAGE_KEY = "glp-studio-graph-settings";
+const STORAGE_KEY = "episteme.graph-settings";
+const SETTINGS_VERSION = 2;
 
 const loadStoredSettings = (): GraphSettings => {
   if (typeof window === "undefined") return DEFAULT_GRAPH_SETTINGS;
@@ -41,6 +42,13 @@ const loadStoredSettings = (): GraphSettings => {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return DEFAULT_GRAPH_SETTINGS;
     const parsed = JSON.parse(raw);
+    if (parsed._v !== SETTINGS_VERSION) {
+      return {
+        ...DEFAULT_GRAPH_SETTINGS,
+        ...parsed,
+        showEdgeLabels: false,
+      };
+    }
     return {
       ...DEFAULT_GRAPH_SETTINGS,
       ...parsed,
@@ -62,7 +70,7 @@ export const useGraphSettingsStore = create<GraphSettingsState>((set, get) => ({
   updateSettings: (partial: Partial<GraphSettings>) => {
     const next = { ...get().settings, ...partial };
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...next, _v: SETTINGS_VERSION }));
     } catch {
       // ignore storage write errors
     }

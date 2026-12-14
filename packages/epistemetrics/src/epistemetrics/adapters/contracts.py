@@ -8,6 +8,7 @@ isolated environments with zero workspace sibling dependencies.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Any, Literal
 
 from episteme_contracts.domain import TheoryAtom, TheoryNet, TheoryRelation
@@ -19,6 +20,10 @@ from epistemetrics.core.models import (
     RelationType,
     TheoryEdge,
     TheoryNode,
+)
+from epistemetrics.epistemic.grounding import (
+    Z1GroundingResult,
+    compute_z1_grounding_from_partitions,
 )
 from epistemetrics.graph.theory_graph import TheoryGraph
 
@@ -46,8 +51,12 @@ def theory_node_from_atom(
     solver_mode : bool, default False
         When ``True``, sets ``name=atom.id`` and preserves solver-ready prior
         fields without generating extra visualization attributes. When ``False``,
-        populates ``name`` from ``atom.text[:80]`` and enriches ``attributes``
-        with ``formalAxiom``, ``plausibility``, ``layer``, and ``text_anchor``.
+        populates ``name`` from ``atom.text[:80]``, enriches ``attributes``
+        with ``plausibility``, ``layer``, and ``text_anchor``, propagates
+        explicit Bourbaki model-class attributes from ``atom.parameters``, and
+        populates ``formalAxiom`` only when explicitly provided in
+        ``atom.parameters`` or when ``node_type`` is ``ACTUAL_MODEL`` or
+        ``AXIOM``.
 
     Returns
     -------
@@ -92,8 +101,6 @@ def theory_node_from_atom(
         else (atom.parameters.get("anchor") or atom.parameters.get("text_anchor"))
     )
     attrs: dict[str, Any] = {
-        "formalAxiom": atom.text,
-        "formal_axiom": atom.text,
         "plausibility": (
             atom.equilibrium_strength
             if atom.equilibrium_strength is not None
@@ -101,6 +108,30 @@ def theory_node_from_atom(
         ),
         "layer": "L4",
     }
+    explicit_axiom = (
+        atom.parameters.get("formalAxiom")
+        or atom.parameters.get("formal_axiom")
+        or atom.parameters.get("str:formalAxiom")
+    )
+    if explicit_axiom:
+        attrs["formalAxiom"] = explicit_axiom
+        attrs["formal_axiom"] = explicit_axiom
+    elif node_type in {NodeType.ACTUAL_MODEL, NodeType.AXIOM}:
+        attrs["formalAxiom"] = atom.text
+        attrs["formal_axiom"] = atom.text
+
+    for bourbaki_key in (
+        "base_sets",
+        "signatures",
+        "observational_base",
+        "non_theoretical_terms",
+        "invariant_property",
+        "cross_model_rule",
+        "exemplar_system",
+    ):
+        if bourbaki_key in atom.parameters:
+            attrs[bourbaki_key] = atom.parameters[bourbaki_key]
+
     if anchor_dict:
         attrs["anchor"] = anchor_dict
         attrs["text_anchor"] = anchor_dict
@@ -227,6 +258,10 @@ def theory_graph_from_theory_net(
             description=node.description,
             provenance=node.provenance,
             attributes=node.attributes,
+            base_score=node.base_score,
+            modal_strength=node.modal_strength,
+            intensional_mode=node.intensional_mode,
+            attributed_to=node.attributed_to,
         )
 
     for rel in net.relations:
@@ -315,3 +350,71 @@ def theory_net_from_theory_graph(graph: TheoryGraph) -> TheoryNet:
         )
 
     return TheoryNet(atoms=atoms, relations=relations)
+
+
+def compute_z1_grounding(
+    atoms: Sequence[TheoryAtom],
+    relations: Sequence[TheoryRelation],
+    schema: SchemaConfig,
+    *,
+    require_admissible: bool = True,
+    non_negative_only: bool = True,
+) -> Z1GroundingResult:
+    """Compute theoretical-to-empirical :math:`Z_1` reachability over domain contracts.
+
+    Partitions ``atoms`` via ``schema.resolve_component_partition`` into
+    theoretical (``A``) and empirical (``B``) sets, resolves relation polarities
+    via ``schema.resolve_edge_polarity``, and delegates the BFS reachability
+    kernel to :func:`epistemetrics.epistemic.grounding.compute_z1_grounding_from_partitions`.
+
+    Parameters
+    ----------
+    atoms : Sequence of TheoryAtom
+        Active theory atoms in the graph or subnetwork.
+    relations : Sequence of TheoryRelation
+        Active theory hyperedges connecting atoms.
+    schema : SchemaConfig
+        Single source of truth for component partitions and relation polarities.
+    require_admissible : bool, default True
+        When ``True``, ignores inadmissible, zero-weight, or undercut relations.
+    non_negative_only : bool, default True
+        When ``True``, excludes negative-polarity attack relations from :math:`Z_1`
+        grounding paths.
+
+    Returns
+    -------
+    Z1GroundingResult
+        Frozen summary of ``A``/``B`` partitions, grounded ``A`` atoms, incoming
+        support counts, and empirical content ratio.
+    """
+    a_atoms: list[str] = []
+    b_atoms: list[str] = []
+    for atom in atoms:
+        part = schema.resolve_component_partition(atom.component_type)
+        if part == "A":
+            a_atoms.append(atom.id)
+        elif part == "B":
+            b_atoms.append(atom.id)
+
+    links: list[tuple[tuple[str, ...], str, int]] = []
+    for rel in relations:
+        if require_admissible and (
+            not rel.is_admissible
+            or rel.active_weight <= 0.0
+            or rel.undercuts_relation_id is not None
+        ):
+            continue
+        pol = schema.resolve_edge_polarity(
+            rel.relation_type,
+            weight_support=rel.weight_support,
+            weight_attack=rel.weight_attack,
+            weight=rel.weight,
+        )
+        links.append((rel.effective_premise_ids, rel.target_id, pol))
+
+    return compute_z1_grounding_from_partitions(
+        a_atoms,
+        b_atoms,
+        links,
+        non_negative_only=non_negative_only,
+    )

@@ -1,5 +1,6 @@
 import React, {useEffect, useMemo, useState} from "react";
 import {useDiffStore} from "../store/diffStore";
+import {useRunsStore} from "../store/runsStore";
 import {api} from "../api/client";
 import {RunDetail} from "../api/types";
 import {PHASE_REGISTRY, resolvePhaseConfig} from "@/panels/phaseConfig";
@@ -20,6 +21,9 @@ import {
 import {ConfidenceKdeChart} from "./EpistemicCharts";
 
 interface PhaseConfigDiffViewProps {
+  baseRunId?: string;
+  targetRunId?: string;
+  onChangePair?: (a: string, b: string) => void;
   onSwitchToStaging?: () => void;
 }
 
@@ -37,9 +41,32 @@ const ORDERED_PHASE_KEYS = [
 ];
 
 export const PhaseConfigDiffView: React.FC<PhaseConfigDiffViewProps> = ({
+  baseRunId: propBaseRunId,
+  targetRunId: propTargetRunId,
+  onChangePair,
   onSwitchToStaging,
 }) => {
-  const { baseRunId, targetRunId, diffData } = useDiffStore();
+  const {
+    baseRunId: storeBaseRunId,
+    targetRunId: storeTargetRunId,
+    diffData,
+    startDiff,
+  } = useDiffStore();
+  const { runs } = useRunsStore();
+  const baseRunId = propBaseRunId ?? storeBaseRunId;
+  const targetRunId = propTargetRunId ?? storeTargetRunId;
+  const [pickA, setPickA] = useState(baseRunId ?? "");
+  const [pickB, setPickB] = useState(targetRunId ?? "");
+
+  useEffect(() => {
+    if (
+      baseRunId &&
+      targetRunId &&
+      (storeBaseRunId !== baseRunId || storeTargetRunId !== targetRunId || !diffData)
+    ) {
+      void startDiff(baseRunId, targetRunId);
+    }
+  }, [baseRunId, targetRunId, storeBaseRunId, storeTargetRunId, diffData, startDiff]);
 
   const [detailA, setDetailA] = useState<RunDetail | null>(null);
   const [detailB, setDetailB] = useState<RunDetail | null>(null);
@@ -429,6 +456,76 @@ export const PhaseConfigDiffView: React.FC<PhaseConfigDiffViewProps> = ({
       polarityInversionsCount: polarity_inversions?.length ?? (kpis?.polarity_inversions_count ?? 0),
     };
   }, [diffData]);
+
+  if (!baseRunId || !targetRunId) {
+    return (
+      <div className="flex-1 flex flex-col items-center justify-center p-8 bg-app-bg text-app-text gap-4">
+        <div className="max-w-md w-full rounded-lg border border-app-border bg-app-surface p-5 space-y-4">
+          <div>
+            <h2 className="text-small font-semibold text-app-heading">
+              Compare Run Configurations (A/B Diff)
+            </h2>
+            <p className="text-fine text-app-muted mt-1">
+              Select a baseline run (A) and candidate run (B) to compare phase parameters, prompts, and epistemic fingerprints.
+            </p>
+          </div>
+          <div className="space-y-2">
+            <label className="block text-fine font-medium text-app-muted">Baseline Run A</label>
+            <select
+              value={pickA}
+              onChange={(e) => setPickA(e.target.value)}
+              className="w-full px-2.5 py-1.5 rounded-control border border-app-border bg-app-bg text-small text-app-heading"
+            >
+              <option value="">Select Run A...</option>
+              {runs.map((r) => (
+                <option key={r.run_id} value={r.run_id}>
+                  {r.run_id} ({r.status})
+                </option>
+              ))}
+            </select>
+            <label className="block text-fine font-medium text-app-muted mt-2">Candidate Run B</label>
+            <select
+              value={pickB}
+              onChange={(e) => setPickB(e.target.value)}
+              className="w-full px-2.5 py-1.5 rounded-control border border-app-border bg-app-bg text-small text-app-heading"
+            >
+              <option value="">Select Run B...</option>
+              {runs.map((r) => (
+                <option key={r.run_id} value={r.run_id}>
+                  {r.run_id} ({r.status})
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="flex items-center justify-end gap-2 pt-2">
+            {onSwitchToStaging && (
+              <button
+                type="button"
+                onClick={onSwitchToStaging}
+                className="px-3 py-1.5 rounded-control border border-app-border text-fine font-medium text-app-muted hover:text-app-heading cursor-pointer"
+              >
+                Back to Config Editor
+              </button>
+            )}
+            <button
+              type="button"
+              disabled={!pickA || !pickB || pickA === pickB}
+              onClick={() => {
+                if (onChangePair) {
+                  onChangePair(pickA, pickB);
+                } else {
+                  void startDiff(pickA, pickB);
+                }
+              }}
+              className="px-3 py-1.5 rounded-control bg-app-heading text-app-bg text-fine font-medium disabled:opacity-40 cursor-pointer"
+            >
+              Compare Runs
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   if (isLoading) {
     return (

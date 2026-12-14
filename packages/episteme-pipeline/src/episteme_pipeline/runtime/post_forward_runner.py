@@ -37,8 +37,8 @@ from episteme_pipeline.runtime.manifest_tracker import (
 )
 
 if TYPE_CHECKING:
-    from episteme_pipeline.artifacts.store import JsonArtifactStore
-    from episteme_pipeline.runs.persistence import JsonRunManifestStore
+    from episteme_pipeline.protocols.artifact_store import ArtifactStoreProtocol
+    from episteme_pipeline.protocols.manifest_store import ManifestStoreProtocol
     from episteme_pipeline.runtime.hydration_service import RunHydrationService
     from episteme_pipeline.runtime.projection_coordinator import ProjectionCoordinator
 
@@ -59,9 +59,9 @@ class PostForwardRunner:
     ----------
     config : PipelineConfig
         Active pipeline configuration.
-    manifest_store : JsonRunManifestStore
+    manifest_store : ManifestStoreProtocol
         Run manifest persistence store.
-    artifact_store : JsonArtifactStore
+    artifact_store : ArtifactStoreProtocol
         Artifact persistence store.
     hydration_service : RunHydrationService
         Service hydrating parent-chain delta artifacts on stage cache hits.
@@ -75,8 +75,8 @@ class PostForwardRunner:
         self,
         *,
         config: PipelineConfig,
-        manifest_store: JsonRunManifestStore,
-        artifact_store: JsonArtifactStore,
+        manifest_store: ManifestStoreProtocol,
+        artifact_store: ArtifactStoreProtocol,
         hydration_service: RunHydrationService,
         projection_coordinator: ProjectionCoordinator,
         event_emitter: EventEmitter,

@@ -1,6 +1,6 @@
 import {create} from "zustand";
-import {api} from "../api/client";
-import {
+import {api} from "../api/client.ts";
+import type {
     Capabilities,
     GlobalStructuralAnchor,
     RunDetail,
@@ -8,11 +8,11 @@ import {
     StartRunPayload,
     StudioEvent,
     StudioNode,
-} from "../api/types";
-import {useCredentialStore} from "./credentialStore";
-import {useProjectSettingsStore} from "./projectSettingsStore";
-import {resolvePhaseKey} from "../panels/phaseConfig/phaseConfigResolver";
-import {calculateProgressionSnapshots} from "../panels/progressionUtils";
+} from "../api/types.ts";
+import {useCredentialStore} from "./credentialStore.ts";
+import {useProjectSettingsStore} from "./projectSettingsStore.ts";
+import {resolvePhaseKey} from "../panels/phaseConfig/phaseConfigResolver.ts";
+import {calculateProgressionSnapshots} from "../panels/progressionUtils.ts";
 
 export interface ProgressionSnapshot {
   step: number;
@@ -134,7 +134,7 @@ interface RunsState {
 const getInitialDriver = (): "artifacts" | "neo4j" => {
   if (typeof window === "undefined") return "artifacts";
   try {
-    const stored = localStorage.getItem("glp-studio-default-driver");
+    const stored = localStorage.getItem("episteme.default-driver");
     if (stored === "artifacts" || stored === "neo4j") return stored;
     return "artifacts";
   } catch {
@@ -145,7 +145,7 @@ const getInitialDriver = (): "artifacts" | "neo4j" => {
 const getInitialDataSource = (): "artifacts" | "neo4j" => {
   if (typeof window === "undefined") return "artifacts";
   try {
-    const stored = localStorage.getItem("glp-studio-active-data-source");
+    const stored = localStorage.getItem("episteme.active-data-source");
     if (stored === "artifacts" || stored === "neo4j") return stored;
     return "artifacts";
   } catch {
@@ -193,12 +193,12 @@ export const useRunsStore = create<RunsState>((set, get) => ({
   forkedRunDetail: null,
   setForkedRunDetail: (run: RunDetail | null) => set({ forkedRunDetail: run }),
   forkRun: (run: RunDetail) => set({ forkedRunDetail: run }),
-  selectedPhaseKey: "phase2",
+  selectedPhaseKey: null,
   setSelectedPhaseKey: (phaseKey: string | null) => set({ selectedPhaseKey: phaseKey }),
 
   setDefaultDriver: (driver: "artifacts" | "neo4j") => {
     try {
-      localStorage.setItem("glp-studio-default-driver", driver);
+      localStorage.setItem("episteme.default-driver", driver);
     } catch {}
     set({ defaultDriver: driver });
   },
@@ -209,7 +209,7 @@ export const useRunsStore = create<RunsState>((set, get) => ({
     const runUsesNeo4j = hasNeo4j && (get().selectedRunDetail?.config_snapshot?.execution?.project_artifacts_to_graph ?? false);
     const targetSource = isRunning && runUsesNeo4j ? "neo4j" : source;
     try {
-      localStorage.setItem("glp-studio-active-data-source", targetSource);
+      localStorage.setItem("episteme.active-data-source", targetSource);
     } catch {}
     set({ activeDataSource: targetSource });
   },
@@ -253,6 +253,7 @@ export const useRunsStore = create<RunsState>((set, get) => ({
     const currentSource = get().activeDataSource || getInitialDataSource();
     set({
       selectedRunId: runId,
+      selectedPhaseKey: null,
       isLoadingDetail: true,
       events: [],
       lastSeq: 0,
@@ -271,7 +272,7 @@ export const useRunsStore = create<RunsState>((set, get) => ({
         ? (runUsesNeo4j ? "neo4j" : "artifacts")
         : (currentSource === "neo4j" && !hasNeo4j ? "artifacts" : currentSource);
       try {
-        localStorage.setItem("glp-studio-active-data-source", resolvedSource);
+        localStorage.setItem("episteme.active-data-source", resolvedSource);
       } catch {}
       set({ selectedRunDetail: detail, isLoadingDetail: false, activeDataSource: resolvedSource });
     } catch (err) {
@@ -338,7 +339,8 @@ export const useRunsStore = create<RunsState>((set, get) => ({
       let newRuns = state.runs;
       const newSubtasks: Record<string, SubtaskProgress> = { ...state.subtasks };
       const newPhaseScores: Record<string, number[]> = { ...state.phaseScores };
-      const newPhaseProgression: Record<string, ProgressionSnapshot[]> = { ...state.phaseProgression };
+      const clonedScorePhases = new Set<string>();
+      const MAX_PHASE_SCORES = 5000;
       let newRecentDecisions = [...(state.recentDecisions || [])];
       const newDecisionCounters = {
         ...(state.liveDecisionCounters || {
@@ -440,24 +442,14 @@ export const useRunsStore = create<RunsState>((set, get) => ({
 
         if (targetScorePhaseKey && scoreVal !== null && Number.isFinite(scoreVal)) {
           const clamped = Math.max(0, Math.min(1, scoreVal));
-          const prevScores = newPhaseScores[targetScorePhaseKey] || [];
-          const updatedScores = [...prevScores, clamped];
-          newPhaseScores[targetScorePhaseKey] = updatedScores;
-
-          const interval = useProjectSettingsStore.getState().confidenceProgressionInterval || 20;
-          if (updatedScores.length % interval === 0) {
-            const prevProg = newPhaseProgression[targetScorePhaseKey] || [];
-            const mean = updatedScores.reduce((a, b) => a + b, 0) / updatedScores.length;
-            newPhaseProgression[targetScorePhaseKey] = [
-              ...prevProg,
-              {
-                step: Math.floor(updatedScores.length / interval),
-                count: updatedScores.length,
-                scores: [...updatedScores],
-                mean: Math.round(mean * 1000) / 1000,
-                timestamp: event.ts || new Date().toISOString(),
-              },
-            ];
+          if (!clonedScorePhases.has(targetScorePhaseKey)) {
+            newPhaseScores[targetScorePhaseKey] = [...(newPhaseScores[targetScorePhaseKey] || [])];
+            clonedScorePhases.add(targetScorePhaseKey);
+          }
+          const targetScores = newPhaseScores[targetScorePhaseKey];
+          targetScores.push(clamped);
+          if (targetScores.length > MAX_PHASE_SCORES) {
+            newPhaseScores[targetScorePhaseKey] = targetScores.slice(targetScores.length - MAX_PHASE_SCORES);
           }
         }
 
@@ -632,25 +624,6 @@ export const useRunsStore = create<RunsState>((set, get) => ({
               phase_records: phases,
               artifact_count: Math.max(newDetail.artifact_count, totalArts),
             };
-
-            // Record final progression snapshot on phase completion if not already captured
-            if (targetScorePhaseKey && newPhaseScores[targetScorePhaseKey]?.length > 0) {
-              const raw = newPhaseScores[targetScorePhaseKey];
-              const prog = newPhaseProgression[targetScorePhaseKey] || [];
-              if (prog.length === 0 || prog[prog.length - 1].count < raw.length) {
-                const mean = raw.reduce((a, b) => a + b, 0) / raw.length;
-                newPhaseProgression[targetScorePhaseKey] = [
-                  ...prog,
-                  {
-                    step: prog.length + 1,
-                    count: raw.length,
-                    scores: [...raw],
-                    mean: Math.round(mean * 1000) / 1000,
-                    timestamp: event.ts || new Date().toISOString(),
-                  },
-                ];
-              }
-            }
           }
           // Real-time domain events incrementing live artifact counts
           else if (
@@ -737,7 +710,6 @@ export const useRunsStore = create<RunsState>((set, get) => ({
         subtasks: newSubtasks,
         runs: newRuns,
         phaseScores: newPhaseScores,
-        phaseProgression: newPhaseProgression,
         recentDecisions: newRecentDecisions,
         liveDecisionCounters: newDecisionCounters,
         activeDataSource: nextSource,
@@ -800,7 +772,7 @@ export const useRunsStore = create<RunsState>((set, get) => ({
     const targetSource = (hasNeo4j && projectsToNeo4j) ? "neo4j" : "artifacts";
     set({ activeDataSource: targetSource, forkedRunDetail: null });
     try {
-      localStorage.setItem("glp-studio-active-data-source", targetSource);
+      localStorage.setItem("episteme.active-data-source", targetSource);
     } catch {}
 
     await get().fetchRuns();

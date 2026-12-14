@@ -46,6 +46,25 @@ class PipelineBuilder:
         self._dag_stages: list[PhaseRunner[Any]] = []
         self._post_forward_stages: list[PostForwardStage] = []
         self._extensions: dict[str, Any] = {}
+        self._until_stage: str | None = None
+
+    def until_stage(self, stage_key: str | None) -> PipelineBuilder:
+        """Truncate the canonical forward workflow after ``stage_key``.
+
+        Parameters
+        ----------
+        stage_key : str or None
+            Canonical stage machine key (e.g., ``"entity_maturation"``,
+            ``"cross_doc_fusion"``) after which forward stages are omitted, or
+            ``None`` to retain all stages.
+
+        Returns
+        -------
+        PipelineBuilder
+            This builder instance for fluent chaining.
+        """
+        self._until_stage = stage_key
+        return self
 
     def with_extraction(self, ports: ExtractionPorts) -> PipelineBuilder:
         """Bind Phase 2/3 entity discovery, linking, and working-memory overrides.
@@ -211,4 +230,5 @@ class PipelineBuilder:
             dag_stages=tuple(self._dag_stages),
             post_forward_stages=tuple(self._post_forward_stages),
             extensions=dict(self._extensions),
+            until_stage=self._until_stage,
         )

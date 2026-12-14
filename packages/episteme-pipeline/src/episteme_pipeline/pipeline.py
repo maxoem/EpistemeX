@@ -24,10 +24,15 @@ from episteme_contracts.runs import (
 )
 
 from episteme_pipeline.artifacts.checkpoint_store import FileSystemCheckpointStore
-from episteme_pipeline.artifacts.store import JsonArtifactStore
 from episteme_pipeline.config import PipelineConfig
-from episteme_pipeline.events import EventEmitter, NoOpEventEmitter
+from episteme_pipeline.events import (
+    EventEmitter,
+    NoOpEventEmitter,
+    UsageTelemetryObserver,
+)
 from episteme_pipeline.projection.artifact_projector import ArtifactGraphProjector
+from episteme_pipeline.protocols.artifact_store import ArtifactStoreProtocol
+from episteme_pipeline.protocols.manifest_store import ManifestStoreProtocol
 from episteme_pipeline.protocols.phase_runner import PhaseRunner
 from episteme_pipeline.protocols.post_forward import PostForwardStage
 from episteme_pipeline.protocols.refinement import (
@@ -36,7 +41,6 @@ from episteme_pipeline.protocols.refinement import (
     ensure_deficit_detector,
     ensure_refinement_coordinator,
 )
-from episteme_pipeline.runs.persistence import JsonRunManifestStore
 from episteme_pipeline.runtime.builder import PipelineBuilder
 from episteme_pipeline.runtime.execution_engine import ArtifactExecutionEngine
 from episteme_pipeline.runtime.manifest_tracker import (
@@ -114,6 +118,9 @@ class Pipeline:
         deficit_detector: EpistemicDeficitDetector | None = None,
         refinement_coordinator: HermeneuticRefinementCoordinator | None = None,
         post_forward_stages: Sequence[PostForwardStage] = (),
+        manifest_store: ManifestStoreProtocol | None = None,
+        artifact_store: ArtifactStoreProtocol | None = None,
+        usage_observer: UsageTelemetryObserver | None = None,
         extensions: dict[str, Any] | None = None,
     ) -> None:
         self.config = config
@@ -175,6 +182,9 @@ class Pipeline:
             checkpoint_store=self.checkpoint_store,
             event_emitter=self.event_emitter,
             decision_engine=self.decision_engine,
+            manifest_store=manifest_store,
+            artifact_store=artifact_store,
+            usage_observer=usage_observer,
             refinement_coordinator=resolved_coordinator,
             post_forward_stages=post_forward_stages,
             extensions=self.extensions,
@@ -200,21 +210,21 @@ class Pipeline:
         return self.workflow.quality_gates
 
     @property
-    def manifest_store(self) -> JsonRunManifestStore:
+    def manifest_store(self) -> ManifestStoreProtocol:
         """Return the underlying run manifest store."""
         return self.engine.manifest_store
 
     @manifest_store.setter
-    def manifest_store(self, value: JsonRunManifestStore) -> None:
+    def manifest_store(self, value: ManifestStoreProtocol) -> None:
         self.engine.manifest_store = value
 
     @property
-    def artifact_store(self) -> JsonArtifactStore:
+    def artifact_store(self) -> ArtifactStoreProtocol:
         """Return the underlying artifact store."""
         return self.engine.artifact_store
 
     @artifact_store.setter
-    def artifact_store(self, value: JsonArtifactStore) -> None:
+    def artifact_store(self, value: ArtifactStoreProtocol) -> None:
         self.engine.artifact_store = value
 
     @property

@@ -642,6 +642,82 @@ def _compute_node_match_similarity(
     return combined, prop_breakdown
 
 
+def _solve_exact_bipartite_matching(
+    candidates_ref: list[str],
+    candidates_pred: list[str],
+    ref_nodes: dict[str, dict[str, Any]],
+    pred_nodes: dict[str, dict[str, Any]],
+    *,
+    sim_threshold: float,
+) -> list[tuple[float, str, str, dict[str, float]]]:
+    """Solve exact 1-to-1 maximum-cardinality maximum-weight bipartite matching.
+
+    Uses lexicographic edge weights ``C + score`` with ``C = min(m, n) + 1``
+    for pairs satisfying ``score >= sim_threshold`` so cardinality is strictly
+    prioritized over similarity tie-breaking.
+
+    Parameters
+    ----------
+    candidates_ref : list of str
+        Candidate reference node identifiers.
+    candidates_pred : list of str
+        Candidate predicted node identifiers.
+    ref_nodes : dict of str to dict
+        Extracted reference node metadata mapping.
+    pred_nodes : dict of str to dict
+        Extracted predicted node metadata mapping.
+    sim_threshold : float
+        Minimum similarity score required to form a candidate edge.
+
+    Returns
+    -------
+    list of tuple of (float, str, str, dict of str to float)
+        Matched ``(score, ref_id, pred_id, props)`` tuples sorted by ``ref_id``.
+    """
+    if not candidates_ref or not candidates_pred:
+        return []
+
+    c_const = float(min(len(candidates_ref), len(candidates_pred)) + 1)
+    bipartite = nx.Graph()
+    for r_id in candidates_ref:
+        r_key = f"ref::{r_id}"
+        for p_id in candidates_pred:
+            score, props = _compute_node_match_similarity(
+                ref_nodes[r_id], pred_nodes[p_id]
+            )
+            if score >= sim_threshold:
+                p_key = f"pred::{p_id}"
+                bipartite.add_edge(
+                    r_key,
+                    p_key,
+                    weight=c_const + float(score),
+                    raw_score=float(score),
+                    props=props,
+                    r_id=r_id,
+                    p_id=p_id,
+                )
+
+    if bipartite.number_of_edges() == 0:
+        return []
+
+    matching = nx.algorithms.matching.max_weight_matching(
+        bipartite, maxcardinality=True
+    )
+    results: list[tuple[float, str, str, dict[str, float]]] = []
+    for u, v in matching:
+        edge_data = bipartite[u][v]
+        results.append(
+            (
+                float(edge_data["raw_score"]),
+                str(edge_data["r_id"]),
+                str(edge_data["p_id"]),
+                dict(edge_data["props"]),
+            )
+        )
+    results.sort(key=lambda item: item[1])
+    return results
+
+
 def evaluate_model_components(
     pred_graph: Any,
     ref_graph: Any,
@@ -726,66 +802,52 @@ def evaluate_model_components(
     ]
 
     for m_class in eval_classes:
-        candidates_ref = list(ref_classes[m_class])
-        candidates_pred = [
+        candidates_ref = sorted(ref_classes[m_class])
+        candidates_pred = sorted(
             pid for pid in pred_classes[m_class] if pid not in matched_pred_nodes
-        ]
-
-        # Compute pairwise score matrix
-        pair_scores: list[tuple[float, str, str, dict[str, float]]] = []
-        for r_id in candidates_ref:
-            for p_id in candidates_pred:
-                score, props = _compute_node_match_similarity(
-                    ref_nodes[r_id], pred_nodes[p_id]
-                )
-                pair_scores.append((score, r_id, p_id, props))
-
-        # Greedy maximum weight matching
-        pair_scores.sort(key=lambda item: item[0], reverse=True)
-        for score, r_id, p_id, props in pair_scores:
-            if r_id in matched_ref_nodes or p_id in matched_pred_nodes:
-                continue
-            if score >= sim_threshold:
-                matched_ref_nodes.add(r_id)
-                matched_pred_nodes.add(p_id)
-                matched_pairs.append((r_id, p_id))
-                component_matches[m_class] += 1
-                node_pair_properties["type"].append(props["type"])
-                node_pair_properties["status"].append(props["status"])
-                if ref_nodes[r_id].get("formal_axiom"):
-                    node_pair_properties["axiom"].append(props["axiom"])
-                if ref_nodes[r_id].get("anchor"):
-                    node_pair_properties["anchor"].append(props["anchor"])
-
-    # Fallback match for any remaining unmatched reference nodes across any unused predicted nodes
-    unmatched_ref = [rid for rid in ref_nodes if rid not in matched_ref_nodes]
-    remaining_pred = [pid for pid in pred_nodes if pid not in matched_pred_nodes]
-    fallback_pairs: list[tuple[float, str, str, dict[str, float]]] = []
-    for r_id in unmatched_ref:
-        for p_id in remaining_pred:
-            score, props = _compute_node_match_similarity(
-                ref_nodes[r_id], pred_nodes[p_id]
-            )
-            fallback_pairs.append((score, r_id, p_id, props))
-
-    fallback_pairs.sort(key=lambda item: item[0], reverse=True)
-    for score, r_id, p_id, props in fallback_pairs:
-        if r_id in matched_ref_nodes or p_id in matched_pred_nodes:
-            continue
-        if score >= sim_threshold:
+        )
+        matched_class_pairs = _solve_exact_bipartite_matching(
+            candidates_ref,
+            candidates_pred,
+            ref_nodes,
+            pred_nodes,
+            sim_threshold=sim_threshold,
+        )
+        for _score, r_id, p_id, props in matched_class_pairs:
             matched_ref_nodes.add(r_id)
             matched_pred_nodes.add(p_id)
             matched_pairs.append((r_id, p_id))
-            # Attribute to category
-            for m_class, nodeset in ref_classes.items():
-                if r_id in nodeset:
-                    component_matches[m_class] += 1
+            component_matches[m_class] += 1
             node_pair_properties["type"].append(props["type"])
             node_pair_properties["status"].append(props["status"])
             if ref_nodes[r_id].get("formal_axiom"):
                 node_pair_properties["axiom"].append(props["axiom"])
             if ref_nodes[r_id].get("anchor"):
                 node_pair_properties["anchor"].append(props["anchor"])
+
+    # Exact fallback match for remaining unmatched reference nodes across unused predicted nodes
+    unmatched_ref = sorted(rid for rid in ref_nodes if rid not in matched_ref_nodes)
+    remaining_pred = sorted(pid for pid in pred_nodes if pid not in matched_pred_nodes)
+    fallback_matches = _solve_exact_bipartite_matching(
+        unmatched_ref,
+        remaining_pred,
+        ref_nodes,
+        pred_nodes,
+        sim_threshold=sim_threshold,
+    )
+    for _score, r_id, p_id, props in fallback_matches:
+        matched_ref_nodes.add(r_id)
+        matched_pred_nodes.add(p_id)
+        matched_pairs.append((r_id, p_id))
+        for m_class, nodeset in ref_classes.items():
+            if r_id in nodeset:
+                component_matches[m_class] += 1
+        node_pair_properties["type"].append(props["type"])
+        node_pair_properties["status"].append(props["status"])
+        if ref_nodes[r_id].get("formal_axiom"):
+            node_pair_properties["axiom"].append(props["axiom"])
+        if ref_nodes[r_id].get("anchor"):
+            node_pair_properties["anchor"].append(props["anchor"])
 
     unmatched_ref_final = [rid for rid in ref_nodes if rid not in matched_ref_nodes]
 
@@ -932,3 +994,8 @@ def evaluate_model_components(
             "total_pred_edges": len(pred_edges),
         },
     )
+
+
+extract_graph_nodes_and_edges = _extract_graph_nodes_and_edges
+classify_model_components = _classify_model_components
+compute_node_match_similarity = _compute_node_match_similarity

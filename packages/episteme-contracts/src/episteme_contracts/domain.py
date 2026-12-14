@@ -79,6 +79,10 @@ class TextAnchor(BaseModel):
         Unique formula identifier.
     table_id : str or None, optional
         Unique table identifier.
+    table_row : int or None, optional
+        0-indexed table row coordinate when anchored to a table cell.
+    table_col : int or None, optional
+        0-indexed table column coordinate when anchored to a table cell.
     figure_id : str or None, optional
         Unique figure identifier.
     """
@@ -91,6 +95,8 @@ class TextAnchor(BaseModel):
     page: int | None = None
     formula_id: str | None = None
     table_id: str | None = None
+    table_row: int | None = None
+    table_col: int | None = None
     figure_id: str | None = None
 
 

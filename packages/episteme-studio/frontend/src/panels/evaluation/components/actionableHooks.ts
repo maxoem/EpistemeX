@@ -15,7 +15,7 @@ export function openPredicateInEngine(predicate: string): void {
   useEngineSettingsStore.getState().setActiveCategory("unmapped");
   useEngineSettingsStore.getState().setUnmappedSubTab("discovered");
   useEngineSettingsStore.getState().setSelectedUnmapped(new Set([predicate]));
-  useNavigationStore.getState().setActiveTab("engine");
+  useNavigationStore.getState().setActiveTab("ontology");
 }
 
 /**
@@ -28,7 +28,7 @@ export function openArgRelationInEngine(relationId: string): void {
     type: "arg_relation",
     id: relationId,
   });
-  useNavigationStore.getState().setActiveTab("engine");
+  useNavigationStore.getState().setActiveTab("ontology");
 }
 
 /**

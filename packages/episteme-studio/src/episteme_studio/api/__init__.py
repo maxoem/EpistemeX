@@ -1,4 +1,4 @@
-"""FastAPI route definitions and dependency injection for GLP Studio."""
+"""FastAPI route definitions and dependency injection for Episteme Studio."""
 
 __all__ = ["runs_router", "system_router"]
 

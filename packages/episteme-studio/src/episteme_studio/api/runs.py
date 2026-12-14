@@ -2,14 +2,16 @@
 
 from __future__ import annotations
 
+from typing import Literal
+
 from fastapi import APIRouter, Depends, Query, Request
 from sse_starlette.sse import EventSourceResponse
 
 from episteme_studio.api.deps import (
     get_broker,
     get_evaluation_service,
+    get_graph_service,
     get_run_service,
-    get_settings,
 )
 from episteme_studio.domain.evaluation import (
     ActiveLearningExportResponse,
@@ -23,6 +25,8 @@ from episteme_studio.domain.evaluation import (
 from episteme_studio.domain.graph import GraphView
 from episteme_studio.domain.runs import (
     ArtifactRef,
+    DocumentDetail,
+    DocumentSummary,
     EvidenceTrail,
     RunDetail,
     RunSummary,
@@ -32,25 +36,8 @@ from episteme_studio.runtime.broker import EventBroker
 from episteme_studio.services.evaluation_service import EvaluationService
 from episteme_studio.services.graph_service import GraphService
 from episteme_studio.services.run_service import RunService
-from episteme_studio.settings import StudioSettings
 
 router = APIRouter(prefix="/api/runs", tags=["runs"])
-
-
-def get_graph_service(settings: StudioSettings = Depends(get_settings)) -> GraphService:
-    """Dependency provider for GraphService.
-
-    Parameters
-    ----------
-    settings : StudioSettings
-        Current application settings.
-
-    Returns
-    -------
-    GraphService
-        Instantiated graph service.
-    """
-    return GraphService.from_settings(settings)
 
 
 @router.get("", response_model=list[RunSummary])
@@ -192,8 +179,11 @@ async def stream_run_events(
 @router.get("/{run_id}/graph", response_model=GraphView)
 async def get_run_graph(
     run_id: str,
-    budget: int | None = None,
+    budget: int | None = Query(None, ge=1, le=10000),
     use_run_schema: bool = False,
+    ranking_strategy: Literal[
+        "salience_degree", "layer_balanced", "query_slice"
+    ] = "salience_degree",
     service: GraphService = Depends(get_graph_service),
 ) -> GraphView:
     """Materialize GraphView projection from run artifacts.
@@ -203,9 +193,11 @@ async def get_run_graph(
     run_id : str
         Run identifier.
     budget : int or None, optional
-        Element budget override.
+        Element budget override (1 to 10000).
     use_run_schema : bool, default False
         Whether to evaluate under run's embedded schema snapshot.
+    ranking_strategy : Literal["salience_degree", "layer_balanced", "query_slice"], default "salience_degree"
+        Node selection strategy when budget truncates the graph.
     service : GraphService
         Injected graph service.
 
@@ -214,7 +206,12 @@ async def get_run_graph(
     GraphView
         Nodes and edges across L1, L2, and L3.
     """
-    return service.get_run_graph(run_id, budget=budget, use_run_schema=use_run_schema)
+    return service.get_run_graph(
+        run_id,
+        budget=budget,
+        use_run_schema=use_run_schema,
+        ranking_strategy=ranking_strategy,
+    )
 
 
 @router.get("/{run_id}/artifacts", response_model=list[ArtifactRef])
@@ -240,6 +237,53 @@ async def list_run_artifacts(
         Artifact references.
     """
     return service.list_artifacts(run_id, kind=kind)
+
+
+@router.get("/{run_id}/documents", response_model=list[DocumentSummary])
+async def list_run_documents(
+    run_id: str,
+    service: RunService = Depends(get_run_service),
+) -> list[DocumentSummary]:
+    """List ingested L1 source documents for a pipeline run.
+
+    Parameters
+    ----------
+    run_id : str
+        Run identifier.
+    service : RunService
+        Injected run service.
+
+    Returns
+    -------
+    list of DocumentSummary
+        Source document summaries with chunk and extracted L2/L3 counts.
+    """
+    return service.list_documents(run_id)
+
+
+@router.get("/{run_id}/documents/{doc_id}", response_model=DocumentDetail)
+async def get_run_document(
+    run_id: str,
+    doc_id: str,
+    service: RunService = Depends(get_run_service),
+) -> DocumentDetail:
+    """Retrieve ordered L1 chunks and L2/L3 span backlinks for a source document.
+
+    Parameters
+    ----------
+    run_id : str
+        Run identifier.
+    doc_id : str
+        Document identifier.
+    service : RunService
+        Injected run service.
+
+    Returns
+    -------
+    DocumentDetail
+        Ordered L1 chunks with offsets and L1->L2/L3 span backlink anchors.
+    """
+    return service.get_document(run_id, doc_id)
 
 
 @router.get("/{run_id}/evidence/{node_id}", response_model=EvidenceTrail)

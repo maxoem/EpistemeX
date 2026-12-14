@@ -11,12 +11,26 @@ import logging
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+from uuid import uuid4
+
+from episteme_contracts.ablation import AblationArtifact
+from episteme_contracts.evaluation import EvaluationRubric
+from episteme_contracts.robustness import RobustnessArtifact
 
 logger = logging.getLogger(__name__)
 
-from episteme_studio.adapters.artifact_reader import ArtifactReader
-from episteme_studio.adapters.evaluation_adapter import EvaluationAdapter
-from episteme_studio.api.errors import StudioProblemException
+from episteme_studio.api.errors import (
+    EvaluationReportNotFoundException,
+    StudioProblemException,
+    WorkerExtraRequiredException,
+)
+from episteme_studio.domain.errors import (
+    EvaluationRecalculationError,
+    InvalidRubricAdjudicationError,
+    InvalidStressTestError,
+    NodeAdjudicationConflictError,
+    RubricAdjudicationConflictError,
+)
 from episteme_studio.domain.evaluation import (
     ActiveLearningExportResponse,
     AdjudicateAndRecalculateRequest,
@@ -46,12 +60,26 @@ from episteme_studio.domain.evaluation import (
     GroundingEvaluationDetail,
     LeaderboardRequest,
     LeaderboardResponse,
+    NodeAdjudicationItem,
+    NodeAdjudicationRequest,
+    NodeAdjudicationResponse,
     NoiseRobustnessReportDetail,
     RegisterBenchmarkRequest,
     RetrievalDiagnosticsResponse,
+    RubricAdjudicationItem,
+    RubricAdjudicationRequest,
+    RubricAdjudicationResponse,
+    StageAblationRequest,
     StressTestRequest,
 )
 from episteme_studio.domain.events import StudioEvent
+from episteme_studio.ports.evaluation import (
+    BenchmarkCatalogPort,
+    CurationLedgerPort,
+    EvaluationExecutionPort,
+    EvaluationReadPort,
+)
+from episteme_studio.ports.read import EvaluationArtifactPort
 from episteme_studio.runtime.broker import EventBroker
 from episteme_studio.security import resolve_safe_child, validate_safe_identifier
 from episteme_studio.settings import StudioSettings
@@ -62,9 +90,13 @@ class EvaluationService:
 
     Parameters
     ----------
-    adapter : EvaluationAdapter
-        Underlying evaluation adapter bridging to episteme-pipeline.
-    reader : ArtifactReader
+    reports : EvaluationReadPort
+        Persisted evaluation report reader.
+    benchmarks : BenchmarkCatalogPort
+        Benchmark and manifest catalog.
+    ledger : CurationLedgerPort
+        Human evaluation decision store.
+    reader : EvaluationArtifactPort
         Artifact reader for inspecting run intermediates.
     reports_dir : Path or str, default 'evaluation/reports'
         Output directory for evaluation reports.
@@ -78,14 +110,21 @@ class EvaluationService:
 
     def __init__(
         self,
-        adapter: EvaluationAdapter,
-        reader: ArtifactReader,
+        reports: EvaluationReadPort,
+        benchmarks: BenchmarkCatalogPort,
+        ledger: CurationLedgerPort,
+        reader: EvaluationArtifactPort,
         reports_dir: Path | str = "evaluation/reports",
         jobs_dir: Path | str | None = None,
         max_concurrent_jobs: int = 2,
         settings: StudioSettings | None = None,
+        worker: EvaluationExecutionPort | None = None,
     ) -> None:
-        self.adapter = adapter
+        """Bind the report, curation, and optional execution adapters."""
+        self.reports = reports
+        self.benchmarks = benchmarks
+        self.ledger = ledger
+        self.worker = worker
         self.reader = reader
         self.reports_dir = Path(reports_dir)
         self.settings = settings
@@ -94,7 +133,6 @@ class EvaluationService:
             if jobs_dir
             else (self.reports_dir.parent / ".evaluation_jobs")
         )
-        self._jobs_dir.mkdir(parents=True, exist_ok=True)
         self._jobs: dict[str, EvaluationJobDescriptor] = {}
         self._tasks: dict[str, asyncio.Task[Any]] = {}
         self._cancellation_events: dict[str, asyncio.Event] = {}
@@ -109,43 +147,18 @@ class EvaluationService:
             Job descriptor to serialize and persist.
         """
         try:
+            self._jobs_dir.mkdir(parents=True, exist_ok=True)
             safe_job_id = validate_safe_identifier(desc.job_id, "job_id")
             target_file = resolve_safe_child(self._jobs_dir, f"{safe_job_id}.json")
             target_file.write_text(desc.model_dump_json(indent=2), encoding="utf-8")
         except Exception as e:  # noqa: BLE001 baseline
             logger.warning("Failed to persist evaluation job %s: %s", desc.job_id, e)
 
-    @classmethod
-    def from_settings(cls, settings: StudioSettings) -> EvaluationService:
-        """Instantiate EvaluationService from configuration settings.
-
-        Parameters
-        ----------
-        settings : StudioSettings
-            Application configuration settings.
-
-        Returns
-        -------
-        EvaluationService
-            Configured service instance.
-        """
-        adapter = EvaluationAdapter(
-            reports_dir=settings.reports_dir,
-            include_fixtures=settings.demo_mode,
-        )
-        reader = ArtifactReader(
-            runs_dir=settings.runs_dir,
-            artifacts_dir=settings.artifacts_dir,
-            langfuse_host=settings.langfuse_host,
-            extra_runs_dirs=settings.extra_runs_dirs,
-            extra_artifacts_dirs=settings.extra_artifacts_dirs,
-        )
-        return cls(
-            adapter=adapter,
-            reader=reader,
-            reports_dir=settings.reports_dir,
-            settings=settings,
-        )
+    def require_worker(self) -> EvaluationExecutionPort:
+        """Return the evaluation worker or raise a structured availability error."""
+        if self.worker is None:
+            raise WorkerExtraRequiredException("Evaluation execution")
+        return self.worker
 
     def list_reports(
         self,
@@ -166,7 +179,7 @@ class EvaluationService:
         list of EvaluationReportSummary
             Summaries sorted newest first.
         """
-        return self.adapter.list_reports(run_id=run_id, outcome=outcome)
+        return self.reports.list_reports(run_id=run_id, outcome=outcome)
 
     def get_report(self, evaluation_id: str) -> EvaluationReportDetail | None:
         """Retrieve full detailed evaluation report by identifier.
@@ -181,7 +194,7 @@ class EvaluationService:
         EvaluationReportDetail or None
             Detailed report if found, None otherwise.
         """
-        return self.adapter.get_report(evaluation_id)
+        return self.reports.get_report(evaluation_id)
 
     def get_run_evaluation(self, run_id: str) -> EvaluationReportDetail | None:
         """Retrieve the primary evaluation report associated with a pipeline run.
@@ -196,7 +209,7 @@ class EvaluationService:
         EvaluationReportDetail or None
             Report detail if evaluated, None otherwise.
         """
-        return self.adapter.get_report(run_id)
+        return self.reports.get_report(run_id)
 
     async def evaluate_run(self, request: EvaluateRunRequest) -> EvaluationReportDetail:
         """Evaluate a completed pipeline run against a gold standard benchmark.
@@ -211,6 +224,8 @@ class EvaluationService:
         EvaluationReportDetail
             Synthesized evaluation report.
         """
+
+        worker = self.require_worker()
         if self.settings and self.settings.read_only:
             raise StudioProblemException(
                 type="read-only-mode",
@@ -219,7 +234,7 @@ class EvaluationService:
                 detail="Evaluation execution is disabled on this read-only instance.",
                 instance="/api/evaluation/run",
             )
-        return await self.adapter.evaluate_run(
+        return await worker.evaluate_run(
             run_id=request.run_id,
             reader=self.reader,
             gold_standard_path=request.gold_standard_path,
@@ -250,6 +265,8 @@ class EvaluationService:
         EvaluationReportDetail
             Parsed evaluation report detail.
         """
+
+        worker = self.require_worker()
         if self.settings and self.settings.read_only:
             raise StudioProblemException(
                 type="read-only-mode",
@@ -258,10 +275,11 @@ class EvaluationService:
                 detail="Evaluation execution is disabled on this read-only instance.",
                 instance="/api/evaluation/manifest",
             )
-        return await self.adapter.evaluate_manifest(
+        return await worker.evaluate_manifest(
             manifest_path=request.manifest_path,
             baseline=request.baseline,
             build_graph=request.build_graph,
+            reader=self.reader,
         )
 
     def compare_runs(
@@ -279,7 +297,7 @@ class EvaluationService:
         ComparativeEvaluationResponse
             Comparative metric deltas and summary markdown.
         """
-        return self.adapter.compare_runs(
+        return self.require_worker().compare_runs(
             run_id_a=request.run_id_a,
             run_id_b=request.run_id_b,
             axis=request.axis,
@@ -293,7 +311,7 @@ class EvaluationService:
         list of BenchmarkDescriptor
             Discovered benchmark descriptors.
         """
-        return self.adapter.discover_benchmarks()
+        return self.benchmarks.discover_benchmarks()
 
     def get_benchmark_preview(
         self, benchmark_id: str, limit: int = 50
@@ -312,7 +330,7 @@ class EvaluationService:
         BenchmarkPreviewResponse
             Preview dataset rows and metadata.
         """
-        return self.adapter.get_benchmark_preview(
+        return self.benchmarks.get_benchmark_preview(
             benchmark_id=benchmark_id, limit=limit
         )
 
@@ -324,7 +342,7 @@ class EvaluationService:
         list of dict of str to Any
             Manifest descriptors.
         """
-        return self.adapter.discover_manifests()
+        return self.benchmarks.discover_manifests()
 
     def compute_dynamics_trajectory(
         self,
@@ -342,7 +360,9 @@ class EvaluationService:
         DynamicsTrajectoryResponse
             Trajectory metrics and interactive chart data.
         """
-        return self.adapter.evaluate_trajectory(request=request, reader=self.reader)
+        return self.require_worker().evaluate_trajectory(
+            request=request, reader=self.reader
+        )
 
     def save_adjudications(self, request: AdjudicationRequest) -> AdjudicationResponse:
         """Store expert edge adjudications and optionally export curated gold standard dataset.
@@ -357,7 +377,96 @@ class EvaluationService:
         AdjudicationResponse
             Adjudication result summary.
         """
-        return self.adapter.save_adjudications(request)
+        self._require_adjudication_writes("/api/evaluation/adjudications")
+        saved = self.ledger.save_adjudications(request)
+        if saved.curation_export is not None and self.worker is not None:
+            saved.curation_export.krippendorff_alpha = self.worker.compute_agreement(
+                self.ledger.get_judgments(
+                    saved.curation_export,
+                    criterion="edge_alignment",
+                    rubric_id="studio.edge-alignment",
+                )
+            )
+        return saved
+
+    def _require_adjudication_writes(self, instance: str) -> None:
+        """Enforce Studio's read-only settings for local curation writes."""
+        if self.settings and self.settings.read_only:
+            raise StudioProblemException(
+                type="read-only-mode",
+                title="Read-Only Mode",
+                status=403,
+                detail="Recording adjudications is disabled on this read-only instance.",
+                instance=instance,
+            )
+
+    def save_node_adjudications(
+        self, request: NodeAdjudicationRequest
+    ) -> NodeAdjudicationResponse:
+        """Publish node reviews and optionally report agreement on node decisions."""
+        instance = "/api/evaluation/adjudications/nodes"
+        self._require_adjudication_writes(instance)
+        try:
+            saved = self.ledger.save_node_adjudications(request)
+        except NodeAdjudicationConflictError as exc:
+            raise StudioProblemException(
+                type="node-adjudication-conflict",
+                title="Node Adjudication Conflict",
+                status=exc.status_code,
+                detail=str(exc),
+                instance=instance,
+            ) from exc
+        if self.worker is not None:
+            saved.curation_export.krippendorff_alpha = self.worker.compute_agreement(
+                self.ledger.get_judgments(
+                    saved.curation_export,
+                    criterion="node_alignment",
+                    rubric_id="studio.node-alignment",
+                )
+            )
+        return saved
+
+    def list_node_adjudications(self) -> list[NodeAdjudicationItem]:
+        """List the recorded node reviews."""
+        return self.ledger.list_node_adjudications()
+
+    def save_rubric_adjudications(
+        self, request: RubricAdjudicationRequest
+    ) -> RubricAdjudicationResponse:
+        """Publish rubric reviews and optionally report nominal reviewer agreement."""
+        instance = "/api/evaluation/adjudications/rubrics"
+        self._require_adjudication_writes(instance)
+        try:
+            saved = self.ledger.save_rubric_adjudications(request)
+        except InvalidRubricAdjudicationError as exc:
+            raise StudioProblemException(
+                type="invalid-rubric-adjudication",
+                title="Invalid Rubric Adjudication",
+                status=exc.status_code,
+                detail=str(exc),
+                instance=instance,
+            ) from exc
+        except RubricAdjudicationConflictError as exc:
+            raise StudioProblemException(
+                type="rubric-adjudication-conflict",
+                title="Rubric Adjudication Conflict",
+                status=exc.status_code,
+                detail=str(exc),
+                instance=instance,
+            ) from exc
+        if self.worker is not None:
+            saved.curation_export.krippendorff_alpha = self.worker.compute_agreement(
+                [item.judgment for item in saved.stored_items]
+            )
+        return saved
+
+    def list_rubric_adjudications(self) -> list[RubricAdjudicationItem]:
+        """List recorded rubric judgments with reviewer, run, and artifact provenance."""
+        return self.ledger.list_rubric_adjudications()
+
+    def list_rubric_definitions(self) -> list[EvaluationRubric]:
+        """List provisioned rubric definitions available for human rating."""
+        return self.ledger.list_rubric_definitions()
 
     def list_adjudications(self) -> list[EdgeAdjudicationItem]:
         """List all previously recorded human review adjudications.
@@ -367,7 +476,7 @@ class EvaluationService:
         list of EdgeAdjudicationItem
             Stored edge review items.
         """
-        return self.adapter.list_adjudications()
+        return self.ledger.list_adjudications()
 
     def get_job(self, job_id: str) -> EvaluationJobDescriptor | None:
         """Retrieve the status and metadata of an evaluation job.
@@ -401,11 +510,23 @@ class EvaluationService:
                 logger.warning("Failed to read job file for %s: %s", job_id, e)
         return None
 
+    def prepare_job_stream(self, job_id: str, broker: EventBroker) -> None:
+        """Allow finite telemetry replay for a saved job in a worker-free instance."""
+        if self.worker is not None:
+            return
+        if self.get_job(job_id) is None:
+            raise StudioProblemException(
+                type="evaluation-job-not-found",
+                title="Evaluation Job Not Found",
+                status=404,
+                detail=f"Evaluation job '{job_id}' not found.",
+            )
+        broker.close_run(job_id)
+
     async def start_evaluation_job(
         self,
         broker: EventBroker,
-        manifest_request: EvaluateManifestRequest | None = None,
-        run_request: EvaluateRunRequest | None = None,
+        request: EvaluateManifestRequest | EvaluateRunRequest | StageAblationRequest,
     ) -> EvaluationJobDescriptor:
         """Spawn a background asynchronous batch evaluation job streaming events via SSE.
 
@@ -413,16 +534,21 @@ class EvaluationService:
         ----------
         broker : EventBroker
             Event broker instance to publish telemetry events to.
-        manifest_request : EvaluateManifestRequest or None, optional
-            Manifest evaluation options.
-        run_request : EvaluateRunRequest or None, optional
-            Run evaluation options.
+        request : EvaluateManifestRequest or EvaluateRunRequest or StageAblationRequest
+            Options for the requested job.
 
         Returns
         -------
         EvaluationJobDescriptor
             Registered job descriptor in PENDING or RUNNING status.
         """
+
+        worker = self.require_worker()
+        if (
+            isinstance(request, StageAblationRequest)
+            and not worker.can_run_stage_ablation
+        ):
+            raise WorkerExtraRequiredException("Stage ablation")
         if self.settings and self.settings.read_only:
             raise StudioProblemException(
                 type="read-only-mode",
@@ -431,12 +557,29 @@ class EvaluationService:
                 detail="Evaluation background jobs are disabled on this read-only instance.",
                 instance="/api/evaluation/jobs",
             )
+        if (
+            isinstance(request, StageAblationRequest)
+            and self.settings
+            and not self.settings.execution_enabled
+        ):
+            raise StudioProblemException(
+                type="execution-disabled",
+                title="Pipeline Execution Disabled",
+                status=403,
+                detail="Set EPISTEME_STUDIO_EXECUTION_ENABLED=true to enable stage ablations.",
+                instance="/api/evaluation/jobs/ablation",
+            )
         job_id = f"eval_job_{datetime.now(UTC).strftime('%Y%m%d%H%M%S%f')}"
-        req_type = "manifest" if manifest_request is not None else "run"
+        req_type = "manifest" if isinstance(request, EvaluateManifestRequest) else "run"
+        study_id = None
+        if isinstance(request, StageAblationRequest):
+            req_type = "ablation"
+            study_id = f"ablation-{uuid4().hex}"
         descriptor = EvaluationJobDescriptor(
             job_id=job_id,
             status=EvaluationJobStatus.PENDING,
             request_type=req_type,
+            study_id=study_id,
         )
         self._jobs[job_id] = descriptor
         self._persist_job(descriptor)
@@ -445,8 +588,7 @@ class EvaluationService:
         task = asyncio.create_task(
             self._run_evaluation_job_worker(
                 job_id=job_id,
-                manifest_request=manifest_request,
-                run_request=run_request,
+                request=request,
                 broker=broker,
             )
         )
@@ -456,8 +598,7 @@ class EvaluationService:
     async def _run_evaluation_job_worker(
         self,
         job_id: str,
-        manifest_request: EvaluateManifestRequest | None,
-        run_request: EvaluateRunRequest | None,
+        request: EvaluateManifestRequest | EvaluateRunRequest | StageAblationRequest,
         broker: EventBroker,
     ) -> None:
         """Execute evaluation job asynchronously in background and emit SSE events."""
@@ -508,25 +649,34 @@ class EvaluationService:
                     {"job_id": job_id},
                 )
 
-                report: EvaluationReportDetail
-                if manifest_request is not None:
+                report: EvaluationReportDetail | None = None
+                if isinstance(request, StageAblationRequest):
+                    assert desc.study_id is not None
+                    emit(
+                        "evaluation.stage.started",
+                        f"Running ablation from {request.stage_key}",
+                        {
+                            "study_id": desc.study_id,
+                            "stage": request.stage_key,
+                        },
+                    )
+                    await self.require_worker().run_stage_ablation(
+                        request, desc.study_id
+                    )
+                elif isinstance(request, EvaluateManifestRequest):
                     emit(
                         "evaluation.stage.started",
                         "Evaluating manifest configuration",
-                        {"manifest_path": manifest_request.manifest_path},
+                        {"manifest_path": request.manifest_path},
                     )
-                    report = await self.evaluate_manifest(manifest_request)
-                elif run_request is not None:
+                    report = await self.evaluate_manifest(request)
+                else:
                     emit(
                         "evaluation.stage.started",
-                        f"Evaluating run {run_request.run_id}",
-                        {"run_id": run_request.run_id},
+                        f"Evaluating run {request.run_id}",
+                        {"run_id": request.run_id},
                     )
-                    report = await self.evaluate_run(run_request)
-                else:
-                    raise ValueError(
-                        "Neither manifest_request nor run_request was provided."
-                    )
+                    report = await self.evaluate_run(request)
 
                 # Check if cancellation was requested during evaluation
                 if cancel_event and cancel_event.is_set():
@@ -543,7 +693,8 @@ class EvaluationService:
                     return
 
                 # Emit stage completion telemetry
-                for level, results in report.results_by_level.items():
+                results_by_level = report.results_by_level if report else {}
+                for level, results in results_by_level.items():
                     for res in results:
                         emit(
                             "evaluation.stage.completed",
@@ -556,7 +707,11 @@ class EvaluationService:
                             },
                         )
 
-                if report.retrieval_detail and report.retrieval_detail.num_queries > 0:
+                if (
+                    report
+                    and report.retrieval_detail
+                    and report.retrieval_detail.num_queries > 0
+                ):
                     emit(
                         "evaluation.query.ranked",
                         "Competency retrieval queries evaluated",
@@ -571,15 +726,26 @@ class EvaluationService:
                 # Mark completed
                 desc.status = EvaluationJobStatus.COMPLETED
                 desc.completed_at = datetime.now(UTC)
-                desc.report_id = report.evaluation_id
-                desc.report = report
+                if report is not None:
+                    desc.report_id = report.evaluation_id
+                    desc.report = report
                 self._persist_job(desc)
 
-                emit(
-                    "evaluation.job.completed",
-                    f"Evaluation job completed with outcome: {report.outcome}",
-                    {"evaluation_id": report.evaluation_id, "outcome": report.outcome},
-                )
+                if report is not None:
+                    emit(
+                        "evaluation.job.completed",
+                        f"Evaluation job completed with outcome: {report.outcome}",
+                        {
+                            "evaluation_id": report.evaluation_id,
+                            "outcome": report.outcome,
+                        },
+                    )
+                else:
+                    emit(
+                        "evaluation.job.completed",
+                        "Stage ablation completed",
+                        {"study_id": desc.study_id},
+                    )
 
         except asyncio.CancelledError:
             logger.info("Evaluation job %s cancelled", job_id)
@@ -635,6 +801,7 @@ class EvaluationService:
         KeyError
             If the job is not found.
         """
+        self.require_worker()
         desc = self.get_job(job_id)
         if not desc:
             raise KeyError(f"Evaluation job '{job_id}' not found")
@@ -710,10 +877,16 @@ class EvaluationService:
         EvaluationGraphOverlay
             Complete node and edge overlay with alignment classifications.
         """
-        return self.adapter.build_graph_overlay(
-            evaluation_id=evaluation_id,
-            include_ghosts=include_ghosts,
-            filter_status=filter_status,
+        saved = self.reports.build_graph_overlay(
+            evaluation_id, include_ghosts, filter_status
+        )
+        if saved is not None:
+            return saved
+        raise StudioProblemException(
+            type="evaluation-overlay-unavailable",
+            title="Evaluation Overlay Unavailable",
+            status=404,
+            detail=f"No saved graph alignment with usable topology exists for '{evaluation_id}'.",
         )
 
     def get_adjudication_queue(
@@ -741,14 +914,16 @@ class EvaluationService:
         AdjudicationQueueResponse
             Queue containing candidate items and status counts.
         """
-        return self.adapter.get_adjudication_queue(
+        report = self.reports.get_report(evaluation_id)
+        return self.ledger.get_adjudication_queue(
             evaluation_id=evaluation_id,
             status=status,
             min_sim=min_sim,
             max_sim=max_sim,
+            report=report.contract_report if report else None,
         )
 
-    def adjudicate_and_recalculate(
+    async def adjudicate_and_recalculate(
         self,
         evaluation_id: str,
         request: AdjudicateAndRecalculateRequest,
@@ -767,10 +942,26 @@ class EvaluationService:
         AdjudicateAndRecalculateResponse
             Updated report and metric deltas.
         """
-        return self.adapter.adjudicate_and_recalculate(
-            evaluation_id=evaluation_id,
-            request=request,
-        )
+        worker = self.require_worker()
+        instance = f"/api/evaluation/reports/{evaluation_id}/adjudicate-and-recalculate"
+        self._require_adjudication_writes(instance)
+        try:
+            return await worker.adjudicate_and_recalculate(
+                evaluation_id=evaluation_id,
+                request=request,
+                reader=self.reader,
+            )
+        except FileNotFoundError as exc:
+            raise EvaluationReportNotFoundException(evaluation_id) from exc
+        except EvaluationRecalculationError as exc:
+            raise StudioProblemException(
+                type="evaluation-recalculation-unavailable",
+                title="Evaluation Recalculation Unavailable",
+                status=exc.status_code,
+                detail=str(exc),
+                instance=instance,
+                extra={"judgments_saved": exc.judgments_saved},
+            ) from exc
 
     def get_calibration_report(
         self,
@@ -794,11 +985,19 @@ class EvaluationService:
         CalibrationReportDetail
             Calibration metrics, bin distributions, and miscalibrated assertions.
         """
-        return self.adapter.get_calibration_report(
+        report = self.reports.get_calibration_report(
             evaluation_id=evaluation_id,
             min_confidence_filter=min_confidence_filter,
             limit=limit,
         )
+        if report is None:
+            raise StudioProblemException(
+                type="evaluation-calibration-unavailable",
+                title="Evaluation Calibration Unavailable",
+                status=404,
+                detail=f"No calibration diagnostics were saved for '{evaluation_id}'.",
+            )
+        return report
 
     def get_evidence_detail(
         self,
@@ -819,7 +1018,7 @@ class EvaluationService:
         GroundingEvaluationDetail
             Multi-modal bounding boxes, verbatim text anchors, and IoU score.
         """
-        return self.adapter.get_evidence_detail(
+        return self.reports.get_evidence_detail(
             evaluation_id=evaluation_id,
             component_id=component_id,
         )
@@ -840,48 +1039,88 @@ class EvaluationService:
         LeaderboardResponse
             Aggregated leaderboard entries and non-dominated Pareto frontier points.
         """
-        return self.adapter.compute_leaderboard(request=request)
+        return self.reports.compute_leaderboard(request=request)
 
-    def execute_stress_test(
+    async def execute_stress_test(
         self,
         request: StressTestRequest,
-    ) -> NoiseRobustnessReportDetail:
-        """Trigger synthetic adversarial noise sweeps and calculate Robustness Degradation Factors.
-
-        Parameters
-        ----------
-        request : StressTestRequest
-            Target run, perturbation modalities, and noise rates.
-
-        Returns
-        -------
-        NoiseRobustnessReportDetail
-            Degradation series and RDF robustness score.
-        """
+    ) -> RobustnessArtifact:
+        """Run a measured study through the optional pipeline worker."""
+        worker = self.require_worker()
+        if not worker.can_run_stage_ablation:
+            raise WorkerExtraRequiredException("Robustness sweep")
+        instance = "/api/evaluation/stress-test"
         if self.settings and self.settings.read_only:
             raise StudioProblemException(
                 type="read-only-mode",
                 title="Read-Only Mode",
                 status=403,
                 detail="Stress testing is disabled on this read-only instance.",
-                instance="/api/evaluation/stress-test",
+                instance=instance,
             )
-        return self.adapter.execute_stress_test(request=request)
+        if self.settings and not self.settings.execution_enabled:
+            raise StudioProblemException(
+                type="execution-disabled",
+                title="Pipeline Execution Disabled",
+                status=403,
+                detail="Set EPISTEME_STUDIO_EXECUTION_ENABLED=true to enable robustness sweeps.",
+                instance=instance,
+            )
+        try:
+            async with self._semaphore:
+                return await worker.execute_stress_test(
+                    request, f"stress-{uuid4().hex}"
+                )
+        except InvalidStressTestError as exc:
+            raise StudioProblemException(
+                type="invalid-stress-test",
+                title="Invalid Stress Test",
+                status=exc.status_code,
+                detail=str(exc),
+                instance=instance,
+            ) from exc
 
-    def get_robustness_report(self, evaluation_id: str) -> NoiseRobustnessReportDetail:
-        """Retrieve previously executed noise robustness report.
+    def get_ablation_study(self, study_id: str) -> AblationArtifact:
+        """Return a saved study and report unavailable artifacts explicitly."""
+        try:
+            artifact = self.reports.get_ablation_study(study_id)
+        except ValueError as exc:
+            raise StudioProblemException(
+                type="ablation-study-unreadable",
+                title="Ablation Study Unreadable",
+                status=500,
+                detail=f"The saved ablation study '{study_id}' could not be read.",
+            ) from exc
+        if artifact is None:
+            raise StudioProblemException(
+                type="ablation-study-not-found",
+                title="Ablation Study Not Found",
+                status=404,
+                detail=f"No saved ablation study exists for '{study_id}'.",
+            )
+        return artifact
 
-        Parameters
-        ----------
-        evaluation_id : str
-            Evaluation identifier.
-
-        Returns
-        -------
-        NoiseRobustnessReportDetail
-            Stored robustness report.
-        """
-        return self.adapter.get_robustness_report(evaluation_id=evaluation_id)
+    def get_robustness_report(
+        self, evaluation_id: str
+    ) -> RobustnessArtifact | NoiseRobustnessReportDetail:
+        """Read an existing robustness result without triggering a sweep."""
+        try:
+            report = self.reports.get_robustness_report(evaluation_id)
+        except ValueError as exc:
+            raise StudioProblemException(
+                type="robustness-report-unreadable",
+                title="Robustness Report Unreadable",
+                status=500,
+                detail=f"The saved robustness report '{evaluation_id}' could not be read.",
+            ) from exc
+        if report is None:
+            raise StudioProblemException(
+                type="robustness-report-not-found",
+                title="Robustness Report Not Found",
+                status=404,
+                detail=f"No saved robustness report exists for '{evaluation_id}'.",
+            )
+        return report
 
     def get_retrieval_diagnostics(
         self,
@@ -905,26 +1144,40 @@ class EvaluationService:
         RetrievalDiagnosticsResponse
             Query breakdown items with ranking positions and hit flags.
         """
-        return self.adapter.get_retrieval_diagnostics(
+        report = self.reports.get_retrieval_diagnostics(
             evaluation_id=evaluation_id,
             failed_only=failed_only,
             limit=limit,
         )
+        if report is None:
+            raise StudioProblemException(
+                type="evaluation-retrieval-unavailable",
+                title="Evaluation Retrieval Diagnostics Unavailable",
+                status=404,
+                detail=f"No query diagnostics were saved for '{evaluation_id}'.",
+            )
+        return report
 
-    def validate_benchmark(self, raw_content: str) -> BenchmarkValidationResult:
+    def validate_benchmark(
+        self, raw_content: str, companion_content: str | None = None
+    ) -> BenchmarkValidationResult:
         """Pre-flight lint and validate benchmark dataset structure, uniqueness, and DAG acyclicity.
 
         Parameters
         ----------
         raw_content : str
-            JSON-LD or YAML dataset content.
+            Benchmark split content.
+        companion_content : str or None, optional
+            Relation map, ontology, SciFact corpus, or AbstRCT source text.
 
         Returns
         -------
         BenchmarkValidationResult
             Verification results with detected issues and root element conformity.
         """
-        return self.adapter.validate_benchmark(raw_content=raw_content)
+        return self.benchmarks.validate_benchmark(
+            raw_content=raw_content, companion_content=companion_content
+        )
 
     def register_benchmark(
         self, request: RegisterBenchmarkRequest
@@ -949,7 +1202,7 @@ class EvaluationService:
                 detail="Registering benchmarks is disabled on this read-only instance.",
                 instance="/api/evaluation/benchmarks",
             )
-        return self.adapter.register_benchmark(request=request)
+        return self.benchmarks.register_benchmark(request=request)
 
     def export_report(
         self, evaluation_id: str, format: str = "latex"
@@ -968,7 +1221,12 @@ class EvaluationService:
         tuple of str, str
             (Export content string, MIME media type).
         """
-        return self.adapter.export_report(evaluation_id=evaluation_id, format=format)
+        try:
+            return self.reports.export_report(
+                evaluation_id=evaluation_id, format=format
+            )
+        except FileNotFoundError as exc:
+            raise EvaluationReportNotFoundException(evaluation_id) from exc
 
     def get_borderline_decisions(self, run_id: str) -> list[BorderlineDecisionItem]:
         """Retrieve borderline, high-entropy, or divergent decisions for a run.

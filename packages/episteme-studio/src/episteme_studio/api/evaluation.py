@@ -4,6 +4,9 @@ from __future__ import annotations
 
 from typing import Any
 
+from episteme_contracts.ablation import AblationArtifact
+from episteme_contracts.evaluation import EvaluationRubric
+from episteme_contracts.robustness import RobustnessArtifact
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from fastapi.responses import PlainTextResponse
 from sse_starlette.sse import EventSourceResponse
@@ -37,9 +40,16 @@ from episteme_studio.domain.evaluation import (
     GroundingEvaluationDetail,
     LeaderboardRequest,
     LeaderboardResponse,
+    NodeAdjudicationItem,
+    NodeAdjudicationRequest,
+    NodeAdjudicationResponse,
     NoiseRobustnessReportDetail,
     RegisterBenchmarkRequest,
     RetrievalDiagnosticsResponse,
+    RubricAdjudicationItem,
+    RubricAdjudicationRequest,
+    RubricAdjudicationResponse,
+    StageAblationRequest,
     StressTestRequest,
 )
 from episteme_studio.runtime.broker import EventBroker
@@ -75,6 +85,15 @@ async def list_evaluation_reports(
         Discovered evaluation report summaries.
     """
     return service.list_reports(run_id=run_id, outcome=outcome)
+
+
+@router.get("/ablations/{study_id}", response_model=AblationArtifact)
+async def get_ablation_study(
+    study_id: str,
+    service: EvaluationService = Depends(get_evaluation_service),
+) -> AblationArtifact:
+    """Serve saved ablation rows, run lineage, telemetry, and paired comparisons."""
+    return service.get_ablation_study(study_id)
 
 
 @router.get("/reports/{evaluation_id}", response_model=EvaluationReportDetail)
@@ -348,6 +367,48 @@ async def list_adjudications(
     return service.list_adjudications()
 
 
+@router.get("/adjudications/nodes", response_model=list[NodeAdjudicationItem])
+async def list_node_adjudications(
+    service: EvaluationService = Depends(get_evaluation_service),
+) -> list[NodeAdjudicationItem]:
+    """List saved entity-pair reviews with reviewer provenance."""
+    return service.list_node_adjudications()
+
+
+@router.post("/adjudications/nodes", response_model=NodeAdjudicationResponse)
+async def record_node_adjudications(
+    request: NodeAdjudicationRequest,
+    service: EvaluationService = Depends(get_evaluation_service),
+) -> NodeAdjudicationResponse:
+    """Record entity-pair reviews and publish a new curation ledger revision."""
+    return service.save_node_adjudications(request)
+
+
+@router.get("/adjudications/rubrics/definitions", response_model=list[EvaluationRubric])
+async def list_rubric_definitions(
+    service: EvaluationService = Depends(get_evaluation_service),
+) -> list[EvaluationRubric]:
+    """List provisioned rubric definitions from ``adjudications/rubrics/*.json``."""
+    return service.list_rubric_definitions()
+
+
+@router.get("/adjudications/rubrics", response_model=list[RubricAdjudicationItem])
+async def list_rubric_adjudications(
+    service: EvaluationService = Depends(get_evaluation_service),
+) -> list[RubricAdjudicationItem]:
+    """List saved rubric judgments and their provenance."""
+    return service.list_rubric_adjudications()
+
+
+@router.post("/adjudications/rubrics", response_model=RubricAdjudicationResponse)
+async def record_rubric_adjudications(
+    request: RubricAdjudicationRequest,
+    service: EvaluationService = Depends(get_evaluation_service),
+) -> RubricAdjudicationResponse:
+    """Validate and publish human rubric judgments."""
+    return service.save_rubric_adjudications(request)
+
+
 @router.post(
     "/jobs/manifest",
     response_model=EvaluationJobDescriptor,
@@ -374,7 +435,7 @@ async def create_manifest_evaluation_job(
     EvaluationJobDescriptor
         Tracking descriptor with job identifier.
     """
-    return await service.start_evaluation_job(broker=broker, manifest_request=request)
+    return await service.start_evaluation_job(broker=broker, request=request)
 
 
 @router.post(
@@ -403,7 +464,21 @@ async def create_run_evaluation_job(
     EvaluationJobDescriptor
         Tracking descriptor with job identifier.
     """
-    return await service.start_evaluation_job(broker=broker, run_request=request)
+    return await service.start_evaluation_job(broker=broker, request=request)
+
+
+@router.post(
+    "/jobs/ablation",
+    response_model=EvaluationJobDescriptor,
+    status_code=status.HTTP_202_ACCEPTED,
+)
+async def create_stage_ablation_job(
+    request: StageAblationRequest,
+    service: EvaluationService = Depends(get_evaluation_service),
+    broker: EventBroker = Depends(get_broker),
+) -> EvaluationJobDescriptor:
+    """Queue a stage ablation and return the job and study identifiers."""
+    return await service.start_evaluation_job(broker=broker, request=request)
 
 
 @router.get("/jobs/{job_id}", response_model=EvaluationJobDescriptor)
@@ -468,7 +543,9 @@ async def stream_evaluation_job_telemetry(
     -------
     EventSourceResponse
         Server-Sent Events stream yielding stage and ranking updates.
+        Without a worker, replays buffered events for a saved job and closes.
     """
+    service.prepare_job_stream(job_id, broker)
     last_event_id = request.headers.get("last-event-id")
     since_seq = since
     if last_event_id and last_event_id.isdigit():
@@ -632,7 +709,7 @@ async def adjudicate_and_recalculate(
     AdjudicateAndRecalculateResponse
         Updated evaluation report and metric deltas.
     """
-    return service.adjudicate_and_recalculate(
+    return await service.adjudicate_and_recalculate(
         evaluation_id=evaluation_id, request=request
     )
 
@@ -761,14 +838,14 @@ async def get_benchmark_leaderboard_get(
 
 @router.post(
     "/stress-test",
-    response_model=NoiseRobustnessReportDetail,
+    response_model=RobustnessArtifact,
     status_code=status.HTTP_201_CREATED,
 )
 async def execute_stress_test(
     request: StressTestRequest,
     service: EvaluationService = Depends(get_evaluation_service),
-) -> NoiseRobustnessReportDetail:
-    """Trigger synthetic adversarial noise sweeps and calculate Robustness Degradation Factors.
+) -> RobustnessArtifact:
+    """Run a pre-Stage-1 perturbation experiment and publish its measured results.
 
     Parameters
     ----------
@@ -779,19 +856,20 @@ async def execute_stress_test(
 
     Returns
     -------
-    NoiseRobustnessReportDetail
-        Degradation curve series and RDF scores.
+    RobustnessArtifact
+        Measured evaluation reports, degradation factors, and AUPC.
     """
-    return service.execute_stress_test(request)
+    return await service.execute_stress_test(request)
 
 
 @router.get(
-    "/reports/{evaluation_id}/robustness", response_model=NoiseRobustnessReportDetail
+    "/reports/{evaluation_id}/robustness",
+    response_model=RobustnessArtifact | NoiseRobustnessReportDetail,
 )
 async def get_robustness_report(
     evaluation_id: str,
     service: EvaluationService = Depends(get_evaluation_service),
-) -> NoiseRobustnessReportDetail:
+) -> RobustnessArtifact | NoiseRobustnessReportDetail:
     """Retrieve previously executed noise robustness report.
 
     Parameters
@@ -803,8 +881,8 @@ async def get_robustness_report(
 
     Returns
     -------
-    NoiseRobustnessReportDetail
-        Noise robustness degradation report.
+    RobustnessArtifact or NoiseRobustnessReportDetail
+        Saved experiment or bundled demo curve.
     """
     return service.get_robustness_report(evaluation_id=evaluation_id)
 
@@ -856,7 +934,8 @@ async def validate_benchmark(
     Parameters
     ----------
     request : dict of str to Any
-        Payload containing 'content' string.
+        Payload containing 'content' and optional 'companion_content' strings.
+        The companion can be a relation map, ontology, SciFact corpus, or AbstRCT source text.
     service : EvaluationService
         Injected evaluation service.
 
@@ -865,8 +944,21 @@ async def validate_benchmark(
     BenchmarkValidationResult
         Validation outcome report.
     """
-    raw_content = request.get("content", "")
-    return service.validate_benchmark(raw_content=raw_content)
+    raw_content = request.get("content")
+    if not isinstance(raw_content, str):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Expected benchmark content as text.",
+        )
+    companion_content = request.get("companion_content")
+    if companion_content is not None and not isinstance(companion_content, str):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Expected benchmark companion content as text.",
+        )
+    return service.validate_benchmark(
+        raw_content=raw_content, companion_content=companion_content
+    )
 
 
 @router.post(

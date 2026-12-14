@@ -517,17 +517,12 @@ export const GenerationCostsView: React.FC<GenerationCostsViewProps> = ({
     }
   };
 
-  // Auto-refresh Langfuse statistics at configurable interval
+  // Initial Langfuse statistics fetch (manual refresh button handles updates without polling)
   useEffect(() => {
     if (runId) {
       fetchStats();
-      const intervalMs = Math.max(5, stageRefreshIntervalSeconds || 30) * 1000;
-      const timer = setInterval(() => {
-        fetchStats();
-      }, intervalMs);
-      return () => clearInterval(timer);
     }
-  }, [runId, isConfigured, langfuseHost, langfusePublicKey, langfuseSecretKey, stageRefreshIntervalSeconds]);
+  }, [runId, isConfigured, langfuseHost, langfusePublicKey, langfuseSecretKey]);
 
   // Filtered observations
   const filteredObservations = useMemo(() => {
@@ -1153,7 +1148,7 @@ export const GenerationCostsView: React.FC<GenerationCostsViewProps> = ({
         axisPointer: { type: "shadow" },
         formatter: (params: any) => {
           const tar = params[0];
-          return `${tar.name.replace("\n", " ")}<br/>Evaluations: <b>${tar.value.toLocaleString()}</b>`;
+          return `${tar.name.replaceAll("\n", " ")}<br/>Evaluations: <b>${tar.value.toLocaleString()}</b>`;
         },
       },
       grid: {
@@ -1206,7 +1201,7 @@ export const GenerationCostsView: React.FC<GenerationCostsViewProps> = ({
     bimodalChartInstance.current.setOption(option);
   }, [aggregates.generationCount, decisionMetrics, isDark]);
 
-  // Window resize listener
+  // Window resize listener and unmount chart disposal
   useEffect(() => {
     const handleResize = () => {
       tokenChartInstance.current?.resize();
@@ -1216,7 +1211,14 @@ export const GenerationCostsView: React.FC<GenerationCostsViewProps> = ({
       bimodalChartInstance.current?.resize();
     };
     window.addEventListener("resize", handleResize);
-    return () => window.removeEventListener("resize", handleResize);
+    return () => {
+      window.removeEventListener("resize", handleResize);
+      echarts.disposeEChartsRef(tokenChartInstance);
+      echarts.disposeEChartsRef(costModelChartInstance);
+      echarts.disposeEChartsRef(timelineChartInstance);
+      echarts.disposeEChartsRef(waterfallChartInstance);
+      echarts.disposeEChartsRef(bimodalChartInstance);
+    };
   }, []);
 
   return (

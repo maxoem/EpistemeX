@@ -8,6 +8,7 @@ from typing import Any
 
 import pytest
 from episteme_studio.adapters.artifact_reader import ArtifactReader
+from episteme_studio.adapters.pipeline_config_worker import LivePipelineConfigAdapter
 from episteme_studio.app import create_app
 from episteme_studio.domain.config import ConfigPatch
 from episteme_studio.services.config_service import ConfigService
@@ -257,7 +258,7 @@ def test_preview_invalidation_forked_run_unchanged(
     """
     runs_dir, artifacts_dir, data_dir = mock_run_lineage_workspace
     reader = ArtifactReader(runs_dir=runs_dir, artifacts_dir=artifacts_dir)
-    config_service = ConfigService(reader=reader)
+    config_service = ConfigService(adapter=LivePipelineConfigAdapter(), reader=reader)
 
     input_file = data_dir / "paper.txt"
     patch = ConfigPatch(
@@ -289,7 +290,7 @@ def test_preview_invalidation_forked_run_source_changed(
     """
     runs_dir, artifacts_dir, data_dir = mock_run_lineage_workspace
     reader = ArtifactReader(runs_dir=runs_dir, artifacts_dir=artifacts_dir)
-    config_service = ConfigService(reader=reader)
+    config_service = ConfigService(adapter=LivePipelineConfigAdapter(), reader=reader)
 
     # Different or modified source file
     other_file = data_dir / "other_paper.txt"
@@ -324,7 +325,7 @@ def test_preview_invalidation_forked_run_phase2_config_changed(
     """
     runs_dir, artifacts_dir, data_dir = mock_run_lineage_workspace
     reader = ArtifactReader(runs_dir=runs_dir, artifacts_dir=artifacts_dir)
-    config_service = ConfigService(reader=reader)
+    config_service = ConfigService(adapter=LivePipelineConfigAdapter(), reader=reader)
 
     input_file = data_dir / "paper.txt"
     patch = ConfigPatch(
@@ -356,7 +357,7 @@ def test_preview_invalidation_models_patch_all_reused(
     """
     runs_dir, artifacts_dir, data_dir = mock_run_lineage_workspace
     reader = ArtifactReader(runs_dir=runs_dir, artifacts_dir=artifacts_dir)
-    config_service = ConfigService(reader=reader)
+    config_service = ConfigService(adapter=LivePipelineConfigAdapter(), reader=reader)
 
     input_file = data_dir / "paper.txt"
     patch = ConfigPatch(

@@ -288,7 +288,7 @@ export const CalibrationLabView: React.FC<CalibrationLabViewProps> = ({
   const mce = calibrationData?.maximum_calibration_error ?? null;
   const brier = calibrationData?.brier_score ?? null;
   const sampleCount = calibrationData?.num_samples ?? null;
-  const isWellCalibrated = calibrationData?.is_well_calibrated ?? false;
+  const isWellCalibrated = calibrationData?.is_well_calibrated ?? null;
 
   const formatMetric = (value: number | null, digits = 4) =>
     value == null ? "—" : value.toFixed(digits);
@@ -321,7 +321,11 @@ export const CalibrationLabView: React.FC<CalibrationLabViewProps> = ({
 
           {/* Operational State Badge */}
           {hasData &&
-            (isWellCalibrated ? (
+            (isWellCalibrated === null ? (
+              <span className="px-2 py-0.5 text-[11px] text-app-muted">
+                No calibration verdict
+              </span>
+            ) : isWellCalibrated ? (
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
                 <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
                 Well Calibrated

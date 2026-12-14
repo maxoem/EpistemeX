@@ -5,18 +5,18 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING, Any
 
-from episteme_pipeline.config import PipelineConfig
-from episteme_pipeline.prompts.providers import (
-    DefaultPromptProvider,
-    FilePromptProvider,
-    LangfusePromptProvider,
-)
+from pydantic import BaseModel, ValidationError
 
 from episteme_studio.adapters.config_adapter import (
     DEFAULT_PHASE_ARTIFACT_ESTIMATES,
     PHASE_INDEX_TO_NAME,
     PHASE_INDEX_TO_STAGE_KEY,
-    ConfigAdapter,
+    ManifestSnapshotConfigAdapter,
+    flatten_dict,
+)
+from episteme_studio.api.errors import (
+    StudioProblemException,
+    WorkerExtraRequiredException,
 )
 from episteme_studio.domain.config import (
     AvailableInputDoc,
@@ -26,12 +26,12 @@ from episteme_studio.domain.config import (
     InvalidationPreview,
     LangfuseStatusResponse,
     PromptResolveResponse,
-    ResolvedPromptItem,
 )
+from episteme_studio.ports.config import PipelineConfigPort
 from episteme_studio.settings import check_env_var_set, get_env_var
 
 if TYPE_CHECKING:
-    from episteme_studio.adapters.artifact_reader import ArtifactReader
+    from episteme_studio.ports.read import CatalogIndexPort
 
 # Environment variable mappings for pipeline configuration fields
 ENV_VAR_MAPPINGS: dict[str, str] = {
@@ -65,11 +65,45 @@ class ConfigService:
 
     def __init__(
         self,
-        adapter: ConfigAdapter | None = None,
-        reader: ArtifactReader | None = None,
+        adapter: PipelineConfigPort | None = None,
+        reader: CatalogIndexPort | None = None,
     ) -> None:
-        self.adapter = adapter or ConfigAdapter()
+        """Bind live configuration and persisted-run reads.
+
+        Parameters
+        ----------
+        adapter : PipelineConfigPort or None
+            Optional pipeline configuration worker.
+        reader : CatalogIndexPort or None
+            Source of persisted run manifests.
+        """
+        self.adapter = adapter
         self.reader = reader
+        self.snapshots = ManifestSnapshotConfigAdapter(reader)
+
+    def require_live(self) -> PipelineConfigPort:
+        """Return the worker configuration port or raise a structured HTTP problem."""
+        if self.adapter is None:
+            raise WorkerExtraRequiredException("Pipeline configuration")
+        return self.adapter
+
+    def describe_schema(self, run_id: str | None = None) -> dict[str, Any] | None:
+        """Discover the live JSON Schema or a schema recorded in the catalog."""
+        if self.adapter is not None and run_id is None:
+            return self.adapter.schema()
+        return self.snapshots.read_schema(run_id)
+
+    def get_schema(self, run_id: str | None = None) -> dict[str, Any]:
+        """Return the requested configuration schema with an HTTP error if absent."""
+        schema = self.describe_schema(run_id)
+        if schema is None:
+            raise StudioProblemException(
+                type="config-schema-not-found",
+                title="Configuration Schema Unavailable",
+                status=404,
+                detail="No pipeline JSON Schema was recorded for the requested run.",
+            )
+        return schema
 
     def list_profiles(self) -> list[str]:
         """List available configuration profile identifiers.
@@ -85,6 +119,7 @@ class ConfigService:
         self,
         profile_id: str | None = None,
         overrides: dict[str, Any] | None = None,
+        run_id: str | None = None,
     ) -> ConfigView:
         """Resolve effective pipeline configuration with secret redaction and provenance.
 
@@ -100,22 +135,50 @@ class ConfigService:
         ConfigView
             Resolved configuration with provenance and masked secrets.
         """
-        base_cfg = self.adapter.get_config_from_env()
+        if run_id is not None or self.adapter is None:
+            if profile_id or overrides:
+                self.require_live()
+                raise StudioProblemException(
+                    type="invalid-config-source",
+                    title="Invalid Configuration Source",
+                    status=422,
+                    detail="Profiles and overrides apply to live configuration.",
+                )
+            snapshot = self.snapshots.read_snapshot(run_id)
+            if snapshot is None:
+                raise StudioProblemException(
+                    type="config-snapshot-not-found",
+                    title="Configuration Snapshot Unavailable",
+                    status=404,
+                    detail="No configuration snapshot was recorded for the requested run.",
+                )
+            graph_schema = snapshot.get("graph_schema")
+            version = (
+                graph_schema.get("version") if isinstance(graph_schema, dict) else None
+            )
+            return ConfigView(
+                values=flatten_dict(snapshot),
+                provenance={},
+                schema_version=str(version or "v1"),
+            )
+
+        live = self.require_live()
+        base_cfg = live.get_config_from_env()
 
         # Apply profile if requested
         profile_patch: dict[str, Any] = {}
         if profile_id and profile_id in PROFILES:
             profile_patch = PROFILES[profile_id]
             if profile_patch:
-                base_cfg = self.adapter.apply_patch(base_cfg, profile_patch)
+                base_cfg = live.apply_patch(base_cfg, profile_patch)
 
         # Apply explicit overrides if provided
         override_patch = overrides or {}
         if override_patch:
-            base_cfg = self.adapter.apply_patch(base_cfg, override_patch)
+            base_cfg = live.apply_patch(base_cfg, override_patch)
 
         raw_dict = base_cfg.model_dump(mode="python")
-        flattened = self.adapter.flatten_dict(raw_dict)
+        flattened = flatten_dict(raw_dict)
 
         values: dict[str, Any] = {}
         provenance: dict[str, FieldProvenance] = {}
@@ -138,7 +201,7 @@ class ConfigService:
             else:
                 provenance[path] = FieldProvenance.DEFAULT
 
-        schema_version = str(base_cfg.graph_schema.version or "v1")
+        schema_version = str(raw_dict.get("graph_schema", {}).get("version") or "v1")
 
         return ConfigView(
             values=values,
@@ -194,6 +257,7 @@ class ConfigService:
                 structural_anchor = patch.structural_anchor
             patch = patch.patch
 
+        live = self.require_live()
         parent_manifest = None
         if parent_run_id and self.reader:
             parent_manifest = self.reader.get_manifest(parent_run_id)
@@ -201,21 +265,19 @@ class ConfigService:
         # Reconstruct base config: use parent config snapshot if available, else env + profile
         if parent_manifest and parent_manifest.get("config_snapshot"):
             try:
-                base_cfg = PipelineConfig.model_validate(
-                    parent_manifest["config_snapshot"]
-                )
-            except Exception:  # noqa: BLE001 baseline
-                base_cfg = self.adapter.get_config_from_env()
+                base_cfg = live.validate_snapshot(parent_manifest["config_snapshot"])
+            except ValidationError:
+                base_cfg = live.get_config_from_env()
         else:
-            base_cfg = self.adapter.get_config_from_env()
+            base_cfg = live.get_config_from_env()
             if profile_id and profile_id in PROFILES:
-                base_cfg = self.adapter.apply_patch(base_cfg, PROFILES[profile_id])
+                base_cfg = live.apply_patch(base_cfg, PROFILES[profile_id])
 
         # Validate and apply patch
-        patched_cfg = self.adapter.apply_patch(base_cfg, patch)
+        patched_cfg = live.apply_patch(base_cfg, patch)
 
-        fps_before = self.adapter.compute_phase_fingerprints(base_cfg)
-        fps_after = self.adapter.compute_phase_fingerprints(patched_cfg)
+        fps_before = live.compute_phase_fingerprints(base_cfg)
+        fps_after = live.compute_phase_fingerprints(patched_cfg)
 
         if parent_manifest:
             changed_fps: dict[str, tuple[str | None, str | None]] = {}
@@ -229,7 +291,7 @@ class ConfigService:
                 for pr in prior_records
                 if pr.get("status") == "completed"
             }
-            for ordinal in range(1, 9):
+            for ordinal in PHASE_INDEX_TO_STAGE_KEY:
                 if ordinal not in prior_completed:
                     earliest_invalid = ordinal
                     reason = f"prior-phase-incomplete:{PHASE_INDEX_TO_NAME.get(ordinal, f'Phase {ordinal}')}"
@@ -237,21 +299,10 @@ class ConfigService:
 
             # 2. Check for input source/anchor changes (Phase 1+)
             if earliest_invalid is None and source_paths is not None:
-                from episteme_contracts.fingerprint import stable_fingerprint
-                from episteme_pipeline.runs.fingerprints import (
-                    fingerprint_existing_sources,
-                    fingerprint_structural_anchor,
-                )
-
-                source_fp = fingerprint_existing_sources(
-                    [str(p) for p in (source_paths or [])],
-                    [str(p) for p in (bib_paths or [])],
-                )
-                anchor_fp = fingerprint_structural_anchor(structural_anchor)
-                input_fp = (
-                    stable_fingerprint({"source": source_fp, "anchor": anchor_fp})
-                    if anchor_fp is not None
-                    else source_fp
+                input_fp = live.fingerprint_inputs(
+                    [str(path) for path in source_paths],
+                    [str(path) for path in (bib_paths or [])],
+                    structural_anchor,
                 )
                 prior_input_fp = parent_manifest.get(
                     "input_fingerprint"
@@ -263,7 +314,7 @@ class ConfigService:
 
             # 3. Check for phase config changes
             prior_phase_fps = parent_manifest.get("phase_config_fingerprints", {})
-            for ordinal in range(1, 9):
+            for ordinal in PHASE_INDEX_TO_STAGE_KEY:
                 key = f"phase_{ordinal}"
                 stage_key = PHASE_INDEX_TO_STAGE_KEY.get(ordinal, key)
                 prior_fp = (
@@ -316,7 +367,7 @@ class ConfigService:
             )
 
         changed_fps: dict[str, tuple[str | None, str | None]] = {}
-        for ordinal in range(1, 9):
+        for ordinal in PHASE_INDEX_TO_STAGE_KEY:
             before = fps_before.get(ordinal)
             after = fps_after.get(ordinal)
             if before != after:
@@ -369,114 +420,9 @@ class ConfigService:
         public_key: str | None = None,
         secret_key: str | None = None,
     ) -> PromptResolveResponse:
-        """Resolve all structured prompt bundles via the specified provider.
-
-        Parameters
-        ----------
-        provider : str, default "default"
-            Target prompt provider ('default', 'langfuse', or 'file').
-        label_or_version : str or int, default "production"
-            Target deployment label (e.g. 'production', 'staging') or version.
-        prompts_dir : str or None, optional
-            Disk directory path if provider is 'file'.
-        host : str or None, optional
-            Custom Langfuse host URL.
-        public_key : str or None, optional
-            Custom Langfuse public key.
-        secret_key : str or None, optional
-            Custom Langfuse secret key.
-
-        Returns
-        -------
-        PromptResolveResponse
-            Dictionary of canonical prompt bundles with templates and version metadata.
-        """
-        prompt_names = [
-            "ner_extraction",
-            "entity_linking",
-            "global_relation",
-            "entity_synthesis",
-            "adu_segmentation",
-            "acc_classification",
-            "arc_classification",
-        ]
-
-        warning: str | None = None
-        active_provider = provider.lower()
-
-        if active_provider == "langfuse":
-            try:
-                lf_client = None
-                if public_key and secret_key:
-                    from langfuse import Langfuse
-
-                    active_host = (
-                        host
-                        or get_env_var("EPISTEME_STUDIO_LANGFUSE_HOST")
-                        or get_env_var("LANGFUSE_HOST")
-                        or get_env_var("LANGFUSE_BASE_URL")
-                        or "http://localhost:3000"
-                    )
-                    lf_client = Langfuse(
-                        public_key=public_key, secret_key=secret_key, host=active_host
-                    )
-                lf_provider = LangfusePromptProvider(
-                    client=lf_client, auto_create_missing=False
-                )
-                # Test connectivity
-                if lf_provider.client is None:
-                    warning = "Langfuse client unconfigured or unreachable; fell back to default prompt templates."
-                    active_provider = "default"
-                    provider_instance = DefaultPromptProvider()
-                else:
-                    provider_instance = lf_provider
-            except Exception as exc:  # noqa: BLE001 baseline
-                warning = f"Langfuse connection failed: {exc}; fell back to default prompt templates."
-                active_provider = "default"
-                provider_instance = DefaultPromptProvider()
-        elif active_provider == "file" and prompts_dir:
-            provider_instance = FilePromptProvider(prompts_dir=prompts_dir)
-        else:
-            active_provider = "default"
-            provider_instance = DefaultPromptProvider()
-
-        bundles: dict[str, ResolvedPromptItem] = {}
-        for name in prompt_names:
-            try:
-                bundle = provider_instance.get_bundle(name, label_or_version)
-                bundles[name] = ResolvedPromptItem(
-                    name=bundle.name,
-                    version=bundle.version,
-                    label=bundle.label,
-                    provider=bundle.provider,
-                    direct_template=bundle.direct_template,
-                    reasoning_template=bundle.reasoning_template,
-                    format_template=bundle.format_template,
-                    gleaning_template=bundle.gleaning_template,
-                    metadata=bundle.metadata or {},
-                )
-            except Exception:  # noqa: BLE001 baseline
-                # Fallback to default bundle for this specific prompt
-                def_bundle = DefaultPromptProvider().get_bundle(name)
-                bundles[name] = ResolvedPromptItem(
-                    name=def_bundle.name,
-                    version=def_bundle.version,
-                    label=str(label_or_version),
-                    provider="default",
-                    direct_template=def_bundle.direct_template,
-                    reasoning_template=def_bundle.reasoning_template,
-                    format_template=def_bundle.format_template,
-                    gleaning_template=def_bundle.gleaning_template,
-                    metadata=def_bundle.metadata or {},
-                )
-                if not warning:
-                    warning = f"Failed to resolve {name!r} from {provider}; fell back to default."
-
-        return PromptResolveResponse(
-            provider=active_provider,
-            label_or_version=str(label_or_version),
-            bundles=bundles,
-            warning=warning,
+        """Resolve prompt bundles through the live configuration port."""
+        return self.require_live().resolve_prompts(
+            provider, label_or_version, prompts_dir, host, public_key, secret_key
         )
 
     def list_available_inputs(self) -> list[AvailableInputDoc]:
@@ -579,7 +525,7 @@ class ConfigService:
         profile_id: str | None = None,
         patch: dict[str, Any] | None = None,
         parent_run_id: str | None = None,
-    ) -> PipelineConfig:
+    ) -> BaseModel:
         """Produce a validated PipelineConfig from environment, profile, and staged patch.
 
         Parameters
@@ -593,30 +539,31 @@ class ConfigService:
 
         Returns
         -------
-        PipelineConfig
+        BaseModel
             Fully resolved and validated pipeline configuration.
         """
+        live = self.require_live()
         if parent_run_id and self.reader:
             parent_manifest = self.reader.get_manifest(parent_run_id)
             if parent_manifest and parent_manifest.get("config_snapshot"):
                 try:
-                    base_cfg = PipelineConfig.model_validate(
+                    base_cfg = live.validate_snapshot(
                         parent_manifest["config_snapshot"]
                     )
-                except Exception:  # noqa: BLE001 baseline
-                    base_cfg = self.adapter.get_config_from_env()
+                except ValidationError:
+                    base_cfg = live.get_config_from_env()
             else:
-                base_cfg = self.adapter.get_config_from_env()
+                base_cfg = live.get_config_from_env()
         else:
-            base_cfg = self.adapter.get_config_from_env()
+            base_cfg = live.get_config_from_env()
 
         if profile_id and profile_id in PROFILES:
             prof_patch = PROFILES[profile_id]
             if prof_patch:
-                base_cfg = self.adapter.apply_patch(base_cfg, prof_patch)
+                base_cfg = live.apply_patch(base_cfg, prof_patch)
 
         if patch:
-            base_cfg = self.adapter.apply_patch(base_cfg, patch)
+            base_cfg = live.apply_patch(base_cfg, patch)
 
         return base_cfg
 

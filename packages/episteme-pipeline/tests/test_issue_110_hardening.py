@@ -17,8 +17,6 @@ Verifies:
 7. ``GleaningStoppingOracle`` and ``TheoryRegistry`` satisfy ``Fingerprintable``.
 8. ``DenseRetrievalGlobalRelationExtractor.extract()`` emits ``ProgressCompleted``
    in a ``try...finally`` guard on exceptions.
-9. ``GraphBERTScoreEvaluator._cosine_similarity`` handles zero-norm vectors safely
-   without producing ``NaN``.
 """
 
 from __future__ import annotations
@@ -27,7 +25,6 @@ from pathlib import Path
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
-import numpy as np
 import pytest
 from episteme_contracts.domain import (
     L1Document,
@@ -53,7 +50,6 @@ from episteme_pipeline.artifacts.execution import (
 )
 from episteme_pipeline.artifacts.models import ArtifactKind
 from episteme_pipeline.config import Phase3Config, PipelineConfig, QualityGatesConfig
-from episteme_pipeline.evaluation.scorers.gm_gbs import GraphBERTScoreEvaluator
 from episteme_pipeline.events import (
     ComponentCompleted,
     ComponentStarted,
@@ -660,17 +656,6 @@ async def test_dense_retrieval_extractor_progress_guard_on_exception() -> None:
 
     assert any(isinstance(e, ProgressStarted) for e in obs.events)
     assert any(isinstance(e, ProgressCompleted) for e in obs.events)
-
-
-def test_gm_gbs_cosine_similarity_handles_zero_norm_vectors_without_nan() -> None:
-    """Verify GraphBERTScoreEvaluator._cosine_similarity clamps zero-norm rows safely via l2_normalize."""
-    evaluator = GraphBERTScoreEvaluator(embed_fn=lambda xs: np.zeros((len(xs), 3)))
-    a = np.array([[0.0, 0.0, 0.0], [3.0, 4.0, 0.0]])
-    b = np.array([[0.0, 0.0, 0.0], [3.0, 4.0, 0.0]])
-    sim = evaluator._cosine_similarity(a, b)
-    assert not np.isnan(sim).any()
-    assert sim[0, 0] == pytest.approx(0.0)
-    assert sim[1, 1] == pytest.approx(1.0)
 
 
 @pytest.mark.asyncio

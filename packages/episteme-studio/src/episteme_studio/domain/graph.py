@@ -75,6 +75,18 @@ class StudioNode(BaseModel):
         Bourbaki structuralist model parameter coordinates.
     tenability : dict of str to Any or None, optional
         Theoretical tenability consistency evaluation dictionary.
+    is_mature : bool or None, optional
+        Phase 4 entity maturation status for L2 entities.
+    polysemy_variance : float or None, optional
+        Spherical dispersion across mention envelopes for L2 entities.
+    conceptions : list of dict of str to Any, optional
+        Stratified perspective-specific EntityConception facets for L2 entities.
+    intensional_mode : str or None, optional
+        Intensional context scope ('asserted', 'attributed', 'suppositional', 'historical') for L3 atoms.
+    attributed_to : str or None, optional
+        Attributed agent, author, or school identifier for L3 atoms.
+    syntax_bounds : tuple of (float, float) or None, optional
+        Deterministic structuralist syntax interval [L_syn, U_syn] for L3 atoms.
     props : dict of str to Any, optional
         Additional node properties and attributes.
     """
@@ -106,6 +118,12 @@ class StudioNode(BaseModel):
     synthetic: bool = False
     parameters: dict[str, float] | None = None
     tenability: dict[str, Any] | None = None
+    is_mature: bool | None = None
+    polysemy_variance: float | None = None
+    conceptions: list[dict[str, Any]] = Field(default_factory=list)
+    intensional_mode: str | None = None
+    attributed_to: str | None = None
+    syntax_bounds: tuple[float, float] | None = None
     props: dict[str, Any] = Field(default_factory=dict)
 
 
@@ -212,6 +230,12 @@ class GraphView(BaseModel):
         Count of unresolved/dangling nodes materialized.
     layer_counts : dict of int to int, optional
         Element counts per layer to drive visibility toggles.
+    total_nodes : int, default 0
+        Total number of nodes before budget truncation.
+    total_edges : int, default 0
+        Total number of edges before budget truncation.
+    ranking_strategy : Literal["salience_degree", "layer_balanced", "query_slice"], default "salience_degree"
+        Ranking strategy used to select nodes under budget constraints.
     """
 
     nodes: list[StudioNode]
@@ -225,6 +249,11 @@ class GraphView(BaseModel):
     unmapped_predicates: dict[str, int] = Field(default_factory=dict)
     unresolved_count: int = 0
     layer_counts: dict[int, int] = Field(default_factory=dict)
+    total_nodes: int = 0
+    total_edges: int = 0
+    ranking_strategy: Literal["salience_degree", "layer_balanced", "query_slice"] = (
+        "salience_degree"
+    )
 
 
 class CypherResult(BaseModel):

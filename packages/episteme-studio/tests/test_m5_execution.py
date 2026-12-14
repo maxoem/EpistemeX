@@ -380,7 +380,7 @@ async def test_run_starts_in_subprocess_and_server_remains_responsive() -> None:
         for _ in range(5):
             h_resp = await client.get("/api/health")
             assert h_resp.status_code == 200
-            assert h_resp.json() == {"status": "ok"}
+            assert h_resp.json()["status"] == "ok"
 
             c_resp = await client.get("/api/capabilities")
             assert c_resp.status_code == 200

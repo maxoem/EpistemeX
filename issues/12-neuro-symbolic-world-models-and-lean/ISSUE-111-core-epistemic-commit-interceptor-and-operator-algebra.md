@@ -8,15 +8,15 @@
 | **Priority** | **High** |
 | **Status** | `Proposal` |
 | **Roadmap Horizon** | Horizon 2 |
-| **Upstream Platform Prerequisites** | [ISSUE-116 (`episteme-contracts`)](../13-core-architecture-and-docs-refactoring/ISSUE-116-extract-episteme-contracts-and-workspace-dependency-inversion.md), [ISSUE-117 (`PostForwardStage`)](../13-core-architecture-and-docs-refactoring/ISSUE-117-execution-engine-decomposition-and-post-forward-stage-port.md), [ISSUE-118 (`PipelineBuilder`)](../13-core-architecture-and-docs-refactoring/ISSUE-118-pipeline-builder-typed-port-bundles-and-component-discovery.md) |
+| **Upstream Platform Prerequisites** | `ISSUE-116` (`episteme-contracts`), `ISSUE-117` (`PostForwardStage`), `ISSUE-118` (`PipelineBuilder`) |
 | **Governing ADR & Plan** | [ADR-0025 Proposal](ADR-0025-PROPOSAL-epistemic-commit-cascade-and-world-models.md) \| [Execution Plan (`Phase 1C`)](EXECUTION-PLAN.md) |
 | **Related Docs & ADRs** | [Overview](../../docs/architecture/overview.md), [Design Patterns](../../docs/architecture/design_patterns_and_standards.md), [ADR-0017](../../docs/adr/0017-explicit-batch-contracts-and-bulk-io.md), [ADR-0021](../../docs/adr/0021-incremental-corpus-evolution-and-persistent-hitl-constraint-ledger.md), [ADR-0023](../../docs/adr/0023-intensional-perspectival-scoping-and-conception-stratification.md), [ADR-0024](../../docs/adr/0024-closed-loop-hermeneutic-refinement.md) |
 
 ---
 
-## 1. Architectural Scope (Post-`13-core-architecture-and-docs-refactoring/`)
+## 1. Architectural Scope (Post-Suite 13)
 
-General workspace dependency inversion (`episteme-contracts`), the 5-service decomposition of `ArtifactExecutionEngine` (`ManifestTracker`, `RunHydrationService`, `PhaseExecutor`, `ProjectionCoordinator`, `PostForwardRunner` + `PostForwardStage`), and `PipelineBuilder` port bundles are specified cleanly in Suite 13 ([`ISSUE-116`](../13-core-architecture-and-docs-refactoring/ISSUE-116-extract-episteme-contracts-and-workspace-dependency-inversion.md)–[`ISSUE-118`](../13-core-architecture-and-docs-refactoring/ISSUE-118-pipeline-builder-typed-port-bundles-and-component-discovery.md)).
+General workspace dependency inversion (`episteme-contracts`), the 5-service decomposition of `ArtifactExecutionEngine` (`ManifestTracker`, `RunHydrationService`, `PhaseExecutor`, `ProjectionCoordinator`, `PostForwardRunner` + `PostForwardStage`), and `PipelineBuilder` port bundles are specified cleanly in Suite 13 (`ISSUE-116`–`ISSUE-118`).
 
 `ISSUE-111` focuses strictly on the **neuro-symbolic verification layer** built on top of that foundation:
 1. Adding verification domain contracts (`VerificationTrack`, `FormalProvenance`, `FormalStatus`, `EpistemicChangeset`, `ScopedVerificationContext`, `VerificationVerdict`, `EpistemicVerificationMetadata`, `FormalSignatureLedger`, `VerificationTrajectoryRecord`) to `episteme-contracts`.
@@ -28,7 +28,7 @@ General workspace dependency inversion (`episteme-contracts`), the 5-service dec
 
 ## 2. Verification Operator Flow & Non-Redundant Post-Forward Composition
 
-Phases 1–6 remain strictly **batch and artifact-native**. Verification executes after the forward DAG via `PostForwardRunner` ([ISSUE-117](../13-core-architecture-and-docs-refactoring/ISSUE-117-execution-engine-decomposition-and-post-forward-stage-port.md)) or asynchronously in `episteme-studio`:
+Phases 1–6 remain strictly **batch and artifact-native**. Verification executes after the forward DAG via `PostForwardRunner` (`ISSUE-117`) or asynchronously in `episteme-studio`:
 
 ```mermaid
 flowchart TD
@@ -202,24 +202,33 @@ class VerificationTrajectorySink(Protocol):
         ...
 ```
 
-### 3.2 `VerificationPorts` Bundle Plugging Into `PipelineBuilder` ([ISSUE-118](../13-core-architecture-and-docs-refactoring/ISSUE-118-pipeline-builder-typed-port-bundles-and-component-discovery.md))
+### 3.2 `VerificationPorts` Bundle Plugging Into `PipelineBuilder` (`ISSUE-118`)
 
 ```python
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from episteme_contracts.protocols.verification import (
+        DomainWorldModelPort,
+        EmpiricalOperationalizer,
+        EpistemicNodeRouter,
+        EpistemicVerificationService,
+        VerificationTrajectorySink,
+    )
 
 
 @dataclass(frozen=True)
 class VerificationPorts:
     """Opt-in neuro-symbolic verification, routing, and empirical world-model collaborators."""
 
-    node_router: Any | None = None
-    verification_service: Any | None = None
-    operationalizer: Any | None = None
-    domain_world_model: Any | None = None
-    trajectory_sink: Any | None = None
+    node_router: EpistemicNodeRouter | None = None
+    verification_service: EpistemicVerificationService | None = None
+    operationalizer: EmpiricalOperationalizer | None = None
+    domain_world_model: DomainWorldModelPort | None = None
+    trajectory_sink: VerificationTrajectorySink | None = None
 ```
 
 Registered cleanly via `PipelineBuilder(...).with_extension("verification", verification_ports)` (traversed cleanly by dataclass-aware `find_components()`, while skipping `trajectory_sink` because it does not implement `Fingerprintable`).

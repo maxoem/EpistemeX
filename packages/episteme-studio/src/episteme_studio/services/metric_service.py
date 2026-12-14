@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from collections.abc import AsyncIterator
 from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Any
@@ -31,6 +32,7 @@ from episteme_studio.domain.metrics import (
     MetricResult,
     MetricScope,
 )
+from episteme_studio.services.cache import BoundedLRUCache
 
 logger = logging.getLogger(__name__)
 
@@ -98,6 +100,36 @@ class ExecutionJob:
         self.cancel_event = asyncio.Event()
         self.created_at = datetime.now(UTC)
         self.task: asyncio.Task[MetricResult] | None = None
+        self.events: list[tuple[int, str, dict[str, Any]]] = []
+        self._subscribers: set[
+            asyncio.Queue[tuple[int, str, dict[str, Any]] | None]
+        ] = set()
+        self._next_seq = 1
+
+    def emit_event(
+        self,
+        event_name: str,
+        payload: dict[str, Any],
+        terminal: bool = False,
+    ) -> None:
+        """Record an execution lifecycle event and fan it out to SSE subscribers."""
+        seq = self._next_seq
+        self._next_seq += 1
+        record = (seq, event_name, payload)
+        self.events.append(record)
+        for q in list(self._subscribers):
+            q.put_nowait(record)
+            if terminal:
+                q.put_nowait(None)
+
+    @property
+    def is_terminal(self) -> bool:
+        """Return True if the job has reached a terminal lifecycle state."""
+        return self.status in (
+            ExecutionStatus.COMPLETED,
+            ExecutionStatus.FAILED,
+            ExecutionStatus.CANCELLED,
+        )
 
 
 class MetricService:
@@ -107,11 +139,23 @@ class MetricService:
     ----------
     neo4j_reader : Neo4jReader or None, optional
         Configured Neo4j reader instance.
+    max_executions : int, default 256
+        Maximum number of metric execution records retained in the LRU cache.
+    ttl_seconds : float, default 3600.0
+        Time-to-live in seconds for cached metric execution records.
     """
 
-    def __init__(self, neo4j_reader: Neo4jReader | None = None) -> None:
+    def __init__(
+        self,
+        neo4j_reader: Neo4jReader | None = None,
+        max_executions: int = 256,
+        ttl_seconds: float = 3600.0,
+    ) -> None:
         self._neo4j_reader = neo4j_reader
-        self._executions: dict[str, ExecutionJob] = {}
+        self._executions: BoundedLRUCache[str, ExecutionJob] = BoundedLRUCache(
+            max_entries=max_executions,
+            ttl_seconds=ttl_seconds,
+        )
         self._gds_cached_status: bool | None = None
 
     def set_neo4j_reader(self, reader: Neo4jReader | None) -> None:
@@ -1025,11 +1069,29 @@ class MetricService:
         """
         execution_id = f"exec-{uuid4().hex[:8]}"
         job = ExecutionJob(execution_id=execution_id, metric_id=metric_id)
-        self._executions[execution_id] = job
+        self._executions.put(execution_id, job)
 
         async def _run_task() -> MetricResult:
             job.status = ExecutionStatus.RUNNING
             job.progress = 0.1
+            job.emit_event(
+                "metric.execution.started",
+                {
+                    "execution_id": execution_id,
+                    "metric_id": metric_id,
+                    "status": "running",
+                    "progress": 0.1,
+                },
+            )
+            job.emit_event(
+                "metric.execution.progress",
+                {
+                    "execution_id": execution_id,
+                    "metric_id": metric_id,
+                    "status": "running",
+                    "progress": 0.5,
+                },
+            )
             try:
                 res = await self.execute_metric(
                     metric_id=metric_id,
@@ -1041,13 +1103,44 @@ class MetricService:
                 )
                 if job.cancel_event.is_set():
                     job.status = ExecutionStatus.CANCELLED
+                    job.emit_event(
+                        "metric.execution.failed",
+                        {
+                            "execution_id": execution_id,
+                            "metric_id": metric_id,
+                            "status": "cancelled",
+                            "detail": "Execution was cancelled.",
+                        },
+                        terminal=True,
+                    )
                     return res
                 job.result = res
                 job.status = ExecutionStatus.COMPLETED
                 job.progress = 1.0
+                job.emit_event(
+                    "metric.execution.completed",
+                    {
+                        "execution_id": execution_id,
+                        "metric_id": metric_id,
+                        "status": "completed",
+                        "progress": 1.0,
+                        "result": res.model_dump(mode="json"),
+                    },
+                    terminal=True,
+                )
                 return res
             except asyncio.CancelledError:
                 job.status = ExecutionStatus.CANCELLED
+                job.emit_event(
+                    "metric.execution.failed",
+                    {
+                        "execution_id": execution_id,
+                        "metric_id": metric_id,
+                        "status": "cancelled",
+                        "detail": "Execution was cancelled.",
+                    },
+                    terminal=True,
+                )
                 raise
             except Exception as exc:
                 job.status = ExecutionStatus.FAILED
@@ -1057,18 +1150,29 @@ class MetricService:
                     status=500,
                     detail=str(exc),
                 )
+                job.emit_event(
+                    "metric.execution.failed",
+                    {
+                        "execution_id": execution_id,
+                        "metric_id": metric_id,
+                        "status": "failed",
+                        "error": job.error.model_dump(mode="json"),
+                    },
+                    terminal=True,
+                )
                 raise
 
-        # Fast-path attempt
+        # Fast-path attempt using asyncio.shield so timeout leaves task running
+        background_task = asyncio.create_task(_run_task())
+        job.task = background_task
         try:
             async with asyncio.timeout(fast_path_timeout):
-                await _run_task()
+                await asyncio.shield(background_task)
                 return job, True
         except TimeoutError:
-            # Did not finish in fast-path window; convert to background execution
-            background_task = asyncio.create_task(_run_task())
-            job.task = background_task
-            job.status = ExecutionStatus.RUNNING
+            # Did not finish in fast-path window; continue running in background
+            if not background_task.done():
+                job.status = ExecutionStatus.RUNNING
             return job, False
 
     def get_execution(self, execution_id: str) -> ExecutionJob | None:
@@ -1104,6 +1208,51 @@ class MetricService:
             return False
         job.cancel_event.set()
         job.status = ExecutionStatus.CANCELLED
+        job.emit_event(
+            "metric.execution.failed",
+            {
+                "execution_id": execution_id,
+                "metric_id": job.metric_id,
+                "status": "cancelled",
+                "detail": "Execution was cancelled.",
+            },
+            terminal=True,
+        )
         if job.task and not job.task.done():
             job.task.cancel()
         return True
+
+    async def subscribe_execution(
+        self,
+        execution_id: str,
+        since_seq: int | None = None,
+    ) -> AsyncIterator[tuple[int, str, dict[str, Any]]]:
+        """Subscribe to lifecycle events for a metric execution with replay support."""
+        job = self._executions.get(execution_id)
+        if job is None:
+            return
+
+        queue: asyncio.Queue[tuple[int, str, dict[str, Any]] | None] = asyncio.Queue()
+        job._subscribers.add(queue)
+        try:
+            last_sent = since_seq or 0
+            for seq, name, payload in list(job.events):
+                if seq > last_sent:
+                    last_sent = seq
+                    yield (seq, name, payload)
+            if job.is_terminal:
+                return
+            while True:
+                item = await queue.get()
+                if item is None:
+                    break
+                seq, name, payload = item
+                if seq > last_sent:
+                    last_sent = seq
+                    yield (seq, name, payload)
+        finally:
+            job._subscribers.discard(queue)
+
+    def cache_stats(self) -> dict[str, int | float]:
+        """Return bounded LRU cache utilization and hit/miss telemetry."""
+        return self._executions.stats()

@@ -1,167 +1,22 @@
-"""
-EventEmitter protocol and implementations for the pipeline event system.
+"""EventEmitter protocol and implementations for the pipeline event system.
 
-This module defines how events are emitted and dispatched to observers.
-
-The event system follows the Observer pattern:
-- EventEmitter produces events
-- EventObserver consumes events
-- Observers register with emitters to receive events
+Re-exports pure protocol contracts and :class:`NoOpEventEmitter` from
+:mod:`episteme_contracts.events_bus`, and provides concrete runtime emitters
+(:class:`SimpleEventEmitter`, :class:`ContextualEventEmitter`).
 """
 
 from __future__ import annotations
 
-from abc import abstractmethod
-from typing import Any, Protocol, runtime_checkable
+from typing import Any
 
 from episteme_contracts.events import BaseEvent, PipelineEvent
-
-
-@runtime_checkable
-class EventEmitter(Protocol):
-    """Protocol for event emitters.
-
-    Defines the interface for objects that can emit events to observers.
-    """
-
-    @abstractmethod
-    def emit(self, event: PipelineEvent) -> None:
-        """Emit an event to all registered observers.
-
-        Parameters
-        ----------
-        event : PipelineEvent
-            The event to emit.
-        """
-        ...
-
-    @abstractmethod
-    def register_observer(self, observer: EventObserver) -> None:
-        """Register an observer to receive events.
-
-        Parameters
-        ----------
-        observer : EventObserver
-            The observer to register.
-        """
-        ...
-
-    @abstractmethod
-    def unregister_observer(self, observer: EventObserver) -> None:
-        """Unregister an observer.
-
-        Parameters
-        ----------
-        observer : EventObserver
-            The observer to unregister.
-        """
-        ...
-
-    def flush(self) -> None:
-        """Flush pending events or spans across all registered observers."""
-        ...
-
-    def get_observer_telemetry(self) -> dict[str, Any]:
-        """Return observer delivery statistics and recorded errors.
-
-        Returns
-        -------
-        dict of str to Any
-            Dictionary containing events_delivered and observer_errors mappings.
-        """
-        ...
-
-
-@runtime_checkable
-class ResettableTelemetry(Protocol):
-    """Protocol for emitters or observers whose delivery/error counters can be reset."""
-
-    def reset_observer_telemetry(self) -> None:
-        """Reset observer delivery and error counters for a new run."""
-        ...
-
-
-@runtime_checkable
-class EventObserver(Protocol):
-    """Protocol for event observers.
-
-    Defines the interface for objects that can consume events from emitters.
-    """
-
-    @abstractmethod
-    def on_event(self, event: PipelineEvent) -> None:
-        """Handle an incoming event.
-
-        Parameters
-        ----------
-        event : PipelineEvent
-            The event to handle.
-        """
-        ...
-
-    def flush(self) -> None:
-        """Flush any pending buffered events or telemetry spans."""
-        ...
-
-
-@runtime_checkable
-class TelemetryReportingObserver(Protocol):
-    """Protocol for composite or telemetry-reporting observers."""
-
-    def get_observer_telemetry(self) -> dict[str, Any]:
-        """Return nested observer delivery statistics and recorded errors."""
-        ...
-
-
-class NoOpEventEmitter(EventEmitter):
-    """No-op event emitter that discards all events.
-
-    This emitter can be used as a placeholder or for testing when event
-    emission is not desired.
-    """
-
-    def emit(self, event: PipelineEvent) -> None:
-        """Discard the event.
-
-        Parameters
-        ----------
-        event : PipelineEvent
-            The event to discard.
-        """
-
-    def register_observer(self, observer: EventObserver) -> None:
-        """No-op registration.
-
-        Parameters
-        ----------
-        observer : EventObserver
-            The observer to register (ignored).
-        """
-
-    def unregister_observer(self, observer: EventObserver) -> None:
-        """No-op unregistration.
-
-        Parameters
-        ----------
-        observer : EventObserver
-            The observer to unregister (ignored).
-        """
-
-    def flush(self) -> None:
-        """No-op flush."""
-
-    def get_observer_telemetry(self) -> dict[str, Any]:
-        """Return empty observer telemetry.
-
-        Returns
-        -------
-        dict of str to Any
-            Empty events_delivered and observer_errors mappings.
-        """
-        return {"events_delivered": {}, "observer_errors": {}}
-
-    def reset_observer_telemetry(self) -> None:
-        """No-op reset."""
+from episteme_contracts.events_bus import (
+    EventEmitter,
+    EventObserver,
+    NoOpEventEmitter,
+    ResettableTelemetry,
+    TelemetryReportingObserver,
+)
 
 
 class SimpleEventEmitter(EventEmitter):
@@ -340,3 +195,14 @@ class ContextualEventEmitter(EventEmitter):
         """Reset observer telemetry counters on the underlying base emitter."""
         if isinstance(self.base, ResettableTelemetry):
             self.base.reset_observer_telemetry()
+
+
+__all__ = [
+    "ContextualEventEmitter",
+    "EventEmitter",
+    "EventObserver",
+    "NoOpEventEmitter",
+    "ResettableTelemetry",
+    "SimpleEventEmitter",
+    "TelemetryReportingObserver",
+]

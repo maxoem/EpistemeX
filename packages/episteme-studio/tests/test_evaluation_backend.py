@@ -12,10 +12,31 @@ from __future__ import annotations
 import asyncio
 import json
 from pathlib import Path
+from stat import S_IMODE
 
 import pytest
+from episteme_contracts.evaluation import (
+    EvaluationDomain,
+    EvaluationReport,
+    EvaluationSliceResult,
+    MetricValue,
+    ProvenanceBinding,
+)
+from episteme_eval.benchmarks.scierc import load_scierc
+from episteme_eval.evaluators.knowledge_graph import GraphEditRateScorer
+from episteme_eval.orchestration.comparison import EvaluationComparator
 from episteme_studio.adapters.artifact_reader import ArtifactReader
-from episteme_studio.adapters.evaluation_adapter import EvaluationAdapter
+from episteme_studio.adapters.evaluation.benchmark_catalog import BenchmarkCatalogReader
+from episteme_studio.adapters.evaluation.curation_bridge import EvaluationCurationBridge
+from episteme_studio.adapters.evaluation.job_worker import EvaluationWorker
+from episteme_studio.adapters.evaluation.report_reader import EvaluationReportReader
+from episteme_studio.adapters.evaluation.worker_scoring import (
+    knowledge_graph_view,
+    score_knowledge_graph,
+)
+from episteme_studio.adapters.evaluation.worker_targets import (
+    _load_run_evaluation_target,
+)
 from episteme_studio.app import create_app
 from episteme_studio.domain.evaluation import (
     ComparativeMetricDelta,
@@ -89,14 +110,280 @@ class TestEvaluationDomainModels:
         assert detail.comparative_deltas[0].winner == "Pipeline"
 
 
+def make_evaluation_worker(reports_dir: Path) -> EvaluationWorker:
+    """Bind an evaluation worker to an isolated reports directory."""
+    benchmarks = BenchmarkCatalogReader()
+    return EvaluationWorker(
+        reports=EvaluationReportReader(reports_dir),
+        benchmarks=benchmarks,
+        ledger=EvaluationCurationBridge(reports_dir),
+        eval_data_dir=benchmarks.eval_data_dir,
+        settings=StudioSettings(reports_dir=reports_dir),
+        can_run_stage_ablation=True,
+    )
+
+
+@pytest.fixture
+def scierc_recalculation(tmp_path: Path):
+    """Write a SciERC split and a run containing a single predicted relation."""
+    settings = StudioSettings(
+        runs_dir=tmp_path / "runs",
+        artifacts_dir=tmp_path / "artifacts",
+        reports_dir=tmp_path / "reports",
+        neo4j_url=None,
+    )
+    run_id = "scierc-run"
+    settings.runs_dir.mkdir()
+    (settings.runs_dir / f"{run_id}.json").write_text(
+        json.dumps({"run_id": run_id, "status": "completed"}), encoding="utf-8"
+    )
+    artifacts = settings.artifacts_dir / run_id
+    artifacts.mkdir(parents=True)
+
+    def write_artifact(name, kind, payload):
+        """Publish one persisted prediction envelope."""
+        (artifacts / f"{name}.json").write_text(
+            json.dumps({"artifact_id": name, "kind": kind, "payload": payload}),
+            encoding="utf-8",
+        )
+
+    for entity_id, name, label in (
+        ("pred-method", "parser", "Method"),
+        ("pred-task", "tagging", "Task"),
+    ):
+        write_artifact(
+            entity_id,
+            "linked_entity",
+            {"entity_id": entity_id, "canonical_name": name, "entity_type": label},
+        )
+    gold = tmp_path / "scierc.jsonl"
+    gold.write_text(
+        json.dumps(
+            {
+                "doc_key": "fixture",
+                "sentences": [["parser", "for", "tagging"]],
+                "ner": [[[0, 0, "Method"], [2, 2, "Task"]]],
+                "relations": [[[0, 0, 2, 2, "USED-FOR"]]],
+            }
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+    def evaluate(client, predicate):
+        """Generate the saved report and build a review from its Suite 15 alignment."""
+        write_artifact(
+            "relation",
+            "local_relation",
+            {
+                "subject_entity_id": "pred-method",
+                "predicate": predicate,
+                "object_entity_id": "pred-task",
+                "confidence": 0.9,
+            },
+        )
+        response = client.post(
+            "/api/evaluation/run",
+            json={
+                "run_id": run_id,
+                "gold_standard_path": str(gold),
+                "strategy": "scierc",
+                "persist": True,
+            },
+        )
+        assert response.status_code == 201, response.text
+        report = response.json()
+        alignment = report["contract_report"]["alignments"][0]
+        edge = next(
+            edge
+            for edge in alignment["unthresholded_edge_alignments"]
+            if edge["pred_edge_key"] and edge["ref_edge_key"]
+        )
+        review = {
+            "adjudication_id": "edge-review",
+            "adjudicated_by": "reviewer",
+            "predicted_edge": {
+                "edge_key": edge["pred_edge_key"],
+                "source": edge["pred_premise_ids"][0],
+                "target": edge["pred_target_id"],
+                "predicate": edge["pred_relation"],
+            },
+            "reference_edge": {"edge_key": edge["ref_edge_key"]},
+        }
+        return report, review
+
+    return settings, run_id, gold, evaluate
+
+
+@pytest.mark.parametrize(
+    ("decision", "predicate", "before", "after"),
+    [
+        ("false_positive", "USED-FOR", 0.0, 1.0),
+        ("true_positive", "PART-OF", 1.0, 0.0),
+        ("schema_alias", "PART-OF", 1.0, 0.0),
+    ],
+)
+def test_scierc_edge_recalculation(
+    scierc_recalculation, decision, predicate, before, after
+):
+    """Rescore from the constrained alignment and reuse that result on an identical retry."""
+    settings, run_id, gold, evaluate = scierc_recalculation
+    with TestClient(create_app(settings)) as client:
+        original, review = evaluate(client, predicate)
+        report_path = f"/api/evaluation/reports/{original['evaluation_id']}"
+        recalculate = report_path + "/adjudicate-and-recalculate"
+        saved_file = settings.reports_dir / f"report_{run_id}.json"
+        saved_file.chmod(0o640)
+        review["decision"] = decision
+        if decision == "schema_alias":
+            review["alias_target"] = "USED-FOR"
+        response = client.post(recalculate, json={"items": [review]})
+        assert response.status_code == 200, response.text
+        result = response.json()
+        current = result["updated_report"]
+        assert client.get(report_path).json() == current
+        assert S_IMODE(saved_file.stat().st_mode) == 0o640
+        assert original["key_metrics"]["spurious_error_rate"] == before
+        assert current["key_metrics"]["spurious_error_rate"] == after
+        assert result["metric_deltas"]["spurious_error_rate"] == after - before
+        assert result["metric_deltas"]["t_f1"] == 0.0
+        assert "f1" not in result["metric_deltas"]
+        assert "pfs" not in result["metric_deltas"]
+
+        canonical = EvaluationReport.model_validate(current["contract_report"])
+        alignment = canonical.alignments[0]
+        assert alignment.curation_ledger_fingerprint
+        assert (
+            canonical.provenance.curation_ledger_fingerprint
+            == alignment.curation_ledger_fingerprint
+        )
+        assert all(
+            result.alignment_id == alignment.alignment_id for result in canonical.slices
+        )
+        assigned = [
+            edge
+            for edge in alignment.edge_alignments
+            if edge.ref_edge_key and edge.pred_edge_key
+        ]
+        assert [edge.status.value for edge in assigned] == (
+            [] if decision == "false_positive" else ["curated_match"]
+        )
+        bundle = load_scierc(gold)
+        reader = ArtifactReader(
+            runs_dir=settings.runs_dir, artifacts_dir=settings.artifacts_dir
+        )
+        predicted = knowledge_graph_view(_load_run_evaluation_target(run_id, reader))
+        measured = asyncio.run(
+            GraphEditRateScorer(schema=bundle.schema_config).evaluate(
+                predicted,
+                bundle.to_knowledge_graph_view(),
+                alignment=alignment,
+            )
+        )
+        assert canonical.slices[-1].metrics == measured.metrics
+        assert canonical.slices[-1].error_buckets == measured.error_buckets
+
+        contents = saved_file.read_bytes()
+        retry = client.post(recalculate, json={"items": [review]})
+        assert retry.status_code == 200, retry.text
+        assert retry.json()["updated_report"] == current
+        assert set(retry.json()["metric_deltas"].values()) == {0.0}
+        assert retry.json()["curation_export"] == result["curation_export"]
+        assert saved_file.read_bytes() == contents
+        assert len(client.get("/api/evaluation/adjudications").json()) == 1
+
+
+@pytest.mark.parametrize(
+    "unavailable",
+    ["provenance", "gold", "prediction", "edge-key", "scoring", "publish", "read-only"],
+)
+def test_scierc_recalculation_failure(scierc_recalculation, unavailable, monkeypatch):
+    """Preserve the report and expose whether a failed recalculation recorded judgments."""
+    settings, run_id, gold, evaluate = scierc_recalculation
+    with TestClient(create_app(settings)) as client:
+        original, review = evaluate(client, "USED-FOR")
+
+    report_file = settings.reports_dir / f"report_{run_id}.json"
+    markdown_file = report_file.with_suffix(".md")
+    if unavailable == "provenance":
+        original["contract_report"]["provenance"]["dataset_fingerprint"] = None
+        report_file.write_text(json.dumps(original), encoding="utf-8")
+    elif unavailable == "gold":
+        gold.unlink()
+    elif unavailable == "prediction":
+        (settings.artifacts_dir / run_id / "relation.json").unlink()
+    elif unavailable == "edge-key":
+        review["reference_edge"]["edge_key"] = "missing-edge"
+    elif unavailable == "scoring":
+
+        async def fail_scoring(*args, **kwargs):
+            """Inject a deterministic failure after the judgments have been written."""
+            raise ValueError("Injected scorer failure")
+
+        monkeypatch.setattr(
+            "episteme_studio.adapters.evaluation.worker_curation.score_knowledge_graph",
+            fail_scoring,
+        )
+    elif unavailable == "publish":
+
+        def fail_publishing(*args, **kwargs):
+            """Fail publication after scoring without changing the existing report."""
+            raise OSError("Injected report write failure")
+
+        monkeypatch.setattr(
+            "episteme_studio.adapters.evaluation.worker_curation._write_json",
+            fail_publishing,
+        )
+    else:
+        settings = settings.model_copy(update={"read_only": True})
+
+    before = report_file.read_bytes(), markdown_file.read_bytes()
+    report_path = f"/api/evaluation/reports/{original['evaluation_id']}"
+    recalculate = report_path + "/adjudicate-and-recalculate"
+    request = {"items": [dict(review, decision="false_positive")]}
+    judgments_saved = unavailable in {"scoring", "publish"}
+    with TestClient(create_app(settings)) as client:
+        assert client.app.state.evaluation_service.worker is not None
+        response = client.post(recalculate, json=request)
+        assert response.headers["content-type"] == "application/problem+json"
+        if unavailable == "read-only":
+            assert response.status_code == 403
+            assert response.json()["type"] == "read-only-mode"
+        else:
+            assert response.status_code == 422, response.text
+            assert response.json()["type"] == "evaluation-recalculation-unavailable"
+            assert response.json()["extra"]["judgments_saved"] == judgments_saved
+        assert client.get(report_path).json()["key_metrics"] == original["key_metrics"]
+        reviews = client.get("/api/evaluation/adjudications").json()
+        assert len(reviews) == int(judgments_saved)
+        if reviews:
+            assert reviews[0]["adjudication_id"] == review["adjudication_id"]
+        else:
+            assert not (settings.reports_dir.parent / "adjudications").exists()
+    assert (report_file.read_bytes(), markdown_file.read_bytes()) == before
+    if unavailable == "scoring":
+        monkeypatch.setattr(
+            "episteme_studio.adapters.evaluation.worker_curation.score_knowledge_graph",
+            score_knowledge_graph,
+        )
+        with TestClient(create_app(settings)) as reopened:
+            recovered = reopened.post(recalculate, json=request)
+            assert recovered.status_code == 200
+            assert (
+                recovered.json()["updated_report"]["key_metrics"]["spurious_error_rate"]
+                == 1.0
+            )
+            assert reopened.get("/api/evaluation/adjudications").json() == reviews
+
+
 class TestEvaluationAdapter:
     """Test suite for EvaluationAdapter bridging pipeline evaluation to studio."""
 
     def test_discover_benchmarks_and_manifests(self):
         """Verify adapter discovers built-in benchmarks and declarative manifests."""
-        adapter = EvaluationAdapter()
-        benchmarks = adapter.discover_benchmarks()
-        manifests = adapter.discover_manifests()
+        catalog = BenchmarkCatalogReader()
+        benchmarks = catalog.discover_benchmarks()
+        manifests = catalog.discover_manifests()
 
         assert len(benchmarks) >= 1
         stnb_bm = next((b for b in benchmarks if b.id == "stnb_cpm_pilot"), None)
@@ -141,7 +428,7 @@ class TestEvaluationAdapter:
         json_file.write_text(json.dumps(report_data), encoding="utf-8")
         md_file.write_text(report_data["summary"], encoding="utf-8")
 
-        adapter = EvaluationAdapter(reports_dir=reports_dir)
+        adapter = EvaluationReportReader(reports_dir=reports_dir)
         reports = adapter.list_reports()
         assert len(reports) == 1
         assert reports[0].evaluation_id == "eval_mock_run_01"
@@ -274,12 +561,25 @@ class TestEvaluationAdapter:
         (runs_dir / f"{run_id}.json").write_text(json.dumps(manifest), encoding="utf-8")
 
         reader = ArtifactReader(runs_dir=runs_dir, artifacts_dir=artifacts_dir)
-        adapter = EvaluationAdapter(reports_dir=tmp_path / "reports")
+        reports_dir = tmp_path / "reports"
+        adapter = make_evaluation_worker(reports_dir)
+        queries_path = tmp_path / "queries.yaml"
+        queries_path.write_text(
+            "queries:\n"
+            "  - id: base-law\n"
+            "    query: Classical Particle Mechanics Base\n"
+            "    gold_target_ids: ['str:T_CPM_Base']\n"
+            "  - id: missing-law\n"
+            "    query: Missing theory element\n"
+            "    gold_target_ids: ['str:Absent']\n",
+            encoding="utf-8",
+        )
 
         detail = await adapter.evaluate_run(
             run_id=run_id,
             reader=reader,
             benchmark_id="stnb_cpm_pilot",
+            queries_path=queries_path,
             strategy="structuralist",
             min_pfs=0.4,
             persist=True,
@@ -289,6 +589,52 @@ class TestEvaluationAdapter:
         assert detail.outcome == EvaluationOutcome.PASS
         assert detail.key_metrics.get("mcc", 0.0) >= 1.0
         assert detail.key_metrics.get("aor", 1.0) == 0.0
+        reports = EvaluationReportReader(reports_dir)
+        saved = reports.get_report(run_id)
+        assert saved is not None
+        assert saved.contract_report == detail.contract_report
+        assert saved.retrieval_detail == detail.retrieval_detail
+        diagnostics = reports.get_retrieval_diagnostics(run_id)
+        assert diagnostics is not None and diagnostics.total_queries == 2
+        contract_report = saved.contract_report
+        assert contract_report is not None
+        canonical_mrr = contract_report.metric_by_name("mrr", slice_name="retrieval")
+        canonical_hit_rate = contract_report.metric_by_name(
+            "hit_rate_at_10", slice_name="retrieval"
+        )
+        assert (
+            canonical_mrr is not None and diagnostics.mrr == canonical_mrr.value == 0.5
+        )
+        assert canonical_hit_rate is not None
+        assert diagnostics.hits_at_10 == canonical_hit_rate.value == 0.5
+        assert diagnostics.hits_at_1 == 0.5
+        assert saved.retrieval_detail is not None
+        assert (
+            saved.retrieval_detail.hits_at_1 == saved.retrieval_detail.hits_at_3 == 0.5
+        )
+        query, miss = diagnostics.queries
+        assert query.query_id == "base-law"
+        assert query.first_hit_rank == 1
+        assert query.retrieved_candidates[0].node_id == "str:T_CPM_Base"
+        assert query.retrieved_candidates[0].is_gold_target
+        assert miss.first_hit_rank is None
+
+        failures = reports.get_retrieval_diagnostics(run_id, failed_only=True, limit=1)
+        assert failures is not None and failures.hits_at_10 == diagnostics.hits_at_10
+        assert [item.query_id for item in failures.queries] == ["missing-law"]
+
+        # A report with only the failed query's details still carries the full score.
+        report_data = contract_report.model_dump(mode="json")
+        for result in report_data["slices"]:
+            if result["slice_name"] == "retrieval":
+                result["metadata"]["per_query"] = result["metadata"]["per_query"][1:]
+        (reports_dir / f"report_{run_id}.json").write_text(
+            json.dumps(report_data), encoding="utf-8"
+        )
+        diagnostics = reports.get_retrieval_diagnostics(run_id)
+        assert diagnostics is not None and diagnostics.hits_at_10 == 0.5
+        assert diagnostics.hits_at_1 == 0.5
+        assert [item.query_id for item in diagnostics.queries] == ["missing-law"]
 
 
 class TestEvaluationAPI:
@@ -491,6 +837,62 @@ class TestEvaluationAPI:
         assert f1_delta["value_pipeline"] == 0.90
         assert f1_delta["delta"] == 0.10
         assert f1_delta["winner"] == "cmp_run_b"
+
+    def test_compare_runs_uses_canonical_metric_definitions(self, client: TestClient):
+        """Compare saved direction, and skip incompatible unit and direction pairs."""
+        reports_dir = client.app.state.settings.reports_dir
+        domain = EvaluationDomain.KNOWLEDGE_GRAPH
+        baseline = MetricValue(
+            name="custom_error", domain=domain, value=0.5, higher_is_better=False
+        )
+        candidate = baseline.model_copy(update={"value": 0.25})
+        for run_id, metric, unit, opposite in (
+            ("canonical_a", baseline, "ratio", True),
+            ("canonical_b", candidate, "count", False),
+        ):
+            report = EvaluationReport(
+                evaluation_id=f"eval_{run_id}",
+                dataset_id="comparison-fixture",
+                provenance=ProvenanceBinding(run_id=run_id),
+                slices=(
+                    EvaluationSliceResult(
+                        evaluator_name="fixture",
+                        evaluator_fingerprint="fixture",
+                        domain=domain,
+                        metrics=(
+                            metric,
+                            metric.model_copy(update={"name": "units", "unit": unit}),
+                            metric.model_copy(
+                                update={
+                                    "name": "direction",
+                                    "higher_is_better": opposite,
+                                }
+                            ),
+                        ),
+                    ),
+                ),
+            )
+            (reports_dir / f"report_{run_id}.json").write_text(
+                report.model_dump_json(), encoding="utf-8"
+            )
+
+        response = client.post(
+            "/api/evaluation/compare",
+            json={"run_id_a": "canonical_a", "run_id_b": "canonical_b"},
+        )
+        assert response.status_code == 200, response.text
+        canonical = EvaluationComparator().compare_metrics(baseline, candidate)
+        assert canonical.winner == "candidate"
+        assert response.json()["deltas"] == [
+            {
+                "metric_name": canonical.metric_name,
+                "value_baseline": canonical.baseline_value,
+                "value_pipeline": canonical.candidate_value,
+                "delta": canonical.delta,
+                "favorable": True,
+                "winner": "canonical_b",
+            }
+        ]
 
     def test_evaluate_run_endpoint(self, client: TestClient):
         """Verify POST /api/evaluation/run executes in-memory evaluation and returns 201."""
@@ -776,6 +1178,28 @@ class TestEvaluationAPI:
         assert decisions["adj_test_01"] == "true_positive"
         assert decisions["adj_test_02"] == "schema_alias"
         assert decisions["adj_test_03"] == "false_positive"
+
+    def test_adjudication_agreement_uses_overlapping_reviewers(
+        self, client: TestClient
+    ) -> None:
+        """Report agreement for reviewers rating the same edge decisions."""
+        items = [
+            {
+                "adjudication_id": f"{target}-{reviewer}",
+                "predicted_edge": {
+                    "source": "a",
+                    "predicate": "SUPPORTS",
+                    "target": target,
+                },
+                "decision": decision,
+                "adjudicated_by": reviewer,
+            }
+            for target, decision in (("b", "true_positive"), ("c", "false_positive"))
+            for reviewer in ("alice", "bob")
+        ]
+        response = client.post("/api/evaluation/adjudications", json={"items": items})
+        assert response.status_code == 200, response.text
+        assert response.json()["curation_export"]["krippendorff_alpha"] == 1.0
 
     def test_adjudication_export_curated_gold_standard(
         self, client: TestClient, tmp_path: Path
@@ -1102,14 +1526,11 @@ class TestEvaluationAPI:
             reports_dir=tmp_path / "reports",
         )
         app = create_app(settings)
-        from episteme_studio.services.evaluation_service import EvaluationService
-
-        eval_service = EvaluationService.from_settings(settings)
-        app.state.evaluation_service = eval_service
+        eval_service = app.state.evaluation_service
 
         async def slow_evaluate_run(*args, **kwargs):
             await asyncio.sleep(1.0)
-            return await eval_service.adapter.evaluate_run(*args, **kwargs)
+            return await eval_service.require_worker().evaluate_run(*args, **kwargs)
 
         eval_service.evaluate_run = slow_evaluate_run
 
@@ -1255,30 +1676,21 @@ class TestEvaluationWorkbenchEndpoints:
             "run_id": "run_bench_test_01",
         }
 
-    def test_graph_overlay_endpoints(self, test_env):
-        """Verify graph canvas overlay endpoint returns classified nodes and ghost nodes (ISSUE-026)."""
+    def test_graph_overlay_requires_saved_topology(self, test_env):
+        """Reject summary-only topology with an evaluation worker installed."""
         client = test_env["client"]
         eval_id = test_env["eval_id"]
         run_id = test_env["run_id"]
-
-        # Test evaluation report overlay
-        resp = client.get(
-            f"/api/evaluation/reports/{eval_id}/graph-overlay?include_ghosts=true"
-        )
-        assert resp.status_code == 200
-        overlay = resp.json()
-        assert overlay["evaluation_id"] == eval_id
-        assert len(overlay["nodes"]) >= 2
-        assert len(overlay["edges"]) >= 1
-        assert overlay["summary_counts"]["fn_nodes"] >= 1
-        ghost_node = next((n for n in overlay["nodes"] if n["is_ghost"]), None)
-        assert ghost_node is not None
-        assert ghost_node["alignment_status"] == "false_negative"
-
-        # Test run-centric overlay endpoint
-        resp_run = client.get(f"/api/runs/{run_id}/evaluation/graph-overlay")
-        assert resp_run.status_code == 200
-        assert resp_run.json()["evaluation_id"] == run_id
+        assert client.app.state.evaluation_service.worker is not None
+        assert client.get(f"/api/evaluation/reports/{eval_id}").status_code == 200
+        for path in (
+            f"/api/evaluation/reports/{eval_id}/graph-overlay",
+            f"/api/runs/{run_id}/evaluation/graph-overlay",
+        ):
+            response = client.get(path)
+            assert response.status_code == 404
+            assert response.headers["content-type"] == "application/problem+json"
+            assert response.json()["type"] == "evaluation-overlay-unavailable"
 
     def test_adjudication_queue_and_recalculate(self, test_env):
         """Verify HITL adjudication queue and live metric recalculation (ISSUE-027)."""
@@ -1314,12 +1726,13 @@ class TestEvaluationWorkbenchEndpoints:
             f"/api/evaluation/reports/{eval_id}/adjudicate-and-recalculate",
             json=adj_payload,
         )
-        assert recalc_resp.status_code == 200
-        recalc_data = recalc_resp.json()
-        assert recalc_data["adjudicated_count"] == 1
-        assert "f1" in recalc_data["metric_deltas"]
-        assert recalc_data["metric_deltas"]["f1"] > 0
-        assert recalc_data["updated_report"]["key_metrics"]["f1"] > 0.88
+        assert recalc_resp.status_code == 422
+        assert recalc_resp.json()["type"] == "evaluation-recalculation-unavailable"
+        assert not recalc_resp.json()["extra"]["judgments_saved"]
+        assert (
+            client.get(f"/api/evaluation/reports/{eval_id}").json()["key_metrics"]["f1"]
+            == 0.88
+        )
 
     def test_calibration_diagnostics(self, test_env):
         """Verify confidence calibration and reliability diagram endpoint (ISSUE-028)."""
@@ -1382,29 +1795,28 @@ class TestEvaluationWorkbenchEndpoints:
         assert resp_get.status_code == 200
         assert resp_get.json()["total_runs"] >= 2
 
-    def test_noise_robustness_stress_test(self, test_env):
-        """Verify adversarial noise robustness stress test and curves (ISSUE-031)."""
+    def test_noise_robustness_requires_measurable_inputs(self, test_env):
+        """Reject the old simulated request and invalid measured sweep shapes."""
         client = test_env["client"]
-        test_env["eval_id"]
         run_id = test_env["run_id"]
-
-        stress_req = {
-            "run_id": run_id,
-            "perturbation_types": ["typo_insertion", "synonym_replacement"],
-            "noise_levels": [0.05, 0.10, 0.20],
-        }
-        resp = client.post("/api/evaluation/stress-test", json=stress_req)
-        assert resp.status_code == 201
-        stress_data = resp.json()
-        assert stress_data["run_id"] == run_id
-        assert stress_data["overall_rdf"] >= 0.0
-        assert "typo_insertion" in stress_data["breakdown_by_perturbation"]
-        assert len(stress_data["breakdown_by_perturbation"]["typo_insertion"]) == 3
-
-        # Retrieve report
-        resp_get = client.get(f"/api/evaluation/reports/{run_id}/robustness")
-        assert resp_get.status_code == 200
-        assert resp_get.json()["run_id"] == run_id
+        valid = {"benchmark_id": "stnb_cpm_pilot", "source_paths": ["corpus.md"]}
+        for request in (
+            {"run_id": run_id},
+            dict(valid, perturbation_types=["synonym_replacement"]),
+            dict(valid, perturbation_types=["typo_insertion", "typo_insertion"]),
+            dict(valid, noise_levels=[0.0]),
+            dict(valid, noise_levels=[1.01]),
+            dict(valid, source_paths=[]),
+        ):
+            assert (
+                client.post("/api/evaluation/stress-test", json=request).status_code
+                == 422
+            )
+        assert (
+            client.get(f"/api/evaluation/reports/{run_id}/robustness").status_code
+            == 404
+        )
+        assert not list(test_env["reports_dir"].glob("robustness_*.json"))
 
     def test_retrieval_diagnostics(self, test_env):
         """Verify competency question per-query diagnostics endpoint (ISSUE-032)."""
@@ -1480,9 +1892,7 @@ class TestEvaluationWorkbenchEndpoints:
             assert reg_resp.status_code == 201
             assert reg_resp.json()["id"] == "quantum_mechanics_pilot"
         finally:
-            bench_path = Path(
-                "packages/episteme-pipeline/src/episteme_pipeline/evaluation/data/quantum_mechanics_pilot.jsonld"
-            )
+            bench_path = Path("datasets/quantum_mechanics_pilot.jsonld")
             if bench_path.is_file():
                 bench_path.unlink()
 
@@ -1636,10 +2046,9 @@ class TestStudioDemoModeEvaluation:
             "/api/evaluation/reports/eval_run-demo-festinger1959/adjudicate-and-recalculate",
             json=adj_payload,
         )
-        assert recalc_resp.status_code == 200
-        recalc = recalc_resp.json()
-        assert recalc["adjudicated_count"] == 1
-        assert "f1" in recalc["metric_deltas"]
+        assert recalc_resp.status_code == 422
+        assert recalc_resp.json()["type"] == "evaluation-recalculation-unavailable"
+        assert not recalc_resp.json()["extra"]["judgments_saved"]
 
     def test_calibration_lab(self, demo_client: TestClient):
         """Verify calibration report, reliability bins, and overconfidence errors."""
@@ -1691,8 +2100,8 @@ class TestStudioDemoModeEvaluation:
         assert diag["queries"][0]["query_id"] == "fc_q01"
         assert diag["queries"][0]["first_hit_rank"] == 1
 
-    def test_noise_robustness_stress_test(self, demo_client: TestClient):
-        """Verify noise robustness report retrieval and stress test execution."""
+    def test_noise_robustness_demo_curve(self, demo_client: TestClient):
+        """Keep bundled demo curves readable."""
         rob_resp = demo_client.get(
             "/api/evaluation/reports/eval_run-demo-festinger1959/robustness"
         )
@@ -1701,20 +2110,6 @@ class TestStudioDemoModeEvaluation:
 
         assert rob["overall_rdf"] >= 0.0
         assert "typo_insertion" in rob["breakdown_by_perturbation"]
-
-        # Run synthetic stress test
-        stress_payload = {
-            "run_id": "run-demo-festinger1959",
-            "perturbation_types": ["typo_insertion", "synonym_replacement"],
-            "noise_levels": [0.05, 0.10, 0.20],
-        }
-        stress_resp = demo_client.post(
-            "/api/evaluation/stress-test",
-            json=stress_payload,
-        )
-        assert stress_resp.status_code == 201
-        stress_res = stress_resp.json()
-        assert len(stress_res["breakdown_by_perturbation"]) == 2
 
     def test_multi_run_leaderboard(self, demo_client: TestClient):
         """Verify multi-run benchmark leaderboard matrix and Pareto frontier calculation."""
@@ -1731,3 +2126,215 @@ class TestStudioDemoModeEvaluation:
         assert len(board["entries"]) >= 2
         assert len(board["pareto_frontier"]) >= 1
         assert "Multi-Run Benchmark Leaderboard" in board["summary_markdown"]
+
+
+class TestEvaluationAdapterCutoverGuards:
+    """Regression tests guarding against tautological self-evaluation and silent fallbacks."""
+
+    @pytest.mark.asyncio
+    async def test_evaluate_run_kg_loads_actual_gold_not_self(self, tmp_path: Path):
+        """Verify non-structuralist evaluate_run scores predictions against gold, not itself."""
+        runs_dir = tmp_path / "runs"
+        artifacts_dir = tmp_path / "artifacts"
+        reports_dir = tmp_path / "reports"
+        run_id = "kg_mismatch_run"
+        run_art_dir = artifacts_dir / run_id
+        runs_dir.mkdir()
+        run_art_dir.mkdir(parents=True)
+
+        (runs_dir / f"{run_id}.json").write_text(
+            json.dumps({"run_id": run_id, "status": "completed"}), encoding="utf-8"
+        )
+        # Seed a single predicted triple (Kant SUPPORTS Hume)
+        for ent in (
+            {"entity_id": "e1", "canonical_name": "Kant", "entity_type": "Concept"},
+            {"entity_id": "e2", "canonical_name": "Hume", "entity_type": "Concept"},
+        ):
+            (run_art_dir / f"art_{ent['entity_id']}.json").write_text(
+                json.dumps(
+                    {
+                        "artifact_id": f"art_{ent['entity_id']}",
+                        "kind": "linked_entity",
+                        "payload": ent,
+                    }
+                ),
+                encoding="utf-8",
+            )
+        (run_art_dir / "art_rel_1.json").write_text(
+            json.dumps(
+                {
+                    "artifact_id": "art_rel_1",
+                    "kind": "local_relation",
+                    "payload": {
+                        "subject_entity_id": "e1",
+                        "predicate": "SUPPORTS",
+                        "object_entity_id": "e2",
+                        "confidence": 0.9,
+                    },
+                }
+            ),
+            encoding="utf-8",
+        )
+
+        # Gold benchmark contains completely disjoint triple (Newton REFUTES Descartes)
+        gold_path = tmp_path / "gold_kg.json"
+        gold_path.write_text(
+            json.dumps(
+                {
+                    "entities": [
+                        {"id": "g1", "name": "Newton", "label": "Concept"},
+                        {"id": "g2", "name": "Descartes", "label": "Concept"},
+                    ],
+                    "triples": [
+                        {
+                            "subject_id": "g1",
+                            "predicate": "REFUTES",
+                            "object_id": "g2",
+                            "scope": "local",
+                        }
+                    ],
+                }
+            ),
+            encoding="utf-8",
+        )
+
+        adapter = make_evaluation_worker(reports_dir)
+        reader = ArtifactReader(runs_dir=runs_dir, artifacts_dir=artifacts_dir)
+        detail = await adapter.evaluate_run(
+            run_id=run_id,
+            reader=reader,
+            gold_standard_path=str(gold_path),
+            strategy="kg",
+            persist=True,
+        )
+        saved = EvaluationReportReader(reports_dir).get_report(run_id)
+        assert saved is not None and saved.contract_report is not None
+        assert saved.contract_report.alignments[0].run_id == run_id
+        overlay = EvaluationReportReader(reports_dir).build_graph_overlay(run_id)
+        assert overlay is not None
+        assert overlay.summary_counts["fn_edges"] == 1
+        assert overlay.summary_counts["fp_edges"] == 1
+        assert detail.key_metrics["t_f1"] == pytest.approx(0.0)
+        assert detail.key_metrics["spurious_error_rate"] == pytest.approx(1.0)
+
+    @pytest.mark.asyncio
+    async def test_evaluate_run_baseline_commensurability_and_zero_shot_guard(
+        self, tmp_path: Path
+    ):
+        """Verify naive_kg yields commensurable KG deltas and zero_shot raises ValueError."""
+        runs_dir = tmp_path / "runs"
+        artifacts_dir = tmp_path / "artifacts"
+        reports_dir = tmp_path / "reports"
+        run_id = "baseline_guard_run"
+        run_art_dir = artifacts_dir / run_id
+        runs_dir.mkdir()
+        run_art_dir.mkdir(parents=True)
+
+        (runs_dir / f"{run_id}.json").write_text(
+            json.dumps({"run_id": run_id, "status": "completed"}), encoding="utf-8"
+        )
+        (run_art_dir / "art_atom.json").write_text(
+            json.dumps(
+                {
+                    "artifact_id": "art_atom",
+                    "kind": "theory_atom",
+                    "payload": {
+                        "id": "str:T_CPM_Base",
+                        "text": "Classical Particle Mechanics Base",
+                        "component_type": "theory_element",
+                    },
+                }
+            ),
+            encoding="utf-8",
+        )
+
+        adapter = make_evaluation_worker(reports_dir)
+        reader = ArtifactReader(runs_dir=runs_dir, artifacts_dir=artifacts_dir)
+
+        detail = await adapter.evaluate_run(
+            run_id=run_id,
+            reader=reader,
+            benchmark_id="stnb_cpm_pilot",
+            baseline="naive_kg",
+            persist=False,
+        )
+        assert detail.comparative_deltas, (
+            "Expected commensurable KG comparative deltas for naive_kg baseline"
+        )
+        assert any(
+            d.metric_name == "continuous_token_overlap_f1"
+            for d in detail.comparative_deltas
+        )
+
+        with pytest.raises(ValueError, match="zero_shot"):
+            await adapter.evaluate_run(
+                run_id=run_id,
+                reader=reader,
+                benchmark_id="stnb_cpm_pilot",
+                baseline="zero_shot",
+                persist=False,
+            )
+
+    @pytest.mark.asyncio
+    async def test_evaluate_manifest_rejects_build_graph_missing_gold_and_self_eval(
+        self, tmp_path: Path
+    ):
+        """Verify evaluate_manifest never silently falls back or self-evaluates gold."""
+        reports_dir = tmp_path / "reports"
+        adapter = make_evaluation_worker(reports_dir)
+
+        missing_gold_manifest = tmp_path / "missing_gold.yaml"
+        missing_gold_manifest.write_text(
+            'run_id: "missing_gold_run"\n'
+            "corpus:\n"
+            '  dataset_type: "scierc"\n'
+            '  gold_standard_path: "datasets/does_not_exist/test.json"\n',
+            encoding="utf-8",
+        )
+
+        with pytest.raises(NotImplementedError, match="build_graph=True"):
+            await adapter.evaluate_manifest(
+                manifest_path=missing_gold_manifest,
+                build_graph=True,
+            )
+
+        with pytest.raises(FileNotFoundError, match="Gold standard benchmark"):
+            await adapter.evaluate_manifest(
+                manifest_path=missing_gold_manifest,
+                build_graph=False,
+            )
+
+        valid_manifest = tmp_path / "valid_stnb.yaml"
+        valid_manifest.write_text(
+            'run_id: "unpersisted_stnb_run"\n'
+            "corpus:\n"
+            '  dataset_type: "structuralist"\n'
+            '  gold_standard_path: "datasets/stnb_cpm_pilot.jsonld"\n',
+            encoding="utf-8",
+        )
+        with pytest.raises(ValueError, match="No persisted artifacts"):
+            await adapter.evaluate_manifest(
+                manifest_path=valid_manifest,
+                build_graph=False,
+            )
+
+    @pytest.mark.asyncio
+    async def test_manifest_baseline_persists_run_bound_alignment(self, tmp_path: Path):
+        """Persist the baseline alignment with the manifest run and dataset IDs."""
+        reports_dir = tmp_path / "reports"
+        manifest = tmp_path / "stnb.yaml"
+        manifest.write_text(
+            "run_id: baseline-manifest\n"
+            "corpus:\n"
+            "  dataset_type: structuralist\n"
+            "  gold_standard_path: datasets/stnb_cpm_pilot.jsonld\n",
+            encoding="utf-8",
+        )
+        await make_evaluation_worker(reports_dir).evaluate_manifest(
+            manifest_path=manifest, baseline="naive_kg"
+        )
+        saved = EvaluationReportReader(reports_dir).get_report("baseline-manifest")
+        assert saved is not None and saved.contract_report is not None
+        (alignment,) = saved.contract_report.alignments
+        assert alignment.run_id == saved.contract_report.provenance.run_id
+        assert alignment.dataset_id == saved.contract_report.dataset_id

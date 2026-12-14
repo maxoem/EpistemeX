@@ -13,6 +13,7 @@ PACKAGE_SRC_ROOTS = (
     PACKAGES_DIR / "episteme-contracts" / "src",
     PACKAGES_DIR / "episteme-pipeline" / "src",
     PACKAGES_DIR / "epistemetrics" / "src",
+    PACKAGES_DIR / "episteme-eval" / "src",
     PACKAGES_DIR / "episteme-studio" / "src",
 )
 
@@ -28,7 +29,7 @@ def _guarded_files() -> list[Path]:
 
 
 def test_no_getattr_or_hasattr_dispatch_in_contracts_and_runtime() -> None:
-    """Enforce zero ``getattr``/``hasattr`` calls across all four workspace package trees."""
+    """Enforce zero ``getattr``/``hasattr`` calls across all five workspace package trees."""
     files = _guarded_files()
     assert files, "No files collected for zero-getattr AST audit"
 

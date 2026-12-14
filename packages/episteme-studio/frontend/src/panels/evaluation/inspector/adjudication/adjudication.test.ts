@@ -2,6 +2,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {useEvaluationStore} from "../../../../store/evaluationStore.ts";
 import type {AdjudicationQueueItem, EdgeAdjudicationItem,} from "../../../../api/types.ts";
+import {
+  buildNodeAdjudicationId,
+  buildRubricAdjudicationId,
+  canonicalizeEntityPair,
+  formatAdjudicationError,
+  formatKrippendorffAlpha,
+} from "./adjudicationUtils.ts";
 
 test("HITL Staging: deterministic local staging and O(1) delta estimation", () => {
   const store = useEvaluationStore.getState();
@@ -141,4 +148,55 @@ test("HITL Adjudication: differential proposition formatting and sentence genera
   const s2: string = "The Dialectical Progression";
   const hasSourceDiff = s1 !== s2;
   assert.equal(hasSourceDiff, true);
+});
+
+test("Node-pair & rubric adjudication utils: idempotent IDs, RFC 9457 errors, and alpha formatting", () => {
+  assert.deepEqual(canonicalizeEntityPair("z_node", "a_node"), ["a_node", "z_node"]);
+
+  const id1 = buildNodeAdjudicationId("run-1", "entity_b", "entity_a", "rev-1");
+  const id2 = buildNodeAdjudicationId("run-1", "entity_a", "entity_b", "rev-1");
+  assert.equal(id1, id2);
+  assert.equal(id1, "node:run-1:entity_a:entity_b:rev-1");
+
+  const rubricId = buildRubricAdjudicationId("evidence", "grounding", "run-1", "art:1", "rev-1");
+  assert.equal(rubricId, "rubric:evidence:grounding:run-1:art:1:rev-1");
+
+  assert.equal(
+    formatAdjudicationError({
+      type: "read-only-mode",
+      title: "Read-Only Mode",
+      status: 403,
+      detail: "Recording adjudications is disabled on this read-only instance.",
+    }),
+    "[403 read-only-mode] Read-Only Mode: Recording adjudications is disabled on this read-only instance."
+  );
+
+  assert.equal(
+    formatAdjudicationError({
+      type: "node-adjudication-conflict",
+      title: "Node Adjudication Conflict",
+      status: 409,
+      detail: "Node adjudication already records a different review.",
+    }),
+    "[409 node-adjudication-conflict] Node Adjudication Conflict: Node adjudication already records a different review."
+  );
+
+  assert.equal(
+    formatAdjudicationError({
+      type: "invalid-rubric-adjudication",
+      title: "Invalid Rubric Adjudication",
+      status: 422,
+      detail: "No local definition for rubric 'missing'.",
+    }),
+    "[422 invalid-rubric-adjudication] Invalid Rubric Adjudication: No local definition for rubric 'missing'."
+  );
+
+  assert.deepEqual(formatKrippendorffAlpha(null), {
+    label: "α = n/a (requires [worker] & overlapping reviewers)",
+    isAvailable: false,
+  });
+  assert.deepEqual(formatKrippendorffAlpha({ krippendorff_alpha: 0.8124 }), {
+    label: "α = 0.812",
+    isAvailable: true,
+  });
 });

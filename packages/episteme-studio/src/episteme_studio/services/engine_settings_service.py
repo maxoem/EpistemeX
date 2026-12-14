@@ -3,8 +3,14 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
+
+from episteme_contracts.protocols.decision import (
+    DecisionEngine,
+    compute_conformal_prediction_set,
+)
 
 from episteme_studio.adapters.engine_storage import (
     EngineSettingsStorage,
@@ -12,6 +18,7 @@ from episteme_studio.adapters.engine_storage import (
 )
 from episteme_studio.adapters.schema_mapper import SchemaMapper
 from episteme_studio.domain.engine import (
+    DecisionEngineSettings,
     DecisionEngineStatusResponse,
     DecisionTestRequest,
     DecisionTestResponse,
@@ -50,12 +57,15 @@ class EngineSettingsService:
         storage: EngineSettingsStorage | None = None,
         reader: ArtifactReader | None = None,
         settings: StudioSettings | None = None,
+        decision_resolver: Callable[[DecisionEngineSettings], DecisionEngine | None]
+        | None = None,
     ) -> None:
         self.storage: EngineSettingsStorage = storage or FileEngineSettingsStorage()
         self.reader: ArtifactReader | None = reader
         self.settings: StudioSettings = settings or get_default_settings()
         self._cached_settings: EngineSettings | None = None
-        self._cached_engines: dict[str, Any] = {}
+        self._decision_resolver = decision_resolver
+        self._cached_engines: dict[str, DecisionEngine | None] = {}
         self._offline_embedder: Any = None
 
     def _get_offline_embedder(self) -> Any:
@@ -348,14 +358,14 @@ class EngineSettingsService:
         cache_key = f"{ds.provider}:{ds.model_checkpoint}:{ds.device}"
 
         # Attempt real local execution if hardware backend is configured and not running in demo/mock mode
-        if not is_mock and ds.provider in ("mlx", "laya", "transformers", "auto"):
+        if (
+            not is_mock
+            and self._decision_resolver
+            and ds.provider in ("mlx", "laya", "transformers", "auto")
+        ):
             try:
-                from episteme_pipeline.decision.jev_client import (
-                    resolve_decision_engine,
-                )
-
                 if cache_key not in self._cached_engines:
-                    self._cached_engines[cache_key] = resolve_decision_engine(ds)
+                    self._cached_engines[cache_key] = self._decision_resolver(ds)
                 engine = self._cached_engines[cache_key]
 
                 if engine is not None:
@@ -419,7 +429,6 @@ class EngineSettingsService:
         # Fallback to dynamic calibrated simulation if real engine not executed or provider is mock/stub
         if not real_executed:
             import numpy as np
-            from episteme_pipeline.decision.mock import compute_conformal_prediction_set
 
             embedder = (
                 None

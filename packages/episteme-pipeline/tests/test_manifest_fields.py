@@ -288,6 +288,11 @@ def test_build_manifest_captures_config_snapshot(simple_config):
     assert "phase2" in manifest.config_snapshot
     # Verify it's a serializable dict (not a Pydantic model instance)
     assert isinstance(manifest.config_snapshot, dict)
+    assert manifest.config_schema is not None
+    assert (
+        manifest.config_schema["properties"]["phase1"]["x-episteme-stage"]
+        == "ingestion"
+    )
 
 
 def test_build_manifest_captures_input_sources(simple_config):

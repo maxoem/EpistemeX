@@ -1,5 +1,5 @@
 /**
- * Wire contract types for GLP Studio frontend matching CONTRACT.md
+ * Wire contract types for Episteme Studio frontend matching CONTRACT.md
  */
 
 export type RunStatus = "planned" | "running" | "completed" | "failed" | "aborted";
@@ -109,6 +109,17 @@ export interface StudioEvent {
   dropped_before: number;
 }
 
+export interface StudioConception {
+  id: string;
+  entity_id?: string;
+  perspective: string;
+  description: string;
+  representative_envelopes?: string[];
+  source_chunk_ids?: string[];
+  centroid_dispersion?: number | null;
+  confidence?: number | null;
+}
+
 export interface StudioNode {
   id: string;
   layer: 1 | 2 | 3;
@@ -135,10 +146,18 @@ export interface StudioNode {
   qbaf_tau?: number | null;
   total_weight_of_evidence?: number | null;
   volatility_index?: number | null;
-  decision_tier?: "fast_exit" | "system1" | "system2" | "adjudicated" | null;
+  decision_tier?: "system_1" | "system_2" | "legacy" | "fast_exit" | "system1" | "system2" | "adjudicated" | null;
   conformal_set_size?: number | null;
   is_out_of_ontology?: boolean;
   decision_id?: string | null;
+  // L2 maturation & conception stratification
+  is_mature?: boolean | null;
+  polysemy_variance?: number | null;
+  conceptions?: StudioConception[];
+  // L3 intensional scope & structuralist syntax bounds
+  intensional_mode?: string | null;
+  attributed_to?: string | null;
+  syntax_bounds?: [number, number] | null;
 }
 
 export interface StudioEdge {
@@ -225,6 +244,8 @@ export interface Capabilities {
   neo4j: boolean;
   execution: boolean;
   overlays: string[];
+  dialectical_inquiry?: boolean;
+  packages?: Record<string, { available: boolean; version?: string | null }>;
 }
 
 export interface StartRunPayload {
@@ -798,6 +819,35 @@ export interface EvaluationReportSummary {
   has_baseline: boolean;
 }
 
+export interface CostLatencyProfile {
+  wall_clock_seconds: number;
+  stage_latencies_seconds?: Record<string, number>;
+  billed_prompt_tokens: number;
+  billed_completion_tokens: number;
+  cached_prompt_tokens: number;
+  cached_completion_tokens: number;
+  prompt_tokens: number;
+  completion_tokens: number;
+  cached_llm_hits: number;
+  estimated_billed_cost_usd: number;
+  estimated_total_cost_usd: number;
+  peak_memory_mb?: number | null;
+  system1_fast_exit_rate?: number | null;
+  lean_kernel_seconds?: number | null;
+}
+
+export interface ContractEvaluationReport {
+  evaluation_id: string;
+  dataset_id: string;
+  provenance?: Record<string, unknown>;
+  cost_profile?: CostLatencyProfile;
+  slices?: Array<Record<string, unknown>>;
+  alignments?: Array<Record<string, unknown>>;
+  outcome: EvaluationOutcome;
+  summary?: string;
+  created_at?: string;
+}
+
 export interface EvaluationReportDetail extends EvaluationReportSummary {
   results_by_level: Record<string, EvaluationLevelResult[]>;
   model_decomposition: ModelDecompositionEntry[];
@@ -808,6 +858,7 @@ export interface EvaluationReportDetail extends EvaluationReportSummary {
   summary_markdown: string;
   omitted_components: string[];
   violations: Record<string, any>[];
+  contract_report?: ContractEvaluationReport | Record<string, unknown> | null;
 }
 
 export interface BenchmarkSplitResource {
@@ -958,6 +1009,7 @@ export interface EvaluateManifestRequest {
 }
 
 export type EvaluationSubTab =
+  | "suite15"
   | "canvas"
   | "epistemics"
   | "adjudication"
@@ -1032,11 +1084,104 @@ export interface AdjudicationRequest {
   export_dataset_path?: string | null;
 }
 
+export interface EvaluationCurationExport {
+  ledger_path: string;
+  judgments_path: string;
+  curation_ledger_fingerprint: string;
+  krippendorff_alpha?: number | null;
+}
+
 export interface AdjudicationResponse {
   adjudicated_count: number;
   stored_items: EdgeAdjudicationItem[];
   exported_gold_path?: string | null;
+  curation_export?: EvaluationCurationExport | null;
   message: string;
+}
+
+export type NodeAdjudicationDecision = "must_link" | "cannot_link";
+
+export interface NodeAdjudicationItem {
+  adjudication_id?: string;
+  run_id: string;
+  entity_ids: [string, string];
+  decision: NodeAdjudicationDecision;
+  adjudicated_by: string;
+  rationale?: string;
+  adjudicated_at?: string;
+}
+
+export interface NodeAdjudicationRequest {
+  items: NodeAdjudicationItem[];
+}
+
+export interface NodeAdjudicationResponse {
+  adjudicated_count: number;
+  stored_items: NodeAdjudicationItem[];
+  curation_export: EvaluationCurationExport;
+}
+
+export interface RubricRatingLevel {
+  level: string;
+  label: string;
+  description: string;
+  score: number;
+}
+
+export interface RubricCriterion {
+  name: string;
+  description: string;
+  levels: RubricRatingLevel[];
+}
+
+export interface EvaluationRubric {
+  rubric_id: string;
+  name: string;
+  description: string;
+  domain: string;
+  criteria: RubricCriterion[];
+  metadata?: Record<string, any>;
+  created_at?: string;
+}
+
+export interface EvaluationJudgment {
+  artifact_ref: string;
+  rubric_id: string;
+  criterion: string;
+  level: string;
+  score: number;
+  reviewer_id: string;
+  run_id: string;
+  notes: string;
+  judged_at: string;
+}
+
+export interface RubricRatingSubmission {
+  adjudication_id: string;
+  artifact_ref: string;
+  reviewer_id: string;
+  level: string;
+  notes?: string;
+  judged_at?: string | null;
+}
+
+export interface RubricAdjudicationRequest {
+  rubric_id: string;
+  criterion: string;
+  run_id: string;
+  items: RubricRatingSubmission[];
+}
+
+export interface RubricAdjudicationItem {
+  adjudication_id: string;
+  rubric_fingerprint: string;
+  judgment: EvaluationJudgment;
+}
+
+export interface RubricAdjudicationResponse {
+  adjudicated_count: number;
+  stored_items: RubricAdjudicationItem[];
+  curation_export: EvaluationCurationExport;
 }
 
 export type EvaluationJobStatus = "pending" | "running" | "completed" | "failed" | "aborted";
@@ -1048,6 +1193,7 @@ export interface EvaluationJobDescriptor {
   completed_at?: string | null;
   request_type: string;
   report_id?: string | null;
+  study_id?: string | null;
   error?: string | null;
   report?: any | null;
 }
@@ -1136,6 +1282,10 @@ export interface AdjudicateAndRecalculateResponse {
   updated_report: any;
   metric_deltas: Record<string, number>;
   message: string;
+  curation_export?: {
+    krippendorff_alpha?: number | null;
+    ledger_fingerprint?: string | null;
+  } | null;
 }
 
 export interface CalibrationBinDetail {
@@ -1165,7 +1315,7 @@ export interface CalibrationReportDetail {
   expected_calibration_error: number;
   maximum_calibration_error: number;
   brier_score: number;
-  is_well_calibrated: boolean;
+  is_well_calibrated: boolean | null;
   num_samples: number;
   bins: CalibrationBinDetail[];
   high_confidence_hallucinations: MiscalibratedAssertionItem[];
@@ -1246,7 +1396,12 @@ export interface LeaderboardResponse {
   summary_markdown: string;
 }
 
-export type PerturbationType = "typo_insertion" | "synonym_replacement" | "sentence_shuffle" | "composite";
+export type SupportedPerturbationType = "typo_insertion" | "sentence_shuffle";
+
+export type PerturbationType =
+  | SupportedPerturbationType
+  | "synonym_replacement"
+  | "composite";
 
 export interface PerturbationSweepPoint {
   noise_level: number;
@@ -1267,11 +1422,54 @@ export interface NoiseRobustnessReportDetail {
   chart_series: Record<string, any>;
 }
 
-export interface StressTestRequest {
+export interface RDFPoint {
+  metric_name: string;
+  domain: string;
+  intensity: number;
+  higher_is_better: boolean;
+  clean_value: number;
+  perturbed_value: number;
+  rdf?: number | null;
+  raw_delta: number;
+  guard_reason?: string | null;
+}
+
+export interface RobustnessIntensityRun {
+  intensity: number;
   run_id: string;
-  benchmark_id?: string | null;
-  perturbation_types?: PerturbationType[];
+  source_fingerprint?: string | null;
+  text_mutated: boolean;
+  fingerprint_changed_from_clean: boolean;
+  report: ContractEvaluationReport;
+  rdf_points: RDFPoint[];
+}
+
+export interface RobustnessSweepReport {
+  dataset_id: string;
+  perturbator_name: string;
+  perturbator_fingerprint: string;
+  truth_preserving: boolean;
+  seed: number;
+  intensities: number[];
+  clean_run_id: string;
+  clean_source_fingerprint?: string | null;
+  runs: RobustnessIntensityRun[];
+  aupc_by_metric: Record<string, number>;
+  all_perturbed_fingerprints_distinct: boolean;
+}
+
+export interface RobustnessArtifact {
+  schema_version: 1;
+  evaluation_id: string;
+  sweeps: RobustnessSweepReport[];
+}
+
+export interface StressTestRequest {
+  benchmark_id: string;
+  source_paths: string[];
+  perturbation_types?: SupportedPerturbationType[];
   noise_levels?: number[];
+  seed?: number;
 }
 
 export interface RetrievedCandidateItem {
@@ -1330,5 +1528,54 @@ export interface RegisterBenchmarkRequest {
   gold_standard_jsonld: string;
   queries_yaml?: string | null;
 }
+
+import type { components } from "./generated.d.ts";
+
+export type ContractsManifest = components["schemas"]["ContractsManifest"];
+export type DocumentBacklink = components["schemas"]["DocumentBacklink"];
+export type DocumentChunk = components["schemas"]["DocumentChunk"];
+export type DocumentDetail = components["schemas"]["DocumentDetail"];
+export type DocumentSummary = components["schemas"]["DocumentSummary"];
+export type SearchHit = components["schemas"]["SearchHit"];
+export type SearchResponse = components["schemas"]["SearchResponse"];
+export type ReviewQueueKind =
+  | "conformal_borderline"
+  | "dialectical_conflict"
+  | "entity_resolution"
+  | "unmapped_predicates"
+  | "argument_harvesting"
+  | "eval_adjudication";
+export type ReviewItemStatus = "open" | "staged" | "resolved" | "preserved";
+export type ReviewActionKind =
+  | "merge"
+  | "split"
+  | "invert_polarity"
+  | "retire_spurious"
+  | "map_predicate"
+  | "conformal_resolve"
+  | "harvest_warrant"
+  | "mark_paradigm_tension"
+  | "unstage";
+export type AblationArtifact = components["schemas"]["AblationArtifact"];
+export type AblationStudyResult = components["schemas"]["AblationStudyResult"];
+export type AblationTableRow = components["schemas"]["AblationTableRow"];
+export type AblationVariantResult = components["schemas"]["AblationVariantResult"];
+export type AblationRunTelemetry = components["schemas"]["AblationRunTelemetry"];
+export type OracleVsCompoundedResult = components["schemas"]["OracleVsCompoundedResult"];
+export type StageAblationRequest = components["schemas"]["StageAblationRequest"];
+export type StageAblationVariant = components["schemas"]["StageAblationVariant"];
+export type StageAblationStageKey = StageAblationRequest["stage_key"];
+export type EvaluationComparison = components["schemas"]["EvaluationComparison"];
+export type PairedMetricDelta = components["schemas"]["PairedMetricDelta"];
+export type BDUProjection = components["schemas"]["BDUProjection"];
+export type ReviewEvidenceAnchor = components["schemas"]["ReviewEvidenceAnchor"];
+export type StagedReviewOperation = components["schemas"]["StagedReviewOperation"];
+export type ReviewQueueItem = components["schemas"]["ReviewQueueItem"];
+export type ReviewQueueCount = components["schemas"]["ReviewQueueCount"];
+export type ReviewSummary = components["schemas"]["ReviewSummary"];
+export type ReviewQueuePage = components["schemas"]["ReviewQueuePage"];
+export type StagedReviewOperationInput = components["schemas"]["StagedReviewOperationInput"];
+export type ReviewStagingState = components["schemas"]["ReviewStagingState"];
+export type ExportCurationLedgerResponse = components["schemas"]["ExportCurationLedgerResponse"];
 
 

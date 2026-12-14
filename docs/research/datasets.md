@@ -1,148 +1,51 @@
 # Datasets Strategy
 
-Episteme employs a strategic dataset portfolio designed to balance rigorous empirical evaluation against standard
-natural language processing benchmarks with deep theoretical and argumentative validation on German and English
-scholarly literature.
+Episteme employs a **Three-Tiered Benchmark Portfolio** (`packages/episteme-eval/src/episteme_eval/benchmarks/`) designed to balance primary community-level NLP/KG validation against schema-agnostic end-to-end Graph-QA and bilingual (DE/EN) structuralist Theory-Net case studies.
 
 ---
 
 ## Dataset Selection Principles
 
-Our dataset strategy adheres to four core principles:
-
-1. **Scholarly Depth & Domain Relevance:** Prioritize academic philosophy and science literature exhibiting rich
-   theoretical frameworks, complex argument structures, and explicit conceptual hierarchies.
-2. **Multi-Task Coverage:** Ensure empirical validation across the entire construction lifecycle: Named Entity
-   Recognition (NER), Entity Linking (EL), Relation Extraction (RE), and Argument Mining (ADU, ACC, ARC).
-3. **Multilingualism (DE/EN):** Support both German and English corpora to evaluate cross-lingual concept alignment
-   and domain-specific terminological transfer.
-4. **Reproducibility & Open Licensing:** Favor permissive licenses (CC-BY, MIT, BSD) or clear research instructions
-   with automated adapter mappings.
+1. **Three-Tiered Credibility:** Separate Tier 1 component-isolated external benchmarks ($N \ge 100$, closed `SchemaConfig`), Tier 2 end-to-end schema-agnostic Graph-QA (exposing cross-stage error compounding under memorization controls), and Tier 3 specialized L4 structuralist Theory-Net reconstructions.
+2. **Full-Split Integrity (Zero `limit=5` Truncation):** All Tier 1–3 adapters load full evaluation splits by default (`limit=None`).
+3. **Bilingualism (DE/EN):** Support both German and English scholarly corpora, including Peldszus & Stede GraPat XML (`de/` and `en/`) and public-domain German structuralist corpora (`Freud 1915`, `Wundt 1896`).
+4. **Reproducibility & Open Licensing:** Favor permissive licenses (CC-BY, MIT, BSD) or Stand-Off Annotation (Pattern A) with SHA-256 verification via `scripts/fetch_stnb_corpora.py`.
 
 ---
 
-## Dataset Portfolio Matrix
+## Three-Tiered Dataset Portfolio Matrix
 
-The table below summarizes the complete evaluation portfolio used across pipeline benchmarking, domain review,
-and stress testing:
-
-| Dataset Name                       | Domain & Source                                                 | Lang    | Primary Target Tasks                                           | Size & Volume                                 | License                   | Adapter Reference                                                                                                                           |
-|:-----------------------------------|:----------------------------------------------------------------|:--------|:---------------------------------------------------------------|:----------------------------------------------|:--------------------------|:--------------------------------------------------------------------------------------------------------------------------------------------|
-| **SciERC**                         | Computer Science & AI abstracts                                 | EN      | Scientific NER, Relation Extraction                            | 500 abstracts, 8K entities, 4.7K relations    | Open Research (MIT)       | [`benchmarks/scierc.py`](packages/episteme-pipeline/episteme_pipeline/evaluation/benchmarks/scierc.py)                 |
-| **SciFact**                        | Biomedical & Scientific claims                                  | EN      | Evidence Retrieval, Claim Verification                         | 1.4K claims, 5K evidence snippets             | CC-BY 4.0                 | [`benchmarks/scifact.py`](packages/episteme-pipeline/episteme_pipeline/evaluation/benchmarks/scifact.py)               |
-| **Arg-Microtexts**                 | Argumentative discourse & editorials                            | DE / EN | Argument Component (ACC) & Relation (ARC) Classification       | 112 microtexts, 576 ADUs                      | CC-BY 4.0                 | [`benchmarks/arg_microtexts.py`](packages/episteme-pipeline/episteme_pipeline/evaluation/benchmarks/arg_microtexts.py) |
-| **PhilPapers Corpus**              | Philosophy of Science & Epistemology                            | EN      | Concept Discovery, Theoretical Relation Extraction             | 500 papers, ~2,000 annotated constructs       | CC-BY with attribution    | `benchmarks/philpapers.py`                                                                                                                  |
-| **SEP Corpus**                     | Stanford Encyclopedia of Philosophy                             | EN      | Concept Hierarchy, Defeasible Argument Structure               | 100 entries, extensive argument webs          | Educational / Research    | `benchmarks/sep.py`                                                                                                                         |
-| **Deutsches Philosophenlexikon**   | Reference work excerpts in German philosophy                    | DE      | Multilingual Concept Alignment, Cross-Lingual Linking          | 300 passages, bilingual terminology           | Educational use           | `benchmarks/philosophenlexikon.py`                                                                                                          |
-| **CoNLL-2003 (Adapted)**           | General & domain-adapted NER                                    | EN      | Baseline Named Entity Recognition                              | 1,393 news/academic documents                 | Permissive Research       | `benchmarks/conll_adapted.py`                                                                                                               |
-| **STNB (Structuralist Benchmark)** | Formal structuralist scientific reconstructions (Balzer et al.) | DE / EN | TheoryNet Topology, Specialization Trees, Axiom Identification | 40+ theory-nets (CPM, Freud, Festinger, SETH) | Academic / CC-BY 4.0      | [`benchmarks/structuralist.py`](packages/episteme-pipeline/episteme_pipeline/evaluation/benchmarks/structuralist.py) & [STNB Spec](structuralist_theory_benchmark.md) |
-| **Domain Review Collection**       | Curated German/English philosophy edge cases                    | DE / EN | Long-range relations, ambiguous naming, contested claims       | 500 sampled passages with expert rubrics      | In-house scholarly review | [`evaluation/rubrics/`](packages/episteme-pipeline/episteme_pipeline/evaluation/rubrics/)                          |
-
----
-
-## Dataset Roles & Stratification
-
-In accordance with [`docs/research/evaluation_methodology.md`](evaluation_methodology.md), corpora are partitioned into
-four operational roles:
-
-```mermaid
-graph TD
-    subgraph Stratification ["Dataset Stratification"]
-        GOLD["Gold Standards (Curated reference data for NER, RE, and ARCs)"]
-        SILVER["Silver Corpora (Weakly-supervised or larger-scale benchmarking)"]
-        REVIEW["Domain Review Sets (Expert-reviewed edge cases & ambiguous entities)"]
-        STRESS["Stress-Test Collections (Dense citations, cross-lingual terminology)"]
-    end
-```
-
-* **Gold Datasets:** High-quality ground truth used for quantitative scoring with GM-GBS, OEP, and Information
-  Retrieval metrics:
-	- *Layer 1 & 2 (Extraction & Relations):* `SciERC`, `SciFact`.
-	- *Layer 3 (Argument Components):* `Arg-Microtexts`.
-	- *Layer 4 (TheoryNet & Architectonic Structure):* [Structuralist Theory-Net Benchmark (STNB)](structuralist_theory_benchmark.md). Evaluates formal model classes ($\mathcal{M}_p, \mathcal{M}, \mathcal{M}_{pp}$), constraints ($GC$), and specialization trees ($\alpha$). Ground truth pairs human-authored reconstructions (Balzer et al.) with a **Model-Assisted Human Verification (HITL)** protocol where candidate text anchors are model-proposed, double-blind audited, and adjudicated by domain scholars ($\alpha \ge 0.80$). Non-public-domain empirical literature (e.g., Festinger 1957, 1959) is distributed using the **Stand-Off Annotation Model (Pattern A)** with local verification via `scripts/fetch_stnb_corpora.py`.
-* **Silver Datasets:** Larger corpora used for triage, ablation studies, and broad sensitivity sweeps.
-* **Review Datasets:** Targeted passages where domain experts execute structured rubric assessments
-  (`EvaluationRubric`).
-* **Stress-Test Collections:** Passages specifically engineered to expose failure modes:
-	- *Dense References:* Texts with extreme citation density and nested theoretical attributions.
-	- *Ambiguous Naming:* Polysemous concepts across different historical traditions (e.g., *Idealismus* in Kant vs.
-	  Hegel).
-	- *Cross-Lingual Shifting:* Mixed German/English technical terminology.
+| Tier | Dataset Name | Domain & Source | Lang | Primary Target Tasks & Scope | Status | Canonical Adapter (`episteme-eval`) |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **Tier 1** | **SciERC** | Computer Science & AI abstracts (Luan et al., 2018) | EN | Scientific NER, intra/cross-sentence RE, coreference (`l2_ner_re_coreference`) | `Active` | `benchmarks/scierc.py` (`load_scierc`) |
+| **Tier 1** | **Re-DocRED** | Wikipedia documents (Tan et al., 2022) | EN | Cross-sentence global RE & `vertexSet` consolidation (`l2_cross_sentence_re_and_coreference`) | `Active` | `benchmarks/redocred.py` (`load_redocred`) |
+| **Tier 1** | **Text2KGBench / KELM-sub** | Ontology-driven KG sentences (Mihindukulasooriya et al., 2023; Han et al., 2023; Ghanem & Cruz, 2025) | EN | Stage-2 sentence ontology conformance & cross-schema transfer (`l2_stage2_ontology_conformance`) | `Active` | `benchmarks/text2kgbench.py` (`load_text2kgbench`) |
+| **Tier 1** | **Arg-Microtexts** | Argumentative discourse GraPat XML (Peldszus & Stede, 2015) | DE / EN | ADU, `SUPPORTS_ARG`, `ATTACKS`, `add` hyperedges, `und` undercutters (`l3_argument_hypergraph_de_en`) | `Active` | `benchmarks/arg_microtexts.py` (`load_arg_microtexts`) |
+| **Tier 1** | **AbstRCT** | Biomedical RCT abstracts (Mayer et al., 2020) | EN | Scientific `MajorClaim`/`Claim`/`Premise` argument graphs (`l3_biomedical_argument_graphs`) | `Active` | `benchmarks/abstrct.py` (`load_abstrct`) |
+| **Tier 1** | **SciFact** | Biomedical claims & abstracts (Wadden et al., 2020) | EN | Claim verification & rationale grounding (`l3_claim_verification_grounding`) | `Active` | `benchmarks/scifact.py` (`load_scifact`) |
+| **Tier 2** | **QASPER** | Full NLP scientific papers QA (Dasigi et al., 2021) | EN | 5-condition Graph-QA (`ClosedBook`-stratified `e2e_schema_agnostic_graph_qa`) | `Active` | `benchmarks/graph_qa_benchmarks.py` (`load_qasper`) |
+| **Tier 2** | **MuSiQue** | Compositional multi-hop QA (Trivedi et al., 2022) | EN | 5-condition Graph-QA (`ClosedBook`-stratified `e2e_multi_hop_graph_qa`) | `Active` | `benchmarks/graph_qa_benchmarks.py` (`load_musique`) |
+| **Tier 2** | **Post-Cutoff / Counterfactual QA** | 2025–2026 papers & entity-anonymized splits | EN | True zero-memorization Graph-QA (`e2e_zero_memorization_graph_qa`) | `Active` | `benchmarks/graph_qa_benchmarks.py` (`load_post_cutoff_or_counterfactual_qa`, `anonymize_qa_bundle_counterfactual`) |
+| **Tier 3** | **STNB (Newton CPM, Freud 1915 DE, Wundt 1896 DE, Festinger & Carlsmith 1959)** | Structuralist Theory-Nets (Balzer et al., 1987; Balzer & Marcou, 1989; Westmeyer, 1989) | DE / EN | Specialized L4 Bourbaki Theory-Net case study (`full_document_haystack` default & `oracle_span`) | `Active` | `benchmarks/structuralist.py` (`load_structuralist_benchmark`, `BOURBAKI_STNB_SCHEMA`) |
+| **Planned** | **External Philosophy / Lexicon Extensions** | Unpacked external corpus adapters (PhilPapers / SEP / Philosophenlexikon) | DE / EN | Future corpus adapters once licensed splits are curated | `Planned` | — |
 
 ---
 
-## Adapter Architecture
+## Adapter Architecture (`BenchmarkBundle`)
 
-To prevent coupling between external dataset schemas and the internal Episteme graph model, all datasets interface
-through dedicated adapters in [`packages/episteme-pipeline/episteme_pipeline/evaluation/benchmarks/`](packages/episteme-pipeline/episteme_pipeline/evaluation/benchmarks/).
+Every adapter in `packages/episteme-eval/src/episteme_eval/benchmarks/` returns an immutable `BenchmarkBundle` (`benchmarks/base.py`) carrying:
 
-### Adapter Responsibilities
-
-Each adapter performs three normalization steps:
-
-1. **Label Mapping:** Normalizes dataset-specific entity and relation labels into the canonical taxonomy defined in
-   [`pipeline/schema/`](packages/episteme-pipeline/episteme_pipeline/schema/).
-2. **Text & Span Alignment:** Normalizes character offsets and section boundaries to generate standard `L1Chunk` and
-   `L1Document` inputs.
-3. **Gold Standard Serialization:** Converts ground-truth annotations into `nx.DiGraph` instances or `SearchResult`
-   reference sets for immediate consumption by GM-GBS, OEP, and retrieval scorers.
-
-### Active Adapter Implementations
-
-* **Layer 1 & 2 (Factual Extraction):** [`benchmarks/scierc.py`](packages/episteme-pipeline/episteme_pipeline/evaluation/benchmarks/scierc.py) and [`benchmarks/scifact.py`](packages/episteme-pipeline/episteme_pipeline/evaluation/benchmarks/scifact.py) normalize entity and factual relation benchmarks.
-* **Layer 3 (Argumentation):** [`benchmarks/arg_microtexts.py`](packages/episteme-pipeline/episteme_pipeline/evaluation/benchmarks/arg_microtexts.py) maps argument component and relation classification tasks.
-* **Layer 4 (Theory-Nets):** [`benchmarks/structuralist.py`](packages/episteme-pipeline/episteme_pipeline/evaluation/benchmarks/structuralist.py) normalizes JSON-LD structuralist graph records (`TheoryNet`, `TheoryElement`, `ActualModel`, `Constraint`) into canonical `(list[L1Chunk], nx.DiGraph)` representations with preserved `Episteme:textAnchor` coordinates.
-
-### Adapter Implementation Pattern
-
-```python
-"""Typical Adapter Structure (e.g. episteme_pipeline/evaluation/benchmarks/scierc.py or structuralist.py)"""
-
-from pathlib import Path
-import json
-import networkx as nx
-from episteme_contracts.domain import L1Chunk
-
-
-def load_dataset(data_path: Path) -> list[dict]:
-    """Ingests raw dataset serialization."""
-    ...
-
-
-def adapt_to_evaluation_format(raw_data: list[dict]) -> tuple[list[L1Chunk], nx.DiGraph]:
-    """
-    Transforms raw annotations into:
-    1. Pipeline inputs (chunks and text).
-    2. Gold standard DiGraph for intrinsic scoring.
-    """
-    ...
-```
+1. **Injected `SchemaConfig`:** Closed benchmark ontology (`SCIERC_SCHEMA`, `build_redocred_schema`, `build_text2kgbench_schema`, `ARG_MICROTEXTS_SCHEMA`, `ABSTRCT_SCHEMA`, `SCIFACT_SCHEMA`, `BOURBAKI_STNB_SCHEMA`) or `DEFAULT_SCHEMA` for schema-agnostic Graph-QA.
+2. **Typed Role-View Projections:** Direct zero-`episteme-pipeline` projections via `to_grounding_view()`, `to_knowledge_graph_view()`, `to_argument_graph_view()`, and `to_theory_net_view()`.
+3. **Cluster & Provenance Lineage:** `document_ids` for document/query-level cluster block bootstrapping (`StatisticalComparisonEngine`), `dataset_fingerprint` (SHA-256), and optional `HumanCeilingReport` (pre-adjudication nominal $\alpha$ and unitizing span $\alpha_U$).
 
 ---
 
-## Contamination Prevention & Reproducibility
+## Contamination Prevention & Memorization Controls
 
-### Contamination Guardrails
-
-To ensure that reported evaluation metrics reflect genuine generalization:
-
-* **Closed-Book Evaluation:** Standard benchmark runs prohibit dynamic web search or external retrieval beyond the
-  declared corpus scope.
-* **Split Isolation:** Strict physical separation is maintained between prompt few-shot development examples and
-  evaluation test splits.
-* **Model Provenance:** All runs record the exact model version, API provider, and decoding parameters in the run
-  manifest.
-* **Model-Assisted Annotation Isolation:** In human-in-the-loop curated benchmarks (such as STNB), the LLM model family
-  used to propose candidate text spans during curation is permanently recorded in run provenance manifests and strictly
-  partitioned from the models evaluated on the benchmark to prevent circular self-evaluation and data leakage.
-
-### Environmental Locking
-
-Every evaluation execution is cryptographically reproducible:
-
-* Dataset files are checksummed and referenced by persistent paths.
-* Execution manifests capture random seeds, prompt template checksums, and git commit SHAs.
-* Artifact lineage links all evaluation metrics directly to the intermediate artifacts generated during the run.
+* **Canonical `ClosedBook` Stratification (Tier 2):** QASPER and MuSiQue pin a canonical `ClosedBookZeroContextRetriever` mask (`canonical_closed_book_mask` + `canonical_mask_reader_fingerprint`) separating `unmemorized_subset` from `overall`.
+* **Post-Cutoff & Counterfactual Splits:** `load_post_cutoff_or_counterfactual_qa` enforces `publication_year >= 2025` for post-cutoff corpora and non-empty `anonymized_entity_map` for entity-anonymized counterfactual splits.
+* **Stand-Off Annotation (Pattern A):** Copyrighted 20th-century texts (e.g., `datasets/stnb_festinger_carlsmith_1959.jsonld`) distribute only formal JSON-LD graph envelopes and character offsets, verified locally via `rtk uv run python scripts/fetch_stnb_corpora.py --verify`. Public-domain German corpora (`datasets/freud_unbewusste_1915_de.txt` and `datasets/wundt_grundriss_1896_de.txt`) are bundled directly under `datasets/`.
 
 ---
 
@@ -152,4 +55,4 @@ Every evaluation execution is cryptographically reproducible:
 * **Evaluation Methodology & Scaffolding**: [Evaluation Methodology](evaluation_methodology.md)
 * **Evaluation Harness Architecture**: [Evaluation Harness](evaluation_harness.md)
 * **Empirical Construction Metrics**: [Empirical Metrics & Validation](metrics.md)
-* **Run Manifest Specification**: [`run_manifest.schema.yaml`](packages/episteme-pipeline/episteme_pipeline/evaluation/run_manifest.schema.yaml)
+* **Reproducibility Practices**: [Reproducibility Practices](reproducibility.md)

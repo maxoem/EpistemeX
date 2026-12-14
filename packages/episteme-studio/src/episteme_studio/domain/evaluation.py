@@ -8,9 +8,26 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 from enum import StrEnum
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
+from uuid import uuid4
 
-from pydantic import BaseModel, Field
+from episteme_contracts.benchmarks import BenchmarkTier
+from episteme_contracts.evaluation import (
+    EvaluationDomain,
+    EvaluationJudgment,
+    EvaluationReport,
+)
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    field_validator,
+    model_validator,
+)
+
+from episteme_studio.security import validate_safe_identifier
 
 
 def utc_now() -> datetime:
@@ -270,6 +287,16 @@ class EvaluationReportSummary(BaseModel):
     has_baseline: bool = False
 
 
+class StructuralistReplaySettings(BaseModel):
+    """Alignment and scoring thresholds captured for a local STNB evaluation."""
+
+    model_config = ConfigDict(frozen=True)
+
+    sim_threshold: float = Field(ge=0.0, le=1.0)
+    min_mcc: float = Field(ge=0.0, le=1.0)
+    min_pfs: float = Field(ge=0.0, le=1.0)
+
+
 class EvaluationReportDetail(EvaluationReportSummary):
     """Comprehensive evaluation report containing all stages, decompositions, and comparisons.
 
@@ -295,6 +322,8 @@ class EvaluationReportDetail(EvaluationReportSummary):
         Graph schema and disjointness violations detected.
     """
 
+    contract_report: EvaluationReport | None = None
+    structuralist_replay: StructuralistReplaySettings | None = None
     results_by_level: dict[str, list[EvaluationLevelResult]] = Field(
         default_factory=dict
     )
@@ -568,6 +597,10 @@ class BenchmarkDescriptor(BaseModel):
         Methodological and domain description.
     task_type : str
         Target task ('structuralist', 'extraction', 'argumentation', 'retrieval').
+    dataset_type : str or None, optional
+        Explicit source format for a manifest-backed gold split.
+    tier : BenchmarkTier or None, optional
+        Suite 15 portfolio tier when known.
     gold_standard_path : str
         Filesystem path to gold reference annotations.
     queries_path : str or None, optional
@@ -581,7 +614,7 @@ class BenchmarkDescriptor(BaseModel):
     level : int, default 4
         Episteme evaluation level (1: Intrinsic, 2: Extrinsic, 3: Ref-Free, 4: TheoryNet).
     splits : dict of str to BenchmarkSplitResource
-        Available data splits (e.g. 'gold', 'queries', 'corpus').
+        Available data splits (e.g. 'gold', 'queries', 'rel_info', 'ontology', 'corpus', 'text').
     target_metrics : list of str
         Recommended evaluation metrics for this benchmark.
     license : str, default 'Open Data'
@@ -601,6 +634,8 @@ class BenchmarkDescriptor(BaseModel):
     description: str
     task_type: str
     gold_standard_path: str
+    dataset_type: str | None = None
+    tier: BenchmarkTier | None = None
     queries_path: str | None = None
     available: bool = True
     version: str = "1.0.0"
@@ -861,6 +896,8 @@ class EdgeAdjudicationItem(BaseModel):
     adjudication_id: str = Field(
         default_factory=lambda: f"adj_{datetime.now(UTC).strftime('%Y%m%d%H%M%S%f')}"
     )
+    run_id: str = ""
+    evaluation_id: str = ""
     predicted_edge: dict[str, Any]
     reference_edge: dict[str, Any] | None = None
     similarity_score: float = 0.0
@@ -889,6 +926,15 @@ class AdjudicationRequest(BaseModel):
     export_dataset_path: str | None = None
 
 
+class EvaluationCurationExport(BaseModel):
+    """File locations and content fingerprint for a curation revision."""
+
+    ledger_path: str
+    judgments_path: str
+    curation_ledger_fingerprint: str
+    krippendorff_alpha: float | None = None
+
+
 class AdjudicationResponse(BaseModel):
     """Outcome summary of processed edge adjudications.
 
@@ -907,7 +953,120 @@ class AdjudicationResponse(BaseModel):
     adjudicated_count: int
     stored_items: list[EdgeAdjudicationItem] = Field(default_factory=list)
     exported_gold_path: str | None = None
+    curation_export: EvaluationCurationExport | None = None
     message: str = ""
+
+
+_NonEmptyReviewText = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1)
+]
+
+
+class NodeAdjudicationItem(BaseModel):
+    """A review of whether two L2 entities should resolve to the same entity.
+
+    Attributes
+    ----------
+    adjudication_id : str
+        Record identifier. Clients can supply it to make retries idempotent.
+    run_id : str
+        Run in which the reviewer assessed the pair.
+    entity_ids : tuple of str
+        Two distinct entity IDs, stored in canonical order.
+    decision : {'must_link', 'cannot_link'}
+        Constraint to apply in subsequent pipeline runs.
+    adjudicated_by : str
+        Reviewer identifier.
+    rationale : str, optional
+        Evidence or explanation for the decision.
+    adjudicated_at : datetime
+        Timezone-aware timestamp of the review.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    adjudication_id: _NonEmptyReviewText = Field(
+        default_factory=lambda: f"adj_{uuid4().hex}"
+    )
+    run_id: _NonEmptyReviewText
+    entity_ids: tuple[_NonEmptyReviewText, _NonEmptyReviewText]
+    decision: Literal["must_link", "cannot_link"]
+    adjudicated_by: _NonEmptyReviewText
+    rationale: str = ""
+    adjudicated_at: AwareDatetime = Field(default_factory=utc_now)
+
+    @field_validator("entity_ids")
+    @classmethod
+    def _order_entity_ids(cls, pair: tuple[str, str]) -> tuple[str, str]:
+        """Reject self-links and canonicalize the unordered entity pair."""
+        first, second = pair
+        if first == second:
+            raise ValueError("A node adjudication requires two distinct entity IDs.")
+        return (first, second) if first < second else (second, first)
+
+
+class NodeAdjudicationRequest(BaseModel):
+    """Submit one or more node reviews in a single ledger revision."""
+
+    items: list[NodeAdjudicationItem] = Field(min_length=1)
+
+
+class NodeAdjudicationResponse(BaseModel):
+    """Return persisted node reviews and the published curation revision."""
+
+    adjudicated_count: int
+    stored_items: list[NodeAdjudicationItem]
+    curation_export: EvaluationCurationExport
+
+
+class RubricRatingSubmission(BaseModel):
+    """A reviewer-selected level for an artifact, with a client-supplied record ID."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    adjudication_id: _NonEmptyReviewText
+    artifact_ref: _NonEmptyReviewText
+    reviewer_id: _NonEmptyReviewText
+    level: _NonEmptyReviewText
+    notes: str = ""
+    judged_at: AwareDatetime | None = None
+
+
+class RubricAdjudicationRequest(BaseModel):
+    """Submit ratings for one criterion of a server-local rubric and one run."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    rubric_id: _NonEmptyReviewText
+    criterion: _NonEmptyReviewText
+    run_id: _NonEmptyReviewText
+    items: list[RubricRatingSubmission] = Field(min_length=1)
+
+    @field_validator("rubric_id")
+    @classmethod
+    def _validate_rubric_id(cls, rubric_id: str) -> str:
+        """Require a rubric ID that can identify one local definition file."""
+        if rubric_id in {"studio.edge-alignment", "studio.node-alignment"}:
+            raise ValueError("This rubric ID is reserved for graph adjudication.")
+        return validate_safe_identifier(rubric_id, "rubric_id")
+
+
+class RubricAdjudicationItem(BaseModel):
+    """An immutable judgment bound to its record ID and rubric definition."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    adjudication_id: str
+    rubric_fingerprint: str
+    judgment: EvaluationJudgment
+
+
+class RubricAdjudicationResponse(BaseModel):
+    """Return reviews in the submitted scope and the published curation revision."""
+
+    adjudicated_count: int
+    stored_items: list[RubricAdjudicationItem]
+    curation_export: EvaluationCurationExport
 
 
 class EvaluationJobStatus(StrEnum):
@@ -946,9 +1105,11 @@ class EvaluationJobDescriptor(BaseModel):
     completed_at : datetime or None, optional
         Timestamp when job completed or failed.
     request_type : str, default 'manifest'
-        Type of evaluation ('manifest' or 'run').
+        Type of evaluation ('manifest', 'run', or 'ablation').
     report_id : str or None, optional
         Identifier of the generated evaluation report once complete.
+    study_id : str or None, optional
+        Identifier used to retrieve a completed ablation artifact.
     error : str or None, optional
         Error message if execution failed.
     report : EvaluationReportDetail or None, optional
@@ -961,6 +1122,7 @@ class EvaluationJobDescriptor(BaseModel):
     completed_at: datetime | None = None
     request_type: str = "manifest"
     report_id: str | None = None
+    study_id: str | None = None
     error: str | None = None
     report: EvaluationReportDetail | None = None
 
@@ -981,6 +1143,46 @@ class CancelEvaluationJobResponse(BaseModel):
     job_id: str
     status: EvaluationJobStatus
     message: str
+
+
+class StageAblationVariant(BaseModel):
+    """Name a variant and set the selected stage's CSLS toggle."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=1, max_length=64)
+    use_csls: bool
+
+
+class StageAblationRequest(BaseModel):
+    """Compare CSLS on and off against a catalog benchmark.
+
+    The first variant is the comparison baseline. Both variants share the
+    supplied source files and the upstream artifacts produced for each seed.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    stage_key: Literal["global_relations", "entity_consolidation", "argument_mining"]
+    source_paths: list[str] = Field(min_length=1)
+    benchmark_id: str = Field(min_length=1)
+    variants: tuple[StageAblationVariant, StageAblationVariant]
+    seeds: list[int] = Field(default_factory=lambda: [42], min_length=1)
+
+    @model_validator(mode="after")
+    def validate_study(self) -> StageAblationRequest:
+        """Reject ambiguous seeds, run identifiers, and CSLS comparisons."""
+        baseline, candidate = self.variants
+        for variant in self.variants:
+            validate_safe_identifier(variant.name, "variant name")
+        names = {baseline.name.casefold(), candidate.name.casefold()}
+        if len(names) != 2 or "base" in names:
+            raise ValueError("Variant names must be distinct and exclude 'base'.")
+        if baseline.use_csls == candidate.use_csls:
+            raise ValueError("Provide one variant with CSLS on and one with it off.")
+        if len(set(self.seeds)) != len(self.seeds):
+            raise ValueError("Ablation seeds must be distinct.")
+        return self
 
 
 class StartEvaluationJobRequest(BaseModel):
@@ -1033,6 +1235,8 @@ class NodeAlignmentStatus(StrEnum):
     TRUE_POSITIVE = "true_positive"
     FALSE_POSITIVE = "false_positive"
     FALSE_NEGATIVE = "false_negative"
+    UNCLASSIFIED = "unclassified"
+    GROUNDED_SURPLUS = "grounded_owa_surplus"
     BORDERLINE = "borderline"
 
 
@@ -1056,6 +1260,7 @@ class EdgeAlignmentStatus(StrEnum):
     TRUE_POSITIVE = "true_positive"
     FALSE_POSITIVE = "false_positive"
     FALSE_NEGATIVE = "false_negative"
+    GROUNDED_SURPLUS = "grounded_owa_surplus"
     BORDERLINE = "borderline"
     POLARITY_CONFLICT = "polarity_conflict"
 
@@ -1130,6 +1335,7 @@ class EvaluationEdgeOverlay(BaseModel):
     similarity_score: float = 1.0
     is_ghost: bool = False
     evidence_snippet: str | None = None
+    properties: dict[str, Any] = Field(default_factory=dict)
 
 
 class EvaluationGraphOverlay(BaseModel):
@@ -1154,6 +1360,8 @@ class EvaluationGraphOverlay(BaseModel):
     evaluation_id: str
     run_id: str
     benchmark_id: str | None = None
+    alignment_id: str | None = None
+    alignment_domain: EvaluationDomain | None = None
     nodes: list[EvaluationNodeOverlay] = Field(default_factory=list)
     edges: list[EvaluationEdgeOverlay] = Field(default_factory=list)
     summary_counts: dict[str, int] = Field(default_factory=dict)
@@ -1230,7 +1438,8 @@ class AdjudicateAndRecalculateRequest(BaseModel):
     items : list of EdgeAdjudicationItem
         Review adjudications to register.
     export_dataset_path : str or None, optional
-        Target filesystem path to export curated gold standard.
+        Recalculation requires this to be omitted. Use the
+        ordinary edge adjudication route to export a curated dataset.
     """
 
     items: list[EdgeAdjudicationItem] = Field(default_factory=list)
@@ -1249,7 +1458,7 @@ class AdjudicateAndRecalculateResponse(BaseModel):
     updated_report : EvaluationReportDetail
         Re-evaluated report with updated metrics.
     metric_deltas : dict of str to float
-        Instant score differences (e.g. {'f1': +0.03, 'mcc': 0.0}).
+        Recalculated metric values minus the previous saved values.
     message : str, default ''
         Informational status message.
     """
@@ -1257,6 +1466,7 @@ class AdjudicateAndRecalculateResponse(BaseModel):
     evaluation_id: str
     adjudicated_count: int
     updated_report: EvaluationReportDetail
+    curation_export: EvaluationCurationExport | None = None
     metric_deltas: dict[str, float] = Field(default_factory=dict)
     message: str = ""
 
@@ -1339,8 +1549,8 @@ class CalibrationReportDetail(BaseModel):
         Maximum Calibration Error (MCE).
     brier_score : float
         Mean squared probability error.
-    is_well_calibrated : bool
-        Whether ECE satisfies threshold constraints (e.g. ECE < 0.05).
+    is_well_calibrated : bool or None
+        Saved ECE threshold result, if available.
     num_samples : int
         Total samples evaluated.
     bins : list of CalibrationBinDetail
@@ -1356,7 +1566,7 @@ class CalibrationReportDetail(BaseModel):
     expected_calibration_error: float
     maximum_calibration_error: float
     brier_score: float
-    is_well_calibrated: bool
+    is_well_calibrated: bool | None
     num_samples: int
     bins: list[CalibrationBinDetail] = Field(default_factory=list)
     high_confidence_hallucinations: list[MiscalibratedAssertionItem] = Field(
@@ -1483,6 +1693,10 @@ class LeaderboardEntry(BaseModel):
         Estimated token/API compute cost in USD.
     duration_seconds : float or None, optional
         Execution latency in seconds.
+    total_tokens : int or None, optional
+        Logical prompt and completion tokens, including cached usage.
+    pareto_missing_axes : list of str, optional
+        Requested objectives missing from the saved report and usage telemetry.
     is_pareto_optimal : bool, default False
         Whether this run resides on the non-dominated Pareto frontier.
     """
@@ -1497,6 +1711,8 @@ class LeaderboardEntry(BaseModel):
     metrics: dict[str, float] = Field(default_factory=dict)
     total_cost_usd: float | None = None
     duration_seconds: float | None = None
+    total_tokens: int | None = None
+    pareto_missing_axes: list[str] = Field(default_factory=list)
     is_pareto_optimal: bool = False
 
 
@@ -1507,6 +1723,8 @@ class ParetoFrontierPoint(BaseModel):
     ----------
     run_id : str
         Run identifier.
+    evaluation_id : str or None, optional
+        Saved report identifier, distinguishing repeat evaluations of the same run.
     coordinates : dict of str to float
         Objective metric coordinates (e.g. {'f1': 0.90, 'cost': 0.12}).
     dominated_by : list of str
@@ -1514,6 +1732,7 @@ class ParetoFrontierPoint(BaseModel):
     """
 
     run_id: str
+    evaluation_id: str | None = None
     coordinates: dict[str, float]
     dominated_by: list[str] = Field(default_factory=list)
 
@@ -1564,27 +1783,6 @@ class LeaderboardResponse(BaseModel):
     entries: list[LeaderboardEntry] = Field(default_factory=list)
     pareto_frontier: list[ParetoFrontierPoint] = Field(default_factory=list)
     summary_markdown: str = ""
-
-
-class PerturbationType(StrEnum):
-    """Category of synthetic adversarial noise applied to primary text inputs.
-
-    Attributes
-    ----------
-    TYPO_INSERTION : str
-        Character-level typographical insertions and deletions.
-    SYNONYM_REPLACEMENT : str
-        Domain synonym substitution causing terminology drift.
-    SENTENCE_SHUFFLE : str
-        Discourse sentence order permutations.
-    COMPOSITE : str
-        Mixed multi-perturbation stress test.
-    """
-
-    TYPO_INSERTION = "typo_insertion"
-    SYNONYM_REPLACEMENT = "synonym_replacement"
-    SENTENCE_SHUFFLE = "sentence_shuffle"
-    COMPOSITE = "composite"
 
 
 class PerturbationSweepPoint(BaseModel):
@@ -1647,29 +1845,28 @@ class NoiseRobustnessReportDetail(BaseModel):
 
 
 class StressTestRequest(BaseModel):
-    """Payload to trigger adversarial noise perturbation sweeps against a run.
+    """Run clean and perturbed versions of a local text corpus against a benchmark."""
 
-    Parameters
-    ----------
-    run_id : str
-        Target run identifier to stress test.
-    benchmark_id : str or None, optional
-        Target benchmark dataset.
-    perturbation_types : list of PerturbationType
-        Types of noise to apply.
-    noise_levels : list of float, default [0.05, 0.10, 0.20]
-        Noise rates to evaluate.
-    """
+    model_config = ConfigDict(extra="forbid")
 
-    run_id: str
-    benchmark_id: str | None = None
-    perturbation_types: list[PerturbationType] = Field(
-        default_factory=lambda: [
-            PerturbationType.TYPO_INSERTION,
-            PerturbationType.SYNONYM_REPLACEMENT,
-        ]
+    benchmark_id: _NonEmptyReviewText
+    source_paths: list[_NonEmptyReviewText] = Field(min_length=1)
+    perturbation_types: list[Literal["typo_insertion", "sentence_shuffle"]] = Field(
+        default_factory=lambda: ["typo_insertion"], min_length=1
     )
-    noise_levels: list[float] = Field(default_factory=lambda: [0.05, 0.10, 0.20])
+    noise_levels: list[Annotated[float, Field(ge=0.0, le=1.0)]] = Field(
+        default_factory=lambda: [0.05, 0.10, 0.20], min_length=1
+    )
+    seed: int = 42
+
+    @model_validator(mode="after")
+    def validate_sweep(self) -> StressTestRequest:
+        """Require distinct operators and at least one positive noise rate."""
+        if len(set(self.perturbation_types)) != len(self.perturbation_types):
+            raise ValueError("Perturbation types must be distinct.")
+        if max(self.noise_levels) == 0.0:
+            raise ValueError("Specify at least one positive noise level.")
+        return self
 
 
 class RetrievedCandidateItem(BaseModel):

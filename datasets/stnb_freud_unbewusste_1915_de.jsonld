@@ -1,0 +1,195 @@
+{
+  "@context": {
+    "str": "https://structuralism.org/ontology#",
+    "Episteme": "https://grund.ai/schema#",
+    "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+    "specializes": {
+      "@id": "str:specializes",
+      "@type": "@id"
+    },
+    "hasPotentialModel": {
+      "@id": "str:hasPotentialModel",
+      "@type": "@id"
+    },
+    "hasActualModel": {
+      "@id": "str:hasActualModel",
+      "@type": "@id"
+    },
+    "hasPartialPotentialModel": {
+      "@id": "str:hasPartialPotentialModel",
+      "@type": "@id"
+    },
+    "hasConstraint": {
+      "@id": "str:hasConstraint",
+      "@type": "@id"
+    },
+    "hasParadigm": {
+      "@id": "str:hasParadigm",
+      "@type": "@id"
+    },
+    "hasIntendedApplication": {
+      "@id": "str:hasIntendedApplication",
+      "@type": "@id"
+    },
+    "presupposes": {
+      "@id": "str:presupposes",
+      "@type": "@id"
+    },
+    "textAnchor": "Episteme:textAnchor"
+  },
+  "datasetId": "stnb_freud_unbewusste_1915_de",
+  "title": "Freud (1915): Das Unbewusste - Structuralist Theory-Net (DE)",
+  "language": "de",
+  "sourceDocId": "freud_unbewusste_1915_de",
+  "sourceTextPath": "freud_unbewusste_1915_de.txt",
+  "humanCeiling": {
+    "adjudicationStatus": "pending_external_scholar_adjudication",
+    "annotatorCount": 0,
+    "notes": "Primary German Balzer & Marcou (1989) reconstruction; awaiting double-blind scholar IAA."
+  },
+  "@graph": [
+    {
+      "@id": "str:TE_Ubw_Base",
+      "@type": "TheoryElement",
+      "rdfs:label": "T(Ubw) - Grundkern der Theorie des Unbewußten",
+      "str:hasPotentialModel": "str:MP_Ubw",
+      "str:hasActualModel": [
+        "str:M_Ubw_Existenz",
+        "str:M_Ubw_Topik"
+      ],
+      "str:hasPartialPotentialModel": "str:MPP_Ubw",
+      "str:hasConstraint": "str:GC_Ubw_Besetzung",
+      "str:hasParadigm": "str:I0_Ubw_Fehlleistungen"
+    },
+    {
+      "@id": "str:TE_Ubw_Verdr",
+      "@type": "TheoryElement",
+      "rdfs:label": "T(Ubw-Verdr) - Spezialisierung der Verdrängungsdynamik",
+      "str:specializes": "str:TE_Ubw_Base",
+      "str:hasActualModel": "str:M_Ubw_Verdraengung",
+      "str:hasParadigm": "str:I0_Ubw_Symptome"
+    },
+    {
+      "@id": "str:TE_Ubw_Prim",
+      "@type": "TheoryElement",
+      "rdfs:label": "T(Ubw-Prim) - Spezialisierung des Primärvorgangs",
+      "str:specializes": "str:TE_Ubw_Verdr",
+      "str:hasActualModel": "str:M_Ubw_Primaervorgang"
+    },
+    {
+      "@id": "str:MP_Ubw",
+      "@type": "PotentialModel",
+      "rdfs:label": "M_p(Ubw) - Metapsychologische Grundbegriffe",
+      "str:formalTypification": "M_p(Ubw) = <P, S_bw, S_vbw, S_ubw, V_rep, T_reg, c_besetz, z_zensur>",
+      "Episteme:textAnchor": {
+        "sourceDocId": "freud_unbewusste_1915_de",
+        "chunkId": "chunk_freud_mp",
+        "charStart": 25932,
+        "charEnd": 26161,
+        "verbatimQuote": "Der ganze Unterschied rührt daher, daß Vorstellungen Besetzungen – im Grunde von Erinnerungsspuren – sind, während die Affekte und Gefühle Abfuhrvorgängen entsprechen, deren letzte Äußerungen als Empfindungen wahrgenommen werden."
+      }
+    },
+    {
+      "@id": "str:M_Ubw_Existenz",
+      "@type": "ActualModel",
+      "rdfs:label": "M(Ubw) - Gesetz des Verdrängungszustandes",
+      "str:formalAxiom": "forall v in V_rep: verdraengt(v) -> status(v) = S_ubw and exists w: effekt_in(w, S_bw)",
+      "Episteme:textAnchor": {
+        "sourceDocId": "freud_unbewusste_1915_de",
+        "chunkId": "chunk_freud_m_existenz",
+        "charStart": 38,
+        "charEnd": 252,
+        "verbatimQuote": "Wir haben aus der Psychoanalyse erfahren, das Wesen des Prozesses der Verdrängung bestehe nicht darin, eine den Trieb repräsentierende Vorstellung aufzuheben, zu vernichten, sondern sie vom Bewußtwerden abzuhalten."
+      }
+    },
+    {
+      "@id": "str:M_Ubw_Topik",
+      "@type": "ActualModel",
+      "rdfs:label": "M(Ubw) - Dreisystem-Topik und Zensurgesetz",
+      "str:formalAxiom": "Sys = {S_bw, S_vbw, S_ubw} and zensur(S_ubw -> S_vbw) -> gate(regung)",
+      "Episteme:textAnchor": {
+        "sourceDocId": "freud_unbewusste_1915_de",
+        "chunkId": "chunk_freud_m_topik",
+        "charStart": 14645,
+        "charEnd": 15073,
+        "verbatimQuote": "In positiver Darstellung sagen wir nun als Ergebnis der Psychoanalyse aus, daß ein psychischer Akt im allgemeinen zwei Zustandsphasen durchläuft, zwischen welche eine Art Prüfung (Zensur) eingeschaltet ist. In der ersten Phase ist er unbewußt und gehört dem System Ubw an; wird er bei der Prüfung von der Zensur abgewiesen, so ist ihm der Übergang in die zweite Phase versagt; er heißt dann „verdrängt“ und muß unbewußt bleiben."
+      }
+    },
+    {
+      "@id": "str:M_Ubw_Verdraengung",
+      "@type": "ActualModel",
+      "rdfs:label": "M(Ubw-Verdr) - Gegenbesetzungsgesetz der Verdrängung",
+      "str:formalAxiom": "d(P_bewusst(v)) / d(gegenbesetzung(S_vbw, v)) < 0",
+      "Episteme:textAnchor": {
+        "sourceDocId": "freud_unbewusste_1915_de",
+        "chunkId": "chunk_freud_m_verdr",
+        "charStart": 31384,
+        "charEnd": 31548,
+        "verbatimQuote": "Die Gegenbesetzung ist der alleinige Mechanismus der Urverdrängung; bei der eigentlichen Verdrängung (dem Nachdrängen) kommt die Entziehung der vbw Besetzung hinzu."
+      }
+    },
+    {
+      "@id": "str:M_Ubw_Primaervorgang",
+      "@type": "ActualModel",
+      "rdfs:label": "M(Ubw-Prim) - Verschiebungs- und Verdichtungsgesetz",
+      "str:formalAxiom": "in S_ubw: besetzung(v1) -> verschiebung/verdichtung -> besetzung(v2)",
+      "Episteme:textAnchor": {
+        "sourceDocId": "freud_unbewusste_1915_de",
+        "chunkId": "chunk_freud_m_prim",
+        "charStart": 42354,
+        "charEnd": 42661,
+        "verbatimQuote": "Durch den Prozeß der Verschiebung kann eine Vorstellung den ganzen Betrag ihrer Besetzung an eine andere abgeben, durch den der Verdichtung die ganze Besetzung mehrerer anderer an sich nehmen. Ich habe vorgeschlagen, diese beiden Prozesse als Anzeichen des sogenannten psychischen Primärvorganges anzusehen."
+      }
+    },
+    {
+      "@id": "str:MPP_Ubw",
+      "@type": "PartialPotentialModel",
+      "rdfs:label": "M_pp(Ubw) - Klinische Beobachtungsbasis",
+      "str:formalStructure": "M_pp(Ubw) = <Fehlleistungen, Trauminhalte, Einfaelle, Zwangshandlungen>",
+      "Episteme:textAnchor": {
+        "sourceDocId": "freud_unbewusste_1915_de",
+        "chunkId": "chunk_freud_mpp",
+        "charStart": 43561,
+        "charEnd": 43798,
+        "verbatimQuote": "Die unbewußten Vorgänge werden für uns nur unter den Bedingungen des Träumens und der Neurosen erkennbar, also dann, wenn Vorgänge des höheren Vbw-Systems durch eine Erniedrigung (Regression) auf eine frühere Stufe zurückversetzt werden."
+      }
+    },
+    {
+      "@id": "str:GC_Ubw_Besetzung",
+      "@type": "Constraint",
+      "rdfs:label": "GC(Ubw) - Energieerhaltungsbedingung der Besetzung",
+      "str:formalConstraint": "sum_s c_besetz(v, s) = const across displacement/repression",
+      "Episteme:textAnchor": {
+        "sourceDocId": "freud_unbewusste_1915_de",
+        "chunkId": "chunk_freud_gc",
+        "charStart": 31549,
+        "charEnd": 31660,
+        "verbatimQuote": "Es ist sehr wohl möglich, daß gerade die der Vorstellung entzogene Besetzung zur Gegenbesetzung verwendet wird."
+      }
+    },
+    {
+      "@id": "str:I0_Ubw_Fehlleistungen",
+      "@type": "Paradigm",
+      "rdfs:label": "I_0(Ubw) - Alltagsfehlleistungen und Traumbilder",
+      "Episteme:textAnchor": {
+        "sourceDocId": "freud_unbewusste_1915_de",
+        "chunkId": "chunk_freud_i0_fehll",
+        "charStart": 43303,
+        "charEnd": 43557,
+        "verbatimQuote": "Fassen wir zusammen: Widerspruchslosigkeit, Primärvorgang (Beweglichkeit der Besetzungen), Zeitlosigkeit und Ersetzung der äußeren Realität durch die psychische sind die Charaktere, die wir an zum System Ubw gehörigen Vorgängen zu finden erwarten dürfen."
+      }
+    },
+    {
+      "@id": "str:I0_Ubw_Symptome",
+      "@type": "Paradigm",
+      "rdfs:label": "I_0(Ubw-Verdr) - Zwangsneurotische Ersatzbildung",
+      "Episteme:textAnchor": {
+        "sourceDocId": "freud_unbewusste_1915_de",
+        "chunkId": "chunk_freud_i0_symp",
+        "charStart": 39934,
+        "charEnd": 40125,
+        "verbatimQuote": "Für die Zwangsneurose hätten wir den in der vorigen Abhandlung enthaltenen Bemerkungen nur hinzuzufügen, daß hier die Gegenbesetzung des Systems Bw am sinnfälligsten in den Vordergrund tritt."
+      }
+    }
+  ]
+}

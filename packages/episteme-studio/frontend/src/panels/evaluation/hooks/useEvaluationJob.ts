@@ -17,6 +17,7 @@ export interface UseEvaluationJobReturn {
   events: StudioEvent[];
   error: string | null;
   reportId: string | null;
+  studyId: string | null;
   report: any | null;
   isCancelling: boolean;
   cancelJob: () => Promise<void>;
@@ -33,6 +34,7 @@ export function useEvaluationJob({
   const [events, setEvents] = useState<StudioEvent[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [reportId, setReportId] = useState<string | null>(null);
+  const [studyId, setStudyId] = useState<string | null>(null);
   const [report, setReport] = useState<any | null>(null);
   const [isCancelling, setIsCancelling] = useState(false);
 
@@ -46,16 +48,19 @@ export function useEvaluationJob({
         if (desc.report_id) {
           setReportId(desc.report_id);
         }
+        if (desc.study_id) {
+          setStudyId(desc.study_id);
+        }
         if (desc.report) {
           setReport(desc.report);
         }
         if (desc.error) {
           setError(desc.error);
         }
-        if (desc.status === "completed" && desc.report_id) {
+        if (desc.status === "completed" && (desc.report_id || desc.study_id)) {
           setProgress(100);
           setCurrentStage("Evaluation completed");
-          onCompleted?.(desc.report_id, desc);
+          onCompleted?.(desc.report_id ?? desc.study_id ?? "", desc);
         } else if (desc.status === "failed") {
           setError(desc.error || "Evaluation failed");
           onError?.(desc.error || "Evaluation failed");
@@ -75,6 +80,7 @@ export function useEvaluationJob({
       setEvents([]);
       setError(null);
       setReportId(null);
+      setStudyId(null);
       setReport(null);
       return;
     }
@@ -97,6 +103,9 @@ export function useEvaluationJob({
           } else if (event.kind === "evaluation.stage.started") {
             setStatus("running");
             setCurrentStage(event.message || "Stage started");
+            if (typeof event.payload?.study_id === "string") {
+              setStudyId(event.payload.study_id);
+            }
             setProgress((p) => Math.min(Math.max(p, 25), 85));
           } else if (event.kind === "evaluation.stage.completed") {
             setProgress((p) => Math.min(p + 20, 90));
@@ -131,17 +140,10 @@ export function useEvaluationJob({
       lastSeqRef.current
     );
 
-    const pollInterval = setInterval(() => {
-      if (status !== "completed" && status !== "failed" && status !== "aborted") {
-        fetchJobStatus(jobId);
-      }
-    }, 3000);
-
     return () => {
       unsubscribe();
-      clearInterval(pollInterval);
     };
-  }, [jobId, fetchJobStatus, status]);
+  }, [jobId, fetchJobStatus]);
 
   const cancelJob = useCallback(async () => {
     if (!jobId || isCancelling) return;
@@ -165,6 +167,7 @@ export function useEvaluationJob({
     events,
     error,
     reportId,
+    studyId,
     report,
     isCancelling,
     cancelJob,

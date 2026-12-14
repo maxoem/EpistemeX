@@ -33,6 +33,7 @@ export interface EvaluationContextBarProps {
 }
 
 const SUB_TAB_TITLES: Record<string, string> = {
+  suite15: "Suite 15 Scorecard",
   canvas: "Topological Canvas",
   epistemics: "Epistemic TheoryNet",
   adjudication: "Adjudication Workspace",
@@ -43,10 +44,10 @@ const SUB_TAB_TITLES: Record<string, string> = {
 
 const MODE_TITLES: Record<string, string> = {
   catalog: "Benchmark Catalog",
-  leaderboard: "Leaderboard Studio",
-  inspector: "Run Inspector",
-  longitudinal: "Longitudinal Studio",
-  execute: "Execute Evaluation",
+  leaderboard: "Leaderboard & Trends",
+  inspector: "Run Evaluations",
+  longitudinal: "Leaderboard & Trends",
+  execute: "Run Evaluation",
 };
 
 export const EvaluationContextBar: React.FC<EvaluationContextBarProps> = ({
@@ -279,20 +280,24 @@ export const EvaluationContextBar: React.FC<EvaluationContextBarProps> = ({
       return (
         <div className="flex items-center gap-2 text-xs">
           <span className="text-app-muted font-medium shrink-0">
-            Evaluation Run:
+            Report:
           </span>
           <div className="relative flex items-center">
             <select
               value={activeReportId || ""}
               onChange={(e) => setActiveReportId(e.target.value)}
               className="h-7 pl-2.5 pr-7 py-0.5 rounded bg-app-bg border border-app-border text-xs font-medium text-app-heading focus:outline-none focus:border-blue-500 cursor-pointer appearance-none max-w-[260px] truncate"
-              title="Switch Active Evaluation Run"
+              title="Switch Active Evaluation Report"
             >
               {reports.map((r) => {
                 const f1 = r.key_metrics?.f1 ?? r.key_metrics?.macro_f1;
+                const resolvedOutcome =
+                  activeReport && activeReport.evaluation_id === r.evaluation_id
+                    ? activeReport.outcome
+                    : r.outcome;
                 return (
                   <option key={r.evaluation_id} value={r.evaluation_id}>
-                    {r.evaluation_id} ({r.outcome.toUpperCase()}
+                    {r.evaluation_id} ({resolvedOutcome.toUpperCase()}
                     {f1 !== undefined ? ` · F₁ ${f1.toFixed(3)}` : ""})
                   </option>
                 );

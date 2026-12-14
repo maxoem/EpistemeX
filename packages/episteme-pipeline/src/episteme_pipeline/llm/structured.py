@@ -15,7 +15,7 @@ from abc import ABC, abstractmethod
 from collections.abc import Callable
 from dataclasses import dataclass
 from enum import Enum
-from typing import TYPE_CHECKING, Any, Protocol, TypeVar, runtime_checkable
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from llama_index.core.prompts import BasePromptTemplate
@@ -23,6 +23,11 @@ if TYPE_CHECKING:
     from episteme_pipeline.prompts.models import StructuredPromptBundle
 
 from episteme_contracts.events import LLMDurationMeasured, LLMGenerationCompleted
+from episteme_contracts.protocols.models import (
+    ModelT,
+    StructuredLLM,
+    StructuredPredictable,
+)
 from pydantic import BaseModel
 
 from episteme_pipeline.config import StructuredDecodingStrategy
@@ -32,40 +37,9 @@ from episteme_pipeline.llm.metadata import LLMResponseMetadataExtractor
 
 logger = logging.getLogger(__name__)
 
-ModelT = TypeVar("ModelT", bound=BaseModel)
-
 
 class StructuredPredictionError(RuntimeError):
     """Raised when a structured prediction cannot be recovered."""
-
-
-@runtime_checkable
-class StructuredPredictable(Protocol):
-    """Minimal owned protocol for async structured Pydantic prediction."""
-
-    async def predict_structured(
-        self,
-        output_cls: type[ModelT],
-        prompt_bundle: Any,
-        strategy: Any = "direct_constrained",
-        fallback_behavior: Any = "retry_then_omit",
-        llm_kwargs: dict[str, Any] | None = None,
-        **prompt_args: Any,
-    ) -> ModelT:
-        """Predict a Pydantic model from a prompt bundle or string."""
-
-
-@runtime_checkable
-class StructuredLLM(StructuredPredictable, Protocol):
-    """Owned boundary for structured and text LLM prediction in the pipeline."""
-
-    async def predict_text(
-        self,
-        prompt: Any,
-        llm_kwargs: dict[str, Any] | None = None,
-        **prompt_args: Any,
-    ) -> str:
-        """Predict raw text (used for reasoning passes)."""
 
 
 # ----------------------------------------------------------------------

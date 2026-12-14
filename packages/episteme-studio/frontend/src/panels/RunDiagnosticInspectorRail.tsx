@@ -2,11 +2,13 @@ import React, {useEffect, useState} from "react";
 import {Activity, AlertTriangle, Check, X,} from "lucide-react";
 import {PhaseStatus, RunDetail} from "../api/types";
 import {StageArtifactsReport} from "./stageModel";
-import {LiveProgress, SubtaskProgress} from "../store/runsStore";
+import {LiveProgress, SubtaskProgress, useRunsStore} from "../store/runsStore";
+import {useDocViewerStore} from "../store/docViewerStore";
 import {PredicateCompositionDonutChart} from "./EpistemicCharts";
 import {formatPredicate, StageTripleItem} from "./StageArtifactsView";
 import type {PredicateSchemaRow} from "./RunOverviewView";
 import {DecisionAuditTable} from "./decisions/DecisionAuditTable";
+import {CiteChip} from "@/ui/Provenance";
 
 const formatBytes = (bytes: number): string => {
   if (bytes === 0) return "0 B";
@@ -372,9 +374,9 @@ export const RunDiagnosticInspectorRail: React.FC<RunDiagnosticInspectorRailProp
           /* ================================================================= */
           /* TAB 0: SELECTED ASSERTION PROVENANCE & GROUND TRUTH               */
           /* ================================================================= */
-          <div className="divide-y divide-app-border animate-in fade-in duration-100">
+          <div className="divide-y divide-app-border/60 animate-in fade-in duration-100">
             {/* 1. Hero Proposition Card (Clean ROMER-style callout) */}
-            <div className="p-4 space-y-3 bg-app-surface/50 border-b border-app-border">
+            <div className="p-4 space-y-3 bg-app-surface/40">
               <div className="flex items-center justify-between gap-2">
                 <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold uppercase tracking-wider bg-app-subtle border border-app-border text-app-heading">
                   {activeTriple.category}
@@ -421,7 +423,15 @@ export const RunDiagnosticInspectorRail: React.FC<RunDiagnosticInspectorRailProp
                     <span className="text-base font-bold font-mono tabular-nums text-app-heading">
                       {(activeTriple.confidence * 100).toFixed(1)}%
                     </span>
-                    <span className="text-[10px] font-mono text-emerald-600 dark:text-emerald-400 font-semibold">
+                    <span
+                      className={`text-[10px] font-mono font-semibold ${
+                        activeTriple.confidence >= 0.85
+                          ? "text-[var(--e-ok)]"
+                          : activeTriple.confidence >= 0.65
+                          ? "text-[var(--e-warn)]"
+                          : "text-[var(--e-danger)]"
+                      }`}
+                    >
                       {activeTriple.confidence >= 0.85 ? "High" : activeTriple.confidence >= 0.65 ? "Med" : "Low"}
                     </span>
                   </div>
@@ -442,7 +452,7 @@ export const RunDiagnosticInspectorRail: React.FC<RunDiagnosticInspectorRailProp
             </div>
 
             {/* 2. Scientist Triage Segmented Bar */}
-            <div className="p-4 space-y-2 border-b border-app-border">
+            <div className="p-4 space-y-2">
               <div className="text-xs font-semibold text-app-heading font-display">
                 Epistemic Validation
               </div>
@@ -457,7 +467,7 @@ export const RunDiagnosticInspectorRail: React.FC<RunDiagnosticInspectorRailProp
                   }`}
                   title="Validate triple according to text evidence (Key: v)"
                 >
-                  <Check className="w-3.5 h-3.5 text-emerald-500" />
+                  <Check className="w-3.5 h-3.5 text-[var(--e-ok)]" />
                   <span>Valid</span>
                 </button>
 
@@ -466,12 +476,12 @@ export const RunDiagnosticInspectorRail: React.FC<RunDiagnosticInspectorRailProp
                   onClick={() => onUpdateTripleStatus && onUpdateTripleStatus(activeTriple.id, "flagged")}
                   className={`flex-1 py-1.5 px-2 rounded-md transition-all cursor-pointer flex items-center justify-center gap-1.5 text-[11px] font-medium ${
                     activeTriple.status === "flagged"
-                      ? "bg-app-bg text-amber-600 dark:text-amber-400 font-semibold shadow-2xs border border-amber-500/30"
-                      : "text-app-muted hover:text-amber-600"
+                      ? "bg-app-bg text-[var(--e-warn)] font-semibold shadow-2xs border border-app-border"
+                      : "text-app-muted hover:text-[var(--e-warn)]"
                   }`}
                   title="Flag assertion for human expert review (Key: f)"
                 >
-                  <AlertTriangle className="w-3.5 h-3.5 text-amber-500" />
+                  <AlertTriangle className="w-3.5 h-3.5 text-[var(--e-warn)]" />
                   <span>Flag</span>
                 </button>
 
@@ -480,19 +490,19 @@ export const RunDiagnosticInspectorRail: React.FC<RunDiagnosticInspectorRailProp
                   onClick={() => onUpdateTripleStatus && onUpdateTripleStatus(activeTriple.id, "quarantine")}
                   className={`flex-1 py-1.5 px-2 rounded-md transition-all cursor-pointer flex items-center justify-center gap-1.5 text-[11px] font-medium ${
                     activeTriple.status === "quarantine"
-                      ? "bg-app-bg text-rose-600 dark:text-rose-400 font-semibold shadow-2xs border border-rose-500/30"
-                      : "text-app-muted hover:text-rose-600"
+                      ? "bg-app-bg text-[var(--e-danger)] font-semibold shadow-2xs border border-app-border"
+                      : "text-app-muted hover:text-[var(--e-danger)]"
                   }`}
                   title="Quarantine unmapped or hallucinated triple (Key: q)"
                 >
-                  <X className="w-3.5 h-3.5 text-rose-500" />
+                  <X className="w-3.5 h-3.5 text-[var(--e-danger)]" />
                   <span>Quarantine</span>
                 </button>
               </div>
             </div>
 
             {/* 3. Extraction Specification: Typographic Key-Value Ledger */}
-            <div className="p-4 space-y-2 border-b border-app-border">
+            <div className="p-4 space-y-2">
               <h3 className="text-xs font-semibold text-app-heading font-display mb-1">
                 Extraction Specification
               </h3>
@@ -521,7 +531,7 @@ export const RunDiagnosticInspectorRail: React.FC<RunDiagnosticInspectorRailProp
 
                 <div className="flex items-center justify-between py-1.5">
                   <span className="text-[10px] font-mono uppercase tracking-wider text-app-muted">Verification</span>
-                  <span className="font-sans font-medium text-[11px] text-emerald-600 dark:text-emerald-400">
+                  <span className="font-sans font-medium text-[11px] text-[var(--e-ok)]">
                     Schema Aligned ✓
                   </span>
                 </div>
@@ -563,8 +573,21 @@ export const RunDiagnosticInspectorRail: React.FC<RunDiagnosticInspectorRailProp
                   {/* Chunk A */}
                   <div className="p-3 rounded bg-app-subtle/50 border border-app-border space-y-1.5">
                     <div className="flex items-center justify-between text-[10px] font-mono text-app-muted">
-                      <span className="font-semibold text-blue-600 dark:text-blue-400">
-                        {activeTriple.provenanceChunks[0].label || "Chunk A · Subject Grounding"}
+                      <span className="flex items-center gap-1.5 font-semibold text-blue-600 dark:text-blue-400">
+                        <CiteChip
+                          index={1}
+                          chunkId={activeTriple.provenanceChunks[0].chunkId}
+                          spanLabel={`${activeTriple.provenanceChunks[0].tokenCount ?? "—"} tok`}
+                          text={`${activeTriple.provenanceChunks[0].textBefore}${activeTriple.provenanceChunks[0].highlightedText}${activeTriple.provenanceChunks[0].textAfter}`}
+                          highlightSubstring={activeTriple.provenanceChunks[0].highlightedText}
+                          onJumpToChunk={(chunkId) => {
+                            const runId = useRunsStore.getState().selectedRunId;
+                            if (runId) {
+                              useDocViewerStore.getState().openDocViewer({ runId, chunkId });
+                            }
+                          }}
+                        />
+                        <span>{activeTriple.provenanceChunks[0].label || "Chunk A · Subject Grounding"}</span>
                       </span>
                       <span>
                         {activeTriple.provenanceChunks[0].chunkId} · {activeTriple.provenanceChunks[0].tokenCount ?? "—"} tokens
@@ -595,8 +618,21 @@ export const RunDiagnosticInspectorRail: React.FC<RunDiagnosticInspectorRailProp
                   {/* Chunk B */}
                   <div className="p-3 rounded bg-app-subtle/50 border border-app-border space-y-1.5">
                     <div className="flex items-center justify-between text-[10px] font-mono text-app-muted">
-                      <span className="font-semibold text-emerald-600 dark:text-emerald-400">
-                        {activeTriple.provenanceChunks[1].label || "Chunk B · Object Grounding"}
+                      <span className="flex items-center gap-1.5 font-semibold text-emerald-600 dark:text-emerald-400">
+                        <CiteChip
+                          index={2}
+                          chunkId={activeTriple.provenanceChunks[1].chunkId}
+                          spanLabel={`${activeTriple.provenanceChunks[1].tokenCount ?? "—"} tok`}
+                          text={`${activeTriple.provenanceChunks[1].textBefore}${activeTriple.provenanceChunks[1].highlightedText}${activeTriple.provenanceChunks[1].textAfter}`}
+                          highlightSubstring={activeTriple.provenanceChunks[1].highlightedText}
+                          onJumpToChunk={(chunkId) => {
+                            const runId = useRunsStore.getState().selectedRunId;
+                            if (runId) {
+                              useDocViewerStore.getState().openDocViewer({ runId, chunkId });
+                            }
+                          }}
+                        />
+                        <span>{activeTriple.provenanceChunks[1].label || "Chunk B · Object Grounding"}</span>
                       </span>
                       <span>
                         {activeTriple.provenanceChunks[1].chunkId} · {activeTriple.provenanceChunks[1].tokenCount ?? "—"} tokens
@@ -628,7 +664,22 @@ export const RunDiagnosticInspectorRail: React.FC<RunDiagnosticInspectorRailProp
                   return (
                     <div className="p-3 rounded bg-app-subtle/50 border border-app-border space-y-2">
                       <div className="flex items-center justify-between text-[10px] font-mono text-app-muted pb-1 border-b border-app-border/40">
-                        <span>{singleChunk?.chunkId || activeTriple.sourceChunkId}</span>
+                        <span className="flex items-center gap-1.5">
+                          <CiteChip
+                            index={1}
+                            chunkId={singleChunk?.chunkId || activeTriple.sourceChunkId || "chunk"}
+                            spanLabel={`${singleChunk?.tokenCount || activeTriple.chunkTokens || "—"} tok`}
+                            text={`${textBefore ?? ""}${firstText ?? ""}${midText ?? ""}${relText ?? ""}${midAfterRel ?? ""}${secondText ?? ""}${textAfter ?? ""}`}
+                            highlightSubstring={firstText}
+                            onJumpToChunk={(chunkId) => {
+                              const runId = useRunsStore.getState().selectedRunId;
+                              if (runId) {
+                                useDocViewerStore.getState().openDocViewer({ runId, chunkId });
+                              }
+                            }}
+                          />
+                          <span>{singleChunk?.chunkId || activeTriple.sourceChunkId}</span>
+                        </span>
                         <span>{singleChunk?.tokenCount || activeTriple.chunkTokens} tokens</span>
                       </div>
                       <div className="font-serif text-[12.5px] leading-[1.75] text-app-heading antialiased selection:bg-blue-500/20">
@@ -698,27 +749,21 @@ export const RunDiagnosticInspectorRail: React.FC<RunDiagnosticInspectorRailProp
               <table className="w-full text-left border-collapse text-xs">
                 <tbody className="divide-y divide-app-border/40 font-sans">
                   <tr className="h-7">
-                    <td className="text-[11px] font-normal text-gray-500 dark:text-zinc-400 py-1">Node Degree (k)</td>
-                    <td className="text-right font-mono tabular-nums text-[11px] text-gray-900 dark:text-zinc-100 font-semibold py-1">
+                    <td className="text-[11px] font-normal text-app-muted py-1">Node Degree (k)</td>
+                    <td className="text-right font-mono tabular-nums text-[11px] text-app-heading font-semibold py-1">
                       {activeTriple.degree} connections
                     </td>
                   </tr>
                   <tr className="h-7">
-                    <td className="text-[11px] font-normal text-gray-500 dark:text-zinc-400 py-1">Topology Role</td>
-                    <td className="text-right font-sans text-[11px] text-gray-900 dark:text-zinc-100 font-semibold py-1">
+                    <td className="text-[11px] font-normal text-app-muted py-1">Topology Role</td>
+                    <td className="text-right font-sans text-[11px] text-app-heading font-semibold py-1">
                       {activeTriple.isBridge ? (
-                        <span className="text-blue-600 dark:text-blue-400 font-semibold">Bridge Vertex</span>
+                        <span className="text-app-heading font-semibold">Bridge Vertex</span>
                       ) : activeTriple.isOrphan ? (
-                        <span className="text-amber-600 dark:text-amber-400 font-semibold">Orphan Node</span>
+                        <span className="text-[var(--e-warn)] font-semibold">Orphan Node</span>
                       ) : (
                         "Standard Vertex"
                       )}
-                    </td>
-                  </tr>
-                  <tr className="h-7">
-                    <td className="text-[11px] font-normal text-gray-500 dark:text-zinc-400 py-1">Stage Verification</td>
-                    <td className="text-right font-sans text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold py-1">
-                      P2 Schema Aligned ✓
                     </td>
                   </tr>
                 </tbody>

@@ -14,16 +14,21 @@ Implements:
 
 from __future__ import annotations
 
-from collections import deque
 from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, ClassVar
+from typing import Any, ClassVar, cast
 
-from episteme_contracts.curation import CURATION_LEDGER_RESOLVER_TYPE
+from episteme_contracts.artifact_projection import (
+    ArtifactStateProjector,
+    ProjectedTheorySubgraphQuery,
+    ReadOnlyArtifactCollection,
+    atom_matches_perspective,
+    resolve_alias_chain,
+    strip_artifact_prefix,
+)
 from episteme_contracts.domain import (
     CandidatePair,
-    EntityConception,
     EpistemicDeficit,
     L1Chunk,
     L1Document,
@@ -34,14 +39,12 @@ from episteme_contracts.domain import (
 )
 from episteme_contracts.protocols.phase import PipelineInput
 from episteme_contracts.runs import RunManifest
-from episteme_contracts.schema import DEFAULT_SCHEMA, SchemaConfig
+from episteme_contracts.schema import SchemaConfig
 
-from episteme_pipeline.artifacts.builders import parse_mention_id
 from episteme_pipeline.artifacts.models import (
     ArtifactEnvelope,
     ArtifactKind,
     ArtifactPayload,
-    CanonicalizationArtifact,
     ChunkArtifact,
     DocumentArtifact,
     EntityMentionArtifact,
@@ -57,56 +60,13 @@ from episteme_pipeline.artifacts.models import (
 from episteme_pipeline.artifacts.subgraph_reader import ArtifactSubgraphReader
 from episteme_pipeline.runs.fingerprints import is_phase_unchanged
 
-
-def _strip_artifact_prefix(raw_id: str) -> str:
-    """Strip ``artifact::...::`` or ``artifact::`` prefixes from an ID string.
-
-    Parameters
-    ----------
-    raw_id : str
-        Artifact or domain identifier.
-
-    Returns
-    -------
-    str
-        Normalized domain identifier.
-    """
-    for prefix in (
-        "artifact::theory-atom::",
-        "artifact::argument_component::",
-        "artifact::linked_entity::",
-        "artifact::",
-    ):
-        if raw_id.startswith(prefix):
-            return raw_id[len(prefix) :]
-    return raw_id
+_strip_artifact_prefix = strip_artifact_prefix
+_resolve_alias_chain = resolve_alias_chain
+_atom_matches_perspective = atom_matches_perspective
 
 
-def _resolve_alias_chain(node_id: str, alias_map: dict[str, str]) -> str:
-    """Follow transitive canonicalization mappings with cycle protection.
-
-    Parameters
-    ----------
-    node_id : str
-        Starting entity or atom identifier.
-    alias_map : dict of str to str
-        Mapping from merged alias ID to canonical target ID.
-
-    Returns
-    -------
-    str
-        Resolved canonical identifier.
-    """
-    visited: set[str] = set()
-    curr = node_id
-    while curr in alias_map and curr not in visited:
-        visited.add(curr)
-        curr = alias_map[curr]
-    return curr
-
-
-class ArtifactCollection:
-    """Collection of artifact envelopes maintaining history and identity-keyed lookup.
+class ArtifactCollection(ReadOnlyArtifactCollection):
+    """Mutable-history collection of artifact envelopes maintaining identity-keyed lookup.
 
     Parameters
     ----------
@@ -114,16 +74,10 @@ class ArtifactCollection:
         Initial sequence of artifact envelopes.
     """
 
-    __slots__ = ("history", "latest_by_identity")
-
     def __init__(
         self, artifacts: Iterable[ArtifactEnvelope[ArtifactPayload]] = ()
     ) -> None:
-        self.history: list[ArtifactEnvelope[ArtifactPayload]] = list(artifacts)
-        self.latest_by_identity: dict[str, ArtifactEnvelope[ArtifactPayload]] = {}
-        for artifact in self.history:
-            key = artifact.identity_key or artifact.artifact_id
-            self.latest_by_identity[key] = artifact
+        super().__init__(artifacts)
 
     @property
     def artifacts(self) -> list[ArtifactEnvelope[ArtifactPayload]]:
@@ -143,87 +97,29 @@ class ArtifactCollection:
             (a.identity_key or a.artifact_id): a for a in self.history
         }
 
-    def __len__(self) -> int:
-        """Return the number of artifact envelopes in ``history``.
-
-        Returns
-        -------
-        int
-            Count of envelopes in history.
-        """
-        return len(self.history)
-
     def __iter__(self) -> Iterator[ArtifactEnvelope[ArtifactPayload]]:
-        """Iterate over the artifact envelopes in ``history``.
-
-        Returns
-        -------
-        Iterator of ArtifactEnvelope
-            Iterator over envelopes.
-        """
+        """Iterate over the artifact envelopes in ``history``."""
         return iter(self.history)
 
     def __getitem__(self, index: int) -> ArtifactEnvelope[ArtifactPayload]:
-        """Index into the artifact collection history.
-
-        Parameters
-        ----------
-        index : int
-            Position index.
-
-        Returns
-        -------
-        ArtifactEnvelope
-            Artifact envelope at ``index``.
-        """
+        """Return the artifact envelope at ``index``."""
         return self.history[index]
 
     def of_kind(
         self, *kinds: ArtifactKind, latest_only: bool = True
     ) -> list[ArtifactEnvelope[ArtifactPayload]]:
-        """Return artifact envelopes matching ``kinds``.
-
-        Parameters
-        ----------
-        *kinds : ArtifactKind
-            Target artifact kinds to filter by.
-        latest_only : bool, default True
-            When ``True`` (default), returns only the most recently emitted
-            envelope per ``identity_key`` (last-write-wins). When ``False``,
-            returns all matching envelopes from ``history``.
-
-        Returns
-        -------
-        list of ArtifactEnvelope
-            Filtered artifact envelopes.
-        """
-        allowed = set(kinds)
-        source: Iterable[ArtifactEnvelope[ArtifactPayload]] = (
-            self.latest_by_identity.values() if latest_only else self.history
+        """Return artifact envelopes matching ``kinds``."""
+        return cast(
+            list[ArtifactEnvelope[ArtifactPayload]],
+            super().of_kind(*kinds, latest_only=latest_only),
         )
-        return [artifact for artifact in source if artifact.kind in allowed]
 
 
 def _extract_l1_state(
     collection: ArtifactCollection,
 ) -> tuple[list[L1Document], list[L1Chunk], list[str]]:
     """Hydrate Phase 1 documents and chunks along with consumed artifact IDs."""
-    documents: list[L1Document] = []
-    chunks: list[L1Chunk] = []
-    consumed_ids: list[str] = []
-
-    for artifact in collection.of_kind(
-        ArtifactKind.DOCUMENT, ArtifactKind.CHUNK, latest_only=True
-    ):
-        consumed_ids.append(artifact.artifact_id)
-        payload = artifact.payload
-        if artifact.kind == ArtifactKind.DOCUMENT and isinstance(
-            payload, DocumentArtifact
-        ):
-            documents.append(payload.to_domain())
-        elif artifact.kind == ArtifactKind.CHUNK and isinstance(payload, ChunkArtifact):
-            chunks.append(payload.to_domain())
-    return documents, chunks, consumed_ids
+    return ArtifactStateProjector.project_l1(collection)
 
 
 def _collect_retired_entity_ids(
@@ -231,15 +127,7 @@ def _collect_retired_entity_ids(
     alias_map: dict[str, str],
 ) -> set[str]:
     """Return canonical and raw entity IDs marked retired in ``envelopes``."""
-    retired: set[str] = set()
-    for artifact in envelopes:
-        if artifact.kind == ArtifactKind.LINKED_ENTITY and isinstance(  # noqa: SIM102 baseline
-            artifact.payload, LinkedEntityArtifact
-        ):
-            if artifact.payload.is_retired:
-                retired.add(artifact.payload.entity_id)
-                retired.add(_resolve_alias_chain(artifact.payload.entity_id, alias_map))
-    return retired
+    return ArtifactStateProjector.collect_retired_entity_ids(envelopes, alias_map)
 
 
 def _extract_l2_state(
@@ -254,169 +142,15 @@ def _extract_l2_state(
     list[str],
 ]:
     """Hydrate and canonicalize Phase 2 / 3b / 4-maturation L2 state."""
-    consumed_ids: list[str] = []
-    alias_map: dict[str, str] = {}
-
-    for canon_art in collection.of_kind(
-        ArtifactKind.CANONICALIZATION, latest_only=True
-    ):
-        consumed_ids.append(canon_art.artifact_id)
-        payload = canon_art.payload
-        if isinstance(payload, CanonicalizationArtifact):
-            canon_id = _strip_artifact_prefix(payload.canonical_id)
-            for orig_id in payload.original_artifact_ids:
-                clean_orig = _strip_artifact_prefix(orig_id)
-                if clean_orig and clean_orig != canon_id:
-                    alias_map[clean_orig] = canon_id
-
-    mention_chunk_ids_by_entity: dict[str, list[str]] = {}
-    entity_envelopes_by_id: dict[str, list[str]] = {}
-    entity_mentions_by_id: dict[str, list[dict[str, str]]] = {}
-
-    l2_envelopes = collection.of_kind(
-        ArtifactKind.ENTITY_MENTION,
-        ArtifactKind.LINKED_ENTITY,
-        ArtifactKind.LOCAL_RELATION,
-        latest_only=True,
-    )
-    retired_entity_ids = _collect_retired_entity_ids(l2_envelopes, alias_map)
-
-    for artifact in l2_envelopes:
-        if artifact.kind == ArtifactKind.ENTITY_MENTION and isinstance(
-            artifact.payload, EntityMentionArtifact
-        ):
-            consumed_ids.append(artifact.artifact_id)
-            payload = artifact.payload
-            if payload.is_retired:
-                continue
-            raw_eid, parsed_cid = parse_mention_id(payload.mention_id)
-            eid = payload.entity_id or raw_eid
-            cid = payload.chunk_id or parsed_cid
-            canon_eid = _resolve_alias_chain(eid, alias_map)
-            if eid in retired_entity_ids or canon_eid in retired_entity_ids:
-                continue
-
-            if cid:
-                cids = mention_chunk_ids_by_entity.setdefault(canon_eid, [])
-                if cid not in cids:
-                    cids.append(cid)
-            if payload.textual_envelope:
-                envs = entity_envelopes_by_id.setdefault(canon_eid, [])
-                if payload.textual_envelope not in envs:
-                    envs.append(payload.textual_envelope)
-            recs = entity_mentions_by_id.setdefault(canon_eid, [])
-            mention_rec = {
-                "mention_id": f"mention::{canon_eid}::{cid}"
-                if cid
-                else payload.mention_id,
-                "chunk_id": cid,
-            }
-            if payload.textual_envelope:
-                mention_rec["textual_envelope"] = payload.textual_envelope
-            if mention_rec not in recs:
-                recs.append(mention_rec)
-
-    raw_entities: list[L2Entity] = []
-    raw_local_triples: list[L2Triple] = []
-
-    for artifact in l2_envelopes:
-        payload = artifact.payload
-        if artifact.kind == ArtifactKind.LINKED_ENTITY and isinstance(
-            payload, LinkedEntityArtifact
-        ):
-            consumed_ids.append(artifact.artifact_id)
-            if not payload.is_retired:
-                raw_entities.append(payload.to_domain())
-        elif artifact.kind == ArtifactKind.LOCAL_RELATION and isinstance(
-            payload, LocalRelationArtifact
-        ):
-            consumed_ids.append(artifact.artifact_id)
-            raw_local_triples.append(payload.to_domain())
-
-    # Group and canonicalize entities via alias_map
-    grouped_entities: dict[str, list[L2Entity]] = {}
-    for entity in raw_entities:
-        canon_id = _resolve_alias_chain(entity.id, alias_map)
-        grouped_entities.setdefault(canon_id, []).append(entity)
-
-    canonical_entities: list[L2Entity] = []
-    entity_count_by_type: dict[str, int] = {}
-
-    for canon_id, group in grouped_entities.items():
-        # Prefer the representative whose ID already equals canon_id
-        rep = next((e for e in group if e.id == canon_id), group[0])
-        merged_chunks: list[str] = []
-        for member in group:
-            for cid in member.source_chunk_ids:
-                if cid not in merged_chunks:
-                    merged_chunks.append(cid)
-            if member.textual_envelope:
-                envs = entity_envelopes_by_id.setdefault(canon_id, [])
-                if member.textual_envelope not in envs:
-                    envs.append(member.textual_envelope)
-        for cid in mention_chunk_ids_by_entity.get(canon_id, []):
-            if cid not in merged_chunks:
-                merged_chunks.append(cid)
-
-        description = rep.description or next(
-            (m.description for m in group if m.description), None
-        )
-        textual_envelope = rep.textual_envelope or next(
-            (m.textual_envelope for m in group if m.textual_envelope), None
-        )
-        if not textual_envelope and entity_envelopes_by_id.get(canon_id):
-            textual_envelope = entity_envelopes_by_id[canon_id][0]
-
-        is_mature = any(m.is_mature for m in group)
-        conf_vals = [m.confidence for m in group if m.confidence is not None]
-        max_conf = max(conf_vals) if conf_vals else rep.confidence
-
-        merged_conceptions_by_id: dict[str, EntityConception] = {}
-        for c in rep.conceptions:
-            merged_conceptions_by_id[c.id] = c
-        for member in group:
-            for c in member.conceptions:
-                if c.id not in merged_conceptions_by_id:
-                    merged_conceptions_by_id[c.id] = c
-        polysemy_variance = (
-            rep.polysemy_variance
-            if rep.polysemy_variance is not None
-            else next(
-                (m.polysemy_variance for m in group if m.polysemy_variance is not None),
-                None,
-            )
-        )
-
-        canon_entity = rep.model_copy(
-            update={
-                "id": canon_id,
-                "source_chunk_ids": merged_chunks,
-                "description": description,
-                "textual_envelope": textual_envelope,
-                "is_mature": is_mature,
-                "confidence": max_conf,
-                "conceptions": list(merged_conceptions_by_id.values()),
-                "polysemy_variance": polysemy_variance,
-            }
-        )
-        canonical_entities.append(canon_entity)
-        entity_count_by_type[canon_entity.label] = (
-            entity_count_by_type.get(canon_entity.label, 0) + 1
-        )
-
-    canonical_local_triples = _canonicalize_triples(
-        raw_local_triples,
-        alias_map,
-        retired_entity_ids=retired_entity_ids,
-    )
+    l2_state = ArtifactStateProjector.project_l2(collection)
     return (
-        canonical_entities,
-        canonical_local_triples,
-        entity_count_by_type,
-        entity_envelopes_by_id,
-        entity_mentions_by_id,
-        alias_map,
-        consumed_ids,
+        l2_state.entities,
+        l2_state.local_triples,
+        l2_state.entity_count_by_type,
+        l2_state.entity_envelopes_by_id,
+        l2_state.entity_mentions_by_id,
+        l2_state.alias_map,
+        l2_state.consumed_artifact_ids,
     )
 
 
@@ -427,314 +161,37 @@ def _canonicalize_triples(
     retired_entity_ids: set[str] | frozenset[str] = frozenset(),
 ) -> list[L2Triple]:
     """Rewrite triple endpoints via ``alias_map``, drop retired endpoints, and deduplicate."""
-    if not alias_map and not retired_entity_ids:
-        return list(triples)
-
-    deduped: dict[tuple[str, str, str, str, str | None], L2Triple] = {}
-    for triple in triples:
-        new_subj = _resolve_alias_chain(triple.subject_id, alias_map)
-        new_obj = _resolve_alias_chain(triple.object_id, alias_map)
-        if new_subj in retired_entity_ids or new_obj in retired_entity_ids:
-            continue
-        # Drop self-loops induced by merging two distinct alias entities
-        if triple.subject_id != triple.object_id and new_subj == new_obj:
-            continue
-        rewritten = (
-            triple.model_copy(update={"subject_id": new_subj, "object_id": new_obj})
-            if (new_subj != triple.subject_id or new_obj != triple.object_id)
-            else triple
-        )
-        key = (
-            rewritten.subject_id,
-            rewritten.predicate,
-            rewritten.object_id,
-            rewritten.scope,
-            rewritten.source_chunk_id if rewritten.scope == "local" else None,
-        )
-        existing = deduped.get(key)
-        if existing is None:
-            deduped[key] = rewritten
-        else:
-            t_confs = [
-                c for c in (existing.confidence, rewritten.confidence) if c is not None
-            ]
-            best_conf = max(t_confs) if t_confs else existing.confidence
-            reranks = [
-                r
-                for r in (existing.rerank_score, rewritten.rerank_score)
-                if r is not None
-            ]
-            best_rerank = max(reranks) if reranks else None
-            deduped[key] = existing.model_copy(
-                update={"confidence": best_conf, "rerank_score": best_rerank}
-            )
-    return list(deduped.values())
+    return ArtifactStateProjector.canonicalize_triples(
+        triples,
+        alias_map,
+        retired_entity_ids=retired_entity_ids,
+    )
 
 
 def _resolve_l3_atoms_and_relations(
     theory_atoms: list[TheoryAtom],
     theory_relations: list[TheoryRelation],
-    fusion_decisions: list[FusionDecisionArtifact],
+    fusion_decisions: Sequence[FusionDecisionArtifact],
 ) -> tuple[list[TheoryAtom], list[TheoryRelation]]:
-    """Apply Phase 5 ``FusionDecisionArtifact`` decisions to produce canonical L3 graph.
-
-    Parameters
-    ----------
-    theory_atoms : list of TheoryAtom
-        Raw theory atoms from Phase 4 / 6.
-    theory_relations : list of TheoryRelation
-        Raw theory relations from Phase 4 / 6.
-    fusion_decisions : list of FusionDecisionArtifact
-        Cluster and merge decisions from Phase 5.
-
-    Returns
-    -------
-    tuple of (list of TheoryAtom, list of TheoryRelation)
-        Canonicalized theory atoms and theory relations.
-    """
-    if not fusion_decisions:
-        return list(theory_atoms), list(theory_relations)
-
-    atom_alias_map: dict[str, str] = {}
-    for decision in fusion_decisions:
-        if decision.decision_type not in ("cluster", "merge"):
-            continue
-        clean_ids = [
-            _strip_artifact_prefix(aid)
-            for aid in decision.artifact_ids
-            if _strip_artifact_prefix(aid)
-        ]
-        if len(clean_ids) < 2:
-            continue
-        canon_id = (
-            _strip_artifact_prefix(decision.canonical_artifact_id)
-            if decision.canonical_artifact_id
-            else clean_ids[0]
+    """Apply Phase 5 ``FusionDecisionArtifact`` decisions to produce canonical L3 graph."""
+    canon_atoms, canon_rels, _, _ = (
+        ArtifactStateProjector.resolve_l3_atoms_and_relations(
+            theory_atoms,
+            theory_relations,
+            list(fusion_decisions),
         )
-        for member_id in clean_ids:
-            if member_id != canon_id:
-                atom_alias_map[member_id] = canon_id
-
-    if not atom_alias_map:
-        return list(theory_atoms), list(theory_relations)
-
-    grouped_atoms: dict[str, list[TheoryAtom]] = {}
-    for atom in theory_atoms:
-        canon_id = _resolve_alias_chain(atom.id, atom_alias_map)
-        grouped_atoms.setdefault(canon_id, []).append(atom)
-
-    canonical_atoms: list[TheoryAtom] = []
-    effective_alias_map: dict[str, str] = {}
-    for canon_id, group in grouped_atoms.items():
-        primary_rep = next((a for a in group if a.id == canon_id), group[0])
-        primary_scope = (
-            primary_rep.intensional_mode,
-            (primary_rep.attributed_to or "").strip().lower(),
-        )
-        scoped_subgroups: dict[tuple[str, str], list[TheoryAtom]] = {}
-        for member in group:
-            skey = (
-                member.intensional_mode,
-                (member.attributed_to or "").strip().lower(),
-            )
-            scoped_subgroups.setdefault(skey, []).append(member)
-
-        for skey, subgroup in scoped_subgroups.items():
-            sub_canon_id = canon_id if skey == primary_scope else subgroup[0].id
-            rep = next((a for a in subgroup if a.id == sub_canon_id), subgroup[0])
-            for member in subgroup:
-                if member.id != sub_canon_id:
-                    effective_alias_map[member.id] = sub_canon_id
-
-            if len(subgroup) == 1 and rep.id == sub_canon_id:
-                canonical_atoms.append(rep)
-                continue
-
-            merged_entity_ids: list[str] = []
-            merged_measurements = list(rep.measurements)
-            merged_parameters: dict[str, Any] = dict(rep.parameters)
-            for member in subgroup:
-                for eid in member.entity_ids:
-                    if eid not in merged_entity_ids:
-                        merged_entity_ids.append(eid)
-                for meas in member.measurements:
-                    if meas not in merged_measurements:
-                        merged_measurements.append(meas)
-                for pk, pv in member.parameters.items():
-                    merged_parameters.setdefault(pk, pv)
-
-            conf_vals = [m.confidence for m in subgroup if m.confidence is not None]
-            max_conf = max(conf_vals) if conf_vals else rep.confidence
-            curated_modals = [
-                m.modal_prior
-                for m in subgroup
-                if m.resolver_type == CURATION_LEDGER_RESOLVER_TYPE
-                and m.modal_prior is not None
-            ]
-            resolved_members = [
-                m
-                for m in subgroup
-                if (m.resolver_type is not None or m.equilibrium_strength is not None)
-                and m.modal_prior is not None
-            ]
-            if curated_modals:
-                max_modal = curated_modals[0]
-                resolved_resolver_type = CURATION_LEDGER_RESOLVER_TYPE
-            elif resolved_members:
-                chosen = rep if rep in resolved_members else resolved_members[0]
-                max_modal = chosen.modal_prior
-                resolved_resolver_type = chosen.resolver_type
-            else:
-                modal_vals = [
-                    m.modal_prior for m in subgroup if m.modal_prior is not None
-                ]
-                max_modal = max(modal_vals) if modal_vals else rep.modal_prior
-                resolved_resolver_type = rep.resolver_type
-            tenabilities = [m.tenability for m in subgroup if m.tenability is not None]
-            tenability = (
-                min(tenabilities, key=lambda t: t.local_score)
-                if tenabilities
-                else rep.tenability
-            )
-            local_ts_vals = [
-                m.local_tenability for m in subgroup if m.local_tenability is not None
-            ]
-            if tenabilities:
-                local_ts_vals.extend(t.local_score for t in tenabilities)
-            local_ts = min(local_ts_vals) if local_ts_vals else rep.local_tenability
-
-            eq_vals = [
-                m.equilibrium_strength
-                for m in subgroup
-                if m.equilibrium_strength is not None
-            ]
-            if eq_vals:
-                best_eq = (
-                    min(eq_vals)
-                    if (local_ts is not None and local_ts < 1.0)
-                    else max(eq_vals)
-                )
-            else:
-                best_eq = rep.equilibrium_strength
-
-            attributed_to = rep.attributed_to or next(
-                (m.attributed_to for m in subgroup if m.attributed_to),
-                None,
-            )
-            canonical_atoms.append(
-                rep.model_copy(
-                    update={
-                        "id": sub_canon_id,
-                        "entity_ids": merged_entity_ids,
-                        "measurements": merged_measurements,
-                        "parameters": merged_parameters,
-                        "confidence": max_conf,
-                        "equilibrium_strength": best_eq,
-                        "modal_prior": max_modal,
-                        "resolver_type": resolved_resolver_type,
-                        "local_tenability": local_ts,
-                        "tenability": tenability,
-                        "intensional_mode": rep.intensional_mode,
-                        "attributed_to": attributed_to,
-                    }
-                )
-            )
-
-    # First pass: rewrite atom-level endpoints (`source_id`, `premise_ids`, `target_id`)
-    # and record canonical relation ID shifts when atom merges alter a relation's canonical ID.
-    preliminary_relations: list[tuple[TheoryRelation, str]] = []
-    rel_id_alias_map: dict[str, str] = {}
-    for rel in theory_relations:
-        old_rel_id = rel.relation_id
-        new_src = _resolve_alias_chain(rel.source_id, effective_alias_map)
-        new_tgt = _resolve_alias_chain(rel.target_id, effective_alias_map)
-
-        new_premises: tuple[str, ...] = ()
-        if rel.premise_ids:
-            seen_p: set[str] = set()
-            cleaned_p: list[str] = []
-            for pid in rel.premise_ids:
-                canon_pid = _resolve_alias_chain(pid, effective_alias_map)
-                if canon_pid and canon_pid not in seen_p:
-                    seen_p.add(canon_pid)
-                    cleaned_p.append(canon_pid)
-            new_premises = tuple(cleaned_p)
-            if new_premises and new_src not in seen_p:
-                new_src = new_premises[0]
-
-        eff_premises = new_premises if new_premises else (new_src,)
-        # Drop self-loops induced by atom merging only when no distinct premise or
-        # undercutter target remains.
-        if (
-            rel.undercuts_relation_id is None
-            and rel.source_id != rel.target_id
-            and len(eff_premises) == 1
-            and eff_premises[0] == new_tgt
-        ):
-            continue
-
-        updates: dict[str, Any] = {}
-        if new_src != rel.source_id:
-            updates["source_id"] = new_src
-        if new_tgt != rel.target_id:
-            updates["target_id"] = new_tgt
-        if new_premises != rel.premise_ids:
-            updates["premise_ids"] = new_premises
-
-        rewritten = rel.model_copy(update=updates) if updates else rel
-        candidate_new_id = rewritten.relation_id
-        if old_rel_id != candidate_new_id:
-            rel_id_alias_map[old_rel_id] = candidate_new_id
-        if rel.id and rel.id != candidate_new_id:
-            rel_id_alias_map[rel.id] = candidate_new_id
-        preliminary_relations.append((rewritten, candidate_new_id))
-
-    deduped_relations: dict[
-        tuple[tuple[str, ...], str, str, str | None], TheoryRelation
-    ] = {}
-    for rel, _ in preliminary_relations:
-        extra_updates: dict[str, Any] = {}
-        if rel.undercuts_relation_id is not None:
-            resolved_u = _resolve_alias_chain(
-                rel.undercuts_relation_id, rel_id_alias_map
-            )
-            if resolved_u != rel.undercuts_relation_id:
-                extra_updates["undercuts_relation_id"] = resolved_u
-        if rel.target_id in rel_id_alias_map:
-            resolved_tgt_rel = _resolve_alias_chain(rel.target_id, rel_id_alias_map)
-            if resolved_tgt_rel != rel.target_id:
-                extra_updates["target_id"] = resolved_tgt_rel
-
-        final_rel = rel.model_copy(update=extra_updates) if extra_updates else rel
-        rkey = (
-            final_rel.effective_premise_ids,
-            final_rel.relation_type,
-            final_rel.target_id,
-            final_rel.undercuts_relation_id,
-        )
-        existing = deduped_relations.get(rkey)
-        if existing is None or (final_rel.confidence or 0.0) > (
-            existing.confidence or 0.0
-        ):
-            deduped_relations[rkey] = final_rel
-
-    return canonical_atoms, list(deduped_relations.values())
+    )
+    return canon_atoms, canon_rels
 
 
 def _extract_epistemic_deficits(
     collection: ArtifactCollection,
 ) -> tuple[list[EpistemicDeficitArtifact], list[str]]:
     """Hydrate latest-by-identity epistemic deficit payloads and artifact IDs."""
-    deficits: list[EpistemicDeficitArtifact] = []
-    consumed_ids: list[str] = []
-    for artifact in collection.of_kind(
-        ArtifactKind.EPISTEMIC_DEFICIT, latest_only=True
-    ):
-        payload = artifact.payload
-        if isinstance(payload, EpistemicDeficitArtifact):
-            consumed_ids.append(artifact.artifact_id)
-            deficits.append(payload)
-    return deficits, consumed_ids
+    deficits, consumed_ids = ArtifactStateProjector.project_epistemic_deficits(
+        collection
+    )
+    return cast(list[EpistemicDeficitArtifact], deficits), consumed_ids
 
 
 def _populate_canonical_l3(view: EpistemicStateView) -> None:
@@ -759,60 +216,30 @@ def _full_state_kwargs(
     schema: SchemaConfig | None = None,
 ) -> dict[str, Any]:
     """Assemble full cumulative L1–L4 state plus hydrated epistemic deficits."""
-    p4 = Phase4ArtifactsView.from_collection(collection, schema=schema)
-    deficits, deficit_ids = _extract_epistemic_deficits(collection)
+    state = ArtifactStateProjector.project_full_state(collection, schema=schema)
     return {
-        "documents": p4.documents,
-        "chunks": p4.chunks,
-        "entities": p4.entities,
-        "local_triples": p4.local_triples,
-        "entity_count_by_type": p4.entity_count_by_type,
-        "global_triples": p4.global_triples,
-        "relation_type_distribution": p4.relation_type_distribution,
-        "theory_atoms": p4.theory_atoms,
-        "theory_relations": p4.theory_relations,
-        "fusion_decisions": p4.fusion_decisions,
-        "canonical_theory_atoms": p4.canonical_theory_atoms,
-        "canonical_theory_relations": p4.canonical_theory_relations,
-        "entity_envelopes_by_id": p4.entity_envelopes_by_id,
-        "entity_mentions_by_id": p4.entity_mentions_by_id,
-        "theoretical_enrichments": p4.theoretical_enrichments,
-        "epistemic_deficits": deficits,
-        "consumed_artifact_ids": [*p4.consumed_artifact_ids, *deficit_ids],
+        "documents": state.documents,
+        "chunks": state.chunks,
+        "entities": state.entities,
+        "local_triples": state.local_triples,
+        "entity_count_by_type": state.entity_count_by_type,
+        "global_triples": state.global_triples,
+        "relation_type_distribution": state.relation_type_distribution,
+        "theory_atoms": state.theory_atoms,
+        "theory_relations": state.theory_relations,
+        "fusion_decisions": cast(list[FusionDecisionArtifact], state.fusion_decisions),
+        "canonical_theory_atoms": state.canonical_theory_atoms,
+        "canonical_theory_relations": state.canonical_theory_relations,
+        "entity_envelopes_by_id": state.entity_envelopes_by_id,
+        "entity_mentions_by_id": state.entity_mentions_by_id,
+        "theoretical_enrichments": cast(
+            list[TheoreticalEnrichmentArtifact], state.theoretical_enrichments
+        ),
+        "epistemic_deficits": cast(
+            list[EpistemicDeficitArtifact], state.epistemic_deficits
+        ),
+        "consumed_artifact_ids": state.consumed_artifact_ids,
     }
-
-
-def _atom_matches_perspective(atom: TheoryAtom, perspective: str) -> bool:
-    """Return whether ``atom`` belongs to the requested intensional ``perspective``.
-
-    Parameters
-    ----------
-    atom : TheoryAtom
-        Candidate Layer-3 theory atom.
-    perspective : str
-        Perspective identifier (``"all"``, ``"author"``, ``"asserted"``,
-        ``"suppositional"``, or an attributed agent/school name).
-
-    Returns
-    -------
-    bool
-        ``True`` if ``atom`` is admissible under ``perspective``.
-    """
-    active = perspective.strip().lower()
-    if active == "all":
-        return True
-    if atom.intensional_mode == "suppositional":
-        return active == "suppositional"
-    if active == "suppositional":
-        return False
-
-    attr_norm = (atom.attributed_to or "").strip().lower()
-    is_unattributed = attr_norm in ("", "author", "self")
-    if active in ("author", "asserted"):
-        return atom.intensional_mode in ("asserted", "historical") and is_unattributed
-    return attr_norm == active or (
-        atom.intensional_mode == "historical" and is_unattributed
-    )
 
 
 @dataclass(slots=True)
@@ -897,6 +324,11 @@ class EpistemicStateView:
         relations = self.canonical_theory_relations or self.theory_relations
         return atoms, relations
 
+    def _subgraph_query(self) -> ProjectedTheorySubgraphQuery:
+        """Build a :class:`ProjectedTheorySubgraphQuery` backed by active L3 state."""
+        atoms, relations = self._l3_atoms_and_relations()
+        return ProjectedTheorySubgraphQuery(atoms=atoms, relations=relations)
+
     def poset_ancestors(self, atom_ids: tuple[str, ...]) -> list[TheoryAtom]:
         """Return root ``T_0`` and intermediate specialization ancestors for ``atom_ids``.
 
@@ -910,51 +342,7 @@ class EpistemicStateView:
         list of TheoryAtom
             Strict ancestor atoms ordered from deepest root toward immediate parents.
         """
-        if not atom_ids:
-            return []
-        atoms, relations = self._l3_atoms_and_relations()
-        atom_by_id = {atom.id: atom for atom in atoms}
-        parents_by_child: dict[str, list[str]] = {}
-        for rel in relations:
-            rel_norm = rel.relation_type.strip().upper()
-            if rel_norm in {"SPECIALIZES", "SPECIALIZES_TO", "SPECIALIZED_BY"}:
-                bucket = parents_by_child.setdefault(rel.target_id, [])
-                for parent_id in rel.effective_premise_ids:
-                    if parent_id != rel.target_id and parent_id not in bucket:
-                        bucket.append(parent_id)
-
-        seed_set = set(atom_ids)
-        seen: set[str] = set(seed_set)
-        queue: deque[str] = deque(atom_ids)
-        while queue:
-            current = queue.popleft()
-            for parent_id in parents_by_child.get(current, ()):
-                if parent_id not in seen:
-                    seen.add(parent_id)
-                    queue.append(parent_id)
-
-        distances: dict[str, int] = {aid: 0 for aid in seed_set}
-        max_iters = len(seen)
-        for _ in range(max_iters):
-            changed = False
-            for child_id in seen:
-                if child_id not in distances:
-                    continue
-                next_dist = distances[child_id] + 1
-                for parent_id in parents_by_child.get(child_id, ()):
-                    if parent_id in seed_set:
-                        continue
-                    if next_dist > distances.get(parent_id, 0):
-                        distances[parent_id] = next_dist
-                        changed = True
-            if not changed:
-                break
-
-        ancestor_ids = [
-            aid for aid in distances if aid not in seed_set and aid in atom_by_id
-        ]
-        ancestor_ids.sort(key=lambda aid: (-distances[aid], aid))
-        return [atom_by_id[aid] for aid in ancestor_ids]
+        return self._subgraph_query().poset_ancestors(atom_ids)
 
     def k_hop_cone(
         self,
@@ -979,53 +367,9 @@ class EpistemicStateView:
         tuple of (list of TheoryAtom, list of TheoryRelation, tuple of str)
             Filtered cone atoms, induced relations, and excluded suppositional IDs.
         """
-        atoms, relations = self._l3_atoms_and_relations()
-        atom_by_id = {atom.id: atom for atom in atoms}
-        adjacency: dict[str, set[str]] = {}
-        for rel in relations:
-            target = rel.target_id
-            for premise in rel.effective_premise_ids:
-                adjacency.setdefault(premise, set()).add(target)
-                adjacency.setdefault(target, set()).add(premise)
-
-        max_depth = max(0, depth)
-        visited: set[str] = set()
-        included_ids: set[str] = set()
-        excluded_suppositional: set[str] = set()
-        queue: deque[tuple[str, int]] = deque((aid, 0) for aid in atom_ids)
-
-        while queue:
-            aid, dist = queue.popleft()
-            if aid in visited:
-                continue
-            visited.add(aid)
-            atom = atom_by_id.get(aid)
-            if atom is None:
-                continue
-            if not _atom_matches_perspective(atom, perspective):
-                if atom.intensional_mode == "suppositional":
-                    excluded_suppositional.add(aid)
-                continue
-            included_ids.add(aid)
-            if dist < max_depth:
-                for neighbor in sorted(adjacency.get(aid, ())):
-                    if neighbor not in visited:
-                        queue.append((neighbor, dist + 1))
-
-        cone_atoms = sorted(
-            (atom_by_id[aid] for aid in included_ids),
-            key=lambda atom: atom.id,
+        return self._subgraph_query().k_hop_cone(
+            atom_ids, perspective=perspective, depth=depth
         )
-        cone_relations = sorted(
-            (
-                rel
-                for rel in relations
-                if rel.target_id in included_ids
-                and all(p in included_ids for p in rel.effective_premise_ids)
-            ),
-            key=lambda rel: rel.relation_id,
-        )
-        return cone_atoms, cone_relations, tuple(sorted(excluded_suppositional))
 
     def contrastive_anchors(
         self,
@@ -1047,58 +391,8 @@ class EpistemicStateView:
         list of TheoryAtom
             Contrastive asserted atoms ordered deterministically by ``id``.
         """
-        target_entities = set(entity_ids)
-        if not target_entities:
-            return []
-
-        atoms, relations = self._l3_atoms_and_relations()
-        candidates = [
-            atom
-            for atom in atoms
-            if atom.intensional_mode == "asserted"
-            and _atom_matches_perspective(atom, perspective)
-            and bool(set(atom.entity_ids) & target_entities)
-        ]
-        if not candidates:
-            return []
-
-        cand_by_id = {atom.id: atom for atom in candidates}
-        matched_ids: set[str] = set()
-        pos_incident: set[str] = set()
-        neg_incident: set[str] = set()
-
-        for rel in relations:
-            pol = rel.polarity
-            endpoints = (*rel.effective_premise_ids, rel.target_id)
-            if pol < 0:
-                if rel.target_id in cand_by_id:
-                    target_ents = (
-                        set(cand_by_id[rel.target_id].entity_ids) & target_entities
-                    )
-                    for premise_id in rel.effective_premise_ids:
-                        if premise_id in cand_by_id and (
-                            set(cand_by_id[premise_id].entity_ids) & target_ents
-                        ):
-                            matched_ids.add(premise_id)
-                            matched_ids.add(rel.target_id)
-                for aid in endpoints:
-                    if aid in cand_by_id:
-                        neg_incident.add(aid)
-            elif pol > 0:
-                for aid in endpoints:
-                    if aid in cand_by_id:
-                        pos_incident.add(aid)
-
-        for eid in target_entities:
-            sharing = [atom.id for atom in candidates if eid in atom.entity_ids]
-            neg_sharing = [aid for aid in sharing if aid in neg_incident]
-            pos_sharing = [aid for aid in sharing if aid in pos_incident]
-            if neg_sharing and pos_sharing:
-                matched_ids.update(neg_sharing)
-                matched_ids.update(pos_sharing)
-
-        return sorted(
-            (cand_by_id[aid] for aid in matched_ids), key=lambda atom: atom.id
+        return self._subgraph_query().contrastive_anchors(
+            entity_ids, perspective=perspective
         )
 
 
@@ -1322,81 +616,19 @@ class Phase4ArtifactsView(EpistemicStateView):
             ):
                 enrichments.append(payload)
 
-        if enrichments:
-            from episteme_contracts.domain import TenabilityResult
-
-            edge_tenability_map: dict[str, float] = {}
-            atom_enrichment_map: dict[str, TheoreticalEnrichmentArtifact] = {}
-            cluster_enrichment_map: dict[str, TheoreticalEnrichmentArtifact] = {}
-            equilibrium_map: dict[str, float] = {}
-
-            for enr in enrichments:
-                edge_tenability_map.update(enr.edge_tenabilities)
-                equilibrium_map.update(enr.equilibrium_strengths)
-                cluster_enrichment_map[enr.cluster_id] = enr
-                for aid in enr.claimant_atom_ids:
-                    atom_enrichment_map[aid] = enr
-
-            if edge_tenability_map:
-                updated_rels: list[TheoryRelation] = []
-                for rel in relations:
-                    rkey = f"{rel.source_id}->{rel.relation_type}->{rel.target_id}"
-                    if rkey in edge_tenability_map:
-                        ts_val = edge_tenability_map[rkey]
-                        updated_rels.append(
-                            rel.model_copy(
-                                update={
-                                    "edge_tenability": ts_val,
-                                }
-                            )
-                        )
-                    else:
-                        updated_rels.append(rel)
-                relations = updated_rels
-
-            active_schema = schema or DEFAULT_SCHEMA
-            updated_atoms: list[TheoryAtom] = []
-            for atom in components:
-                enr_match = atom_enrichment_map.get(atom.id)
-                if (
-                    enr_match is None
-                    and active_schema.resolve_component_partition(atom.component_type)
-                    != "B"
-                ):
-                    enr_match = cluster_enrichment_map.get(
-                        f"cluster-{atom.source_chunk_id}"
-                    )
-                updates: dict[str, Any] = {}
-                if enr_match is not None:
-                    updates["local_tenability"] = enr_match.local_tenability
-                    if atom.tenability is None:
-                        updates["tenability"] = TenabilityResult(
-                            local_score=enr_match.local_tenability,
-                            edge_scores=dict(enr_match.edge_tenabilities),
-                            aggregated_score=enr_match.aggregated_tenability,
-                            tightest_blur=enr_match.admissible_blur_delta,
-                            is_tenable=enr_match.is_tenable,
-                            anomalies=list(enr_match.anomalies),
-                        )
-                    if enr_match.projected_parameters:
-                        merged_params = dict(atom.parameters)
-                        merged_params.update(enr_match.projected_parameters)
-                        updates["parameters"] = merged_params
-                if atom.id in equilibrium_map:
-                    updates["equilibrium_strength"] = equilibrium_map[atom.id]
-                if updates:
-                    updated_atoms.append(atom.model_copy(update=updates))
-                else:
-                    updated_atoms.append(atom)
-            components = updated_atoms
-
+        enriched_atoms, enriched_relations = ArtifactStateProjector.apply_enrichments(
+            components,
+            relations,
+            cast(list[Any], enrichments),
+            schema=schema,
+        )
         canon_atoms, canon_rels = _resolve_l3_atoms_and_relations(
-            components, relations, fusion_decisions
+            enriched_atoms, enriched_relations, fusion_decisions
         )
 
         return cls(
-            theory_atoms=components,
-            theory_relations=relations,
+            theory_atoms=enriched_atoms,
+            theory_relations=enriched_relations,
             fusion_decisions=fusion_decisions,
             canonical_theory_atoms=canon_atoms,
             canonical_theory_relations=canon_rels,

@@ -261,7 +261,7 @@ export function extractTheoriesFromGraph(graph: any | null): DynamicTheoryLens[]
   });
 }
 
-const PRESETS_STORAGE_KEY = "glp-studio-custom-masks";
+const PRESETS_STORAGE_KEY = "episteme.custom-masks";
 
 const loadStoredPresets = (): Record<string, SubgraphMask> => {
   if (typeof window === "undefined") return {};

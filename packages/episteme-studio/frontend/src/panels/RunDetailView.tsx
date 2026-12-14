@@ -1,4 +1,5 @@
 import React, {useMemo, useState} from "react";
+import {useNavigate} from "@tanstack/react-router";
 import {useRunsStore} from "../store/runsStore";
 import {LogConsole} from "../console/LogConsole";
 import {getAvailablePhaseTabs, resolvePhaseConfig, resolvePhaseKey,} from "./phaseConfig/phaseConfigResolver";
@@ -130,7 +131,8 @@ export const RunDetailView: React.FC<RunDetailViewProps> = ({
   const { setActiveTab } = useNavigationStore();
   const { setActiveMode, setTargetRunId } = useEvaluationStore();
   const { setActiveLens } = useViewOverlayStore();
-  const { stageRefreshIntervalSeconds, openProjectSettings } = useProjectSettingsStore();
+  const navigate = useNavigate();
+  const { stageRefreshIntervalSeconds } = useProjectSettingsStore();
   const [copiedId, setCopiedId] = useState(false);
   const [isOverflowOpen, setIsOverflowOpen] = useState(false);
   const [isRunConfigOpen, setIsRunConfigOpen] = useState(false);
@@ -203,11 +205,12 @@ export const RunDetailView: React.FC<RunDetailViewProps> = ({
   }, [selectedPhaseKey, triplesWithOverrides, graphData]);
 
   // State for active stage triple inspection synchronized across center canvas and right inspector
+  const [overviewViewMode, setOverviewViewMode] = useState<"overview" | "assertions" | "graph">("overview");
   const [activeTriple, setActiveTriple] = useState<StageTripleItem | null>(null);
   const [selectedPredicate, setSelectedPredicate] = useState<PredicateSchemaRow | null>(null);
   const [selectionNonce, setSelectionNonce] = useState<number>(0);
   const [inspectorRailTab, setInspectorRailTab] = useState<"assertion" | "predicate" | "invariants" | "telemetry" | "decisions">(
-    "assertion"
+    "telemetry"
   );
 
   const handleSelectPredicate = (pred: PredicateSchemaRow) => {
@@ -223,16 +226,33 @@ export const RunDetailView: React.FC<RunDetailViewProps> = ({
     setSelectionNonce((n) => n + 1);
   };
 
+  const handleOverviewViewModeChange = (mode: "overview" | "assertions" | "graph") => {
+    setOverviewViewMode(mode);
+    if (mode === "overview") {
+      if (!selectedPredicate) {
+        setInspectorRailTab("telemetry");
+      }
+    } else if (triplesWithOverrides.length > 0) {
+      if (!activeTriple) {
+        setActiveTriple(triplesWithOverrides[0]);
+      }
+      setInspectorRailTab("assertion");
+    }
+  };
+
   React.useEffect(() => {
     const sourceList = selectedPhaseKey ? phaseTriples : triplesWithOverrides;
-    if (sourceList.length > 0) {
-      if (!activeTriple || !sourceList.some((t) => t.id === activeTriple.id)) {
-        setActiveTriple(sourceList[0]);
-      }
-    } else {
+    if (sourceList.length === 0) {
+      setActiveTriple(null);
+      return;
+    }
+    const shouldAutoSelect = selectedPhaseKey !== null || overviewViewMode !== "overview";
+    if (shouldAutoSelect && (!activeTriple || !sourceList.some((t) => t.id === activeTriple.id))) {
+      setActiveTriple(sourceList[0]);
+    } else if (activeTriple && !sourceList.some((t) => t.id === activeTriple.id)) {
       setActiveTriple(null);
     }
-  }, [selectedPhaseKey, phaseTriples, triplesWithOverrides]);
+  }, [selectedPhaseKey, overviewViewMode, phaseTriples, triplesWithOverrides]);
 
   const handleUpdateTripleStatus = (tripleId: string, nextStatus: "valid" | "flagged" | "quarantine") => {
     setStatusOverrides((prev) => ({ ...prev, [tripleId]: nextStatus }));
@@ -273,15 +293,7 @@ export const RunDetailView: React.FC<RunDetailViewProps> = ({
     }
   }, [isRunActive, liveRunningPhaseKey]);
 
-  // Auto-refresh stage statistics and yields at configurable interval during live execution
-  React.useEffect(() => {
-    if (!isRunActive) return;
-    const intervalMs = Math.max(5, stageRefreshIntervalSeconds || 30) * 1000;
-    const timer = setInterval(() => {
-      refreshActiveRun();
-    }, intervalMs);
-    return () => clearInterval(timer);
-  }, [isRunActive, stageRefreshIntervalSeconds, refreshActiveRun]);
+  // Stage statistics and yields update via coalescing SSE invalidation in App.tsx.
 
   const [inspectorTab, setInspectorTab] = useState<"params" | "prompts" | "raw" | "validation">("params");
 
@@ -467,15 +479,30 @@ export const RunDetailView: React.FC<RunDetailViewProps> = ({
           {/* Subdued Stage Breadcrumb */}
           <div className="hidden md:flex items-center gap-1.5 text-[11px] text-app-muted min-w-0 truncate">
             <span className="text-app-border-subtle select-none">/</span>
-            {selectedPhaseKey === "generations" ? (
-              <span className="font-medium text-app-heading truncate">Generation & Costs</span>
-            ) : selectedPhaseKey && stageArtifactsReport ? (
-              <span className="font-medium text-app-heading truncate">
-                P{stageArtifactsReport.stageOrdinal} · {cleanStageName}
-                {phaseViewMode === "config" && (
-                  <span className="text-app-muted font-normal"> / Spec</span>
+            {selectedPhaseKey ? (
+              <div className="flex items-center gap-1.5 min-w-0 truncate">
+                <button
+                  type="button"
+                  onClick={() => setSelectedPhaseKey(null)}
+                  className="text-app-muted hover:text-app-heading transition-colors cursor-pointer shrink-0"
+                  title="Return to Cumulative Overview & Analytics"
+                >
+                  Overview
+                </button>
+                <span className="text-app-border-subtle select-none">/</span>
+                {selectedPhaseKey === "generations" ? (
+                  <span className="font-medium text-app-heading truncate">Generation & Costs</span>
+                ) : stageArtifactsReport ? (
+                  <span className="font-medium text-app-heading truncate">
+                    P{stageArtifactsReport.stageOrdinal} · {cleanStageName}
+                    {phaseViewMode === "config" && (
+                      <span className="text-app-muted font-normal"> / Spec</span>
+                    )}
+                  </span>
+                ) : (
+                  <span className="font-medium text-app-heading truncate">{selectedPhaseKey}</span>
                 )}
-              </span>
+              </div>
             ) : (
               <span className="font-medium text-app-heading truncate">Cumulative Overview</span>
             )}
@@ -781,7 +808,9 @@ export const RunDetailView: React.FC<RunDetailViewProps> = ({
                   runId={selectedRunDetail.run_id}
                   langfuseUrl={selectedRunDetail.langfuse_url}
                   fallbackLlmModel={llmModel}
-                  onOpenSettings={openProjectSettings}
+                  onOpenSettings={() =>
+                    void navigate({ to: "/settings", search: { tab: "connections" } })
+                  }
                 />
               </React.Suspense>
             ) : selectedPhaseKey && (stageArtifactsReport || activePhaseDescriptor) ? (
@@ -846,6 +875,9 @@ export const RunDetailView: React.FC<RunDetailViewProps> = ({
                 totalArtifactCount={selectedRunDetail.artifact_count}
                 sizeBytes={selectedRunDetail.size_bytes}
                 durationSeconds={selectedRunDetail.duration_seconds}
+                phases={selectedRunDetail.phase_records}
+                reusedCount={reusedCount}
+                totalPhaseCount={totalCount}
                 onDrilldownToGraph={handleDrilldownToGraph}
                 onSelectPhase={(key) => setSelectedPhaseKey(key)}
                 llmModel={llmModel}
@@ -855,6 +887,8 @@ export const RunDetailView: React.FC<RunDetailViewProps> = ({
                 triples={triplesWithOverrides}
                 activeTriple={activeTriple}
                 selectedPredicate={selectedPredicate}
+                viewMode={overviewViewMode}
+                onViewModeChange={handleOverviewViewModeChange}
                 onSelectPredicate={handleSelectPredicate}
                 onSelectTriple={handleSelectTriple}
                 onUpdateTripleStatus={handleUpdateTripleStatus}
@@ -866,7 +900,7 @@ export const RunDetailView: React.FC<RunDetailViewProps> = ({
         {/* Docked Right Rail: RunDiagnosticInspectorRail (360px default) */}
         <ResizablePanel
           side="right"
-          storageKey="glp-studio-run-inspector-rail-width"
+          storageKey="episteme.run-inspector-rail-width"
           defaultWidth={360}
           minWidth={320}
           maxWidth={520}

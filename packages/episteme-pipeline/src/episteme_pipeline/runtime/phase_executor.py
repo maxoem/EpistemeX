@@ -45,8 +45,8 @@ from episteme_pipeline.protocols.phase_runner import PhaseRunner
 from episteme_pipeline.runtime.manifest_tracker import ManifestTracker
 
 if TYPE_CHECKING:
-    from episteme_pipeline.artifacts.store import JsonArtifactStore
-    from episteme_pipeline.runs.persistence import JsonRunManifestStore
+    from episteme_pipeline.protocols.artifact_store import ArtifactStoreProtocol
+    from episteme_pipeline.protocols.manifest_store import ManifestStoreProtocol
     from episteme_pipeline.runtime.hydration_service import RunHydrationService
     from episteme_pipeline.runtime.projection_coordinator import ProjectionCoordinator
     from episteme_pipeline.runtime.workflow_dag import WorkflowDAG, WorkflowNode
@@ -67,9 +67,9 @@ class PhaseExecutor:
         Declarative forward workflow DAG.
     config : PipelineConfig
         Pipeline configuration.
-    manifest_store : JsonRunManifestStore
+    manifest_store : ManifestStoreProtocol
         Run manifest persistence store.
-    artifact_store : JsonArtifactStore
+    artifact_store : ArtifactStoreProtocol
         Artifact persistence store.
     hydration_service : RunHydrationService
         Service building phase inputs from upstream collections.
@@ -86,8 +86,8 @@ class PhaseExecutor:
         *,
         workflow: WorkflowDAG,
         config: PipelineConfig,
-        manifest_store: JsonRunManifestStore,
-        artifact_store: JsonArtifactStore,
+        manifest_store: ManifestStoreProtocol,
+        artifact_store: ArtifactStoreProtocol,
         hydration_service: RunHydrationService,
         projection_coordinator: ProjectionCoordinator,
         event_emitter: EventEmitter,

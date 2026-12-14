@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 
 from episteme_contracts.schema import SchemaConfig
 
@@ -13,6 +13,7 @@ from episteme_studio.api.errors import StudioProblemException
 from episteme_studio.domain.errors import Neo4jUnavailableError
 from episteme_studio.domain.graph import CypherResult, GraphView
 from episteme_studio.domain.runs import EvidenceTrail
+from episteme_studio.ports.read import CatalogIndexPort, GraphProjectionPort
 
 if TYPE_CHECKING:
     from episteme_studio.settings import StudioSettings
@@ -35,12 +36,14 @@ class GraphService:
 
     def __init__(
         self,
-        reader: ArtifactReader | None = None,
-        default_budget: int = 500,
+        reader: CatalogIndexPort | None = None,
+        default_budget: int = 2500,
         neo4j_reader: Neo4jReader | None = None,
         query_timeout_seconds: float = 30.0,
+        projection: GraphProjectionPort | None = None,
     ) -> None:
         self.reader = reader
+        self.projection = projection
         self.default_budget = default_budget
         self.neo4j_reader = neo4j_reader
         self.query_timeout_seconds = query_timeout_seconds
@@ -73,12 +76,13 @@ class GraphService:
         )
         return cls(
             reader=reader,
+            projection=reader,
             default_budget=settings.node_budget,
             neo4j_reader=neo4j_reader,
             query_timeout_seconds=settings.query_timeout_seconds,
         )
 
-    def require_reader(self) -> ArtifactReader:
+    def require_reader(self) -> CatalogIndexPort:
         """Ensure filesystem ArtifactReader is configured.
 
         Returns
@@ -99,6 +103,21 @@ class GraphService:
                 detail="Artifact reader is not configured.",
             )
         return self.reader
+
+    def require_projection(self) -> GraphProjectionPort:
+        """Return the configured artifact graph projection."""
+        if self.projection is None:
+            raise StudioProblemException(
+                type="graph-projection-unavailable",
+                title="Graph Projection Unavailable",
+                status=503,
+                detail="Artifact graph projection is unavailable.",
+            )
+        return self.projection
+
+    def set_neo4j_reader(self, reader: Neo4jReader | None) -> None:
+        """Bind the Neo4j reader after its driver starts."""
+        self.neo4j_reader = reader
 
     def require_neo4j(self) -> Neo4jReader:
         """Ensure Neo4j adapter is active and configured.
@@ -122,6 +141,9 @@ class GraphService:
         run_id: str,
         budget: int | None = None,
         use_run_schema: bool = False,
+        ranking_strategy: Literal[
+            "salience_degree", "layer_balanced", "query_slice"
+        ] = "salience_degree",
     ) -> GraphView:
         """Retrieve the materialized GraphView for a pipeline run.
 
@@ -130,9 +152,11 @@ class GraphService:
         run_id : str
             Unique run ID.
         budget : int or None, optional
-            Node budget override.
+            Node budget override (capped at 10000).
         use_run_schema : bool, default False
             If True, uses the run's embedded schema. Otherwise active schema.
+        ranking_strategy : Literal["salience_degree", "layer_balanced", "query_slice"], default "salience_degree"
+            Node selection strategy when total_nodes exceeds budget.
 
         Returns
         -------
@@ -144,7 +168,8 @@ class GraphService:
         StudioProblemException
             If run does not exist.
         """
-        active_budget = budget or self.default_budget
+        raw_budget = budget if budget is not None else self.default_budget
+        active_budget = max(1, min(raw_budget, 10000))
         reader = self.require_reader()
         run = reader.get_run(run_id)
         if run is None:
@@ -155,8 +180,11 @@ class GraphService:
                 detail=f"Run '{run_id}' not found.",
                 instance=f"/api/runs/{run_id}/graph",
             )
-        return reader.get_graph(
-            run_id, budget=active_budget, use_run_schema=use_run_schema
+        return self.require_projection().get_graph(
+            run_id,
+            budget=active_budget,
+            use_run_schema=use_run_schema,
+            ranking_strategy=ranking_strategy,
         )
 
     def get_run_schema_mapper(self, run_id: str) -> SchemaMapper | None:
@@ -208,7 +236,7 @@ class GraphService:
                 detail=f"Run '{run_id}' not found.",
                 instance=f"/api/runs/{run_id}/evidence/{node_id}",
             )
-        return reader.get_evidence(run_id, node_id)
+        return self.require_projection().get_evidence(run_id, node_id)
 
     async def get_neo4j_view(
         self,

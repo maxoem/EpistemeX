@@ -1,36 +1,74 @@
-import React, {useEffect, useState} from "react";
-import {createPortal} from "react-dom";
+import React, {useCallback, useEffect, useMemo, useRef, useState} from "react";
 import {Command} from "cmdk";
+import {Button} from "@/ui/Button";
+import {Dialog, DialogClose} from "@/ui/Dialog";
 import {
     Activity,
     ArrowRight,
     BringToFront,
+    CheckSquare,
     Circle,
     Cpu,
     Database,
     Download,
     FileCode,
     FileSpreadsheet,
+    FileText,
     Image,
     Layers,
     Network,
     Play,
     Search,
     Settings,
+    Shapes,
 } from "lucide-react";
-import {RunSummary, StudioNode} from "../api/types";
+import type {RunSummary, SearchHit, StudioNode} from "../api/types";
+import {useSearchQuery} from "../api/queries";
 import {useRunsStore} from "../store/runsStore";
-import {useProjectSettingsStore} from "../store/projectSettingsStore";
+import {useDocViewerStore} from "../store/docViewerStore";
+import {
+  formatLayerBadge,
+  resolveSearchHitAction,
+  SEARCH_DEBOUNCE_MS,
+  splitSnippetHighlights,
+} from "./omnibarSearch";
+
+import type { SettingsTabParam, StudioTab } from "../router/searchParams";
 
 interface GlobalCommandOmnibarProps {
   nodes?: StudioNode[];
   onSelectNode: (node: StudioNode) => void;
-  activeTab: "runs" | "graph" | "cypher" | "config" | "engine" | "evaluation";
-  setActiveTab: (tab: "runs" | "graph" | "cypher" | "config" | "engine" | "evaluation") => void;
-  onOpenSettings: () => void;
+  activeTab: StudioTab;
+  setActiveTab: (tab: StudioTab) => void;
+  onOpenSettingsTab: (tab: SettingsTabParam) => void;
   onOpenCreds: () => void;
   className?: string;
 }
+
+const INITIAL_SWITCHER_RUNS = 20;
+const SWITCHER_RUNS_STEP = 30;
+
+const getRunDocName = (run: RunSummary): string => {
+  if (run.primary_input) {
+    return run.primary_input.split(/[/\\]/).pop() || run.primary_input;
+  }
+  if (run.input_sources && run.input_sources[0]) {
+    return run.input_sources[0].split(/[/\\]/).pop() || run.input_sources[0];
+  }
+  return "default";
+};
+
+const getRunSearchText = (run: RunSummary, docName: string): string => {
+  const tags = run.tags && run.tags.length > 0 ? run.tags.join(" ") : "";
+  return `${run.run_id} ${run.primary_input || ""} ${docName} ${run.status} ${tags}`.trim();
+};
+
+const matchesRunQuery = (run: RunSummary, query: string): boolean => {
+  const tokens = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (tokens.length === 0) return true;
+  const haystack = getRunSearchText(run, getRunDocName(run)).toLowerCase();
+  return tokens.every((token) => haystack.includes(token));
+};
 
 const formatDuration = (seconds?: number | null): string => {
   if (seconds === null || seconds === undefined) return "—";
@@ -69,105 +107,198 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
   onSelectNode,
   activeTab,
   setActiveTab,
-  onOpenSettings,
+  onOpenSettingsTab,
   onOpenCreds,
   className,
 }) => {
   const [isOpen, setIsOpen] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const returnFocusRef = useRef<HTMLElement | null>(null);
+  const afterCloseRef = useRef<(() => void) | null>(null);
   const [paletteMode, setPaletteMode] = useState<"all" | "runs">("all");
   const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [switcherLimit, setSwitcherLimit] = useState(INITIAL_SWITCHER_RUNS);
   const {
     runs,
     selectRun,
     selectedRunId,
     selectedRunDetail,
+    setFocusedNodeId,
     capabilities,
     activeDataSource,
     setActiveDataSource,
   } = useRunsStore();
-  const { openProjectSettings } = useProjectSettingsStore();
+  const { openDocViewer } = useDocViewerStore();
 
-  // Keyboard shortcut listener for Cmd+K, Cmd+P, or '/'
   useEffect(() => {
+    const trimmed = search.trim();
+    if (!trimmed) {
+      setDebouncedSearch("");
+      return;
+    }
+    const timer = setTimeout(() => {
+      setDebouncedSearch(trimmed);
+    }, SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [search]);
+
+  const searchQuery = useSearchQuery({
+    q: paletteMode === "all" && isOpen ? debouncedSearch : "",
+    runId: selectedRunId,
+    layers: "0,1,2,3",
+    limit: 50,
+  });
+  const serverHits = searchQuery.data?.hits ?? [];
+
+  /** Open another dialog after Radix releases the palette's focus scope. */
+  const closeAndOpen = useCallback((openDialog: () => void) => {
+    afterCloseRef.current = openDialog;
+    setIsOpen(false);
+  }, []);
+
+  const openConnectionsSettings = useCallback(() => {
+    onOpenSettingsTab("connections");
+  }, [onOpenSettingsTab]);
+
+  const openPreferences = useCallback(() => {
+    onOpenSettingsTab("workbench");
+  }, [onOpenSettingsTab]);
+
+  useEffect(() => {
+    const openFrom = (mode: "all" | "runs", opener: Element | null) => {
+      if (!isOpen) {
+        returnFocusRef.current = opener instanceof HTMLElement && opener !== document.body
+          ? opener
+          : triggerRef.current;
+      }
+      setPaletteMode(mode);
+      setIsOpen(true);
+    };
+
     const handleKeyDown = (e: KeyboardEvent) => {
+      const target = e.target instanceof HTMLElement ? e.target : null;
+      const modal = target?.closest('[aria-modal="true"]');
+      if (e.defaultPrevented || (modal && !modal.contains(searchInputRef.current))) return;
+
+      const searchInput = searchInputRef.current;
       if ((e.key === "p" || e.key === "P") && (e.metaKey || e.ctrlKey) && !e.shiftKey) {
         e.preventDefault();
-        setPaletteMode("runs");
-        setIsOpen(true);
+        openFrom("runs", document.activeElement);
+        searchInput?.focus();
       } else if (
         (e.key === "k" && (e.metaKey || e.ctrlKey)) ||
         (e.key === "/" &&
           !isOpen &&
+          !target?.isContentEditable &&
           !(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement))
       ) {
         e.preventDefault();
-        setPaletteMode("all");
-        setIsOpen((prev) => !prev);
-      } else if (e.key === "Escape" && isOpen) {
-        setIsOpen(false);
+        if (isOpen) {
+          setPaletteMode("all");
+          setIsOpen(false);
+        } else {
+          openFrom("all", document.activeElement);
+        }
+      } else if (isOpen && (e.metaKey || e.ctrlKey) && e.key === ",") {
+        e.preventDefault();
+        closeAndOpen(openPreferences);
       }
     };
 
-    const handleOpenRunSwitcher = () => {
-      setPaletteMode("runs");
-      setIsOpen(true);
+    const handleOpenRunSwitcher = (event: Event) => {
+      const opener = event instanceof CustomEvent && event.detail instanceof HTMLElement
+        ? event.detail
+        : document.activeElement;
+      openFrom("runs", opener);
     };
 
-    window.addEventListener("keydown", handleKeyDown);
-    window.addEventListener("glp-open-run-switcher", handleOpenRunSwitcher);
+    window.addEventListener("keydown", handleKeyDown, true);
+    window.addEventListener("episteme-open-run-switcher", handleOpenRunSwitcher);
     return () => {
-      window.removeEventListener("keydown", handleKeyDown);
-      window.removeEventListener("glp-open-run-switcher", handleOpenRunSwitcher);
+      window.removeEventListener("keydown", handleKeyDown, true);
+      window.removeEventListener("episteme-open-run-switcher", handleOpenRunSwitcher);
     };
-  }, [isOpen]);
+  }, [closeAndOpen, isOpen, openPreferences]);
+
+  useEffect(() => {
+    setSwitcherLimit(INITIAL_SWITCHER_RUNS);
+  }, [isOpen, paletteMode, search]);
 
   // Group nodes by layer for structured search results
   const l3Nodes = nodes.filter((n) => n.layer === 3);
   const l2Nodes = nodes.filter((n) => n.layer === 2 || !n.layer);
   const l1Nodes = nodes.filter((n) => n.layer === 1);
 
-  // Filter runs (recent runs vs switcher runs)
-  const recentRuns = runs.slice(0, 5);
-  const switcherRuns = runs.slice(0, 20);
+  // Filter all runs by search query before capping so older/demo runs remain searchable
+  const trimmedSearch = search.trim();
+  const matchingRuns = useMemo(
+    () => (trimmedSearch ? runs.filter((r) => matchesRunQuery(r, trimmedSearch)) : runs),
+    [runs, trimmedSearch],
+  );
+  const recentRuns = trimmedSearch ? matchingRuns.slice(0, 20) : matchingRuns.slice(0, 5);
+  const switcherRuns = matchingRuns.slice(0, switcherLimit);
 
   const isUsingNeo4j = activeDataSource === "neo4j" && Boolean(capabilities?.neo4j);
 
   return (
     <>
-      {/* Collapsed Omnipresent Command Trigger: Borderless with primary black Search icon + ⌘K */}
+      {/* Collapsed Omnipresent Command Trigger: Borderless with Search icon + ⌘K */}
       <button
+        ref={triggerRef}
         type="button"
-        onClick={() => setIsOpen(true)}
+        onClick={() => {
+          returnFocusRef.current = triggerRef.current;
+          setIsOpen(true);
+        }}
         className={
           className ||
-          "h-7 px-2 inline-flex items-center gap-1.5 text-app-muted hover:text-app-heading rounded-sm border-0 bg-transparent hover:bg-app-subtle/50 transition-colors cursor-pointer shrink-0 outline-none select-none"
+          "app-control h-7 px-2 inline-flex items-center gap-1.5 text-app-muted hover:text-app-heading rounded-control border-0 bg-transparent hover:bg-app-subtle/50 transition-colors cursor-pointer shrink-0 select-none"
         }
         title="Command Palette (⌘K)"
         aria-label="Command Palette"
+        aria-haspopup="dialog"
+        aria-expanded={isOpen}
       >
-        <Search className="w-3.5 h-3.5 text-[#09090b] dark:text-[#f8fafc] transition-colors shrink-0" />
-        <span className="font-mono text-[10px] text-app-muted/80 tracking-tight leading-none select-none">
+        <Search className="w-3.5 h-3.5 text-app-heading transition-colors shrink-0" />
+        <span className="font-mono text-fine text-app-muted/80 tracking-tight select-none">
           ⌘K
         </span>
       </button>
 
-      {/* Floating Command Palette Modal rendered via Portal */}
-      {isOpen &&
-        createPortal(
-          <div
-            className="fixed inset-0 bg-black/60 z-50 flex items-start justify-center pt-20 px-4 select-none"
-            style={{ backdropFilter: "blur(8px)", WebkitBackdropFilter: "blur(8px)" }}
-            onClick={() => setIsOpen(false)}
-          >
-            <div
-              className="w-full max-w-2xl bg-app-surface border border-app-border rounded-lg overflow-hidden flex flex-col shadow-none animate-in fade-in zoom-in-95 duration-100"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <Command className="w-full flex flex-col" loop>
+      <Dialog
+        variant="palette"
+        open={isOpen}
+        onOpenChange={setIsOpen}
+        returnFocusRef={returnFocusRef}
+        initialFocusRef={searchInputRef}
+        title="Command Palette"
+        description="Search for commands, runs, and graph nodes."
+        onCloseAutoFocus={(event) => {
+          const openDialog = afterCloseRef.current;
+          if (openDialog) {
+            afterCloseRef.current = null;
+            event.preventDefault();
+            openDialog();
+          } else if (!returnFocusRef.current?.isConnected) {
+            returnFocusRef.current = triggerRef.current;
+          }
+        }}
+      >
+              <Command className="w-full min-h-0 flex flex-col" label="Command search" loop>
                 {/* Search Input Bar */}
-                <div className="flex items-center px-4 border-b border-app-border bg-app-surface gap-2">
-                  <Search className="w-4 h-4 text-[#09090b] dark:text-[#f8fafc] shrink-0" />
+                <div
+                  className="flex shrink-0 items-center px-4 border-b border-app-border bg-app-surface gap-2"
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" && event.target instanceof HTMLButtonElement) {
+                      event.stopPropagation();
+                    }
+                  }}
+                >
+                  <Search className="w-4 h-4 text-app-heading shrink-0" />
                   <Command.Input
+                    ref={searchInputRef}
                     value={search}
                     onValueChange={setSearch}
                     placeholder={
@@ -175,16 +306,16 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
                         ? "Switch active run by document or hash (↑ ↓ to navigate, ↵ to switch)..."
                         : "Type a command, Cypher query, node label, or run ID..."
                     }
-                    className="flex-1 min-w-0 w-full py-3 bg-transparent text-app-heading text-xs placeholder:text-app-muted focus:outline-none font-sans"
-                    autoFocus
+                    className="flex-1 min-w-0 w-full py-3 bg-transparent text-app-heading text-body placeholder:text-app-muted focus:outline-none font-sans"
                   />
                   <div className="flex items-center gap-1 shrink-0">
                     <button
                       type="button"
+                      aria-pressed={paletteMode === "all"}
                       onClick={() => setPaletteMode("all")}
-                      className={`px-2 py-0.5 rounded text-[10px] font-mono transition-colors cursor-pointer ${
+                      className={`px-2 py-0.5 rounded text-fine transition-colors cursor-pointer ${
                         paletteMode === "all"
-                          ? "bg-blue-600 text-white font-semibold"
+                          ? "bg-app-heading text-app-bg font-semibold"
                           : "text-app-muted hover:text-app-heading bg-app-subtle/50 border border-app-border"
                       }`}
                     >
@@ -192,38 +323,47 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
                     </button>
                     <button
                       type="button"
+                      aria-pressed={paletteMode === "runs"}
                       onClick={() => setPaletteMode("runs")}
-                      className={`px-2 py-0.5 rounded text-[10px] font-mono transition-colors cursor-pointer ${
+                      className={`px-2 py-0.5 rounded text-fine transition-colors cursor-pointer ${
                         paletteMode === "runs"
-                          ? "bg-blue-600 text-white font-semibold"
+                          ? "bg-app-heading text-app-bg font-semibold"
                           : "text-app-muted hover:text-app-heading bg-app-subtle/50 border border-app-border"
                       }`}
                     >
                       Runs (⌘P)
                     </button>
                   </div>
-                  <kbd
-                    onClick={() => setIsOpen(false)}
-                    className="text-[10px] text-app-muted font-mono bg-app-subtle px-1.5 py-0.5 rounded border border-app-border cursor-pointer hover:text-app-heading ml-1 shrink-0"
-                  >
-                    ESC
-                  </kbd>
+                  <DialogClose asChild>
+                    <Button variant="ghost" aria-label="Close command palette" className="ml-1 shrink-0 border-app-border bg-app-subtle px-1.5 py-0.5 font-mono text-fine text-app-muted">
+                      Esc
+                    </Button>
+                  </DialogClose>
                 </div>
 
               {/* Categorical Results & Actions List */}
-              <Command.List className="max-h-96 overflow-y-auto p-2 scrollbar-thin">
-                <Command.Empty className="p-6 text-center text-xs text-app-muted">
+              <Command.List
+                onScroll={(e) => {
+                  if (paletteMode !== "runs" || switcherLimit >= matchingRuns.length) return;
+                  const el = e.currentTarget;
+                  if (el.scrollTop + el.clientHeight >= el.scrollHeight - 48) {
+                    setSwitcherLimit((prev) => Math.min(prev + SWITCHER_RUNS_STEP, matchingRuns.length));
+                  }
+                }}
+                className="min-h-0 max-h-96 overflow-y-auto p-2 scrollbar-thin"
+              >
+                <Command.Empty className="p-6 text-center text-small text-app-muted">
                   No matching results or actions found.
                 </Command.Empty>
 
                 {/* Dedicated Run Switcher Grid View (Linear-style high density) */}
                 {paletteMode === "runs" && (
                   <Command.Group
-                    heading={`Switch Active Pipeline Run (${switcherRuns.length} available)`}
-                    className="text-[10px] font-semibold text-app-muted uppercase tracking-wider px-2 py-1.5 [&_[cmdk-group-heading]]:text-[10px] [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:text-app-muted [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:mb-1.5"
+                    heading={`Switch Active Pipeline Run (${matchingRuns.length} available)`}
+                    className="px-2 py-1.5 [&_[cmdk-group-heading]]:text-fine [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:text-app-muted [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:mb-1.5"
                   >
                     {/* Linear-style Grid Column Headers */}
-                    <div className="px-3 py-1 text-[10px] font-mono uppercase text-[#64748B] dark:text-[#A1A1AA] flex items-center justify-between border-b border-[#E2E8F0] dark:border-app-border mb-1">
+                    <div className="px-3 py-1 text-fine uppercase text-app-muted flex items-center justify-between border-b border-app-border mb-1">
                       <div className="flex items-center gap-2 flex-1">
                         <span>Target Document / Run</span>
                       </div>
@@ -236,18 +376,14 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
                     </div>
 
                     {switcherRuns.map((r: RunSummary) => {
-                      const docName = r.primary_input
-                        ? r.primary_input.split(/[/\\]/).pop() || r.primary_input
-                        : (r.input_sources && r.input_sources[0]
-                        ? r.input_sources[0].split(/[/\\]/).pop() || r.input_sources[0]
-                        : "default");
+                      const docName = getRunDocName(r);
                       const durStr = formatDuration(r.duration_seconds);
                       const isSelected = selectedRunId === r.run_id;
 
                       return (
                         <Command.Item
                           key={r.run_id}
-                          value={`${r.run_id} ${r.primary_input || ""} ${docName} ${r.status}`}
+                          value={getRunSearchText(r, docName)}
                           onSelect={() => {
                             selectRun(r.run_id);
                             if (activeTab !== "runs" && activeTab !== "graph") {
@@ -255,40 +391,40 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
                             }
                             setIsOpen(false);
                           }}
-                          className="flex items-center justify-between px-3 py-2 rounded-md cursor-pointer text-xs text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-blue-600 data-[selected=true]:text-white transition-colors group"
+                          className="flex items-center justify-between px-3 py-2 rounded-md cursor-pointer text-small text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-app-hover data-[selected=true]:text-app-heading transition-colors"
                         >
                           <div className="flex items-center gap-2.5 min-w-0 flex-1">
                             {getStatusPip(r.status)}
-                            <span className="font-medium text-[12px] truncate max-w-[240px] text-app-heading group-data-[selected=true]:text-white">
+                            <span className="font-medium truncate max-w-[240px] text-app-heading">
                               {docName}
                             </span>
-                            <span className="font-mono text-[11px] text-app-muted group-data-[selected=true]:text-white/80 shrink-0">
+                            <span className="font-mono text-fine text-app-muted shrink-0">
                               #{r.run_id.slice(0, 8)}
                             </span>
                             {isSelected && (
-                              <span className="px-1.5 py-0.2 rounded text-[9px] font-mono bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20 group-data-[selected=true]:bg-white/20 group-data-[selected=true]:text-white shrink-0">
+                              <span className="px-1.5 py-0.2 rounded text-fine bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20 shrink-0">
                                 active
                               </span>
                             )}
                           </div>
 
-                          <div className="flex items-center gap-4 font-mono text-[11px] tabular-nums shrink-0 text-right">
-                            <span className="w-16 text-app-muted group-data-[selected=true]:text-white/80">
+                          <div className="flex items-center gap-4 text-fine u-num shrink-0 text-right">
+                            <span className="w-16 text-app-muted">
                               {r.artifact_count.toLocaleString()} art
                             </span>
-                            <span className="w-16 text-app-muted group-data-[selected=true]:text-white/80">
+                            <span className="w-16 text-app-muted">
                               {durStr}
                             </span>
-                            <span className="w-16 text-app-muted group-data-[selected=true]:text-white/80">
+                            <span className="w-16 text-app-muted">
                               {r.reused_phase_count !== undefined && r.reused_phase_count > 0 ? (
-                                <span className="text-cyan-600 dark:text-cyan-400 group-data-[selected=true]:text-white">cached</span>
+                                <span className="text-cyan-600 dark:text-cyan-400">cached</span>
                               ) : (
                                 "—"
                               )}
                             </span>
                             <div className="w-20 flex justify-center">
                               <span
-                                className={`px-1.5 py-0.5 rounded text-[10px] uppercase font-semibold border ${
+                                className={`px-1.5 py-0.5 rounded text-fine uppercase font-semibold border ${
                                   r.status === "completed"
                                     ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30"
                                     : r.status === "running"
@@ -296,7 +432,7 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
                                     : r.status === "failed"
                                     ? "bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/30"
                                     : "bg-app-subtle text-app-muted border-app-border"
-                                } group-data-[selected=true]:border-white/30 group-data-[selected=true]:text-white group-data-[selected=true]:bg-white/20`}
+                                }`}
                               >
                                 {r.status}
                               </span>
@@ -305,6 +441,21 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
                         </Command.Item>
                       );
                     })}
+                    {switcherRuns.length < matchingRuns.length && (
+                      <div className="px-3 py-2 text-center">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setSwitcherLimit((prev) =>
+                              Math.min(prev + SWITCHER_RUNS_STEP, matchingRuns.length),
+                            )
+                          }
+                          className="text-fine text-app-muted hover:text-app-heading transition-colors cursor-pointer"
+                        >
+                          Showing {switcherRuns.length} of {matchingRuns.length} runs · Scroll or click to load more
+                        </button>
+                      </div>
+                    )}
                   </Command.Group>
                 )}
 
@@ -315,7 +466,7 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
                 {/* Categorical Header: System Actions */}
                 <Command.Group
                   heading="Actions & Workflows"
-                  className="text-[10px] font-semibold text-app-muted uppercase tracking-wider px-2 py-1.5 [&_[cmdk-group-heading]]:text-[10px] [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:text-app-muted [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:mb-1.5"
+                  className="px-2 py-1.5 [&_[cmdk-group-heading]]:text-fine [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:text-app-muted [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:mb-1.5"
                 >
                   <Command.Item
                     value="Launch Staged Pipeline Run New Run Execution"
@@ -324,15 +475,15 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
                       if (activeTab !== "config") {
                         setActiveTab("config");
                       }
-                      window.dispatchEvent(new CustomEvent("glp-launch-run"));
+                      window.dispatchEvent(new CustomEvent("episteme-launch-run"));
                     }}
-                    className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-xs text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-blue-600 data-[selected=true]:text-white transition-colors group"
+                    className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-small text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-app-hover data-[selected=true]:text-app-heading transition-colors"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <Play className="w-3.5 h-3.5 text-blue-500 group-data-[selected=true]:text-white shrink-0" />
+                      <Play className="w-3.5 h-3.5 text-blue-500 shrink-0" />
                       <span className="font-medium truncate">Run Pipeline / Launch Execution</span>
                     </div>
-                    <span className="text-[10px] font-mono text-app-muted group-data-[selected=true]:text-white/80 shrink-0">
+                    <span className="text-fine text-app-muted shrink-0">
                       Action
                     </span>
                   </Command.Item>
@@ -342,16 +493,16 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
                     onSelect={() => {
                       setIsOpen(false);
                       window.dispatchEvent(
-                        new CustomEvent("glp-export-graph", { detail: { format: "graphml" } })
+                        new CustomEvent("episteme-export-graph", { detail: { format: "graphml" } })
                       );
                     }}
-                    className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-xs text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-blue-600 data-[selected=true]:text-white transition-colors group"
+                    className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-small text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-app-hover data-[selected=true]:text-app-heading transition-colors"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <FileCode className="w-3.5 h-3.5 text-purple-400 group-data-[selected=true]:text-white shrink-0" />
+                      <FileCode className="w-3.5 h-3.5 text-purple-400 shrink-0" />
                       <span className="font-medium truncate">Export Graph ML (.graphml)</span>
                     </div>
-                    <span className="text-[10px] font-mono text-app-muted group-data-[selected=true]:text-white/80 shrink-0">
+                    <span className="text-fine text-app-muted shrink-0">
                       Gephi/yEd
                     </span>
                   </Command.Item>
@@ -361,16 +512,16 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
                     onSelect={() => {
                       setIsOpen(false);
                       window.dispatchEvent(
-                        new CustomEvent("glp-export-graph", { detail: { format: "gexf" } })
+                        new CustomEvent("episteme-export-graph", { detail: { format: "gexf" } })
                       );
                     }}
-                    className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-xs text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-blue-600 data-[selected=true]:text-white transition-colors group"
+                    className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-small text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-app-hover data-[selected=true]:text-app-heading transition-colors"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-400 group-data-[selected=true]:text-white shrink-0" />
+                      <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                       <span className="font-medium truncate">Export Graph GEXF (.gexf)</span>
                     </div>
-                    <span className="text-[10px] font-mono text-app-muted group-data-[selected=true]:text-white/80 shrink-0">
+                    <span className="text-fine text-app-muted shrink-0">
                       NetworkX
                     </span>
                   </Command.Item>
@@ -380,16 +531,16 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
                     onSelect={() => {
                       setIsOpen(false);
                       window.dispatchEvent(
-                        new CustomEvent("glp-export-graph", { detail: { format: "json" } })
+                        new CustomEvent("episteme-export-graph", { detail: { format: "json" } })
                       );
                     }}
-                    className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-xs text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-blue-600 data-[selected=true]:text-white transition-colors group"
+                    className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-small text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-app-hover data-[selected=true]:text-app-heading transition-colors"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <Download className="w-3.5 h-3.5 text-app-muted group-data-[selected=true]:text-white shrink-0" />
+                      <Download className="w-3.5 h-3.5 text-app-muted shrink-0" />
                       <span className="font-medium truncate">Export Raw Node/Edge JSON</span>
                     </div>
-                    <span className="text-[10px] font-mono text-app-muted group-data-[selected=true]:text-white/80 shrink-0">
+                    <span className="text-fine text-app-muted shrink-0">
                       Native
                     </span>
                   </Command.Item>
@@ -399,16 +550,16 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
                     onSelect={() => {
                       setIsOpen(false);
                       window.dispatchEvent(
-                        new CustomEvent("glp-export-graph", { detail: { format: "png" } })
+                        new CustomEvent("episteme-export-graph", { detail: { format: "png" } })
                       );
                     }}
-                    className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-xs text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-blue-600 data-[selected=true]:text-white transition-colors group"
+                    className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-small text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-app-hover data-[selected=true]:text-app-heading transition-colors"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <Image className="w-3.5 h-3.5 text-amber-400 group-data-[selected=true]:text-white shrink-0" />
+                      <Image className="w-3.5 h-3.5 text-amber-400 shrink-0" />
                       <span className="font-medium truncate">Export High-Res PNG Render</span>
                     </div>
-                    <span className="text-[10px] font-mono text-app-muted group-data-[selected=true]:text-white/80 shrink-0">
+                    <span className="text-fine text-app-muted shrink-0">
                       Raster
                     </span>
                   </Command.Item>
@@ -418,16 +569,16 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
                     onSelect={() => {
                       setIsOpen(false);
                       window.dispatchEvent(
-                        new CustomEvent("glp-export-graph", { detail: { format: "svg" } })
+                        new CustomEvent("episteme-export-graph", { detail: { format: "svg" } })
                       );
                     }}
-                    className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-xs text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-blue-600 data-[selected=true]:text-white transition-colors group"
+                    className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-small text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-app-hover data-[selected=true]:text-app-heading transition-colors"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <Image className="w-3.5 h-3.5 text-pink-400 group-data-[selected=true]:text-white shrink-0" />
+                      <Image className="w-3.5 h-3.5 text-pink-400 shrink-0" />
                       <span className="font-medium truncate">Export Vector SVG Render</span>
                     </div>
-                    <span className="text-[10px] font-mono text-app-muted group-data-[selected=true]:text-white/80 shrink-0">
+                    <span className="text-fine text-app-muted shrink-0">
                       Vector
                     </span>
                   </Command.Item>
@@ -444,72 +595,63 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
                         setActiveDataSource(isUsingNeo4j ? "artifacts" : "neo4j");
                       }
                     }}
-                    className={`flex items-center justify-between px-2.5 py-2 rounded-md text-xs text-app-text transition-colors group ${
+                    className={`flex items-center justify-between px-2.5 py-2 rounded-md text-small text-app-text transition-colors ${
                       selectedRunDetail?.status === "running"
                         ? "opacity-50 cursor-not-allowed"
-                        : "cursor-pointer hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-blue-600 data-[selected=true]:text-white"
+                        : "cursor-pointer hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-app-hover data-[selected=true]:text-app-heading"
                     }`}
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <Database className="w-3.5 h-3.5 text-emerald-500 group-data-[selected=true]:text-white shrink-0" />
+                      <Database className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
                       <span className="font-medium truncate">
                         {selectedRunDetail?.status === "running"
                           ? "Data Source: Locked to Neo4j (Run in progress)"
                           : `Switch Data Source: ${isUsingNeo4j ? "Artifact Store" : "Neo4j Live"}`}
                       </span>
                     </div>
-                    <span className="text-[10px] font-mono text-app-muted group-data-[selected=true]:text-white/80 shrink-0">
+                    <span className="text-fine text-app-muted shrink-0">
                       Storage
                     </span>
                   </Command.Item>
 
                   <Command.Item
-                    value="Configure Project Infrastructure & Langfuse Telemetry"
-                    onSelect={() => {
-                      setIsOpen(false);
-                      openProjectSettings();
-                    }}
-                    className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-xs text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-blue-600 data-[selected=true]:text-white transition-colors group"
+                    value="Configure Project Infrastructure & Langfuse Telemetry Connections"
+                    onSelect={() => closeAndOpen(openConnectionsSettings)}
+                    className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-small text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-app-hover data-[selected=true]:text-app-heading transition-colors"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <Activity className="w-3.5 h-3.5 text-emerald-400 group-data-[selected=true]:text-white shrink-0" />
-                      <span className="font-medium truncate">Project Infrastructure & Telemetry Settings</span>
+                      <Activity className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                      <span className="font-medium truncate">Connections &amp; Telemetry Settings</span>
                     </div>
-                    <span className="text-[10px] font-mono text-app-muted group-data-[selected=true]:text-white/80 shrink-0">
+                    <span className="text-fine text-app-muted shrink-0">
                       Settings
                     </span>
                   </Command.Item>
 
                   <Command.Item
                     value="Studio Preferences Theme Appearance Physics Graph Settings"
-                    onSelect={() => {
-                      setIsOpen(false);
-                      onOpenSettings();
-                    }}
-                    className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-xs text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-blue-600 data-[selected=true]:text-white transition-colors group"
+                    onSelect={() => closeAndOpen(openPreferences)}
+                    className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-small text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-app-hover data-[selected=true]:text-app-heading transition-colors"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <Settings className="w-3.5 h-3.5 text-app-muted group-data-[selected=true]:text-white shrink-0" />
+                      <Settings className="w-3.5 h-3.5 text-app-muted shrink-0" />
                       <span className="font-medium truncate">Studio Preferences & Visual Physics</span>
                     </div>
-                    <span className="text-[10px] font-mono text-app-muted group-data-[selected=true]:text-white/80 shrink-0">
+                    <span className="text-fine font-mono text-app-muted shrink-0">
                       ⌘,
                     </span>
                   </Command.Item>
 
                   <Command.Item
                     value="Configure Neo4j Database Connection Credentials Bolt"
-                    onSelect={() => {
-                      setIsOpen(false);
-                      onOpenCreds();
-                    }}
-                    className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-xs text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-blue-600 data-[selected=true]:text-white transition-colors group"
+                    onSelect={() => closeAndOpen(onOpenCreds)}
+                    className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-small text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-app-hover data-[selected=true]:text-app-heading transition-colors"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <Database className="w-3.5 h-3.5 text-emerald-500 group-data-[selected=true]:text-white shrink-0" />
+                      <Database className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
                       <span className="font-medium truncate">Configure Neo4j Connection & Credentials</span>
                     </div>
-                    <span className="text-[10px] font-mono text-app-muted group-data-[selected=true]:text-white/80 shrink-0">
+                    <span className="text-fine text-app-muted shrink-0">
                       Auth
                     </span>
                   </Command.Item>
@@ -517,109 +659,162 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
 
                 {/* Categorical Header: Navigation Modules */}
                 <Command.Group
-                  heading="Workspace Navigation"
-                  className="text-[10px] font-semibold text-app-muted uppercase tracking-wider px-2 py-1.5 mt-2 [&_[cmdk-group-heading]]:text-[10px] [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:text-app-muted [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:mb-1.5"
+                  heading="Run Workbench"
+                  className="px-2 py-1.5 mt-2 [&_[cmdk-group-heading]]:text-fine [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:text-app-muted [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:mb-1.5"
                 >
                   <Command.Item
-                    value="Go to Explorer Graph Network Visualization"
-                    onSelect={() => {
-                      setActiveTab("graph");
-                      setIsOpen(false);
-                    }}
-                    className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-xs text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-blue-600 data-[selected=true]:text-white transition-colors group"
-                  >
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <Network className="w-3.5 h-3.5 text-blue-500 group-data-[selected=true]:text-white shrink-0" />
-                      <span className="font-medium truncate">Explorer</span>
-                    </div>
-                    <span className="text-[10px] font-mono text-app-muted group-data-[selected=true]:text-white/80 shrink-0">
-                      Navigate
-                    </span>
-                  </Command.Item>
-
-                  <Command.Item
-                    value="Go to Corpus & Runs Pipeline History"
+                    value="Go to Run Overview Corpus Pipeline History"
                     onSelect={() => {
                       setActiveTab("runs");
                       setIsOpen(false);
                     }}
-                    className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-xs text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-blue-600 data-[selected=true]:text-white transition-colors group"
+                    className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-small text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-app-hover data-[selected=true]:text-app-heading transition-colors"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <Layers className="w-3.5 h-3.5 text-purple-400 group-data-[selected=true]:text-white shrink-0" />
-                      <span className="font-medium truncate">Corpus & Runs</span>
+                      <Layers className="w-3.5 h-3.5 text-purple-400 shrink-0" />
+                      <span className="font-medium truncate">Overview</span>
                     </div>
-                    <span className="text-[10px] font-mono text-app-muted group-data-[selected=true]:text-white/80 shrink-0">
-                      Navigate
-                    </span>
+                    <span className="text-fine text-app-muted shrink-0">Run</span>
                   </Command.Item>
 
                   <Command.Item
-                    value="Go to System Console Cypher Query Editor"
+                    value="Go to Graph Explorer Network Visualization"
                     onSelect={() => {
-                      setActiveTab("cypher");
+                      setActiveTab("graph");
                       setIsOpen(false);
                     }}
-                    className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-xs text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-blue-600 data-[selected=true]:text-white transition-colors group"
+                    className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-small text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-app-hover data-[selected=true]:text-app-heading transition-colors"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <Database className="w-3.5 h-3.5 text-emerald-500 group-data-[selected=true]:text-white shrink-0" />
-                      <span className="font-medium truncate">Cypher Console</span>
+                      <Network className="w-3.5 h-3.5 text-blue-500 shrink-0" />
+                      <span className="font-medium truncate">Graph</span>
                     </div>
-                    <span className="text-[10px] font-mono text-app-muted group-data-[selected=true]:text-white/80 shrink-0">
-                      Navigate
-                    </span>
+                    <span className="text-fine text-app-muted shrink-0">Run</span>
                   </Command.Item>
 
                   <Command.Item
-                    value="Go to PerceptLab Pipeline Phase Configuration Workbench"
+                    value="Go to Docs L1 Source Documents Chunks Viewer"
+                    onSelect={() => {
+                      setActiveTab("docs");
+                      setIsOpen(false);
+                    }}
+                    className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-small text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-app-hover data-[selected=true]:text-app-heading transition-colors"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <FileText className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                      <span className="font-medium truncate">Docs</span>
+                    </div>
+                    <span className="text-fine text-app-muted shrink-0">Run</span>
+                  </Command.Item>
+
+                  <Command.Item
+                    value="Go to Review HITL Epistemic Queues Triage"
+                    onSelect={() => {
+                      setActiveTab("review");
+                      setIsOpen(false);
+                    }}
+                    className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-small text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-app-hover data-[selected=true]:text-app-heading transition-colors"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <CheckSquare className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                      <span className="font-medium truncate">Review</span>
+                    </div>
+                    <span className="text-fine text-app-muted shrink-0">Run</span>
+                  </Command.Item>
+
+                  <Command.Item
+                    value="Go to Search FTS5 Corpus Lookup"
+                    onSelect={() => {
+                      setActiveTab("search");
+                      setIsOpen(false);
+                    }}
+                    className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-small text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-app-hover data-[selected=true]:text-app-heading transition-colors"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <Search className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+                      <span className="font-medium truncate">Search</span>
+                    </div>
+                    <span className="text-fine text-app-muted shrink-0">Run</span>
+                  </Command.Item>
+                </Command.Group>
+
+                <Command.Group
+                  heading="Lab & Global"
+                  className="px-2 py-1.5 mt-2 [&_[cmdk-group-heading]]:text-fine [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:text-app-muted [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:mb-1.5"
+                >
+                  <Command.Item
+                    value="Go to Execute Pipeline Phase Configuration ConfigEditor"
                     onSelect={() => {
                       setActiveTab("config");
                       setIsOpen(false);
                     }}
-                    className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-xs text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-blue-600 data-[selected=true]:text-white transition-colors group"
+                    className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-small text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-app-hover data-[selected=true]:text-app-heading transition-colors"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <BringToFront className="w-3.5 h-3.5 text-red-400 group-data-[selected=true]:text-white shrink-0" />
-                      <span className="font-medium truncate">PerceptLab</span>
+                      <BringToFront className="w-3.5 h-3.5 text-red-400 shrink-0" />
+                      <span className="font-medium truncate">Execute</span>
                     </div>
-                    <span className="text-[10px] font-mono text-app-muted group-data-[selected=true]:text-white/80 shrink-0">
-                      Navigate
-                    </span>
+                    <span className="text-fine text-app-muted shrink-0">Lab</span>
                   </Command.Item>
 
                   <Command.Item
-                    value="Go to Pipeline Engine Settings Epistemic Schema Polarities Models"
-                    onSelect={() => {
-                      setActiveTab("engine");
-                      setIsOpen(false);
-                    }}
-                    className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-xs text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-blue-600 data-[selected=true]:text-white transition-colors group"
-                  >
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <Cpu className="w-3.5 h-3.5 text-blue-400 group-data-[selected=true]:text-white shrink-0" />
-                      <span className="font-medium truncate">Engine Settings</span>
-                    </div>
-                    <span className="text-[10px] font-mono text-app-muted group-data-[selected=true]:text-white/80 shrink-0">
-                      Navigate
-                    </span>
-                  </Command.Item>
-
-                  <Command.Item
-                    value="Go to Knowledge Graph Evaluation Workbench Benchmarks Calibration Leaderboard Triage"
+                    value="Go to Evaluate Knowledge Graph Evaluation Workbench Benchmarks Calibration Leaderboard"
                     onSelect={() => {
                       setActiveTab("evaluation");
                       setIsOpen(false);
                     }}
-                    className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-xs text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-blue-600 data-[selected=true]:text-white transition-colors group"
+                    className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-small text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-app-hover data-[selected=true]:text-app-heading transition-colors"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <Activity className="w-3.5 h-3.5 text-emerald-400 group-data-[selected=true]:text-white shrink-0" />
-                      <span className="font-medium truncate">Evaluation Workbench</span>
+                      <Activity className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                      <span className="font-medium truncate">Evaluate</span>
                     </div>
-                    <span className="text-[10px] font-mono text-app-muted group-data-[selected=true]:text-white/80 shrink-0">
-                      Navigate
-                    </span>
+                    <span className="text-fine text-app-muted shrink-0">Lab</span>
+                  </Command.Item>
+
+                  <Command.Item
+                    value="Go to Ontology TBox Schema Polarity Matrix Unmapped Predicates"
+                    onSelect={() => {
+                      setActiveTab("ontology");
+                      setIsOpen(false);
+                    }}
+                    className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-small text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-app-hover data-[selected=true]:text-app-heading transition-colors"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <Shapes className="w-3.5 h-3.5 text-violet-400 shrink-0" />
+                      <span className="font-medium truncate">Ontology</span>
+                    </div>
+                    <span className="text-fine text-app-muted shrink-0">Lab</span>
+                  </Command.Item>
+
+                  <Command.Item
+                    value="Go to Settings Models Decision Engine Cypher Console Connections"
+                    onSelect={() => {
+                      setActiveTab("settings");
+                      setIsOpen(false);
+                    }}
+                    className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-small text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-app-hover data-[selected=true]:text-app-heading transition-colors"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <Cpu className="w-3.5 h-3.5 text-blue-400 shrink-0" />
+                      <span className="font-medium truncate">Settings</span>
+                    </div>
+                    <span className="text-fine text-app-muted shrink-0">Lab</span>
+                  </Command.Item>
+
+                  <Command.Item
+                    value="Go to Cypher Console Neo4j Query Editor"
+                    onSelect={() => {
+                      setActiveTab("cypher");
+                      setIsOpen(false);
+                    }}
+                    className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-small text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-app-hover data-[selected=true]:text-app-heading transition-colors"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <Database className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                      <span className="font-medium truncate">Cypher Console</span>
+                    </div>
+                    <span className="text-fine text-app-muted shrink-0">Settings</span>
                   </Command.Item>
                 </Command.Group>
 
@@ -627,20 +822,16 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
                 {recentRuns.length > 0 && (
                   <Command.Group
                     heading="Pipeline Runs"
-                    className="text-[10px] font-semibold text-app-muted uppercase tracking-wider px-2 py-1.5 mt-2 [&_[cmdk-group-heading]]:text-[10px] [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:text-app-muted [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:mb-1.5"
+                    className="px-2 py-1.5 mt-2 [&_[cmdk-group-heading]]:text-fine [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:text-app-muted [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:mb-1.5"
                   >
                     {recentRuns.map((r: RunSummary) => {
-                      const docName = r.primary_input
-                        ? r.primary_input.split(/[/\\]/).pop() || r.primary_input
-                        : (r.input_sources && r.input_sources[0]
-                        ? r.input_sources[0].split(/[/\\]/).pop() || r.input_sources[0]
-                        : "default");
+                      const docName = getRunDocName(r);
                       const durStr = formatDuration(r.duration_seconds);
 
                       return (
                         <Command.Item
                           key={r.run_id}
-                          value={`${r.run_id} ${r.primary_input || ""} ${docName} ${r.status} run`}
+                          value={`${getRunSearchText(r, docName)} run`}
                           onSelect={() => {
                             selectRun(r.run_id);
                             if (activeTab !== "runs" && activeTab !== "graph") {
@@ -648,22 +839,22 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
                             }
                             setIsOpen(false);
                           }}
-                          className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-xs text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-blue-600 data-[selected=true]:text-white transition-colors group"
+                          className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-small text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-app-hover data-[selected=true]:text-app-heading transition-colors"
                         >
                           <div className="flex items-center gap-2 min-w-0 flex-1">
                             {getStatusPip(r.status)}
-                            <span className="font-mono text-[11px] text-app-muted group-data-[selected=true]:text-white/80 shrink-0">
+                            <span className="font-mono text-fine text-app-muted shrink-0">
                               #{r.run_id.slice(0, 8)}
                             </span>
-                            <span className="font-medium truncate max-w-[200px] text-app-heading group-data-[selected=true]:text-white">
+                            <span className="font-medium truncate max-w-[200px] text-app-heading">
                               {docName}
                             </span>
                           </div>
-                          <div className="flex items-center gap-3 font-mono text-[10px] tabular-nums shrink-0">
-                            <span className="text-app-muted group-data-[selected=true]:text-white/80">
+                          <div className="flex items-center gap-3 text-fine u-num shrink-0">
+                            <span className="text-app-muted">
                               {r.artifact_count.toLocaleString()} art
                             </span>
-                            <span className="text-app-muted group-data-[selected=true]:text-white/80">
+                            <span className="text-app-muted">
                               {durStr}
                             </span>
                             <span
@@ -673,12 +864,103 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
                                   : r.status === "running"
                                   ? "bg-blue-500/10 text-blue-400 border-blue-500/30"
                                   : "bg-app-subtle text-app-muted border-app-border"
-                              } group-data-[selected=true]:border-white/30 group-data-[selected=true]:text-white`}
+                              }`}
                             >
                               {r.status}
                             </span>
-                            <ArrowRight className="w-3 h-3 text-app-muted group-data-[selected=true]:text-white" />
+                            <ArrowRight className="w-3 h-3 text-app-muted" />
                           </div>
+                        </Command.Item>
+                      );
+                    })}
+                    {switcherRuns.length < matchingRuns.length && (
+                      <div className="px-3 py-2 text-center">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setSwitcherLimit((prev) =>
+                              Math.min(prev + SWITCHER_RUNS_STEP, matchingRuns.length),
+                            )
+                          }
+                          className="text-fine text-app-muted hover:text-app-heading transition-colors cursor-pointer"
+                        >
+                          Showing {switcherRuns.length} of {matchingRuns.length} runs · Scroll or click to load more
+                        </button>
+                      </div>
+                    )}
+                  </Command.Group>
+                )}
+
+                {/* Categorical Header: Indexed Corpus Search (GET /api/search) */}
+                {debouncedSearch.length > 0 && (serverHits.length > 0 || searchQuery.isFetching) && (
+                  <Command.Group
+                    heading={`Corpus Search (${serverHits.length})`}
+                    className="px-2 py-1.5 mt-2 [&_[cmdk-group-heading]]:text-fine [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:text-app-muted [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:mb-1.5"
+                  >
+                    {serverHits.map((hit: SearchHit) => {
+                      const badge = formatLayerBadge(hit.layer);
+                      const segments = splitSnippetHighlights(hit.snippet);
+                      return (
+                        <Command.Item
+                          key={`search-${hit.layer}-${hit.run_id}-${hit.id}`}
+                          value={`${search} ${hit.title} ${hit.id} ${hit.kind} ${badge.shortLabel}`}
+                          onSelect={() => {
+                            const action = resolveSearchHitAction(hit);
+                            if (action.kind === "run") {
+                              selectRun(action.runId);
+                              setActiveTab("runs");
+                            } else if (action.kind === "l1_chunk") {
+                              selectRun(action.runId);
+                              openDocViewer({
+                                runId: action.runId,
+                                docId: action.docId,
+                                chunkId: action.chunkId,
+                              });
+                            } else {
+                              selectRun(action.runId);
+                              const matchedNode = nodes.find((n) => n.id === action.nodeId);
+                              if (matchedNode) {
+                                onSelectNode(matchedNode);
+                              } else {
+                                setFocusedNodeId(action.nodeId);
+                                setActiveTab("graph");
+                              }
+                            }
+                            setIsOpen(false);
+                          }}
+                          className="flex flex-col gap-1 px-2.5 py-2 rounded-md cursor-pointer text-small text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-app-hover data-[selected=true]:text-app-heading transition-colors"
+                        >
+                          <div className="flex items-center justify-between gap-2 min-w-0">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span
+                                className={`px-1.5 py-0.2 rounded border font-mono text-fine shrink-0 ${badge.toneClass}`}
+                              >
+                                {badge.shortLabel}
+                              </span>
+                              <span className="font-medium truncate text-app-heading">
+                                {hit.title || hit.id}
+                              </span>
+                              <span className="text-fine font-mono text-app-muted shrink-0">
+                                {hit.match_type ?? "bm25"}
+                              </span>
+                            </div>
+                            <span className="text-fine font-mono text-app-muted truncate max-w-[120px] shrink-0">
+                              {hit.id}
+                            </span>
+                          </div>
+                          {segments.length > 0 && (
+                            <p className="text-fine text-app-muted line-clamp-2 leading-relaxed">
+                              {segments.map((seg, idx) =>
+                                seg.highlighted ? (
+                                  <mark key={idx} className="u-mark">
+                                    {seg.text}
+                                  </mark>
+                                ) : (
+                                  <React.Fragment key={idx}>{seg.text}</React.Fragment>
+                                ),
+                              )}
+                            </p>
+                          )}
                         </Command.Item>
                       );
                     })}
@@ -689,7 +971,7 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
                 {l3Nodes.length > 0 && (
                   <Command.Group
                     heading="TheoryNet & Arguments (L3)"
-                    className="text-[10px] font-semibold text-app-muted uppercase tracking-wider px-2 py-1.5 mt-2 [&_[cmdk-group-heading]]:text-[10px] [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:text-app-muted [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:mb-1.5"
+                    className="px-2 py-1.5 mt-2 [&_[cmdk-group-heading]]:text-fine [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:text-app-muted [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:mb-1.5"
                   >
                     {l3Nodes.slice(0, 20).map((node) => (
                       <Command.Item
@@ -699,20 +981,20 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
                           onSelectNode(node);
                           setIsOpen(false);
                         }}
-                        className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-xs text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-blue-600 data-[selected=true]:text-white transition-colors group"
+                        className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-small text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-app-hover data-[selected=true]:text-app-heading transition-colors"
                       >
                         <div className="flex items-center gap-2 min-w-0">
                           <Circle className="w-2.5 h-2.5 fill-emerald-400 text-emerald-400 shrink-0" />
                           <span className="font-medium truncate">
                             {node.label || node.id}
                           </span>
-                          <span className="text-[10px] font-mono text-app-muted bg-app-bg px-1 py-0.2 rounded border border-app-border shrink-0 group-data-[selected=true]:text-white/80 group-data-[selected=true]:border-white/30 group-data-[selected=true]:bg-white/10">
+                          <span className="text-fine font-mono text-app-muted bg-app-bg px-1 py-0.2 rounded border border-app-border shrink-0">
                             {node.type}
                           </span>
                         </div>
-                        <div className="flex items-center gap-1 text-[11px] text-app-muted font-mono shrink-0 group-data-[selected=true]:text-white/80">
+                        <div className="flex items-center gap-1 text-fine text-app-muted font-mono shrink-0">
                           <span className="truncate max-w-[120px]">{node.id}</span>
-                          <ArrowRight className="w-3 h-3 text-app-muted group-data-[selected=true]:text-white" />
+                          <ArrowRight className="w-3 h-3 text-app-muted" />
                         </div>
                       </Command.Item>
                     ))}
@@ -723,7 +1005,7 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
                 {l2Nodes.length > 0 && (
                   <Command.Group
                     heading="Entities & Concepts (L2)"
-                    className="text-[10px] font-semibold text-app-muted uppercase tracking-wider px-2 py-1.5 mt-2 [&_[cmdk-group-heading]]:text-[10px] [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:text-app-muted [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:mb-1.5"
+                    className="px-2 py-1.5 mt-2 [&_[cmdk-group-heading]]:text-fine [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:text-app-muted [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:mb-1.5"
                   >
                     {l2Nodes.slice(0, 20).map((node) => (
                       <Command.Item
@@ -733,20 +1015,20 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
                           onSelectNode(node);
                           setIsOpen(false);
                         }}
-                        className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-xs text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-blue-600 data-[selected=true]:text-white transition-colors group"
+                        className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-small text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-app-hover data-[selected=true]:text-app-heading transition-colors"
                       >
                         <div className="flex items-center gap-2 min-w-0">
                           <Circle className="w-2.5 h-2.5 fill-purple-400 text-purple-400 shrink-0" />
                           <span className="font-medium truncate">
                             {node.label || node.id}
                           </span>
-                          <span className="text-[10px] font-mono text-app-muted bg-app-bg px-1 py-0.2 rounded border border-app-border shrink-0 group-data-[selected=true]:text-white/80 group-data-[selected=true]:border-white/30 group-data-[selected=true]:bg-white/10">
+                          <span className="text-fine font-mono text-app-muted bg-app-bg px-1 py-0.2 rounded border border-app-border shrink-0">
                             {node.type}
                           </span>
                         </div>
-                        <div className="flex items-center gap-1 text-[11px] text-app-muted font-mono shrink-0 group-data-[selected=true]:text-white/80">
+                        <div className="flex items-center gap-1 text-fine text-app-muted font-mono shrink-0">
                           <span className="truncate max-w-[120px]">{node.id}</span>
-                          <ArrowRight className="w-3 h-3 text-app-muted group-data-[selected=true]:text-white" />
+                          <ArrowRight className="w-3 h-3 text-app-muted" />
                         </div>
                       </Command.Item>
                     ))}
@@ -757,7 +1039,7 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
                 {l1Nodes.length > 0 && (
                   <Command.Group
                     heading="Evidence Chunks (L1)"
-                    className="text-[10px] font-semibold text-app-muted uppercase tracking-wider px-2 py-1.5 mt-2 [&_[cmdk-group-heading]]:text-[10px] [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:text-app-muted [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:mb-1.5"
+                    className="px-2 py-1.5 mt-2 [&_[cmdk-group-heading]]:text-fine [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:text-app-muted [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:mb-1.5"
                   >
                     {l1Nodes.slice(0, 20).map((node) => (
                       <Command.Item
@@ -767,7 +1049,7 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
                           onSelectNode(node);
                           setIsOpen(false);
                         }}
-                        className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-xs text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-blue-600 data-[selected=true]:text-white transition-colors group"
+                        className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-small text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-app-hover data-[selected=true]:text-app-heading transition-colors"
                       >
                         <div className="flex items-center gap-2 min-w-0">
                           <Circle className="w-2.5 h-2.5 fill-blue-400 text-blue-400 shrink-0" />
@@ -775,9 +1057,9 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
                             {node.label || node.id}
                           </span>
                         </div>
-                        <div className="flex items-center gap-1 text-[11px] text-app-muted font-mono shrink-0 group-data-[selected=true]:text-white/80">
+                        <div className="flex items-center gap-1 text-fine text-app-muted font-mono shrink-0">
                           <span className="truncate max-w-[120px]">{node.id}</span>
-                          <ArrowRight className="w-3 h-3 text-app-muted group-data-[selected=true]:text-white" />
+                          <ArrowRight className="w-3 h-3 text-app-muted" />
                         </div>
                       </Command.Item>
                     ))}
@@ -788,7 +1070,7 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
               </Command.List>
 
               {/* Palette Footer */}
-              <div className="flex items-center justify-between px-3.5 py-2.5 border-t border-app-border bg-app-bg text-[10px] text-app-muted font-mono">
+              <div className="flex shrink-0 items-center justify-between px-3.5 py-2.5 border-t border-app-border bg-app-bg text-fine text-app-muted">
                 <span className="flex items-center gap-2">
                   <span>Navigate: ↑ ↓</span>
                   <span>·</span>
@@ -796,17 +1078,14 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
                   <span>·</span>
                   <span>Close: Esc</span>
                 </span>
-                <span className="flex items-center gap-2">
+                <span className="flex items-center gap-2 u-num">
                   <span>{runs.length} runs</span>
                   <span>·</span>
                   <span>{nodes.length} nodes</span>
                 </span>
               </div>
             </Command>
-          </div>
-        </div>,
-        document.body
-      )}
+      </Dialog>
     </>
   );
 };

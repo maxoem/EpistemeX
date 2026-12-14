@@ -16,6 +16,13 @@ dev = [
     "pytest>=9.0.3",
 ]
 
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["episteme_contracts*"]
+
+[tool.setuptools.package-data]
+episteme_contracts = ["py.typed"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]

@@ -16,6 +16,8 @@ export interface UseGraphFilteringParams {
   activeFilter: DiffFilter;
   getPolarity: (relationType: string) => number | null;
   getPartition: (componentType: string) => "B" | "A" | null;
+  activeStageNodeIds?: Set<string> | null;
+  activeStageEdgeIds?: Set<string> | null;
 }
 
 export function useGraphFiltering({
@@ -31,11 +33,14 @@ export function useGraphFiltering({
   activeFilter,
   getPolarity,
   getPartition,
+  activeStageNodeIds,
+  activeStageEdgeIds,
 }: UseGraphFilteringParams) {
   // Compute filtered nodes based on layer toggles, active mask, search query, and diff state
   const filteredNodes = useMemo<StudioNode[]>(() => {
     if (!graphData) return [];
     return graphData.nodes.filter((node) => {
+      if (activeStageNodeIds && !activeStageNodeIds.has(node.id)) return false;
       if (node.layer === 1 && !showL1) return false;
       if (node.layer === 2 && !showL2) return false;
       if (node.layer === 3 && !showL3) return false;
@@ -114,6 +119,7 @@ export function useGraphFiltering({
     scrubMode,
     activeFilter,
     getPartition,
+    activeStageNodeIds,
   ]);
 
   // Compute filtered edges connecting visible nodes and passing mask filters
@@ -121,6 +127,7 @@ export function useGraphFiltering({
     if (!graphData) return [];
     const visibleIds = new Set(filteredNodes.map((n) => n.id));
     return graphData.edges.filter((e) => {
+      if (activeStageEdgeIds && !activeStageEdgeIds.has(e.id)) return false;
       if (!visibleIds.has(e.source) || !visibleIds.has(e.target)) return false;
 
       // Active Subgraph Mask allowed edge types
@@ -157,6 +164,7 @@ export function useGraphFiltering({
     scrubMode,
     activeFilter,
     getPolarity,
+    activeStageEdgeIds,
   ]);
 
   return {

@@ -1,4 +1,4 @@
-"""Central configuration settings for GLP Studio.
+"""Central configuration settings for Episteme Studio.
 
 Per SPEC §3, StudioSettings is the ONLY module permitted to read os.environ.
 All environment variables are scoped under the EPISTEME_STUDIO_ prefix.
@@ -246,7 +246,7 @@ def _resolve_default_hf_home() -> str | None:
 
 
 class StudioSettings(BaseSettings):
-    """Runtime configuration for GLP Studio server and services.
+    """Runtime configuration for Episteme Studio server and services.
 
     Parameters
     ----------
@@ -260,7 +260,7 @@ class StudioSettings(BaseSettings):
         Root path to directory containing artifact envelopes.
     runs_dir : Path, default '.pipeline_runs'
         Root path to directory containing pipeline run manifests.
-    node_budget : int, default 500
+    node_budget : int, default 2500
         Default element cap for graph materialization queries.
     query_timeout_seconds : float, default 30.0
         Timeout in seconds for graph and Cypher queries.
@@ -296,7 +296,11 @@ class StudioSettings(BaseSettings):
     reports_dir: Path = Field(default_factory=_resolve_default_reports_dir)
     extra_runs_dirs: list[Path] = Field(default_factory=list)
     extra_artifacts_dirs: list[Path] = Field(default_factory=list)
-    node_budget: int = 500
+    node_budget: int = 2500
+    overlay_cache_max_entries: int = 128
+    overlay_cache_ttl_seconds: float = 3600.0
+    metric_cache_max_entries: int = 256
+    metric_cache_ttl_seconds: float = 3600.0
 
     @model_validator(mode="after")
     def _populate_extra_dirs(self) -> StudioSettings:

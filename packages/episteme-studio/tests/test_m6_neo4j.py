@@ -17,6 +17,7 @@ from episteme_studio.domain.graph import (
     StudioNode,
     reify_inferences,
 )
+from episteme_studio.lifespan import bind_neo4j_reader
 from episteme_studio.settings import StudioSettings
 from httpx import ASGITransport, AsyncClient
 from neo4j import RoutingControl
@@ -104,6 +105,7 @@ async def test_lifespan_creates_single_driver_and_closes() -> None:
     app = create_app(StudioSettings(neo4j_url="bolt://127.0.0.1:7687"))
     app.state.neo4j_driver = mock_driver
     app.state.neo4j_available = True
+    bind_neo4j_reader(app, None)
 
     async with app.router.lifespan_context(app):  # noqa: SIM117 baseline
         async with AsyncClient(
@@ -157,6 +159,7 @@ async def test_read_only_violation_rejected_with_403() -> None:
     app = create_app(StudioSettings(neo4j_url="bolt://127.0.0.1:7687"))
     app.state.neo4j_driver = mock_driver
     app.state.neo4j_available = True
+    bind_neo4j_reader(app, None)
 
     async with AsyncClient(
         transport=ASGITransport(app=app), base_url="http://test"
@@ -186,6 +189,7 @@ async def test_query_timeout_returns_504() -> None:
     )
     app.state.neo4j_driver = mock_driver
     app.state.neo4j_available = True
+    bind_neo4j_reader(app, None)
 
     async with AsyncClient(
         transport=ASGITransport(app=app), base_url="http://test"
@@ -211,6 +215,7 @@ async def test_row_cap_enforced_returns_413() -> None:
     app = create_app(StudioSettings(neo4j_url="bolt://127.0.0.1:7687"))
     app.state.neo4j_driver = mock_driver
     app.state.neo4j_available = True
+    bind_neo4j_reader(app, None)
 
     async with AsyncClient(
         transport=ASGITransport(app=app), base_url="http://test"
@@ -534,6 +539,7 @@ async def test_disconnect_neo4j_endpoint() -> None:
     app = create_app(StudioSettings())
     app.state.neo4j_driver = mock_driver
     app.state.neo4j_available = True
+    bind_neo4j_reader(app, None)
 
     async with AsyncClient(
         transport=ASGITransport(app=app), base_url="http://test"

@@ -7,24 +7,15 @@ This directory contains example scripts for running the Grund GLP pipeline.
 ### `pipeline_full_run.py` (Recommended for Construction)
 An example running the complete 8-stage forward pipeline pass across all extraction and theory-net stages. Uses `LiteLLM` for OpenAILike generation and embeddings, `SentenceTransformerCrossEncoderReranker` for HuggingFace cross-encoder relation reranking, and Neo4j graph stores via `PipelineBuilder`.
 
-### `pipeline_evaluation_run.py` (Recommended for Evaluation)
-A comprehensive, modular demonstration of the **Episteme Evaluation Feature**. Showcases all 5 evaluation pillars:
-1. **Bourbaki Structuralist Decomposition**: Evaluates Model Component Completeness ($MCC \ge 1.0$), Axiomatic Omission Rate ($AOR = 0.0$), and Property Fidelity Score ($PFS$) using `epistemetrics`.
-2. **Specialization Poset Verification**: Directed acyclic graph (DAG) integrity, root element conformity ($B(TN) = \{T_0\}$), and transitive reduction $F_1$.
-3. **Schema-Driven Polarity Concordance**: Verifies epistemic polarity alignment and detects contradiction inversions (`polarity_accuracy`, `polarity_conflict_rate`) using `SchemaConfig`. Also demonstrates semantic soft matching (GM-GBS) and topological error tracking (OEP Hallucination & Omission Rates).
-4. **Extrinsic Downstream Retrieval**: Evaluates competency queries against in-memory indexed theory graphs computing MRR, Hits@1/3/10, and nDCG.
-5. **Comparative Baseline Benchmarking**: Side-by-side comparative benchmarking against `BaselineNaiveKG` with metric delta analysis ($\Delta F_1$, $\Delta MRR$, token cost, latency) and persisted Markdown/JSON reports.
+### Evaluation Walkthrough (Moved to `episteme-eval`)
+Evaluation examples now live in the standalone `episteme-eval` package at [`packages/episteme-eval/examples/evaluation_run.py`](../../episteme-eval/examples/evaluation_run.py):
 
 ```bash
-# Run all evaluation scenarios
-uv run python packages/episteme-pipeline/examples/pipeline_evaluation_run.py
-
-# Run specific scenarios
-uv run python packages/episteme-pipeline/examples/pipeline_evaluation_run.py --mode structuralist
-uv run python packages/episteme-pipeline/examples/pipeline_evaluation_run.py --mode polarity
-uv run python packages/episteme-pipeline/examples/pipeline_evaluation_run.py --mode retrieval
-uv run python packages/episteme-pipeline/examples/pipeline_evaluation_run.py --mode baseline
-uv run python packages/episteme-pipeline/examples/pipeline_evaluation_run.py --mode manifest
+rtk uv run python packages/episteme-eval/examples/evaluation_run.py
+rtk uv run python packages/episteme-eval/examples/evaluation_run.py --mode structuralist
+rtk uv run python packages/episteme-eval/examples/evaluation_run.py --mode kg
+rtk uv run python packages/episteme-eval/examples/evaluation_run.py --mode retrieval
+rtk uv run python packages/episteme-eval/examples/evaluation_run.py --mode baseline
 ```
 
 ### `kg_construction.py`

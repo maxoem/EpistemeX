@@ -27,6 +27,7 @@ except Exception:  # pragma: no cover  # noqa: BLE001 baseline
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
+    from episteme_contracts.evaluation import EvaluationReport
     from episteme_contracts.runs import RunManifest, RunReport
 
 
@@ -131,6 +132,55 @@ class LangfusePublisher(RunPublisher):
             self.client.flush()
         except Exception:  # noqa: BLE001, S110 baseline
             # Silently ignore errors to ensure best-effort tracing
+            pass
+
+    def publish_evaluation(self, report: EvaluationReport) -> None:
+        """Publish an :class:`EvaluationReport` linked to its originating run trace.
+
+        Parameters
+        ----------
+        report : EvaluationReport
+            Completed evaluation report bound to ``provenance.run_id``.
+        """
+        if not self.client:
+            return
+
+        run_id = report.provenance.run_id
+        trace_id = (
+            hashlib.sha256(run_id.encode("utf-8")).hexdigest()[:32] if run_id else None
+        )
+        try:
+            with self.client.start_as_current_observation(
+                as_type="span",
+                name=f"evaluation.report.{report.evaluation_id}",
+                input={
+                    "evaluation_id": report.evaluation_id,
+                    "run_id": run_id,
+                    "dataset_id": report.dataset_id,
+                    "authoritative": report.provenance.authoritative,
+                },
+            ) as eval_span:
+                eval_span.update(
+                    output={
+                        "outcome": report.outcome,
+                        "slices": len(report.slices),
+                        "evaluator_fingerprints": report.provenance.evaluator_fingerprints,
+                    }
+                )
+            if isinstance(self.client, _ScoreClient) and trace_id:
+                for sl in report.slices:
+                    for metric in sl.metrics:
+                        self.client.create_score(
+                            trace_id=trace_id,
+                            name=f"{sl.domain.value}.{sl.slice_name}.{metric.name}",
+                            value=float(metric.value),
+                            comment=(
+                                f"dataset={report.dataset_id}; "
+                                f"evaluator={sl.evaluator_name}"
+                            ),
+                        )
+            self.client.flush()
+        except Exception:  # noqa: BLE001, S110 baseline
             pass
 
 

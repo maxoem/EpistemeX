@@ -29,6 +29,7 @@ __all__ = [
     "RunPhaseRecord",
     "RunReport",
     "RunStatus",
+    "RunUsageSummary",
     "utc_now",
 ]
 
@@ -110,6 +111,54 @@ class RunPhaseRecord(BaseModel):
     notes: dict[str, str] = Field(default_factory=dict)
 
 
+class RunUsageSummary(BaseModel):
+    """Immutable run-level LLM token, cache, latency, and cost telemetry summary.
+
+    Separates actual billed tokens and USD spend from logically served cached
+    tokens so cost-efficiency and Pareto analyses never conflate cache hits with
+    zero-token computations or billed provider spend.
+
+    Attributes
+    ----------
+    billed_prompt_tokens : int, default 0
+        Prompt tokens consumed on non-cached provider calls.
+    billed_completion_tokens : int, default 0
+        Completion tokens generated on non-cached provider calls.
+    cached_prompt_tokens : int, default 0
+        Logical prompt tokens served from disk cache.
+    cached_completion_tokens : int, default 0
+        Logical completion tokens served from disk cache.
+    prompt_tokens : int, default 0
+        Logical total prompt tokens (``billed_prompt_tokens + cached_prompt_tokens``).
+    completion_tokens : int, default 0
+        Logical total completion tokens (``billed_completion_tokens + cached_completion_tokens``).
+    cached_llm_hits : int, default 0
+        Total count of LLM calls satisfied from cache.
+    stage_latencies_seconds : dict of str to float, optional
+        Wall-clock execution latencies keyed by stage/phase name.
+    estimated_billed_cost_usd : float, default 0.0
+        Estimated provider spend in USD for non-cached calls.
+    estimated_total_cost_usd : float, default 0.0
+        Estimated logical value in USD across both billed and cached calls.
+    model_pricing_metadata : dict of str to dict of str to float, optional
+        Per-model pricing metadata (USD per 1M prompt/completion tokens).
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    billed_prompt_tokens: int = Field(default=0, ge=0)
+    billed_completion_tokens: int = Field(default=0, ge=0)
+    cached_prompt_tokens: int = Field(default=0, ge=0)
+    cached_completion_tokens: int = Field(default=0, ge=0)
+    prompt_tokens: int = Field(default=0, ge=0)
+    completion_tokens: int = Field(default=0, ge=0)
+    cached_llm_hits: int = Field(default=0, ge=0)
+    stage_latencies_seconds: dict[str, float] = Field(default_factory=dict)
+    estimated_billed_cost_usd: float = Field(default=0.0, ge=0.0)
+    estimated_total_cost_usd: float = Field(default=0.0, ge=0.0)
+    model_pricing_metadata: dict[str, dict[str, float]] = Field(default_factory=dict)
+
+
 class RunManifest(BaseModel):
     """Durable manifest capturing provenance, fingerprints, and phase records for a run.
 
@@ -147,6 +196,8 @@ class RunManifest(BaseModel):
         Mapping of phase keys to prompt bundle fingerprints.
     phase_config_fingerprints : dict of str to object, optional
         Mapping of phase/stage keys to section configuration fingerprints.
+    config_schema : dict of str to Any or None, optional
+        JSON Schema for the pipeline configuration captured with this run.
     config_snapshot : dict of str to object, optional
         Serialized configuration snapshot for auditability.
     input_sources : list of str, optional
@@ -167,6 +218,8 @@ class RunManifest(BaseModel):
         Mapping of ``stage_key`` to self-contained post-forward lineage hashes.
     observer_telemetry : dict of str to Any, optional
         Telemetry snapshots collected from attached event observers.
+    usage_summary : RunUsageSummary or None, optional
+        Aggregated billed-vs-cached token, latency, and USD cost summary.
     """
 
     run_id: str
@@ -186,6 +239,7 @@ class RunManifest(BaseModel):
     prompts_fingerprints: dict[str, str] = Field(default_factory=dict)
     phase_config_fingerprints: dict[str, object] = Field(default_factory=dict)
     config_snapshot: dict[str, object] = Field(default_factory=dict)
+    config_schema: dict[str, Any] | None = None
     input_sources: list[str] = Field(default_factory=list)
     phase_records: list[RunPhaseRecord] = Field(default_factory=list)
     tags: list[str] = Field(default_factory=list)
@@ -195,6 +249,7 @@ class RunManifest(BaseModel):
     refinement_pass: int = Field(default=0, ge=0)
     post_forward_lineage_fingerprints: dict[str, str] = Field(default_factory=dict)
     observer_telemetry: dict[str, Any] = Field(default_factory=dict)
+    usage_summary: RunUsageSummary | None = None
 
 
 class ResumePoint(BaseModel):

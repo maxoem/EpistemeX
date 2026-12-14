@@ -1,4 +1,4 @@
-"""FastAPI application factory for GLP Studio."""
+"""FastAPI application factory for Episteme Studio."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from episteme_studio.api.config import router as config_router
@@ -22,7 +22,9 @@ from episteme_studio.api.evaluation import router as evaluation_router
 from episteme_studio.api.graph import router as graph_router
 from episteme_studio.api.metrics import router as metrics_router
 from episteme_studio.api.overlays import router as overlays_router
+from episteme_studio.api.review import router as review_router
 from episteme_studio.api.runs import router as runs_router
+from episteme_studio.api.search import router as search_router
 from episteme_studio.api.system import router as system_router
 from episteme_studio.domain.errors import (
     InvalidConfigPatchError,
@@ -33,12 +35,8 @@ from episteme_studio.domain.errors import (
     QueryTimeoutError,
     ResultTooLargeError,
 )
-from episteme_studio.lifespan import create_lifespan
-from episteme_studio.runtime.broker import EventBroker
-from episteme_studio.runtime.executor import PipelineExecutor
-from episteme_studio.runtime.registry import RunRegistry
+from episteme_studio.lifespan import compose_services, create_lifespan
 from episteme_studio.security import resolve_safe_child, validate_host_and_token
-from episteme_studio.services.metric_service import MetricService
 from episteme_studio.settings import StudioSettings, get_default_settings
 
 
@@ -65,7 +63,7 @@ def resolve_static_dir(settings: StudioSettings) -> Path:
 
 
 def create_app(settings: StudioSettings | None = None) -> FastAPI:
-    """Create and configure the GLP Studio FastAPI application.
+    """Create and configure the Episteme Studio FastAPI application.
 
     Parameters
     ----------
@@ -86,15 +84,7 @@ def create_app(settings: StudioSettings | None = None) -> FastAPI:
         description="Run-oriented workbench over the Episteme pipeline and artifact store.",
         lifespan=create_lifespan(current_settings),
     )
-    app.state.settings = current_settings
-    broker = EventBroker()
-    registry = RunRegistry()
-    executor = PipelineExecutor(registry, broker)
-    metric_service = MetricService()
-    app.state.broker = broker
-    app.state.registry = registry
-    app.state.executor = executor
-    app.state.metric_service = metric_service
+    compose_services(app, current_settings)
 
     # CORS configuration
     app.add_middleware(
@@ -188,6 +178,7 @@ def create_app(settings: StudioSettings | None = None) -> FastAPI:
     # Register API routers
     app.include_router(system_router)
     app.include_router(runs_router)
+    app.include_router(search_router)
     app.include_router(graph_router)
     app.include_router(overlays_router)
     app.include_router(metrics_router)
@@ -195,6 +186,7 @@ def create_app(settings: StudioSettings | None = None) -> FastAPI:
     app.include_router(diff_router)
     app.include_router(engine_router)
     app.include_router(evaluation_router)
+    app.include_router(review_router)
 
     static_dir = resolve_static_dir(current_settings)
     index_html = static_dir / "index.html"
@@ -210,10 +202,11 @@ def create_app(settings: StudioSettings | None = None) -> FastAPI:
 
         @app.get("/{full_path:path}", response_model=None)
         async def serve_vite_dev(full_path: str):
-            if full_path.startswith("api/"):
+            if full_path == "api" or full_path.startswith("api/"):
                 return JSONResponse(
                     status_code=404,
                     content={"type": "not-found", "title": "Not Found", "status": 404},
+                    media_type="application/problem+json",
                 )
             dev_html = (
                 "<!DOCTYPE html>\n"
@@ -226,7 +219,7 @@ def create_app(settings: StudioSettings | None = None) -> FastAPI:
                 "    <script>\n"
                 "      (function() {\n"
                 "        try {\n"
-                "          var stored = localStorage.getItem('episteme-studio-theme');\n"
+                "          var stored = localStorage.getItem('episteme.theme');\n"
                 "          var theme = stored || (window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');\n"
                 "          if (theme === 'light') {\n"
                 "            document.documentElement.setAttribute('data-theme', 'light');\n"
@@ -254,12 +247,13 @@ def create_app(settings: StudioSettings | None = None) -> FastAPI:
             "/assets", StaticFiles(directory=str(static_dir / "assets")), name="assets"
         )
 
-        @app.get("/{full_path:path}")
-        async def serve_spa(full_path: str) -> HTMLResponse:
-            if full_path.startswith("api/"):
+        @app.get("/{full_path:path}", response_model=None)
+        async def serve_spa(full_path: str):
+            if full_path == "api" or full_path.startswith("api/"):
                 return JSONResponse(
                     status_code=404,
                     content={"type": "not-found", "title": "Not Found", "status": 404},
+                    media_type="application/problem+json",
                 )
             if full_path:
                 try:
@@ -272,15 +266,16 @@ def create_app(settings: StudioSettings | None = None) -> FastAPI:
                             "title": "Not Found",
                             "status": 404,
                         },
+                        media_type="application/problem+json",
                     )
                 if target_file.is_file():
-                    return HTMLResponse(target_file.read_text(encoding="utf-8"))
+                    return FileResponse(target_file)
             return HTMLResponse(index_html.read_text(encoding="utf-8"))
     else:
 
-        @app.get("/{full_path:path}")
+        @app.get("/{full_path:path}", response_model=None)
         async def frontend_not_built(request: Request, full_path: str):
-            if full_path.startswith("api/"):
+            if full_path == "api" or full_path.startswith("api/"):
                 return JSONResponse(
                     status_code=404,
                     content={"type": "not-found", "title": "Not Found", "status": 404},

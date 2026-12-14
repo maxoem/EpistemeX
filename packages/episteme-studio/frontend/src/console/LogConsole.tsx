@@ -31,7 +31,7 @@ export const LogConsole: React.FC<LogConsoleProps> = ({
   defaultHeight = 224, // 14rem / h-56 equivalent
   minHeight = 120,
   maxHeight = 800,
-  storageKey = "glp-studio-log-console-height",
+  storageKey = "episteme.log-console-height",
   onHeightChange,
 }) => {
   const {

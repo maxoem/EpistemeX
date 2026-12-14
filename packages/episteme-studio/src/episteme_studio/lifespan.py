@@ -4,17 +4,159 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from importlib.util import find_spec
 from typing import TYPE_CHECKING, Any
 
 from fastapi import FastAPI
 
+from episteme_studio.adapters.artifact_reader import ArtifactReader
+from episteme_studio.adapters.engine_storage import FileEngineSettingsStorage
+from episteme_studio.adapters.evaluation.benchmark_catalog import BenchmarkCatalogReader
+from episteme_studio.adapters.evaluation.curation_bridge import EvaluationCurationBridge
+from episteme_studio.adapters.evaluation.report_reader import EvaluationReportReader
+from episteme_studio.adapters.neo4j_reader import Neo4jReader
+from episteme_studio.adapters.review_reader import ReviewQueueReader
 from episteme_studio.api.deps import read_app_state
 from episteme_studio.runtime.broker import EventBroker
 from episteme_studio.runtime.executor import PipelineExecutor
 from episteme_studio.runtime.registry import RunRegistry
+from episteme_studio.services.config_service import ConfigService
+from episteme_studio.services.engine_settings_service import EngineSettingsService
+from episteme_studio.services.evaluation_service import EvaluationService
+from episteme_studio.services.graph_service import GraphService
+from episteme_studio.services.metric_service import MetricService
+from episteme_studio.services.overlay_service import OverlayService
+from episteme_studio.services.review_service import ReviewService
+from episteme_studio.services.run_service import RunService
 
 if TYPE_CHECKING:
     from episteme_studio.settings import StudioSettings
+
+
+def package_available(module_name: str) -> bool:
+    """Check whether a top-level integration can be discovered without loading it."""
+    try:
+        return find_spec(module_name) is not None
+    except (ImportError, ValueError):
+        return False
+
+
+def compose_services(app: FastAPI, settings: StudioSettings) -> None:
+    """Bind the application catalog, services, and optional worker adapters.
+
+    Parameters
+    ----------
+    app : FastAPI
+        Application whose dependency providers consume the composed ports.
+    settings : StudioSettings
+        Runtime configuration for this Studio instance.
+    """
+    state = app.state
+    state.settings = settings
+    state.broker = EventBroker()
+    state.registry = RunRegistry()
+    state.neo4j_driver = None
+    state.neo4j_available = False
+    reader = ArtifactReader(
+        runs_dir=settings.runs_dir,
+        artifacts_dir=settings.artifacts_dir,
+        langfuse_host=settings.langfuse_host,
+        extra_runs_dirs=settings.extra_runs_dirs,
+        extra_artifacts_dirs=settings.extra_artifacts_dirs,
+    )
+    state.catalog_reader = reader
+
+    pipeline_config = None
+    resolve_engine = None
+    if package_available("episteme_pipeline"):
+        from episteme_studio.adapters.pipeline_config_worker import (
+            LivePipelineConfigAdapter,
+            resolve_live_decision_engine,
+        )
+
+        pipeline_config = LivePipelineConfigAdapter()
+        resolve_engine = resolve_live_decision_engine
+    state.executor = (
+        PipelineExecutor(state.registry, state.broker)
+        if pipeline_config is not None
+        else None
+    )
+    state.config_service = ConfigService(adapter=pipeline_config, reader=reader)
+    state.run_service = RunService(
+        reader=reader,
+        registry=state.registry,
+        executor=state.executor,
+        config_service=state.config_service,
+        settings=settings,
+    )
+    state.graph_service = GraphService(
+        reader=reader,
+        projection=reader,
+        default_budget=settings.node_budget,
+        query_timeout_seconds=settings.query_timeout_seconds,
+    )
+    state.overlay_service = OverlayService(
+        max_entries=settings.overlay_cache_max_entries,
+        ttl_seconds=settings.overlay_cache_ttl_seconds,
+    )
+    state.metric_service = MetricService(
+        max_executions=settings.metric_cache_max_entries,
+        ttl_seconds=settings.metric_cache_ttl_seconds,
+    )
+    state.engine_settings_service = EngineSettingsService(
+        storage=FileEngineSettingsStorage(
+            settings.runs_dir.parent / ".pipeline_engine_settings.json"
+            if settings.runs_dir
+            else None
+        ),
+        reader=reader,
+        settings=settings,
+        decision_resolver=resolve_engine,
+    )
+    evaluation_reader = EvaluationReportReader(
+        reports_dir=settings.reports_dir,
+        include_fixtures=settings.demo_mode,
+        catalog=reader,
+    )
+    benchmarks = BenchmarkCatalogReader()
+    ledger = EvaluationCurationBridge(settings.reports_dir)
+    evaluation_worker = None
+    if package_available("episteme_eval"):
+        from episteme_studio.adapters.evaluation.job_worker import EvaluationWorker
+
+        evaluation_worker = EvaluationWorker(
+            reports=evaluation_reader,
+            benchmarks=benchmarks,
+            ledger=ledger,
+            eval_data_dir=benchmarks.eval_data_dir,
+            settings=settings,
+            can_run_stage_ablation=pipeline_config is not None,
+        )
+    state.evaluation_service = EvaluationService(
+        reports=evaluation_reader,
+        benchmarks=benchmarks,
+        ledger=ledger,
+        reader=reader,
+        reports_dir=settings.reports_dir,
+        settings=settings,
+        worker=evaluation_worker,
+    )
+    curation_root = settings.reports_dir or settings.runs_dir or settings.artifacts_dir
+    state.review_service = ReviewService(
+        port=ReviewQueueReader(
+            catalog=reader,
+            reports=evaluation_reader,
+            storage_root=curation_root,
+        )
+    )
+
+
+def bind_neo4j_reader(app: FastAPI, database: str | None) -> None:
+    """Refresh graph and metric ports after a Neo4j connection changes."""
+    driver = app.state.neo4j_driver
+    reader = Neo4jReader(driver, database=database) if driver is not None else None
+    app.state.graph_service.set_neo4j_reader(reader)
+    app.state.metric_service.set_neo4j_reader(reader)
 
 
 def create_lifespan(settings: StudioSettings):
@@ -33,15 +175,7 @@ def create_lifespan(settings: StudioSettings):
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-        app.state.settings = settings
-
-        if read_app_state(app.state, lambda s: s.broker) is None:
-            app.state.broker = EventBroker()
-        if read_app_state(app.state, lambda s: s.registry) is None:
-            app.state.registry = RunRegistry()
-        if read_app_state(app.state, lambda s: s.executor) is None:
-            app.state.executor = PipelineExecutor(app.state.registry, app.state.broker)
-
+        """Attach optional runtime resources and shut them down on exit."""
         # Neo4j AsyncDriver management (M6)
         driver = read_app_state(app.state, lambda s: s.neo4j_driver)
         if driver is None and settings.neo4j_url:
@@ -79,6 +213,8 @@ def create_lifespan(settings: StudioSettings):
         else:
             app.state.neo4j_driver = None
             app.state.neo4j_available = False
+
+        bind_neo4j_reader(app, settings.neo4j_database)
 
         # Optional Demo Seeding for Neo4j
         if settings.demo_mode and read_app_state(
@@ -118,6 +254,11 @@ def create_lifespan(settings: StudioSettings):
                             pass
                         if handle.process.is_alive():
                             handle.process.kill()
+
+            # Teardown: close SQLite catalog index connection
+            catalog_reader = read_app_state(app.state, lambda s: s.catalog_reader)
+            if catalog_reader is not None:
+                catalog_reader.close()
 
     return lifespan
 

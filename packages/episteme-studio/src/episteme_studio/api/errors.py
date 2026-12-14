@@ -1,4 +1,4 @@
-"""RFC 7807 Problem Detail exception classes and response factories."""
+"""RFC 9457 Problem Detail exception classes and response factories."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from episteme_studio.domain.errors import ProblemDetail
 
 
 class StudioProblemException(HTTPException):
-    """Exception carrying an RFC 7807 ProblemDetail payload.
+    """Exception carrying an RFC 9457 ProblemDetail payload.
 
     Parameters
     ----------
@@ -47,6 +47,19 @@ class StudioProblemException(HTTPException):
             extra=extra or {},
         )
         super().__init__(status_code=status, detail=detail)
+
+
+class WorkerExtraRequiredException(StudioProblemException):
+    """Signal that an operation requires Studio's optional worker extra."""
+
+    def __init__(self, operation: str) -> None:
+        """Describe the worker-backed operation that is unavailable."""
+        super().__init__(
+            type="worker-extra-required",
+            title="Studio Worker Extra Required",
+            status=501,
+            detail=f"{operation} requires episteme-studio[worker].",
+        )
 
 
 class Neo4jUnavailableException(StudioProblemException):

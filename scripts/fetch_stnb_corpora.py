@@ -34,7 +34,7 @@ CORPUS_REGISTRY: dict[str, dict[str, Any]] = {
         "benchmark_file": "datasets/stnb_festinger_carlsmith_1959.jsonld",
         "canonical_destinations": [
             "datasets/festinger_carlsmith_1959.md",
-            "packages/episteme-pipeline/episteme_pipeline/evaluation/data/festinger_carlsmith_1959.txt",
+            "datasets/festinger_carlsmith_1959.txt",
         ],
         "acquisition_instructions": (
             "This work is under active copyright by the American Psychological Association.\n"
@@ -53,11 +53,43 @@ CORPUS_REGISTRY: dict[str, dict[str, Any]] = {
         "copyright_notice": "Public Domain.",
         "public_domain": True,
         "expected_sha256": None,
-        "benchmark_file": "packages/episteme-pipeline/episteme_pipeline/evaluation/data/stnb_cpm_pilot.jsonld",
+        "benchmark_file": "datasets/stnb_cpm_pilot.jsonld",
         "canonical_destinations": [
-            "packages/episteme-pipeline/episteme_pipeline/evaluation/data/newton_principia_1687.txt"
+            "datasets/newton_principia_1687.txt",
         ],
-        "acquisition_instructions": "This work is in the Public Domain and bundled directly with Episteme.",
+        "acquisition_instructions": "This work is in the Public Domain and bundled directly under datasets/.",
+    },
+    "freud_unbewusste_1915_de": {
+        "title": "Das Unbewußte (Structuralist Reconstruction, DE)",
+        "authors": "Sigmund Freud (reconstructed by Balzer & Marcou, 1989)",
+        "year": 1915,
+        "journal": "Internationale Zeitschrift für Ärztliche Psychoanalyse, III (Philosophy of Science, 56(4))",
+        "doi": "10.1086/289514",
+        "copyright_notice": "Public Domain (1915 primary text) / CC-BY 4.0 STNB JSON-LD envelope.",
+        "public_domain": True,
+        "expected_sha256": "ab0f7afeb51509e64b43f90f8369d243c0519e0136a21c412fd22915449aae11",
+        "expected_bytes": 78010,
+        "benchmark_file": "datasets/stnb_freud_unbewusste_1915_de.jsonld",
+        "canonical_destinations": [
+            "datasets/freud_unbewusste_1915_de.txt",
+        ],
+        "acquisition_instructions": "Public Domain German STNB corpus bundled directly under datasets/.",
+    },
+    "wundt_grundriss_1896_de": {
+        "title": "Grundriß der Psychologie (Structuralist Reconstruction, DE)",
+        "authors": "Wilhelm Wundt (reconstructed by Westmeyer, 1989)",
+        "year": 1896,
+        "publisher": "Wilhelm Engelmann, Leipzig",
+        "doi": "10.1007/978-3-642-74903-2",
+        "copyright_notice": "Public Domain (1896 primary text) / CC-BY 4.0 STNB JSON-LD envelope.",
+        "public_domain": True,
+        "expected_sha256": "347430dcdeb69e907d438565726178fe6d6532d90fbbeecdbfebe44da30a7056",
+        "expected_bytes": 783406,
+        "benchmark_file": "datasets/stnb_wundt_grundriss_1896_de.jsonld",
+        "canonical_destinations": [
+            "datasets/wundt_grundriss_1896_de.txt",
+        ],
+        "acquisition_instructions": "Public Domain German STNB corpus bundled directly under datasets/.",
     },
 }
 

@@ -27,6 +27,8 @@ export function useAdjudicationStaging(evaluationId: string) {
 
   const undoStackRef = useRef<StagingActionHistoryItem[]>([]);
   const [localMessage, setLocalMessage] = useState<string | null>(null);
+  const [krippendorffAlpha, setKrippendorffAlpha] = useState<number | null>(null);
+  const [ledgerFingerprint, setLedgerFingerprint] = useState<string | null>(null);
 
   /**
    * Stage an adjudication decision locally without debounced network RPC.
@@ -102,6 +104,8 @@ export function useAdjudicationStaging(evaluationId: string) {
       const res = await commitStagedAdjudications(evaluationId, exportDatasetPath);
       if (res) {
         undoStackRef.current = [];
+        setKrippendorffAlpha(res.curation_export?.krippendorff_alpha ?? null);
+        setLedgerFingerprint(res.curation_export?.ledger_fingerprint ?? null);
         setLocalMessage(`Successfully committed ${res.adjudicated_count} decisions!`);
       }
       return res;
@@ -116,6 +120,8 @@ export function useAdjudicationStaging(evaluationId: string) {
     isCommittingBatch,
     localMessage,
     error: storeError,
+    krippendorffAlpha,
+    ledgerFingerprint,
     stageDecision,
     undoLastDecision,
     commitBatch,

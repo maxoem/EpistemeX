@@ -73,6 +73,7 @@ export const PipelineComposerRail: React.FC<PipelineComposerRailProps> = ({
   decisionFastExitThreshold = 0.92,
 }) => {
   const [contextMenuKey, setContextMenuKey] = useState<string | null>(null);
+  const [cloneNotice, setCloneNotice] = useState<string | null>(null);
 
   // Close context menu on outside click
   useEffect(() => {
@@ -111,6 +112,12 @@ export const PipelineComposerRail: React.FC<PipelineComposerRailProps> = ({
           <span>Catalog</span>
         </button>
       </div>
+
+      {cloneNotice && (
+        <div className="px-3 py-1.5 border-b border-app-border bg-app-subtle text-fine text-app-text shrink-0">
+          {cloneNotice}
+        </div>
+      )}
 
       {/* ─────────────────────────────────────────────────────────────────── */}
       {/* RAIL SCROLL AREA                                                   */}
@@ -394,7 +401,8 @@ export const PipelineComposerRail: React.FC<PipelineComposerRailProps> = ({
                         type="button"
                         onClick={() => {
                           setContextMenuKey(null);
-                          alert(`Stage ${meta.displayName} cloned for A/B testing.`);
+                          setCloneNotice(`Stage ${meta.displayName} cloned for A/B testing.`);
+                          window.setTimeout(() => setCloneNotice(null), 3000);
                         }}
                         className="w-full px-3 py-1.5 text-left text-app-text hover:text-app-heading hover:bg-app-subtle cursor-pointer flex items-center gap-2"
                       >

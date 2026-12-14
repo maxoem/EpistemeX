@@ -168,10 +168,10 @@ export const RunCredentialsModal: React.FC<RunCredentialsModalProps> = ({
         </div>
 
         {/* Security Notice */}
-        <div className="px-4 py-2 bg-emerald-500/5 border-b border-emerald-500/10 flex items-start gap-2 text-[11px] text-app-muted">
-          <Info className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5" />
+        <div className="px-4 py-2 bg-amber-500/5 border-b border-amber-500/15 flex items-start gap-2 text-[11px] text-app-muted">
+          <Info className="w-3.5 h-3.5 text-amber-500 shrink-0 mt-0.5" />
           <span>
-            Credentials are saved <strong>securely in your browser</strong> (localStorage). They are never saved to server manifests or disk.
+            Credentials are stored in browser <strong>localStorage</strong> for local development only — do not use production secrets. They are never saved to server manifests or disk.
           </span>
         </div>
 

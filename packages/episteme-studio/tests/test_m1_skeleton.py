@@ -21,13 +21,15 @@ async def test_health_endpoint() -> None:
     ) as client:
         response = await client.get("/api/health")
         assert response.status_code == 200
-        assert response.json() == {"status": "ok"}
+        payload = response.json()
+        assert payload["status"] == "ok"
+        assert "caches" in payload
 
 
 @pytest.mark.asyncio
 async def test_capabilities_endpoint() -> None:
     """GET /api/capabilities reports artifacts availability, with neo4j and execution false."""
-    settings = StudioSettings(neo4j_url=None, demo_mode=True)
+    settings = StudioSettings(neo4j_url=None, demo_mode=True, execution_enabled=False)
     app = create_app(settings)
     async with AsyncClient(
         transport=ASGITransport(app=app), base_url="http://test"

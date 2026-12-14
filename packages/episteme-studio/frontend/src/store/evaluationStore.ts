@@ -1,10 +1,8 @@
 import {create} from "zustand";
 import {api} from "../api/client.ts";
 import type {
-    ActiveLearningExportResponse,
     AdjudicateAndRecalculateResponse,
     BenchmarkDescriptor,
-    BorderlineDecisionItem,
     EdgeAdjudicationItem,
     EvaluationEdgeOverlay,
     EvaluationGraphOverlay,
@@ -43,6 +41,7 @@ export interface EvaluationState {
   reports: EvaluationReportSummary[];
   activeReportId: string | null;
   activeReport: EvaluationReportDetail | null;
+  activeAblationStudyId: string | null;
 
   // Benchmarks
   benchmarks: BenchmarkDescriptor[];
@@ -87,6 +86,7 @@ export interface EvaluationState {
   setActiveSubTab: (tab: EvaluationSubTab) => void;
   setActiveReportId: (id: string | null) => void;
   setActiveReport: (report: EvaluationReportDetail | null) => void;
+  setActiveAblationStudyId: (id: string | null) => void;
   setSelectedBenchmarkId: (id: string | null) => void;
   setTargetRunId: (id: string | null) => void;
 
@@ -127,22 +127,6 @@ export interface EvaluationState {
     exportDatasetPath?: string | null
   ) => Promise<AdjudicateAndRecalculateResponse | null>;
 
-  // Borderline Adjudication & Active Learning (ISSUE-052)
-  borderlineQueue: BorderlineDecisionItem[];
-  isLoadingBorderline: boolean;
-  borderlineFilterPhase: string;
-  borderlineFilterPrimitive: string;
-  fetchBorderlineDecisions: (runId: string) => Promise<void>;
-  adjudicateDecisionItem: (
-    runId: string,
-    decisionId: string,
-    value: string | number,
-    notes?: string
-  ) => Promise<void>;
-  exportActiveLearningData: (runId: string) => Promise<ActiveLearningExportResponse>;
-  setBorderlineFilterPhase: (phase: string) => void;
-  setBorderlineFilterPrimitive: (primitive: string) => void;
-
   // Cleanup
   resetStore: () => void;
 }
@@ -164,12 +148,13 @@ const DEFAULT_ALIGNMENT_FILTERS: CanvasAlignmentFilters = {
 const DEFAULT_BOURBAKI_CLASSES = new Set<string>(["Mp", "M", "Mpp", "C", "I"]);
 
 export const useEvaluationStore = create<EvaluationState>((set, get) => ({
-  activeMode: "catalog",
-  activeSubTab: "canvas",
+  activeMode: "inspector",
+  activeSubTab: "suite15",
 
   reports: [],
   activeReportId: null,
   activeReport: null,
+  activeAblationStudyId: null,
 
   benchmarks: [],
   selectedBenchmarkId: null,
@@ -250,6 +235,7 @@ export const useEvaluationStore = create<EvaluationState>((set, get) => ({
 
   setSelectedBenchmarkId: (id) => set({ selectedBenchmarkId: id }),
   setTargetRunId: (id) => set({ targetRunId: id }),
+  setActiveAblationStudyId: (id) => set({ activeAblationStudyId: id }),
 
   fetchReports: async (params) => {
     set({ isLoading: true, error: null });
@@ -297,7 +283,7 @@ export const useEvaluationStore = create<EvaluationState>((set, get) => ({
       set({ isLoadingOverlay: false });
       return null;
     }
-    set({ isLoadingOverlay: true });
+    set({ isLoadingOverlay: true, graphOverlay: null });
     try {
       const overlay = await api.getEvaluationGraphOverlay(evaluationId, {
         includeGhosts: true,
@@ -306,7 +292,7 @@ export const useEvaluationStore = create<EvaluationState>((set, get) => ({
       return overlay;
     } catch (err: any) {
       console.warn("Failed to fetch graph overlay:", err);
-      set({ isLoadingOverlay: false });
+      set({ graphOverlay: null, isLoadingOverlay: false });
       return null;
     }
   },
@@ -453,62 +439,6 @@ export const useEvaluationStore = create<EvaluationState>((set, get) => ({
     }
   },
 
-  borderlineQueue: [],
-  isLoadingBorderline: false,
-  borderlineFilterPhase: "all",
-  borderlineFilterPrimitive: "all",
-
-  setBorderlineFilterPhase: (phase: string) => set({ borderlineFilterPhase: phase }),
-  setBorderlineFilterPrimitive: (primitive: string) => set({ borderlineFilterPrimitive: primitive }),
-
-  fetchBorderlineDecisions: async (runId: string) => {
-    set({ isLoadingBorderline: true });
-    try {
-      const { borderlineFilterPhase, borderlineFilterPrimitive } = get();
-      const items = await api.getBorderlineDecisions(runId, {
-        phase: borderlineFilterPhase === "all" ? undefined : borderlineFilterPhase,
-        primitive: borderlineFilterPrimitive === "all" ? undefined : borderlineFilterPrimitive,
-      });
-      set({ borderlineQueue: items, isLoadingBorderline: false });
-    } catch (err: any) {
-      set({
-        isLoadingBorderline: false,
-        error: err?.message || "Failed to fetch borderline decisions",
-      });
-    }
-  },
-
-  adjudicateDecisionItem: async (
-    runId: string,
-    decisionId: string,
-    value: string | number,
-    notes?: string
-  ) => {
-    try {
-      const updated = await api.adjudicateDecision(runId, decisionId, {
-        adjudicated_value: value,
-        notes,
-      });
-      set((state) => ({
-        borderlineQueue: state.borderlineQueue.map((item) =>
-          item.decision_id === decisionId ? updated : item
-        ),
-      }));
-    } catch (err: any) {
-      set({ error: err?.message || "Failed to adjudicate decision" });
-      throw err;
-    }
-  },
-
-  exportActiveLearningData: async (runId: string) => {
-    try {
-      return await api.exportActiveLearning(runId);
-    } catch (err: any) {
-      set({ error: err?.message || "Failed to export active learning dataset" });
-      throw err;
-    }
-  },
-
   resetStore: () => {
     set({
       activeReportId: null,
@@ -529,10 +459,6 @@ export const useEvaluationStore = create<EvaluationState>((set, get) => ({
       stagedAdjudications: new Map(),
       optimisticScalarDeltas: INITIAL_OPTIMISTIC_DELTAS,
       isCommittingBatch: false,
-      borderlineQueue: [],
-      isLoadingBorderline: false,
-      borderlineFilterPhase: "all",
-      borderlineFilterPrimitive: "all",
       error: null,
     });
   },

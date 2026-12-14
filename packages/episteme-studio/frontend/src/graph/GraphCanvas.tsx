@@ -7,7 +7,7 @@ import {useViewOverlayStore} from "../store/viewOverlayStore";
 import {useMetricsStore} from "../store/metricsStore";
 import {useEngineSchema} from "../store/engineSettingsStore";
 import {StudioEdge, StudioNode} from "../api/types";
-import {AlertCircle, Check, Database, HardDrive, Info, Loader2,} from "lucide-react";
+import {AlertCircle, Check, Database, HardDrive, Loader2,} from "lucide-react";
 import {UnmappedPredicatesPanel} from "../panels/UnmappedPredicatesPanel";
 import {NodeInspectorPanel} from "../panels/NodeInspectorPanel";
 import {MetricsDrawer} from "../panels/MetricsDrawer";
@@ -21,28 +21,49 @@ import {PolarityInversionModal} from "../panels/PolarityInversionModal";
 import {ViewOverlayDrawer} from "../panels/ViewOverlayDrawer";
 import {ResizablePanel} from "../panels/ResizablePanel";
 import {exportGraphImage, exportGraphToGexf, exportGraphToGraphML, exportGraphToJson,} from "./exportUtils";
+import {CanvasScrubIsland} from "./CanvasScrubIsland";
+import {
+  buildIterationSnapshots,
+  buildStageSnapshots,
+  type ScrubberAxis,
+} from "./progressionModel";
 
 // Modular Domain Hooks & Pure Styling Pipeline
 import {useGraphData} from "./hooks/useGraphData";
 import {useGraphFiltering} from "./hooks/useGraphFiltering";
-import {useG6Instance} from "./hooks/useG6Instance";
-import {useHullClustering} from "./hooks/useHullClustering";
+import {DungWorldview, useSigmaInstance} from "./hooks/useSigmaInstance";
 import {computeNodeStyle} from "./styling/nodeStyling";
 import {computeEdgeStyle} from "./styling/edgeStyling";
 import {EdgeStyleContext, NodeStyleContext} from "./styling/types";
 
+import type {GraphSearchParams} from "../router/searchParams";
+
 interface GraphCanvasProps {
   onNavigateToCypher?: () => void;
+  initialSearch?: GraphSearchParams;
+  onUrlSync?: (next: GraphSearchParams) => void;
 }
 
-export const GraphCanvas: React.FC<GraphCanvasProps> = ({ onNavigateToCypher }) => {
+const VALID_WORLDVIEWS = new Set<DungWorldview>(["raw", "grounded", "preferred", "stable"]);
+
+export const GraphCanvas: React.FC<GraphCanvasProps> = ({
+  onNavigateToCypher,
+  initialSearch,
+  onUrlSync,
+}) => {
   // Global Store Subscriptions
   const {
     selectedRunId,
+    selectedRunDetail,
     setSearchableNodes,
     focusedNodeId,
     setFocusedNodeId,
   } = useRunsStore();
+
+  const [activeAxis, setActiveAxis] = useState<ScrubberAxis>("stages");
+  const [activeStageIdx, setActiveStageIdx] = useState(0);
+  const [activeIterationIdx, setActiveIterationIdx] = useState(0);
+  const [isProgressionPlaying, setIsProgressionPlaying] = useState(false);
   const { theme } = useThemeStore();
   const isDark = theme !== "light";
   const { settings: graphSettings } = useGraphSettingsStore();
@@ -89,14 +110,23 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({ onNavigateToCypher }) 
   const [selectedEdge, setSelectedEdge] = useState<StudioEdge | null>(null);
 
   // Layer visibility toggles (D-20: L1 defaults to off on cardinality grounds)
-  const [showL1, setShowL1] = useState(false);
-  const [showL2, setShowL2] = useState(true);
-  const [showL3, setShowL3] = useState(true);
+  const initialLayers = initialSearch?.layer
+    ? new Set(initialSearch.layer.split(",").map((s) => s.trim()))
+    : null;
+  const [showL1, setShowL1] = useState(initialLayers ? initialLayers.has("1") : false);
+  const [showL2, setShowL2] = useState(initialLayers ? initialLayers.has("2") : true);
+  const [showL3, setShowL3] = useState(initialLayers ? initialLayers.has("3") : true);
 
-  // Graph layout and controls
-  const [layoutType, setLayoutType] = useState<LayoutType>("d3-force");
+  // Graph layout, Dung worldview, pinning, and controls
+  const [layoutType, setLayoutType] = useState<LayoutType>("fa2");
+  const [worldview, setWorldview] = useState<DungWorldview>(
+    initialSearch?.worldview && VALID_WORLDVIEWS.has(initialSearch.worldview as DungWorldview)
+      ? (initialSearch.worldview as DungWorldview)
+      : "raw",
+  );
+  const [pinnedEdge, setPinnedEdge] = useState<{ id: string; source: string; target: string } | null>(null);
+  const [hoveredPinEdge, setHoveredPinEdge] = useState<{ id: string; source: string; target: string } | null>(null);
   const [searchTerm, setSearchTerm] = useState("");
-  const [showLegend, setShowLegend] = useState(true);
 
   // Context menus and inspectors
   const [nodeContextMenu, setNodeContextMenu] = useState<{
@@ -125,6 +155,66 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({ onNavigateToCypher }) 
     isNeo4j,
   } = useGraphData({ onNotify: setNotification });
 
+  // Contextual progression axes (Stages P1..P8 and Refinement/QBAF Iter 0..N)
+  const stageSnapshots = useMemo(
+    () =>
+      buildStageSnapshots(graphData, selectedRunDetail, {
+        showL1,
+        showL2,
+        showL3,
+      }),
+    [graphData, selectedRunDetail, showL1, showL2, showL3],
+  );
+
+  const iterationSnapshots = useMemo(
+    () =>
+      buildIterationSnapshots(graphData, selectedRunDetail, {
+        forceCompute: activeOverlay?.kind === "gradual_strength",
+      }),
+    [graphData, selectedRunDetail, activeOverlay?.kind],
+  );
+
+  // Reset indices to full/converged state when run or snapshot counts change
+  useEffect(() => {
+    setActiveStageIdx(Math.max(0, stageSnapshots.length - 1));
+    setIsProgressionPlaying(false);
+  }, [selectedRunId, stageSnapshots.length]);
+
+  useEffect(() => {
+    setActiveIterationIdx(Math.max(0, iterationSnapshots.length - 1));
+    setIsProgressionPlaying(false);
+  }, [selectedRunId, iterationSnapshots.length]);
+
+  // Auto-focus Diff axis when entering diff mode, or Stages when exiting
+  useEffect(() => {
+    if (isDiffActive) {
+      setActiveAxis("diff");
+      setIsProgressionPlaying(false);
+    } else if (activeAxis === "diff") {
+      setActiveAxis(stageSnapshots.length > 1 ? "stages" : "iterations");
+    }
+  }, [isDiffActive, activeAxis, stageSnapshots.length]);
+
+  const effectiveAxis: ScrubberAxis | null = useMemo(() => {
+    if (activeAxis === "diff" && isDiffActive) return "diff";
+    if (activeAxis === "iterations" && iterationSnapshots.length > 1) return "iterations";
+    if (activeAxis === "stages" && stageSnapshots.length > 1) return "stages";
+    if (stageSnapshots.length > 1) return "stages";
+    if (iterationSnapshots.length > 1) return "iterations";
+    if (isDiffActive) return "diff";
+    return null;
+  }, [activeAxis, isDiffActive, stageSnapshots.length, iterationSnapshots.length]);
+
+  const activeStageSnapshot =
+    effectiveAxis === "stages" && stageSnapshots.length > 1
+      ? stageSnapshots[Math.min(activeStageIdx, stageSnapshots.length - 1)] ?? null
+      : null;
+
+  const activeIterationSnapshot =
+    effectiveAxis === "iterations" && iterationSnapshots.length > 1
+      ? iterationSnapshots[Math.min(activeIterationIdx, iterationSnapshots.length - 1)] ?? null
+      : null;
+
   // 2. Filter Layer: Pure multi-layer, subgraph mask, diff & search filtering
   const { filteredNodes, filteredEdges } = useGraphFiltering({
     graphData,
@@ -139,6 +229,8 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({ onNavigateToCypher }) 
     activeFilter,
     getPolarity,
     getPartition,
+    activeStageNodeIds: activeStageSnapshot?.includedNodeIds ?? null,
+    activeStageEdgeIds: activeStageSnapshot?.includedEdgeIds ?? null,
   });
 
   // Type aggregates for HUD & lens dropdowns
@@ -173,6 +265,7 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({ onNavigateToCypher }) 
       graphSettings,
       getPartition,
       getNodeDefinition,
+      activeIterationSnapshot,
     }),
     [
       isDark,
@@ -185,6 +278,7 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({ onNavigateToCypher }) 
       graphSettings,
       getPartition,
       getNodeDefinition,
+      activeIterationSnapshot,
     ]
   );
 
@@ -223,21 +317,57 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({ onNavigateToCypher }) 
     [edgeStyleCtx]
   );
 
-  // 4. Clustering & Hull Plugin Layer
-  // (graphRef will be assigned by useG6Instance)
-  const graphRefHolder = React.useRef<any>(null);
+  // Compute Dung worldview node membership (raw vs. grounded/preferred/stable)
+  const { worldviewNodeIds, worldviewCounts } = useMemo(() => {
+    if (!graphData) {
+      return { worldviewNodeIds: null, worldviewCounts: undefined };
+    }
+    const allIds = new Set<string>();
+    const groundedIds = new Set<string>();
+    const preferredIds = new Set<string>();
+    const stableIds = new Set<string>();
 
-  const { syncHullPlugins } = useHullClustering({
-    graphRef: graphRefHolder,
-    activeMetricResult,
-    activeOverlay,
-    filteredNodes,
-    isDark,
-  });
+    for (const n of graphData.nodes) {
+      allIds.add(n.id);
+      const tau = n.qbaf_tau ?? n.confidence ?? 0.5;
+      const isAdmissible = n.props?.is_admissible !== false && !n.props?.is_retired;
+      if (isAdmissible && tau >= 0.65 && n.decision_tier !== "system2") {
+        groundedIds.add(n.id);
+      }
+      if (isAdmissible && tau >= 0.5) {
+        preferredIds.add(n.id);
+      }
+      if (isAdmissible && tau >= 0.55 && !n.is_out_of_ontology) {
+        stableIds.add(n.id);
+      }
+    }
 
-  // 5. Canvas Engine Layer: G6 lifecycle, camera, coordinate caching & state sync
+    const activeSet =
+      worldview === "grounded"
+        ? groundedIds
+        : worldview === "preferred"
+          ? preferredIds
+          : worldview === "stable"
+            ? stableIds
+            : null;
+
+    return {
+      worldviewNodeIds: activeSet,
+      worldviewCounts: {
+        raw: allIds.size,
+        grounded: groundedIds.size,
+        preferred: preferredIds.size,
+        stable: stableIds.size,
+      },
+    };
+  }, [graphData, worldview]);
+
+  const activePin = hoveredPinEdge || pinnedEdge;
+
+  // 4. Canvas Engine Layer: Sigma.js v3 WebGL lifecycle, 4-layer nodes, hulls & reducers
   const {
     containerRef,
+    sigmaRef,
     graphRef,
     isGraphReadyRef,
     handleZoomIn,
@@ -245,8 +375,9 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({ onNavigateToCypher }) 
     handleFitView,
     handleFitCenter,
     focusElement,
+    frameEdgeEndpoints,
     resetPositions,
-  } = useG6Instance({
+  } = useSigmaInstance({
     graphData,
     filteredNodes,
     filteredEdges,
@@ -259,10 +390,15 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({ onNavigateToCypher }) 
     selectedNode,
     selectedEdge,
     activeMetricResult,
-    syncHullPlugins,
+    activeOverlay,
+    worldview,
+    worldviewNodeIds,
+    pinnedEdgeId: activePin?.id ?? null,
+    pinnedNodeIds: activePin ? [activePin.source, activePin.target] : null,
     onNodeClick: (node) => {
       setSelectedNode(node);
       setSelectedEdge(null);
+      setPinnedEdge(null);
       setShowUnmapped(false);
       setNodeContextMenu(null);
       setEdgeContextMenu(null);
@@ -270,6 +406,7 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({ onNavigateToCypher }) 
     onEdgeClick: (edge) => {
       setSelectedEdge(edge);
       setSelectedNode(null);
+      setPinnedEdge({ id: edge.id, source: edge.source, target: edge.target });
       setShowUnmapped(false);
       setNodeContextMenu(null);
       setEdgeContextMenu(null);
@@ -290,13 +427,12 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({ onNavigateToCypher }) 
     onCanvasClick: () => {
       setSelectedNode(null);
       setSelectedEdge(null);
+      setPinnedEdge(null);
+      setHoveredPinEdge(null);
       setNodeContextMenu(null);
       setEdgeContextMenu(null);
     },
   });
-
-  // Keep holder in sync with graphRef
-  graphRefHolder.current = graphRef.current;
 
   // Sync searchable nodes to global header search
   useEffect(() => {
@@ -305,19 +441,45 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({ onNavigateToCypher }) 
     }
   }, [graphData?.nodes, setSearchableNodes]);
 
-  // Handle global search focus from header
+  // Handle URL-first node/edge deep-linking & global search focus
   useEffect(() => {
-    if (!focusedNodeId || !graphData) return;
-    const target = graphData.nodes.find((n) => n.id === focusedNodeId);
-    if (target) {
-      setSelectedNode(target);
-      setSelectedEdge(null);
-      if (isGraphReadyRef.current) {
-        focusElement(target.id);
+    if (!graphData) return;
+    const targetNodeId = focusedNodeId || initialSearch?.node;
+    if (targetNodeId) {
+      const target = graphData.nodes.find((n) => n.id === targetNodeId);
+      if (target) {
+        setSelectedNode(target);
+        setSelectedEdge(null);
+        if (isGraphReadyRef.current) {
+          focusElement(target.id);
+        }
+      }
+      if (focusedNodeId) {
+        setFocusedNodeId(null);
+      }
+      return;
+    }
+    if (initialSearch?.edge) {
+      const targetEdge = graphData.edges.find((e) => e.id === initialSearch.edge);
+      if (targetEdge) {
+        setSelectedEdge(targetEdge);
+        setSelectedNode(null);
       }
     }
-    setFocusedNodeId(null);
-  }, [focusedNodeId, graphData, setFocusedNodeId, focusElement, isGraphReadyRef]);
+  }, [focusedNodeId, initialSearch?.node, initialSearch?.edge, graphData, setFocusedNodeId, focusElement, isGraphReadyRef]);
+
+  useEffect(() => {
+    if (!onUrlSync) return;
+    const layers = [showL1 ? "1" : null, showL2 ? "2" : null, showL3 ? "3" : null]
+      .filter(Boolean)
+      .join(",");
+    onUrlSync({
+      node: selectedNode?.id,
+      edge: selectedEdge?.id,
+      worldview: worldview === "raw" ? undefined : worldview,
+      layer: layers !== "2,3" ? layers : undefined,
+    });
+  }, [selectedNode?.id, selectedEdge?.id, worldview, showL1, showL2, showL3, onUrlSync]);
 
   // Auto-dismiss notification toast
   useEffect(() => {
@@ -344,14 +506,14 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({ onNavigateToCypher }) 
           exportGraphToGexf(graphData, selectedRunId);
           setNotification("Exported GEXF network model.");
         } else if (format === "png" || format === "svg") {
-          await exportGraphImage(graphRef.current, containerRef.current, format, selectedRunId);
+          await exportGraphImage(graphRef.current, sigmaRef.current, containerRef.current, format, selectedRunId, isDark);
           setNotification(`Exported high-resolution ${format.toUpperCase()} render.`);
         }
       } catch (err: any) {
         setNotification(`Export failed: ${err.message || err}`);
       }
     },
-    [graphData, selectedRunId, graphRef, containerRef]
+    [graphData, selectedRunId, graphRef, sigmaRef, containerRef, isDark]
   );
 
   useEffect(() => {
@@ -359,8 +521,8 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({ onNavigateToCypher }) 
       const format = (e as CustomEvent).detail?.format ?? "json";
       handleExportFormat(format);
     };
-    window.addEventListener("glp-export-graph", handleExport);
-    return () => window.removeEventListener("glp-export-graph", handleExport);
+    window.addEventListener("episteme-export-graph", handleExport);
+    return () => window.removeEventListener("episteme-export-graph", handleExport);
   }, [handleExportFormat]);
 
   const handleLayoutChange = useCallback(
@@ -402,13 +564,21 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({ onNavigateToCypher }) 
   return (
     <div className="flex-1 flex h-full bg-app-bg overflow-hidden relative">
       {/* Interactive Canvas Container */}
-      <div className="flex-1 bg-app-surface relative overflow-hidden flex flex-col">
+      <div
+        className={`flex-1 bg-app-surface relative overflow-hidden flex flex-col ${
+          selectedNode || selectedEdge || isMetricsDrawerOpen || isViewOverlayDrawerOpen
+            ? "u-canvas-chrome-docked"
+            : ""
+        }`}
+      >
         <ConfigDiffDrawer />
 
         {/* Floating Canvas HUD: Layout, Viewport, Layers, Overlay & Metrics */}
         <GraphCanvasHud
           layoutType={layoutType}
           onLayoutChange={handleLayoutChange}
+          searchTerm={searchTerm}
+          onSearchChange={setSearchTerm}
           onZoomIn={handleZoomIn}
           onZoomOut={handleZoomOut}
           onFitView={handleFitView}
@@ -447,11 +617,23 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({ onNavigateToCypher }) 
           activeMetricInstancesCount={metricInstances.filter((i) => i.status === "completed").length}
           onToggleMetricsDrawer={handleToggleMetricsDrawer}
           onClearMetric={handleClearMetric}
+          worldview={worldview}
+          onWorldviewChange={setWorldview}
+          worldviewCounts={worldviewCounts}
+          nodeCount={filteredNodes.length}
+          edgeCount={filteredEdges.length}
+          unmappedCount={graphData?.unmapped_predicates ? Object.keys(graphData.unmapped_predicates).length : 0}
+          showUnmapped={showUnmapped}
+          onToggleUnmapped={() => {
+            setShowUnmapped((v) => !v);
+            if (!showUnmapped) setSelectedNode(null);
+          }}
+          dataSource={dataSource}
         />
 
         {/* Notification Toast */}
         {notification && (
-          <div className="absolute top-3 right-3 z-30 flex items-center gap-1.5 px-3 py-1.5 bg-emerald-500/20 text-emerald-600 dark:text-emerald-300 border border-emerald-500/40 rounded-lg shadow-lg text-xs backdrop-blur-xs">
+          <div className="absolute top-14 right-3 z-30 flex items-center gap-1.5 px-3 py-1.5 bg-emerald-500/20 text-emerald-600 dark:text-emerald-300 border border-emerald-500/40 rounded shadow-lg text-fine backdrop-blur-xs">
             <Check className="w-3.5 h-3.5" />
             <span>{notification}</span>
           </div>
@@ -522,146 +704,51 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({ onNavigateToCypher }) 
             </button>
           </div>
         ) : (
-          <div ref={containerRef} className="w-full h-full cursor-grab active:cursor-grabbing" />
+          <div ref={containerRef} className="w-full h-full relative cursor-grab active:cursor-grabbing" />
         )}
 
-        {/* Floating Metadata & Legend Plane */}
-        {showLegend ? (
-          <div className="absolute bottom-3 left-3 bg-app-surface/90 backdrop-blur-md border border-app-border rounded-lg p-2.5 text-[11px] text-app-muted shadow-xl space-y-2 pointer-events-auto max-w-xs z-10 select-none">
-            <div className="flex items-center justify-between font-semibold text-app-heading text-[10px] uppercase border-b border-app-border-subtle pb-1.5">
-              <span className="flex items-center gap-1.5">
-                <Info className="w-3.5 h-3.5 text-app-muted" />
-                Metadata & Legend
-              </span>
-              <button
-                onClick={() => setShowLegend(false)}
-                className="text-app-muted hover:text-app-heading text-[10px] cursor-pointer"
-              >
-                Hide
-              </button>
-            </div>
-
-            {/* Live Telemetry Stats & Unmapped Predicates Alert */}
-            {graphData && (
-              <div className="flex items-center justify-between gap-2 border-b border-app-border-subtle pb-1.5">
-                <div className="flex items-center space-x-1.5 text-[11px] text-app-muted font-mono">
-                  <span>
-                    <strong className="text-app-heading font-semibold">{filteredNodes.length}</strong> nodes
-                  </span>
-                  <span>·</span>
-                  <span>
-                    <strong className="text-app-heading font-semibold">{filteredEdges.length}</strong> edges
-                  </span>
-                </div>
-
-                {graphData.unmapped_predicates && Object.keys(graphData.unmapped_predicates).length > 0 && (
-                  <button
-                    onClick={() => {
-                      setShowUnmapped(!showUnmapped);
-                      if (!showUnmapped) setSelectedNode(null);
-                    }}
-                    className={`flex items-center gap-1 px-1.5 py-0.5 rounded border text-[10px] font-mono transition-colors cursor-pointer ${
-                      showUnmapped
-                        ? "bg-amber-500/20 text-amber-600 dark:text-amber-300 border-amber-500/40 font-medium"
-                        : "bg-app-bg text-amber-600 dark:text-amber-400 border-amber-500/30 hover:bg-amber-500/10"
-                    }`}
-                    title="View unmapped open-vocabulary predicates"
-                  >
-                    <AlertCircle className="w-2.5 h-2.5 shrink-0" />
-                    <span>{Object.keys(graphData.unmapped_predicates).length} unmapped</span>
-                  </button>
-                )}
-              </div>
-            )}
-
-            <div className="grid grid-cols-2 gap-x-2 gap-y-1 text-[10px]">
-              <div className="flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-full bg-blue-500 inline-block" />
-                <span>L1 Chunks</span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-full bg-purple-500 inline-block" />
-                <span>L2 Entities</span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block" />
-                <span>L3 TheoryNet</span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-full bg-amber-600 border border-dashed border-amber-400 inline-block" />
-                <span>Unresolved (D-16)</span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <span className="w-4 h-0.5 bg-emerald-500 dark:bg-emerald-400 inline-block" />
-                <span>Support (+1)</span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <span className="w-4 h-0.5 bg-red-500 dark:bg-red-400 inline-block" />
-                <span>Attack (-1)</span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <span className="w-4 h-0.5 bg-slate-400 inline-block" />
-                <span>Neutral (0)</span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <span className="w-4 h-0.5 border-b border-dashed border-slate-500 inline-block" />
-                <span>Unmapped (null)</span>
-              </div>
-
-              {activeMetricResult && (
-                <>
-                  <div className="flex items-center gap-1.5 col-span-2 border-t border-app-border-subtle pt-1 mt-0.5 text-app-heading font-medium">
-                    <span>Causal Traversal Indicators</span>
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <span className="font-mono text-[10px] text-emerald-600 dark:text-emerald-400 font-semibold">[▲]</span>
-                    <span>Support Path</span>
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <span className="font-mono text-[10px] text-red-600 dark:text-red-400 font-semibold">[▼]</span>
-                    <span>Attack Path</span>
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <span className="font-mono text-[10px] text-purple-600 dark:text-purple-400 font-semibold">[▲/▼]</span>
-                    <span>Multi-role (±)</span>
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <span className="w-2.5 h-2.5 rounded-full border border-app-heading inline-block" />
-                    <span>Focus Target</span>
-                  </div>
-                </>
-              )}
-            </div>
-            <div className="text-[10px] text-app-muted border-t border-app-border-subtle pt-1">
-              {dataSource === "neo4j" ? (
-                <span>
-                  Click to inspect. <strong>Double-click or right-click</strong> node to expand 1-hop neighborhood.
-                </span>
-              ) : (
-                <span>Click node to inspect evidence trail and attributes.</span>
-              )}
-            </div>
-          </div>
-        ) : (
-          <button
-            onClick={() => setShowLegend(true)}
-            className="absolute bottom-3 left-3 bg-app-surface/90 backdrop-blur-md border border-app-border rounded-md px-2.5 py-1 text-[11px] text-app-muted hover:text-app-heading shadow-md flex items-center gap-1.5 cursor-pointer z-10"
-            title="Show Metadata & Legend"
-          >
-            <Info className="w-3.5 h-3.5 text-app-muted" />
-            <span>Metadata & Legend</span>
-            {graphData && (
-              <span className="text-[10px] font-mono text-app-muted border-l border-app-border pl-1.5 ml-0.5">
-                {filteredNodes.length} nodes
-              </span>
-            )}
-          </button>
-        )}
+        {/* Canvas-Integrated .u-scrub-island Epistemic Progression & Diff Scrubber */}
+        <CanvasScrubIsland
+          activeAxis={effectiveAxis ?? "stages"}
+          onChangeAxis={(axis) => {
+            setIsProgressionPlaying(false);
+            setActiveAxis(axis);
+          }}
+          stageSnapshots={stageSnapshots}
+          activeStageIndex={activeStageIdx}
+          onChangeStageIndex={(idx) => setActiveStageIdx(idx)}
+          iterationSnapshots={iterationSnapshots}
+          activeIterationIndex={activeIterationIdx}
+          onChangeIterationIndex={(idx) => setActiveIterationIdx(idx)}
+          isPlaying={isProgressionPlaying}
+          onTogglePlay={() => {
+            if (!isProgressionPlaying) {
+              if (effectiveAxis === "stages" && activeStageIdx >= stageSnapshots.length - 1) {
+                setActiveStageIdx(0);
+              } else if (
+                effectiveAxis === "iterations" &&
+                activeIterationIdx >= iterationSnapshots.length - 1
+              ) {
+                setActiveIterationIdx(0);
+              }
+            }
+            setIsProgressionPlaying((p) => !p);
+          }}
+          onResetFull={() => {
+            setIsProgressionPlaying(false);
+            if (effectiveAxis === "stages" && stageSnapshots.length > 0) {
+              setActiveStageIdx(stageSnapshots.length - 1);
+            } else if (effectiveAxis === "iterations" && iterationSnapshots.length > 0) {
+              setActiveIterationIdx(iterationSnapshots.length - 1);
+            }
+          }}
+          isRunRunning={selectedRunDetail?.status === "running"}
+        />
       </div>
 
       {/* Docked Right Metrics Panel */}
       {isMetricsDrawerOpen && (
-        <ResizablePanel storageKey="glp-studio-panel-metrics-width">
+        <ResizablePanel storageKey="episteme.panel-metrics-width">
           <MetricsDrawer
             selectedNode={selectedNode}
             onSelectNode={(nodeId) => {
@@ -679,7 +766,7 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({ onNavigateToCypher }) 
 
       {/* Docked Right Views & Overlays Panel */}
       {isViewOverlayDrawerOpen && !isMetricsDrawerOpen && (
-        <ResizablePanel storageKey="glp-studio-panel-viewoverlay-width">
+        <ResizablePanel storageKey="episteme.panel-viewoverlay-width">
           <ViewOverlayDrawer
             graphData={graphData}
             runId={dataSource === "artifacts" ? selectedRunId : null}
@@ -695,7 +782,7 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({ onNavigateToCypher }) 
 
       {/* Docked Right Node Inspector Panel */}
       {selectedNode && graphData && !isMetricsDrawerOpen && !isViewOverlayDrawerOpen && (
-        <ResizablePanel storageKey="glp-studio-panel-nodeinspector-width">
+        <ResizablePanel storageKey="episteme.panel-nodeinspector-width">
           <NodeInspectorPanel
             node={selectedNode}
             runId={dataSource === "artifacts" ? selectedRunId : null}
@@ -710,6 +797,13 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({ onNavigateToCypher }) 
               const target = graphData.nodes.find((n) => n.id === nodeId);
               if (target) setSelectedNode(target);
             }}
+            onHoverEdge={(edge) => {
+              setHoveredPinEdge(edge ? { id: edge.id, source: edge.source, target: edge.target } : null);
+            }}
+            onPinEdge={(edge) => {
+              setPinnedEdge({ id: edge.id, source: edge.source, target: edge.target });
+              frameEdgeEndpoints(edge.source, edge.target);
+            }}
             onNotify={setNotification}
           />
         </ResizablePanel>
@@ -717,7 +811,7 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({ onNavigateToCypher }) 
 
       {/* Docked Right Edge Inspector Panel */}
       {selectedEdge && graphData && !isMetricsDrawerOpen && !isViewOverlayDrawerOpen && (
-        <ResizablePanel storageKey="glp-studio-panel-edgeinspector-width">
+        <ResizablePanel storageKey="episteme.panel-edgeinspector-width">
           <EdgeInspectorPanel
             edge={selectedEdge}
             allNodes={graphData.nodes}
@@ -731,6 +825,9 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({ onNavigateToCypher }) 
                 setSelectedNode(target);
               }
             }}
+            onFrameEdge={() => {
+              frameEdgeEndpoints(selectedEdge.source, selectedEdge.target);
+            }}
             onNotify={setNotification}
           />
         </ResizablePanel>
@@ -738,7 +835,7 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({ onNavigateToCypher }) 
 
       {/* Docked Right Unmapped Predicates Panel */}
       {showUnmapped && !selectedNode && !selectedEdge && !isMetricsDrawerOpen && !isViewOverlayDrawerOpen && (
-        <ResizablePanel storageKey="glp-studio-panel-unmapped-width">
+        <ResizablePanel storageKey="episteme.panel-unmapped-width">
           <UnmappedPredicatesPanel graphView={graphData} />
         </ResizablePanel>
       )}

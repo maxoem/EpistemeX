@@ -35,7 +35,7 @@ class ProblemDetail(BaseModel):
 
 
 class StudioDomainError(Exception):
-    """Base class for domain and adapter errors in GLP Studio."""
+    """Base class for domain and adapter errors in Episteme Studio."""
 
     status_code: int = 500
 
@@ -72,5 +72,40 @@ class OverlayNotImplementedError(StudioDomainError):
 
 class InvalidConfigPatchError(StudioDomainError):
     """Raised when a configuration patch contains invalid keys or fails validation."""
+
+    status_code: int = 422
+
+
+class NodeAdjudicationConflictError(StudioDomainError):
+    """Raised when an existing node adjudication ID is reused for a new review."""
+
+    status_code: int = 409
+
+
+class EvaluationRecalculationError(StudioDomainError):
+    """Carry a recalculation failure and whether its reviews were saved."""
+
+    status_code = 422
+
+    def __init__(self, detail: str, *, judgments_saved: bool = False) -> None:
+        """Record the error detail and the curation write state."""
+        super().__init__(detail)
+        self.judgments_saved = judgments_saved
+
+
+class RubricAdjudicationConflictError(StudioDomainError):
+    """Raised when a rubric adjudication ID is reused for a different judgment."""
+
+    status_code: int = 409
+
+
+class InvalidRubricAdjudicationError(StudioDomainError):
+    """Raised when ratings cannot be validated against the requested rubric."""
+
+    status_code: int = 422
+
+
+class InvalidStressTestError(StudioDomainError):
+    """Raised when source files or the gold benchmark cannot support a sweep."""
 
     status_code: int = 422

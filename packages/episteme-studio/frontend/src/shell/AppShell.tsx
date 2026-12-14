@@ -1,57 +1,100 @@
-import React, {useEffect, useState} from "react";
-import {useRunsStore} from "../store/runsStore";
-import {useProjectSettingsStore} from "../store/projectSettingsStore";
-import {AppLogo} from "./AppLogo";
-import {StudioSettingsModal} from "./StudioSettingsModal";
-import {ProjectSettingsModal} from "./ProjectSettingsModal";
-import {RunCredentialsModal} from "../panels/RunCredentialsModal";
-import {GlobalCommandOmnibar} from "./GlobalCommandOmnibar";
-import {ConnectionProvenancePill} from "./ConnectionProvenancePill";
-import {Activity, Cpu, Layers, Network, Sliders, Terminal,} from "lucide-react";
+import React, { useCallback, useEffect, useState } from "react";
+import { useRunsStore } from "../store/runsStore";
+import { useProjectSettingsStore } from "../store/projectSettingsStore";
+import { AppLogo } from "./AppLogo";
+import { RunCredentialsModal } from "../panels/RunCredentialsModal";
+import { RunCompareModal } from "../panels/RunCompareModal";
+import { GlobalCommandOmnibar } from "./GlobalCommandOmnibar";
+import { ConnectionProvenancePill } from "./ConnectionProvenancePill";
+import { RunSwitcher } from "./RunSwitcher";
+import {
+  Activity,
+  ArrowLeft,
+  CheckSquare,
+  FileText,
+  FlaskConical,
+  Layers,
+  Network,
+  Search,
+  Settings,
+  Shapes,
+  Sliders,
+} from "lucide-react";
+import {
+  getShellForTab,
+  type SettingsTabParam,
+  type StudioTab,
+} from "../router/searchParams";
 
 interface AppShellProps {
   children: React.ReactNode;
-  activeTab: "runs" | "graph" | "cypher" | "config" | "engine" | "evaluation";
-  setActiveTab: (tab: "runs" | "graph" | "cypher" | "config" | "engine" | "evaluation") => void;
+  activeTab: StudioTab;
+  setActiveTab: (tab: StudioTab) => void;
+  onOpenSettingsTab?: (tab?: SettingsTabParam) => void;
+  activeRunId: string | null;
+  onSelectRun: (runId: string) => void;
+  onOpenRunsCatalog: () => void;
+  onOpenConfigDiff: (baseRunId: string, targetRunId: string) => void;
   contextSelector?: React.ReactNode;
 }
 
-const NAV_TABS = [
+const RUN_WORKBENCH_TABS = [
+  {
+    id: "runs" as const,
+    label: "Overview",
+    title: "Run Overview: Artifact Provenance, Execution Manifest & Phase Timeline",
+    icon: Layers,
+  },
   {
     id: "graph" as const,
-    label: "Explorer",
+    label: "Graph",
     title: "Graph Explorer: Topological Structure & Visual Inspection",
     icon: Network,
   },
   {
-    id: "runs" as const,
-    label: "Corpus",
-    title: "Corpus & Pipeline Runs: Artifact Provenance & Execution Manifests",
-    icon: Layers,
+    id: "docs" as const,
+    label: "Docs",
+    title: "Document Viewer: L1 Source Chunks & Provenance Backlinks",
+    icon: FileText,
+  },
+  {
+    id: "review" as const,
+    label: "Review",
+    title: "Unified HITL Review: 6 Epistemic Queues, Conflicts ⟨B,D,U⟩ & Ledger Staging",
+    icon: CheckSquare,
+  },
+  {
+    id: "search" as const,
+    label: "Search",
+    title: "Run Search: Full-Text & Neuro-Symbolic Lookup",
+    icon: Search,
+  },
+];
+
+const LAB_SHELL_TABS = [
+  {
+    id: "config" as const,
+    label: "Execute",
+    title: "Execution Workbench: Pipeline Phase Configuration & A/B Config Diff",
+    icon: Sliders,
   },
   {
     id: "evaluation" as const,
-    label: "Evaluation",
+    label: "Evaluate",
     title: "Evaluation Workbench: Benchmark Verification, Calibration & Alignment",
     icon: Activity,
   },
   {
-    id: "cypher" as const,
-    label: "Console",
-    title: "Cypher Console: Interactive Neo4j Graph Query Terminal",
-    icon: Terminal,
+    id: "ontology" as const,
+    label: "Ontology",
+    title: "TBox Ontology & Unmapped Predicates",
+    icon: Shapes,
   },
   {
-    id: "config" as const,
-    label: "Execution",
-    title: "Execution Workbench: Pipeline Phase Configuration & Staging",
-    icon: Sliders,
-  },
-  {
-    id: "engine" as const,
-    label: "Engine",
-    title: "Engine Settings: Epistemic Schemas, Polarity Matrices & Models",
-    icon: Cpu,
+    id: "settings" as const,
+    label: "Settings",
+    title: "Settings: Models, Decision Engine, Cypher Console & Connections",
+    icon: Settings,
   },
 ];
 
@@ -59,72 +102,117 @@ export const AppShell: React.FC<AppShellProps> = ({
   children,
   activeTab,
   setActiveTab,
+  onOpenSettingsTab,
+  activeRunId,
+  onSelectRun,
+  onOpenRunsCatalog,
+  onOpenConfigDiff,
   contextSelector,
 }) => {
-  const { capabilities, selectedRunDetail, searchableNodes, setFocusedNodeId } = useRunsStore();
-  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const { capabilities, selectedRunDetail, searchableNodes, setFocusedNodeId } =
+    useRunsStore();
   const [isCredsModalOpen, setIsCredsModalOpen] = useState(false);
   const { fetchLangfuseStatus } = useProjectSettingsStore();
+
+  const shell = getShellForTab(activeTab);
+  const navTabs = shell === "run" ? RUN_WORKBENCH_TABS : LAB_SHELL_TABS;
 
   useEffect(() => {
     fetchLangfuseStatus();
   }, [fetchLangfuseStatus]);
 
+  const openSettingsTab = useCallback(
+    (tab: SettingsTabParam = "workbench") => {
+      if (onOpenSettingsTab) {
+        onOpenSettingsTab(tab);
+      } else {
+        setActiveTab("settings");
+      }
+    },
+    [onOpenSettingsTab, setActiveTab],
+  );
+
   // Keyboard shortcut for settings (Cmd+, or Ctrl+,)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key === ",") {
-        e.preventDefault();
-        setIsSettingsOpen((prev) => !prev);
-      }
+      if (e.defaultPrevented || !(e.metaKey || e.ctrlKey) || e.key !== ",") return;
+      const focused = document.activeElement;
+      if (focused?.closest('[aria-modal="true"]')) return;
+      e.preventDefault();
+      openSettingsTab("workbench");
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, []);
+  }, [openSettingsTab]);
 
   return (
     <div className="flex flex-col h-screen w-screen bg-app-bg text-app-text">
       {/* Global Header: Fixed 48px height, 1px bottom border coordinate axis */}
-      <header className="h-12 px-4 border-b border-app-border bg-app-surface select-none flex items-center justify-between shrink-0 z-30 whitespace-nowrap relative shadow-none font-sans text-[13px]">
-        {/* Left Zone: Origin & Navigation Path */}
-        <div className="flex items-center h-full shrink-0 min-w-0">
+      <header className="h-12 px-4 border-b border-app-border bg-app-surface select-none flex items-center justify-between shrink-0 z-30 whitespace-nowrap relative shadow-none font-sans text-body">
+        {/* Left Zone: Origin, Shell Context & Navigation Path */}
+        <div className="flex items-center h-full shrink-0 min-w-0 gap-3">
           <AppLogo />
 
-          {/* Primary Navigation: Borderless Naked Text Labels with left spacing */}
+          {shell === "run" ? (
+            <RunSwitcher
+              activeRunId={activeRunId}
+              onSelectRun={onSelectRun}
+              onOpenRunsCatalog={onOpenRunsCatalog}
+              onOpenConfigDiff={onOpenConfigDiff}
+            />
+          ) : (
+            <div className="flex items-center gap-2 shrink-0">
+              <span className="px-2 py-0.5 rounded-control bg-app-subtle border border-app-border text-fine font-semibold uppercase tracking-wider text-app-heading inline-flex items-center gap-1">
+                <FlaskConical className="w-3 h-3" />
+                Lab
+              </span>
+              <button
+                type="button"
+                onClick={() => setActiveTab("runs")}
+                className="app-control h-7 px-2 inline-flex items-center gap-1 rounded-control border border-app-border bg-transparent hover:bg-app-subtle text-fine font-medium text-app-muted hover:text-app-heading transition-colors cursor-pointer"
+                title="Return to Run Workbench"
+              >
+                <ArrowLeft className="w-3 h-3" />
+                <span>Run Workbench</span>
+              </button>
+            </div>
+          )}
+
+          {/* Primary Navigation: Borderless Naked Text Labels */}
           <nav
-            className="flex items-center gap-5 text-xs ml-8"
-            aria-label="Workspace Navigation"
+            className="flex items-center gap-4 ml-2"
+            aria-label={shell === "run" ? "Run Workbench Navigation" : "Lab Navigation"}
           >
-                        {NAV_TABS.map((tab) => {
-                            const active = activeTab === tab.id;
-                            return (
-                                <button
-                                    key={tab.id}
-                                    type="button"
-                                    onClick={() => setActiveTab(tab.id)}
-                                    className={`py-1 text-xs font-sans transition-colors cursor-pointer inline-flex items-center gap-1.5 border-0 bg-transparent outline-none leading-none ${
-                                        active
-                                            ? "font-[600]"
-                                            : "text-app-muted hover:text-app-heading font-[400]"
-                                    }`}
-                                    title={tab.title}
-                                    aria-current={active ? "page" : undefined}
-                                >
-                                    <span>{tab.label}</span>
-                                    {tab.id === "cypher" && !capabilities?.neo4j && (
-                                        <span
-                                            className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0"
-                                            title="Neo4j connection offline"
-                                        />
-                                    )}
-                                </button>
-                            );
-                        })}
-                    </nav>
-                </div>
+            {navTabs.map((tab) => {
+              const active = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`py-1 text-small transition-colors cursor-pointer inline-flex items-center gap-1.5 border-0 bg-transparent outline-none ${
+                    active
+                      ? "font-[600] text-app-heading"
+                      : "text-app-muted hover:text-app-heading font-[400]"
+                  }`}
+                  title={tab.title}
+                  aria-current={active ? "page" : undefined}
+                >
+                  <span>{tab.label}</span>
+                  {tab.id === "config" && capabilities && !capabilities.execution && (
+                    <span
+                      className="w-1.5 h-1.5 rounded-full bg-app-muted shrink-0"
+                      title="Read-only inspection ([worker] unavailable)"
+                    />
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+        </div>
 
         {/* Center: The Central Command Vector (>_ Prompt) */}
-        <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 flex items-center justify-center pointer-events-auto">
+        <div className="flex items-center justify-center pointer-events-auto mx-2">
           <GlobalCommandOmnibar
             nodes={searchableNodes}
             onSelectNode={(node) => {
@@ -135,43 +223,48 @@ export const AppShell: React.FC<AppShellProps> = ({
             }}
             activeTab={activeTab}
             setActiveTab={setActiveTab}
-            onOpenSettings={() => setIsSettingsOpen(true)}
+            onOpenSettingsTab={openSettingsTab}
             onOpenCreds={() => setIsCredsModalOpen(true)}
           />
         </div>
 
-        {/* Right: The Unified Context & Global State Selectors */}
-        <div className="flex items-center justify-end shrink-0 gap-3">
+        {/* Right: Shell Switcher, Context & Connection Provenance */}
+        <div className="flex items-center justify-end shrink-0 gap-2.5">
+          {shell === "run" && (
+            <button
+              type="button"
+              onClick={() => setActiveTab("config")}
+              className="app-control h-7 px-2.5 inline-flex items-center gap-1.5 rounded-control border border-app-border bg-transparent hover:bg-app-subtle text-fine font-medium text-app-muted hover:text-app-heading transition-colors cursor-pointer"
+              title="Open Lab (Execute, Evaluate, Ontology, Settings)"
+            >
+              <FlaskConical className="w-3.5 h-3.5 shrink-0" />
+              <span className="hidden md:inline">Lab</span>
+            </button>
+          )}
           {contextSelector && (
             <div className="flex items-center">{contextSelector}</div>
           )}
           <ConnectionProvenancePill
             onOpenCreds={() => setIsCredsModalOpen(true)}
-            onOpenSettings={() => setIsSettingsOpen(true)}
+            onOpenSettingsTab={openSettingsTab}
           />
         </div>
       </header>
 
-            {/* Main Container */}
-            <main className="flex-1 overflow-hidden flex">{children}</main>
+      {/* Main Container */}
+      <main className="flex-1 overflow-hidden flex">{children}</main>
 
-            {/* Preferences Modal */}
-            <StudioSettingsModal
-                isOpen={isSettingsOpen}
-                onClose={() => setIsSettingsOpen(false)}
-            />
+      {/* Neo4j Connection & Credentials Modal */}
+      {isCredsModalOpen && (
+        <RunCredentialsModal
+          isOpen={isCredsModalOpen}
+          onClose={() => setIsCredsModalOpen(false)}
+          runId={selectedRunDetail?.run_id}
+        />
+      )}
 
-            {/* Project Infrastructure & Telemetry Settings Modal */}
-            <ProjectSettingsModal/>
-
-            {/* Neo4j Connection & Credentials Modal */}
-            {isCredsModalOpen && (
-                <RunCredentialsModal
-                    isOpen={isCredsModalOpen}
-                    onClose={() => setIsCredsModalOpen(false)}
-                    runId={selectedRunDetail?.run_id}
-                />
-            )}
-        </div>
-    );
+      {/* Global A/B Run Compare Modal */}
+      <RunCompareModal onNavigateToGraph={() => setActiveTab("graph")} />
+    </div>
+  );
 };

@@ -41,7 +41,7 @@ export const NavGroup: React.FC<NavGroupProps> = ({ group, depth = 0 }) => {
         onClick={handleToggle}
         className={`w-full group flex items-center justify-between pr-3 py-1.5 text-xs font-sans rounded-md transition-colors cursor-pointer select-none text-left border border-transparent ${paddingLeftClass} ${
           group.active && !hasActiveChild
-            ? "bg-blue-600/10 text-blue-600 dark:text-blue-400 font-medium"
+            ? "bg-app-hover text-app-heading font-medium"
             : "text-app-heading hover:bg-app-subtle font-medium"
         }`}
       >
@@ -50,7 +50,7 @@ export const NavGroup: React.FC<NavGroupProps> = ({ group, depth = 0 }) => {
             <Icon
               className={`w-3.5 h-3.5 shrink-0 transition-colors ${
                 group.active || hasActiveChild
-                  ? "text-blue-600 dark:text-blue-400"
+                  ? "text-app-heading"
                   : "text-app-muted group-hover:text-app-heading"
               }`}
             />

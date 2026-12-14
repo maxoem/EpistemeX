@@ -12,6 +12,7 @@ from episteme_studio.adapters.metrics_adapter import (
     compute_internal_correlation,
     compute_pagerank,
 )
+from episteme_studio.adapters.pipeline_config_worker import LivePipelineConfigAdapter
 from episteme_studio.app import create_app
 from episteme_studio.domain.config import FieldProvenance
 from episteme_studio.domain.errors import OverlayNotImplementedError
@@ -197,7 +198,7 @@ def test_overlay_service_caching_and_reserved_kinds() -> None:
 
 def test_config_service_provenance_and_secret_redaction() -> None:
     """ConfigService tracks field provenance and masks secrets as '***'."""
-    service = ConfigService()
+    service = ConfigService(adapter=LivePipelineConfigAdapter())
     effective = service.get_effective_config(
         profile_id="default",
         overrides={"phase3.dense_similarity_threshold": 0.99},
@@ -217,7 +218,7 @@ def test_config_service_provenance_and_secret_redaction() -> None:
 
 def test_invalidation_preview_phase_threshold_change() -> None:
     """A change in phase3 threshold invalidates phase 3 and downstream phases 4..8."""
-    service = ConfigService()
+    service = ConfigService(adapter=LivePipelineConfigAdapter())
     preview = service.preview_invalidation(
         patch={"phase3.global_relation_confidence_threshold": 0.95}
     )
@@ -233,7 +234,7 @@ def test_invalidation_preview_phase_threshold_change() -> None:
 
 def test_invalidation_preview_models_change_zero_invalidations() -> None:
     """Changing models.* produces ZERO phase invalidations per D-14."""
-    service = ConfigService()
+    service = ConfigService(adapter=LivePipelineConfigAdapter())
     preview = service.preview_invalidation(
         patch={
             "models.llm_model": "anthropic/claude-3-7-sonnet",
@@ -523,7 +524,7 @@ async def test_api_config_langfuse_test_endpoint() -> None:
 
 def test_invalidation_preview_schema_change() -> None:
     """Modifying graph_schema.* invalidates Phase 2..8 while Phase 1 remains reused."""
-    service = ConfigService()
+    service = ConfigService(adapter=LivePipelineConfigAdapter())
     preview = service.preview_invalidation(
         patch={"graph_schema.node_types": ["Concept", "Person", "Work"]}
     )

@@ -28,7 +28,11 @@ from episteme_pipeline.artifacts.invalidate import (
     ArtifactDependencyGraph,
     build_prior_fingerprints,
 )
-from episteme_pipeline.config import CONFIG_ATTR_TO_STAGE_KEY, PipelineConfig
+from episteme_pipeline.config import (
+    CONFIG_ATTR_TO_STAGE_KEY,
+    PipelineConfig,
+    pipeline_config_json_schema,
+)
 from episteme_pipeline.prompts.models import StructuredPromptBundle
 from episteme_pipeline.protocols.phase_runner import PhaseRunner
 from episteme_pipeline.protocols.post_forward import (
@@ -46,8 +50,8 @@ from episteme_pipeline.runs.fingerprints import (
 
 if TYPE_CHECKING:
     from episteme_pipeline.artifacts.execution import ArtifactCollection
-    from episteme_pipeline.artifacts.store import JsonArtifactStore
-    from episteme_pipeline.runs.persistence import JsonRunManifestStore
+    from episteme_pipeline.protocols.artifact_store import ArtifactStoreProtocol
+    from episteme_pipeline.protocols.manifest_store import ManifestStoreProtocol
     from episteme_pipeline.runtime.hydration_service import RunHydrationService
     from episteme_pipeline.runtime.workflow_dag import WorkflowDAG, WorkflowNode
 
@@ -94,9 +98,9 @@ class ManifestTracker:
         Declarative forward workflow DAG.
     config : PipelineConfig
         Pipeline configuration.
-    manifest_store : JsonRunManifestStore
+    manifest_store : ManifestStoreProtocol
         Run manifest persistence store.
-    artifact_store : JsonArtifactStore
+    artifact_store : ArtifactStoreProtocol
         Artifact persistence store.
     decision_engine : Any, optional
         Optional System 1 decision engine whose fingerprints affect phase invalidation.
@@ -111,8 +115,8 @@ class ManifestTracker:
         *,
         workflow: WorkflowDAG,
         config: PipelineConfig,
-        manifest_store: JsonRunManifestStore,
-        artifact_store: JsonArtifactStore,
+        manifest_store: ManifestStoreProtocol,
+        artifact_store: ArtifactStoreProtocol,
         decision_engine: Any = None,
         post_forward_stages: Sequence[PostForwardStage] = (),
         extensions: dict[str, Any] | None = None,
@@ -477,6 +481,7 @@ class ManifestTracker:
                 "curation_ledger_fingerprint": ledger_fp,
             },
             config_snapshot=cfg_snapshot,
+            config_schema=pipeline_config_json_schema(),
             phase_config_fingerprints=dict(resolved_phase_cfg_fps),
             method_fingerprints=resolved_method_fps,
             input_sources=list(pipeline_input.source_paths),
@@ -490,13 +495,23 @@ class ManifestTracker:
             ],
         )
 
-    async def choose_reuse_source(self, current: RunManifest) -> InvalidationDecision:
+    async def choose_reuse_source(
+        self,
+        current: RunManifest,
+        *,
+        ignore_decision_engine_before_ordinal: int | None = None,
+    ) -> InvalidationDecision:
         """Select a prior run for reuse and compute per-phase invalidation decisions.
 
         Parameters
         ----------
         current : RunManifest
             Current run manifest containing fingerprints for this run.
+        ignore_decision_engine_before_ordinal : int or None, optional
+            When provided (e.g., via ``run_from_stage``), suppresses
+            pipeline-wide ``decision_engine`` invalidation for phases with
+            ordinal strictly less than this boundary so upstream stages remain
+            reusable during conformal-alpha ablations.
 
         Returns
         -------
@@ -573,7 +588,10 @@ class ManifestTracker:
         for entry in self.workflow.topological_order():
             key = entry.phase_key
 
-            if pipeline_wide_invalidation:
+            if pipeline_wide_invalidation and (
+                ignore_decision_engine_before_ordinal is None
+                or entry.index >= ignore_decision_engine_before_ordinal
+            ):
                 invalidated_keys.add(key)
                 invalidation_reasons[key] = pipeline_wide_invalidation
                 continue

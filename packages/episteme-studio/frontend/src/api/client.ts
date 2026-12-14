@@ -1,8 +1,10 @@
 /**
- * Typed HTTP client for GLP Studio REST API.
+ * Typed HTTP client for Episteme Studio REST API.
  */
 
 import type {
+    AblationArtifact,
+  StageAblationRequest,
     ActiveLearningExportResponse,
     AdjudicateAndRecalculateRequest,
     AdjudicateAndRecalculateResponse,
@@ -22,11 +24,14 @@ import type {
     ComputeOverlayRequest,
     ConfigPatch,
     ConfigView,
+    ContractsManifest,
     CypherResult,
     DecisionAdjudicationRequest,
     DecisionEngineStatusResponse,
     DecisionTestRequest,
     DecisionTestResponse,
+    DocumentDetail,
+    DocumentSummary,
     DynamicsTrajectoryRequest,
     DynamicsTrajectoryResponse,
     EdgeAdjudicationItem,
@@ -38,8 +43,10 @@ import type {
     EvaluationJobDescriptor,
     EvaluationReportDetail,
     EvaluationReportSummary,
+    EvaluationRubric,
     ExecuteMetricRequest,
     ExecutionStatusResponse,
+    ExportCurationLedgerResponse,
     GraphDiffView,
     GraphView,
     GroundingEvaluationDetail,
@@ -54,6 +61,9 @@ import type {
     Neo4jConnectPayload,
     Neo4jConnectResponse,
     Neo4jStatusResponse,
+    NodeAdjudicationItem,
+    NodeAdjudicationRequest,
+    NodeAdjudicationResponse,
     NoiseRobustnessReportDetail,
     Overlay,
     PredicateMapping,
@@ -61,10 +71,21 @@ import type {
     PromptResolveResponse,
     RegisterBenchmarkRequest,
     RetrievalDiagnosticsResponse,
+    ReviewItemStatus,
+    ReviewQueueKind,
+    ReviewQueuePage,
+    ReviewStagingState,
+    ReviewSummary,
+    RobustnessArtifact,
+    RubricAdjudicationItem,
+    RubricAdjudicationRequest,
+    RubricAdjudicationResponse,
     RunDetail,
     RunLangfuseResponse,
     RunSummary,
     SchemaConfig,
+    StagedReviewOperationInput,
+    SearchResponse,
     StartRunPayload,
     StressTestRequest,
     UnmappedPredicateInfo,
@@ -559,6 +580,43 @@ export const api = {
     return handleResponse(res);
   },
 
+  async listNodeAdjudications(): Promise<NodeAdjudicationItem[]> {
+    const res = await fetch(`${BASE_URL}/api/evaluation/adjudications/nodes`);
+    return handleResponse(res);
+  },
+
+  async recordNodeAdjudications(
+    payload: NodeAdjudicationRequest
+  ): Promise<NodeAdjudicationResponse> {
+    const res = await fetch(`${BASE_URL}/api/evaluation/adjudications/nodes`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    return handleResponse(res);
+  },
+
+  async listRubricDefinitions(): Promise<EvaluationRubric[]> {
+    const res = await fetch(`${BASE_URL}/api/evaluation/adjudications/rubrics/definitions`);
+    return handleResponse(res);
+  },
+
+  async listRubricAdjudications(): Promise<RubricAdjudicationItem[]> {
+    const res = await fetch(`${BASE_URL}/api/evaluation/adjudications/rubrics`);
+    return handleResponse(res);
+  },
+
+  async recordRubricAdjudications(
+    payload: RubricAdjudicationRequest
+  ): Promise<RubricAdjudicationResponse> {
+    const res = await fetch(`${BASE_URL}/api/evaluation/adjudications/rubrics`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    return handleResponse(res);
+  },
+
   async startManifestEvaluationJob(
     payload: EvaluateManifestRequest
   ): Promise<EvaluationJobDescriptor> {
@@ -719,7 +777,7 @@ export const api = {
     return handleResponse(res);
   },
 
-  async stressTestEvaluation(payload: StressTestRequest): Promise<NoiseRobustnessReportDetail> {
+  async stressTestEvaluation(payload: StressTestRequest): Promise<RobustnessArtifact> {
     const res = await fetch(`${BASE_URL}/api/evaluation/stress-test`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -728,7 +786,9 @@ export const api = {
     return handleResponse(res);
   },
 
-  async getNoiseRobustness(evaluationId: string): Promise<NoiseRobustnessReportDetail> {
+  async getNoiseRobustness(
+    evaluationId: string
+  ): Promise<RobustnessArtifact | NoiseRobustnessReportDetail> {
     const res = await fetch(
       `${BASE_URL}/api/evaluation/reports/${encodeURIComponent(evaluationId)}/robustness`
     );
@@ -759,6 +819,123 @@ export const api = {
       `${BASE_URL}/api/evaluation/reports/${encodeURIComponent(evaluationId)}/export?format=${format}`
     );
     return handleTextResponse(res);
+  },
+
+  async getContractsManifest(): Promise<ContractsManifest> {
+    const res = await fetch(`${BASE_URL}/api/contracts/manifest`);
+    return handleResponse(res);
+  },
+
+  async getConfigSchema(runId?: string | null): Promise<Record<string, any>> {
+    const query = runId ? `?run_id=${encodeURIComponent(runId)}` : "";
+    const res = await fetch(`${BASE_URL}/api/config/schema${query}`);
+    return handleResponse(res);
+  },
+
+  async listRunDocuments(runId: string): Promise<DocumentSummary[]> {
+    const res = await fetch(`${BASE_URL}/api/runs/${encodeURIComponent(runId)}/documents`);
+    return handleResponse(res);
+  },
+
+  async getRunDocument(runId: string, docId: string): Promise<DocumentDetail> {
+    const res = await fetch(
+      `${BASE_URL}/api/runs/${encodeURIComponent(runId)}/documents/${encodeURIComponent(docId)}`
+    );
+    return handleResponse(res);
+  },
+
+  async searchCatalog(params: {
+    q: string;
+    run_id?: string | null;
+    layers?: string | null;
+    limit?: number;
+    signal?: AbortSignal;
+  }): Promise<SearchResponse> {
+    const query = new URLSearchParams();
+    query.set("q", params.q);
+    if (params.run_id) query.set("run_id", params.run_id);
+    if (params.layers) query.set("layers", params.layers);
+    if (params.limit !== undefined) query.set("limit", String(params.limit));
+    const res = await fetch(`${BASE_URL}/api/search?${query.toString()}`, {
+      signal: params.signal,
+    });
+    return handleResponse(res);
+  },
+
+  async getReviewSummary(runId: string): Promise<ReviewSummary> {
+    const res = await fetch(`${BASE_URL}/api/runs/${encodeURIComponent(runId)}/review/summary`);
+    return handleResponse(res);
+  },
+
+  async listReviewItems(
+    runId: string,
+    params?: {
+      queue?: ReviewQueueKind | null;
+      status?: ReviewItemStatus | null;
+      cursor?: string | null;
+      limit?: number;
+    }
+  ): Promise<ReviewQueuePage> {
+    const query = new URLSearchParams();
+    if (params?.queue) query.set("queue", params.queue);
+    if (params?.status) query.set("status", params.status);
+    if (params?.cursor) query.set("cursor", params.cursor);
+    if (params?.limit !== undefined) query.set("limit", String(params.limit));
+    const qs = query.toString();
+    const res = await fetch(
+      `${BASE_URL}/api/runs/${encodeURIComponent(runId)}/review/items${qs ? `?${qs}` : ""}`
+    );
+    return handleResponse(res);
+  },
+
+  async getReviewStaging(runId: string): Promise<ReviewStagingState> {
+    const res = await fetch(`${BASE_URL}/api/runs/${encodeURIComponent(runId)}/review/staging`);
+    return handleResponse(res);
+  },
+
+  async stageReviewOperations(
+    runId: string,
+    operations: StagedReviewOperationInput[]
+  ): Promise<ReviewStagingState> {
+    const res = await fetch(`${BASE_URL}/api/runs/${encodeURIComponent(runId)}/review/stage`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ operations }),
+    });
+    return handleResponse(res);
+  },
+
+  async exportReviewLedger(
+    runId: string,
+    payload?: { reviewer_id?: string; output_filename?: string | null; trigger_replay?: boolean }
+  ): Promise<ExportCurationLedgerResponse> {
+    const res = await fetch(
+      `${BASE_URL}/api/runs/${encodeURIComponent(runId)}/review/export-ledger`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload ?? {}),
+      }
+    );
+    return handleResponse(res);
+  },
+
+  async getAblationStudy(studyId: string): Promise<AblationArtifact> {
+    const res = await fetch(
+      `${BASE_URL}/api/evaluation/ablations/${encodeURIComponent(studyId)}`
+    );
+    return handleResponse(res);
+  },
+
+  async startStageAblationJob(
+    payload: StageAblationRequest
+  ): Promise<EvaluationJobDescriptor> {
+    const res = await fetch(`${BASE_URL}/api/evaluation/jobs/ablation`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    return handleResponse(res);
   },
 };
 

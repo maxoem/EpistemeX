@@ -22,20 +22,27 @@ export const BenchmarkCardTab: React.FC<BenchmarkCardTabProps> = ({
   note      = {Formal gold-standard evaluation dataset for scientific literature}
 }`;
 
-  const pythonSnippet = `# Load and evaluate against this benchmark in episteme-pipeline:
-from episteme_pipeline.evaluation import load_benchmark, evaluate_graph
+  const pythonSnippet = `# Load and evaluate against this benchmark in episteme-eval:
+import asyncio
+from episteme_eval import (
+    OptimalStructuralistAligner,
+    StructuralistSubsumptionEvaluator,
+    load_structuralist_benchmark,
+)
 
 # 1. Ingest gold standard reference
-benchmark = load_benchmark("${benchmark.id}")
-print(f"Loaded: {benchmark.name} ({benchmark.task_type})")
+bundle = load_structuralist_benchmark("datasets/${benchmark.id}.jsonld")
+gold_view = bundle.to_theory_net_view()
+print(f"Loaded: {bundle.dataset_id} ({bundle.task_scope})")
 
-# 2. Evaluate pipeline run output
-report = evaluate_graph(
-    run_id="my_pipeline_run_01",
-    benchmark_id="${benchmark.id}",
-    target_metrics=${JSON.stringify(benchmark.target_metrics || ["MCC", "PFS", "GM-GBS"])}
+# 2. Evaluate TheoryNetView against gold reference
+# Target metrics: ${JSON.stringify(benchmark.target_metrics || ["component_completeness", "aor", "pfs"])}
+evaluator = StructuralistSubsumptionEvaluator(
+    schema=bundle.schema_config,
+    aligner=OptimalStructuralistAligner(schema=bundle.schema_config),
 )
-print(report.summary_markdown)`;
+slice_result = asyncio.run(evaluator.evaluate(gold_view, gold_view))
+print(slice_result.metrics)`;
 
   const handleCopyCitation = () => {
     navigator.clipboard.writeText(bibtex);

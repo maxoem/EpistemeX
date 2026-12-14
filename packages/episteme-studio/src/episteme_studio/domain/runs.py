@@ -4,8 +4,9 @@ from __future__ import annotations
 
 from datetime import datetime
 from enum import StrEnum
-from typing import Any
+from typing import Any, Literal
 
+from episteme_contracts.runs import RunUsageSummary
 from pydantic import BaseModel, Field
 
 from .errors import ProblemDetail
@@ -249,6 +250,8 @@ class RunDetail(RunSummary):
         Number of dangling components referenced in this run.
     langfuse_url : str or None, optional
         Direct URL to inspect trace and LLM spans in Langfuse.
+    usage_summary : RunUsageSummary or None, optional
+        Billed and cached model usage recorded by the pipeline.
     failure : ProblemDetail or None, optional
         Failure detail if the run terminated in an error state.
     """
@@ -261,6 +264,7 @@ class RunDetail(RunSummary):
     method_fingerprints: dict[str, str] = Field(default_factory=dict)
     unresolved_count: int = 0
     langfuse_url: str | None = None
+    usage_summary: RunUsageSummary | None = None
     failure: ProblemDetail | None = None
 
 
@@ -438,3 +442,105 @@ class StartRunRequest(BaseModel):
     demo_mode: bool = False
     run_id: str | None = None
     parent_run_id: str | None = None
+
+
+class DocumentBacklink(BaseModel):
+    """Anchor linking an L1 text chunk to an extracted L2 entity or L3 theory atom.
+
+    Parameters
+    ----------
+    target_id : str
+        Identifier of the linked L2 entity or L3 theory atom.
+    layer : int
+        Target graph layer (2 for entity, 3 for theory atom).
+    target_type : str
+        Semantic type of the target (entity_type or component_type).
+    label : str
+        Display label or text excerpt of the target.
+    start_char : int or None, optional
+        0-indexed start character offset within the chunk text.
+    end_char : int or None, optional
+        0-indexed end character offset within the chunk text.
+    decision_tier : Literal["system_1", "system_2", "legacy"], default "legacy"
+        Decision tier that resolved the target.
+    """
+
+    target_id: str
+    layer: int
+    target_type: str
+    label: str
+    start_char: int | None = None
+    end_char: int | None = None
+    decision_tier: Literal["system_1", "system_2", "legacy"] = "legacy"
+
+
+class DocumentChunk(BaseModel):
+    """Ordered L1 document chunk with offsets and L2/L3 span backlinks.
+
+    Parameters
+    ----------
+    chunk_id : str
+        Unique chunk identifier.
+    chunk_index : int
+        0-indexed sequence position within the parent document.
+    text : str
+        Raw text content of the chunk.
+    start_char : int or None, optional
+        0-indexed character start offset in the source document.
+    end_char : int or None, optional
+        0-indexed character end offset in the source document.
+    page : int or None, optional
+        Optional source document page number.
+    backlinks : list of DocumentBacklink, optional
+        L2 entity and L3 theory atom anchors grounded in this chunk.
+    """
+
+    chunk_id: str
+    chunk_index: int
+    text: str
+    start_char: int | None = None
+    end_char: int | None = None
+    page: int | None = None
+    backlinks: list[DocumentBacklink] = Field(default_factory=list)
+
+
+class DocumentSummary(BaseModel):
+    """Summary of an ingested L1 source document for a pipeline run.
+
+    Parameters
+    ----------
+    doc_id : str
+        Unique document identifier.
+    title : str
+        Human-readable document title.
+    format : str, default "text"
+        Source document format (e.g. 'markdown', 'pdf', 'text').
+    source_path : str or None, optional
+        Original source file path if recorded.
+    chunk_count : int, default 0
+        Number of L1 chunks belonging to this document.
+    l2_count : int, default 0
+        Number of distinct L2 entities grounded in this document.
+    l3_count : int, default 0
+        Number of distinct L3 theory atoms grounded in this document.
+    """
+
+    doc_id: str
+    title: str
+    format: str = "text"
+    source_path: str | None = None
+    chunk_count: int = 0
+    l2_count: int = 0
+    l3_count: int = 0
+
+
+class DocumentDetail(DocumentSummary):
+    """Full L1 document view with ordered chunks and L2/L3 span backlinks.
+
+    Parameters
+    ----------
+    chunks : list of DocumentChunk, optional
+        Ordered list of L1 chunks in this document.
+    """
+
+    chunks: list[DocumentChunk] = Field(default_factory=list)

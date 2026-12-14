@@ -7,7 +7,7 @@
 | **Roadmap Horizon** | **Horizon 3** (Epistemic Frontiers & Scientific Research) |
 | **Priority** | Medium |
 | **Status** | Planned / Research |
-| **Source Ref** | [requirements_glp_project.md §6.3](issues/shared/requirements_glp_project.md#L287-L293), [docs/TODO_FUTURE.md §6](docs/TODO_FUTURE.md#L70-L79) |
+| **Source Ref** | [requirements_glp_project.md §6.3](../shared/requirements_glp_project.md#L287-L293), [`ISSUE-137`](../17-kg-quality-ingestion-and-self-repair/ISSUE-137-dual-regime-objective-verifier-self-repair-and-offline-constraint-engine.md), [`ISSUE-144`](../20-computational-argumentation-and-dialogue/ISSUE-144-discrete-dung-extension-solvers-and-conflict-free-projections.md) |
 
 ---
 
@@ -23,14 +23,14 @@ Per the philosophical doctrine of **Epistemic Contextualism**, the system must n
 ---
 
 ## 2. Functional Requirements
-1. **3-State Epistemic Valuation**:
-   - Model belief vectors $\langle B, D, U \rangle$ where $B + D + U = 1.0$ (Dempster-Shafer or Subjective Logic).
-   - Tag conflicting claims with paradigm context anchors (e.g. `theory_scope: "Copenhagen"` vs `theory_scope: "Bohmian"`).
-2. **Contradiction Workspace Panel**:
-   - Provide a specialized view in GLP Studio isolating conflicting subgraphs connected by `ATTACKS` and `INCOMPATIBLE_WITH` edges.
-   - Display a side-by-side claim ledger comparing the empirical grounding, citation evidence, and internal coherence of both sides neutrally.
+1. **3-State Epistemic Valuation (Derived Read Projection Over Unified `D-QBAF` + `ExtensionPartition`):**
+   - Never introduce a disconnected fourth uncertainty store: compute $\langle B, D, U \rangle$ (`Belief + Disbelief + Uncertainty = 1.0`) deterministically as a UI/workspace projection from `D-QBAF` `(τ*, E_total, controversy_volatility)` and discrete `ExtensionPartition` membership ([`ISSUE-144`](../20-computational-argumentation-and-dialogue/ISSUE-144-discrete-dung-extension-solvers-and-conflict-free-projections.md))—e.g., grounded-accepted = high $B$, refuted = high $D$, symmetric preferred split / low $E_{\text{total}}$ = high $U$.
+   - Tag conflicting claims with perspective/paradigm context anchors (`attributed_to`, `theory_scope`).
+2. **Contradiction & `DialecticalTension` Workspace Panel**:
+   - Provide a specialized view in Episteme Studio isolating conflicting subgraphs connected by `ATTACKS`, `UNDERCUTS`, `CONTRADICTS`, and `DialecticalTension` / `ControversyLocus` signals emitted by [`ISSUE-137`](../17-kg-quality-ingestion-and-self-repair/ISSUE-137-dual-regime-objective-verifier-self-repair-and-offline-constraint-engine.md).
+   - Display a side-by-side claim ledger comparing the empirical grounding ($Z_1$), citation evidence, and internal coherence of each preferred extension neutrally.
 3. **Dynamic Admissibility Valuation ($\kappa$)**:
-   - Per [`docs/TODO_FUTURE.md` §6](docs/TODO_FUTURE.md#L77-L79), integrate structural correspondence scores into downstream evaluation metrics for external paradigm compatibility.
+   - Integrate structural correspondence scores into downstream evaluation metrics for external paradigm compatibility.
 
 ---
 
@@ -42,5 +42,5 @@ Per the philosophical doctrine of **Epistemic Contextualism**, the system must n
 ---
 
 ## 4. Key Target Files
-- [`packages/episteme-studio/frontend/src/panels/`](packages/episteme-studio/frontend/src/panels/)
-- `packages/episteme-pipeline/episteme_pipeline/post_processing/`
+- [`packages/episteme-studio/frontend/src/panels/`](../../packages/episteme-studio/frontend/src/panels/)
+- `packages/episteme-pipeline/src/episteme_pipeline/post_processing/`

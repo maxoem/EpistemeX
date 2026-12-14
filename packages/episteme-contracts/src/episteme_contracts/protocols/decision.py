@@ -457,3 +457,43 @@ def ensure_decision_engine(engine: Any | None) -> DecisionEngine | None:
         f"{type(engine).__name__} does not satisfy the DecisionEngine protocol: it "
         "must provide async evaluate, evaluate_noul, evaluate_choice, evaluate_score, and evaluate_batch methods."
     )
+
+
+def compute_conformal_prediction_set(
+    probabilities: dict[str, float],
+    alpha: float = 0.05,
+) -> list[str]:
+    """Select labels until their cumulative probability reaches 1 - alpha.
+
+    Sorts candidate labels in descending order of predicted probability and
+    accumulates options until the cumulative probability exceeds 1 - alpha.
+    Singletons trigger fast-exit in downstream pipeline gating.
+
+    Parameters
+    ----------
+    probabilities : dict of str to float
+        Categorical probability distribution over candidate labels.
+    alpha : float, default 0.05
+        Tail probability mass omitted by the selection rule.
+
+    Returns
+    -------
+    list of str
+        Subset of labels included in the conformal prediction set C(X).
+    """
+    if not probabilities:
+        return []
+
+    sorted_items = sorted(probabilities.items(), key=lambda item: item[1], reverse=True)
+    target_mass = 1.0 - alpha
+
+    cum_sum = 0.0
+    prediction_set: list[str] = []
+
+    for label, prob in sorted_items:
+        prediction_set.append(label)
+        cum_sum += prob
+        if cum_sum >= target_mass:
+            break
+
+    return prediction_set

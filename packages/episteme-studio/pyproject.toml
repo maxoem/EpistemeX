@@ -21,8 +21,12 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+neo4j = [
+    "neo4j==6.3.0",
+]
 worker = [
-    "episteme-pipeline",
+    "episteme-pipeline[neo4j,langfuse]",
+    "episteme-eval[pipeline]",
 ]
 
 [project.scripts]
@@ -32,9 +36,11 @@ episteme-studio = "episteme_studio.__main__:main"
 episteme-contracts = { workspace = true }
 epistemetrics = { workspace = true }
 episteme-pipeline = { workspace = true }
+episteme-eval = { workspace = true }
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/episteme_studio"]
+artifacts = ["src/episteme_studio/static/**"]
 
 [dependency-groups]
 dev = [
