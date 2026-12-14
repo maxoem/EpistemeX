@@ -148,8 +148,8 @@ const DEFAULT_ALIGNMENT_FILTERS: CanvasAlignmentFilters = {
 const DEFAULT_BOURBAKI_CLASSES = new Set<string>(["Mp", "M", "Mpp", "C", "I"]);
 
 export const useEvaluationStore = create<EvaluationState>((set, get) => ({
-  activeMode: "catalog",
-  activeSubTab: "canvas",
+  activeMode: "inspector",
+  activeSubTab: "suite15",
 
   reports: [],
   activeReportId: null,
@@ -283,7 +283,7 @@ export const useEvaluationStore = create<EvaluationState>((set, get) => ({
       set({ isLoadingOverlay: false });
       return null;
     }
-    set({ isLoadingOverlay: true });
+    set({ isLoadingOverlay: true, graphOverlay: null });
     try {
       const overlay = await api.getEvaluationGraphOverlay(evaluationId, {
         includeGhosts: true,
@@ -292,7 +292,7 @@ export const useEvaluationStore = create<EvaluationState>((set, get) => ({
       return overlay;
     } catch (err: any) {
       console.warn("Failed to fetch graph overlay:", err);
-      set({ isLoadingOverlay: false });
+      set({ graphOverlay: null, isLoadingOverlay: false });
       return null;
     }
   },

@@ -37,6 +37,7 @@ export const TopologicalCanvasView: React.FC = () => {
   const sigmaRef = useRef<Sigma | null>(null);
   const graphRef = useRef<MultiGraph>(new MultiGraph({ multi: true, allowSelfLoops: true }));
   const hullCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const fetchedEvalIdRef = useRef<string | null>(null);
 
   const {
     activeReport,
@@ -59,12 +60,18 @@ export const TopologicalCanvasView: React.FC = () => {
     typeof document !== "undefined" &&
     document.documentElement.classList.contains("dark");
 
-  // Fetch overlay if not present
+  // Fetch overlay once per evaluation_id (prevents infinite retry loops on 404 and refreshes on report switch)
   useEffect(() => {
-    if (activeReport && !graphOverlay && !isLoadingOverlay) {
-      fetchGraphOverlay(activeReport.evaluation_id);
+    const evalId = activeReport?.evaluation_id ?? null;
+    if (!evalId) {
+      fetchedEvalIdRef.current = null;
+      return;
     }
-  }, [activeReport, graphOverlay, isLoadingOverlay, fetchGraphOverlay]);
+    if (fetchedEvalIdRef.current !== evalId && !isLoadingOverlay) {
+      fetchedEvalIdRef.current = evalId;
+      void fetchGraphOverlay(evalId);
+    }
+  }, [activeReport?.evaluation_id, isLoadingOverlay, fetchGraphOverlay]);
 
   // Normalize Bourbaki class of a node
   const getNodeClassCategory = useCallback((node: EvaluationNodeOverlay): string => {
@@ -315,12 +322,14 @@ export const TopologicalCanvasView: React.FC = () => {
     sigmaRef.current = sigma;
 
     sigma.on("clickNode", ({ node }) => {
-      const found = graphOverlay?.nodes.find((n) => n.id === node);
+      const currentOverlay = useEvaluationStore.getState().graphOverlay;
+      const found = currentOverlay?.nodes.find((n) => n.id === node);
       if (found) setSelectedOverlayItem({ type: "node", item: found });
     });
 
     sigma.on("clickEdge", ({ edge }) => {
-      const found = graphOverlay?.edges.find((e) => e.id === edge);
+      const currentOverlay = useEvaluationStore.getState().graphOverlay;
+      const found = currentOverlay?.edges.find((e) => e.id === edge);
       if (found) setSelectedOverlayItem({ type: "edge", item: found });
     });
 
@@ -328,7 +337,17 @@ export const TopologicalCanvasView: React.FC = () => {
       setSelectedOverlayItem(null);
     });
 
+    const resizeObserver =
+      typeof ResizeObserver !== "undefined"
+        ? new ResizeObserver(() => {
+            sigma.resize();
+            sigma.refresh();
+          })
+        : null;
+    resizeObserver?.observe(container);
+
     return () => {
+      resizeObserver?.disconnect();
       sigma.kill();
       sigmaRef.current = null;
       hullCanvas.remove();
@@ -413,6 +432,7 @@ export const TopologicalCanvasView: React.FC = () => {
         source: edge.source,
         target: edge.target,
         attributes: {
+          type: isDashed ? "dashed" : "line",
           label: st.labelText || edge.id,
           size: st.lineWidth || 1.5,
           color: st.stroke || "#64748b",
@@ -455,41 +475,39 @@ export const TopologicalCanvasView: React.FC = () => {
     <div className="relative flex-1 w-full h-full overflow-hidden flex bg-app-bg select-none">
       {/* Center Graph Canvas */}
       <div className="relative flex-1 h-full overflow-hidden">
-        {/* Floating Top-Left Canvas HUD */}
-        <div className="absolute left-4 top-4 z-20">
-          <CanvasEvaluationHud borderlineCount={borderlineCount} />
-        </div>
+        {/* Utopia-style Floating Glass HUD */}
+        <CanvasEvaluationHud borderlineCount={borderlineCount} />
 
-        {/* Floating Bottom-Left Canvas Controls */}
-        <div className="absolute left-4 bottom-4 z-20 flex items-center gap-1.5 p-1.5 rounded-lg bg-app-surface/90 backdrop-blur-md border border-app-border">
+        {/* Floating Bottom-Left Viewport & Layout Pill */}
+        <div className="absolute left-3 bottom-3 z-20 flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-app-surface/60 backdrop-blur-md border border-app-border shadow-sm">
           <button
             onClick={handleFitView}
-            className="p-1.5 rounded hover:bg-app-subtle text-app-muted hover:text-app-text transition-colors"
+            className="p-1.5 rounded-full hover:bg-app-hover/60 text-app-muted hover:text-app-heading transition-colors cursor-pointer"
             title="Fit to Canvas"
           >
-            <Focus className="w-4 h-4" />
+            <Focus className="w-3.5 h-3.5" />
           </button>
-          <div className="h-4 w-px bg-app-border" />
+          <div className="h-3.5 w-px bg-app-border/70" />
           <button
             onClick={handleZoomIn}
-            className="p-1.5 rounded hover:bg-app-subtle text-app-muted hover:text-app-text transition-colors"
+            className="p-1.5 rounded-full hover:bg-app-hover/60 text-app-muted hover:text-app-heading transition-colors cursor-pointer"
             title="Zoom In"
           >
-            <ZoomIn className="w-4 h-4" />
+            <ZoomIn className="w-3.5 h-3.5" />
           </button>
           <button
             onClick={handleZoomOut}
-            className="p-1.5 rounded hover:bg-app-subtle text-app-muted hover:text-app-text transition-colors"
+            className="p-1.5 rounded-full hover:bg-app-hover/60 text-app-muted hover:text-app-heading transition-colors cursor-pointer"
             title="Zoom Out"
           >
-            <ZoomOut className="w-4 h-4" />
+            <ZoomOut className="w-3.5 h-3.5" />
           </button>
-          <div className="h-4 w-px bg-app-border" />
+          <div className="h-3.5 w-px bg-app-border/70" />
           {/* Layout Selector */}
           <select
             value={layoutMode}
             onChange={(e) => setLayoutMode(e.target.value as any)}
-            className="text-[11px] bg-app-bg text-app-text px-2 py-0.5 rounded border border-app-border focus:outline-hidden cursor-pointer"
+            className="text-fine bg-transparent text-app-text px-2 py-0.5 rounded-full focus:outline-hidden cursor-pointer"
           >
             <option value="d3-force">Force Directed</option>
             <option value="dagre">Dagre Hierarchy</option>
@@ -510,15 +528,33 @@ export const TopologicalCanvasView: React.FC = () => {
           </div>
         )}
 
-        {/* The G6 DOM Container */}
+        {/* Sigma WebGL Container */}
         <div ref={containerRef} className="w-full h-full" />
+
+        {/* Empty State Overlay when report has no graph overlay or all nodes are filtered */}
+        {!isLoadingOverlay && filteredNodes.length === 0 && (
+          <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-8 z-10">
+            <div className="pointer-events-auto max-w-sm rounded-lg border border-app-border bg-app-surface/95 backdrop-blur-sm px-5 py-4 text-center shadow-sm">
+              <p className="text-xs font-semibold text-app-heading mb-1">
+                {graphOverlay?.nodes && graphOverlay.nodes.length > 0
+                  ? "All Graph Elements Filtered Out"
+                  : "No Topological Overlay Available"}
+              </p>
+              <p className="text-[11px] text-app-muted leading-relaxed">
+                {graphOverlay?.nodes && graphOverlay.nodes.length > 0
+                  ? "Adjust the alignment or Bourbaki class filters in the Canvas HUD to reveal nodes and edges."
+                  : "This evaluation report recorded aggregate metrics without a node/edge alignment overlay. Inspect the Suite 15 Scorecard for full metric breakdowns."}
+              </p>
+            </div>
+          </div>
+        )}
 
         {/* Non-blocking Slide-out Ambiguous Alias Drawer */}
         <AmbiguousAliasDrawer />
       </div>
 
-      {/* Docked Right Topological Error Quad (360px Fixed Dock) */}
-      <TopologicalErrorQuad />
+      {/* Contextual Right Topological Error Quad (only docked when an element is selected) */}
+      {selectedOverlayItem && <TopologicalErrorQuad />}
     </div>
   );
 };

@@ -3,15 +3,11 @@ import {
     Activity,
     BarChart2,
     BookOpen,
-    Filter,
-    Layers,
-    Network,
     Play,
-    Sliders,
-    Sparkles,
     TrendingUp,
 } from "lucide-react";
 import {useEvaluationStore} from "../../store/evaluationStore";
+import {useRunsStore} from "../../store/runsStore";
 import {ResizablePanel} from "../ResizablePanel";
 import {LocalNavSidebar, NavSectionDef} from "../../shell/navigation";
 import {EvaluationContextBar} from "./components/EvaluationContextBar";
@@ -52,8 +48,8 @@ export const EvaluationWorkspace: React.FC<EvaluationWorkspaceProps> = ({
     setActiveReportId,
     fetchReports,
     fetchBenchmarks,
-    stagedAdjudications,
   } = useEvaluationStore();
+  const selectedRunId = useRunsStore((s) => s.selectedRunId);
 
   // Expanded sidebar by default to present robust L-shaped spatial hierarchy
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState<boolean>(() => {
@@ -101,21 +97,53 @@ export const EvaluationWorkspace: React.FC<EvaluationWorkspaceProps> = ({
     }
   }, [propSubTab, activeSubTab, setActiveSubTab]);
 
-  // Auto-select first report if none active and reports are present
+  // Auto-select the latest report for the active run (or first report) if none active
   useEffect(() => {
     if (!propReportId && !activeReportId && reports.length > 0) {
-      setActiveReportId(reports[0].evaluation_id);
+      const matchingRunReport = selectedRunId
+        ? reports.find((r) => r.run_ids.includes(selectedRunId))
+        : undefined;
+      setActiveReportId((matchingRunReport ?? reports[0]).evaluation_id);
     }
-  }, [propReportId, activeReportId, reports, setActiveReportId]);
+  }, [propReportId, activeReportId, reports, selectedRunId, setActiveReportId]);
 
-  const stagedCount = stagedAdjudications.size;
-
-  // Declarative navigation schema for the local navigation sidebar (SOLID / Open-Closed Principle)
+  // Declarative 4-item navigation schema for the local navigation sidebar
   const navSections: NavSectionDef[] = useMemo(() => {
     return [
       {
         id: "eval-primary-navigation",
         entries: [
+          {
+            type: "item",
+            item: {
+              id: "inspector",
+              label: "Run Evaluations",
+              icon: Activity,
+              badge: reports.length > 0 ? reports.length : undefined,
+              active: activeMode === "inspector",
+              onClick: () => {
+                setActiveMode("inspector");
+                onUrlSync?.({
+                  reportId: activeReportId,
+                  mode: "inspector",
+                  subTab: activeSubTab,
+                });
+              },
+            },
+          },
+          {
+            type: "item",
+            item: {
+              id: "execute",
+              label: "Run Evaluation",
+              icon: Play,
+              active: activeMode === "execute",
+              onClick: () => {
+                setActiveMode("execute");
+                onUrlSync?.({ mode: "execute" });
+              },
+            },
+          },
           {
             type: "item",
             item: {
@@ -133,176 +161,20 @@ export const EvaluationWorkspace: React.FC<EvaluationWorkspaceProps> = ({
             type: "item",
             item: {
               id: "leaderboard",
-              label: "Leaderboard Studio",
+              label: "Leaderboard & Trends",
               icon: BarChart2,
-              active: activeMode === "leaderboard",
+              active: activeMode === "leaderboard" || activeMode === "longitudinal",
               onClick: () => {
-                setActiveMode("leaderboard");
-                onUrlSync?.({ mode: "leaderboard" });
-              },
-            },
-          },
-          {
-            type: "group",
-            group: {
-              id: "inspector",
-              label: "Run Inspector",
-              icon: Activity,
-              active: activeMode === "inspector",
-              collapsible: true,
-              defaultExpanded: true,
-              badge: reports.length > 0 ? reports.length : undefined,
-              onTitleClick: () => {
-                if (activeMode !== "inspector") {
-                  setActiveMode("inspector");
-                  onUrlSync?.({
-                    reportId: activeReportId,
-                    mode: "inspector",
-                    subTab: activeSubTab,
-                  });
-                }
-              },
-              children: [
-                {
-                  id: "suite15",
-                  label: "Suite 15 Scorecard",
-                  icon: Layers,
-                  active: activeMode === "inspector" && activeSubTab === "suite15",
-                  onClick: () => {
-                    setActiveMode("inspector");
-                    setActiveSubTab("suite15");
-                    onUrlSync?.({
-                      reportId: activeReportId,
-                      mode: "inspector",
-                      subTab: "suite15",
-                    });
-                  },
-                },
-                {
-                  id: "canvas",
-                  label: "Topological Canvas",
-                  icon: Network,
-                  active: activeMode === "inspector" && activeSubTab === "canvas",
-                  onClick: () => {
-                    setActiveMode("inspector");
-                    setActiveSubTab("canvas");
-                    onUrlSync?.({
-                      reportId: activeReportId,
-                      mode: "inspector",
-                      subTab: "canvas",
-                    });
-                  },
-                },
-                {
-                  id: "epistemics",
-                  label: "Epistemic TheoryNet",
-                  icon: Layers,
-                  active: activeMode === "inspector" && activeSubTab === "epistemics",
-                  onClick: () => {
-                    setActiveMode("inspector");
-                    setActiveSubTab("epistemics");
-                    onUrlSync?.({
-                      reportId: activeReportId,
-                      mode: "inspector",
-                      subTab: "epistemics",
-                    });
-                  },
-                },
-                {
-                  id: "adjudication",
-                  label: "Adjudication Workspace",
-                  icon: Sliders,
-                  badge: stagedCount > 0 ? stagedCount : undefined,
-                  badgeVariant: "warning",
-                  active: activeMode === "inspector" && activeSubTab === "adjudication",
-                  onClick: () => {
-                    setActiveMode("inspector");
-                    setActiveSubTab("adjudication");
-                    onUrlSync?.({
-                      reportId: activeReportId,
-                      mode: "inspector",
-                      subTab: "adjudication",
-                    });
-                  },
-                },
-                {
-                  id: "calibration",
-                  label: "Calibration Lab",
-                  icon: Sparkles,
-                  active: activeMode === "inspector" && activeSubTab === "calibration",
-                  onClick: () => {
-                    setActiveMode("inspector");
-                    setActiveSubTab("calibration");
-                    onUrlSync?.({
-                      reportId: activeReportId,
-                      mode: "inspector",
-                      subTab: "calibration",
-                    });
-                  },
-                },
-                {
-                  id: "grounding",
-                  label: "Document Grounding",
-                  icon: BookOpen,
-                  active: activeMode === "inspector" && activeSubTab === "grounding",
-                  onClick: () => {
-                    setActiveMode("inspector");
-                    setActiveSubTab("grounding");
-                    onUrlSync?.({
-                      reportId: activeReportId,
-                      mode: "inspector",
-                      subTab: "grounding",
-                    });
-                  },
-                },
-                {
-                  id: "retrieval",
-                  label: "Retrieval & Stress",
-                  icon: Filter,
-                  active: activeMode === "inspector" && activeSubTab === "retrieval",
-                  onClick: () => {
-                    setActiveMode("inspector");
-                    setActiveSubTab("retrieval");
-                    onUrlSync?.({
-                      reportId: activeReportId,
-                      mode: "inspector",
-                      subTab: "retrieval",
-                    });
-                  },
-                },
-              ],
-            },
-          },
-          {
-            type: "item",
-            item: {
-              id: "longitudinal",
-              label: "Longitudinal Studio",
-              icon: TrendingUp,
-              active: activeMode === "longitudinal",
-              onClick: () => {
-                setActiveMode("longitudinal");
-                onUrlSync?.({ mode: "longitudinal" });
-              },
-            },
-          },
-          {
-            type: "item",
-            item: {
-              id: "execute",
-              label: "Execute Evaluation",
-              icon: Play,
-              active: activeMode === "execute",
-              onClick: () => {
-                setActiveMode("execute");
-                onUrlSync?.({ mode: "execute" });
+                const nextMode = activeMode === "longitudinal" ? "longitudinal" : "leaderboard";
+                setActiveMode(nextMode);
+                onUrlSync?.({ mode: nextMode });
               },
             },
           },
         ],
       },
     ];
-  }, [activeMode, activeSubTab, activeReportId, reports.length, stagedCount, setActiveMode, setActiveSubTab, onUrlSync]);
+  }, [activeMode, activeSubTab, activeReportId, reports.length, setActiveMode, onUrlSync]);
 
   return (
     <div className="flex flex-1 h-full w-full bg-app-bg text-app-text select-none overflow-hidden font-sans">
@@ -353,14 +225,69 @@ export const EvaluationWorkspace: React.FC<EvaluationWorkspaceProps> = ({
         <div className="flex-1 flex flex-col h-full overflow-hidden bg-app-bg">
           {activeMode === "catalog" ? (
             <BenchmarkCatalogPage />
-          ) : activeMode === "leaderboard" ? (
-            <LeaderboardPage />
-          ) : activeMode === "longitudinal" ? (
-            <LongitudinalTrajectoryStudio />
+          ) : activeMode === "leaderboard" || activeMode === "longitudinal" ? (
+            <div className="flex-1 flex flex-col h-full overflow-hidden">
+              <div className="h-9 px-4 border-b border-app-border bg-app-surface flex items-center gap-1 shrink-0 text-xs">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveMode("leaderboard");
+                    onUrlSync?.({ mode: "leaderboard" });
+                  }}
+                  className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md font-medium transition-colors cursor-pointer ${
+                    activeMode === "leaderboard"
+                      ? "bg-blue-600/10 text-blue-600 dark:bg-blue-500/15 dark:text-blue-400"
+                      : "text-app-muted hover:text-app-text hover:bg-app-subtle"
+                  }`}
+                >
+                  <BarChart2 className="w-3.5 h-3.5" />
+                  <span>Leaderboard</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveMode("longitudinal");
+                    onUrlSync?.({ mode: "longitudinal" });
+                  }}
+                  className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md font-medium transition-colors cursor-pointer ${
+                    activeMode === "longitudinal"
+                      ? "bg-blue-600/10 text-blue-600 dark:bg-blue-500/15 dark:text-blue-400"
+                      : "text-app-muted hover:text-app-text hover:bg-app-subtle"
+                  }`}
+                >
+                  <TrendingUp className="w-3.5 h-3.5" />
+                  <span>Longitudinal Trajectory</span>
+                </button>
+              </div>
+              <div className="flex-1 overflow-hidden flex flex-col">
+                {activeMode === "leaderboard" ? (
+                  <LeaderboardPage />
+                ) : (
+                  <LongitudinalTrajectoryStudio />
+                )}
+              </div>
+            </div>
           ) : activeMode === "execute" ? (
-            <ExecuteEvaluationPage />
+            <ExecuteEvaluationPage
+              initialRunId={selectedRunId ?? undefined}
+              onNavigateToInspector={(reportId) => {
+                setActiveReportId(reportId);
+                setActiveMode("inspector");
+                setActiveSubTab("suite15");
+                onUrlSync?.({ reportId, mode: "inspector", subTab: "suite15" });
+              }}
+            />
           ) : (
-            <RunEvaluationInspector onOpenRunReview={onOpenRunReview} />
+            <RunEvaluationInspector
+              onOpenRunReview={onOpenRunReview}
+              onSubTabChange={(subTab) =>
+                onUrlSync?.({
+                  reportId: activeReportId,
+                  mode: "inspector",
+                  subTab,
+                })
+              }
+            />
           )}
         </div>
       </div>
