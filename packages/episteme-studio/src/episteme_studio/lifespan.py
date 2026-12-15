@@ -113,9 +113,19 @@ def compose_services(app: FastAPI, settings: StudioSettings) -> None:
         settings=settings,
         decision_resolver=resolve_engine,
     )
+    extra_reports_dirs = list(settings.extra_reports_dirs)
+    if settings.demo_mode:
+        from episteme_studio.fixtures import get_fixture_reports_dir
+
+        fixture_reports_dir = get_fixture_reports_dir()
+        if (
+            fixture_reports_dir.is_dir()
+            and fixture_reports_dir not in extra_reports_dirs
+        ):
+            extra_reports_dirs.append(fixture_reports_dir)
     evaluation_reader = EvaluationReportReader(
         reports_dir=settings.reports_dir,
-        include_fixtures=settings.demo_mode,
+        extra_reports_dirs=extra_reports_dirs,
         catalog=reader,
     )
     benchmarks = BenchmarkCatalogReader()

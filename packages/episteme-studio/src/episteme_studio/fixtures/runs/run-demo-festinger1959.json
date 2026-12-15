@@ -11,6 +11,25 @@
   "input_sources": [
     "datasets/festinger_carlsmith_1959.md"
   ],
+  "bib_sources": [
+    "datasets/stnb_festinger_carlsmith_1959.jsonld"
+  ],
+  "metadata": {
+    "domain": "Social Psychology",
+    "corpus": "Festinger & Carlsmith (1959)",
+    "benchmark_id": "stnb_festinger_carlsmith_1959",
+    "preset": "demo_showcase"
+  },
+  "structural_anchor": {
+    "toc_structure": [
+      "1. Theoretical Statement of Forced Compliance",
+      "2. Experimental Procedure ($1 vs $20 vs Control)",
+      "3. Results: Task Enjoyment & Inverse Reward Effect",
+      "4. Alternative Explanation: Janis-King Mental Rehearsal"
+    ],
+    "document_summary": "Experimental test of cognitive dissonance theory under forced compliance: subjects paid $1 to advocate a boring task rated the task significantly more enjoyable than subjects paid $20 or controls.",
+    "global_thesis": "When an individual is induced to state an opinion contrary to private belief under minimal external justification ($1), cognitive dissonance produces greater private attitude change than under high justification ($20)."
+  },
   "tags": [
     "demo",
     "psychology",
@@ -29,63 +48,121 @@
       "ordinal": 1,
       "phase_name": "Phase 1: Data Foundation",
       "status": "completed",
+      "started_at": "2026-09-02T14:00:05Z",
+      "completed_at": "2026-09-02T14:00:19Z",
+      "duration_seconds": 14.0,
       "reused": false,
-      "artifact_count": 7
+      "artifact_count": 7,
+      "yield_summary": "1 Document · 6 Chunks",
+      "artifact_counts_by_kind": {
+        "document": 1,
+        "chunk": 6
+      }
     },
     {
       "ordinal": 2,
       "phase_name": "Phase 2: Entity & Local Relation Discovery",
       "status": "completed",
+      "started_at": "2026-09-02T14:00:19Z",
+      "completed_at": "2026-09-02T14:00:54Z",
+      "duration_seconds": 35.0,
       "reused": false,
-      "artifact_count": 9
+      "artifact_count": 9,
+      "yield_summary": "9 Entities",
+      "artifact_counts_by_kind": {
+        "entity": 9
+      }
     },
     {
       "ordinal": 3,
       "phase_name": "Phase 3: Global Relation Extraction",
       "status": "completed",
+      "started_at": "2026-09-02T14:00:54Z",
+      "completed_at": "2026-09-02T14:01:28Z",
+      "duration_seconds": 34.0,
       "reused": false,
-      "artifact_count": 0
+      "artifact_count": 4,
+      "yield_summary": "4 Global Relations",
+      "artifact_counts_by_kind": {
+        "global_relation": 4
+      }
     },
     {
       "ordinal": 4,
       "phase_name": "Phase 3b: Latent Graph Consolidation",
       "status": "completed",
+      "started_at": "2026-09-02T14:01:28Z",
+      "completed_at": "2026-09-02T14:01:46Z",
+      "duration_seconds": 18.0,
       "reused": false,
-      "artifact_count": 3
+      "artifact_count": 3,
+      "yield_summary": "3 Consolidated Clusters",
+      "artifact_counts_by_kind": {
+        "entity": 3
+      }
     },
     {
       "ordinal": 5,
       "phase_name": "Phase 4: Entity Maturation",
       "status": "completed",
+      "started_at": "2026-09-02T14:01:46Z",
+      "completed_at": "2026-09-02T14:02:14Z",
+      "duration_seconds": 28.0,
       "reused": false,
-      "artifact_count": 9
+      "artifact_count": 9,
+      "yield_summary": "9 Matured Entities",
+      "artifact_counts_by_kind": {
+        "entity": 9
+      }
     },
     {
       "ordinal": 6,
       "phase_name": "Phase 4: Argument Mining",
       "status": "completed",
+      "started_at": "2026-09-02T14:02:14Z",
+      "completed_at": "2026-09-02T14:02:56Z",
+      "duration_seconds": 42.0,
       "reused": false,
-      "artifact_count": 9
+      "artifact_count": 9,
+      "yield_summary": "9 Theory Atoms",
+      "artifact_counts_by_kind": {
+        "theory_atom": 9
+      }
     },
     {
       "ordinal": 7,
       "phase_name": "Phase 5: Inter-Document Argument Web",
       "status": "completed",
+      "started_at": "2026-09-02T14:02:56Z",
+      "completed_at": "2026-09-02T14:03:28Z",
+      "duration_seconds": 32.0,
       "reused": false,
-      "artifact_count": 8
+      "artifact_count": 8,
+      "yield_summary": "8 Theory Relations",
+      "artifact_counts_by_kind": {
+        "theory_relation": 8
+      }
     },
     {
       "ordinal": 8,
       "phase_name": "Phase 6: TheoryNet Projection",
       "status": "completed",
+      "started_at": "2026-09-02T14:03:28Z",
+      "completed_at": "2026-09-02T14:03:45Z",
+      "duration_seconds": 17.0,
       "reused": false,
-      "artifact_count": 9
+      "artifact_count": 9,
+      "yield_summary": "9 Projected TheoryNet Elements",
+      "artifact_counts_by_kind": {
+        "theory_atom": 9
+      }
     }
   ],
   "artifact_counts_by_kind": {
     "document": 1,
     "chunk": 6,
     "entity": 9,
+    "global_relation": 4,
     "theory_atom": 9,
     "theory_relation": 8
   },
@@ -94,7 +171,8 @@
     "models": {
       "llm_model": "anthropic/claude-3-5-sonnet",
       "embedding_model": "sentence-transformers/all-MiniLM-L6-v2",
-      "reranker_model": "Alibaba-NLP/gte-reranker-modernbert-base"
+      "reranker_model": "Alibaba-NLP/gte-reranker-modernbert-base",
+      "thinking_level": "high"
     },
     "graph_schema": {
       "version": "v1",
@@ -143,7 +221,154 @@
         "Paradigm": "B",
         "Evidence": "B"
       }
+    },
+    "phase1": {
+      "chunk_size": 1024,
+      "chunk_overlap": 128,
+      "provenance_enabled": true
+    },
+    "phase2": {
+      "top_k_linking_candidates": 10,
+      "linking_confidence_threshold": 0.85,
+      "ner_confidence_threshold": 0.0,
+      "local_relation_confidence_threshold": 0.0,
+      "batch_size": 10,
+      "ner_decoding_strategy": "nl_to_format",
+      "max_gleanings": 2
+    },
+    "phase3": {
+      "global_relation_confidence_threshold": 0.7,
+      "max_candidates_per_entity_pair": 200,
+      "subgraph_depth": 2,
+      "global_relation_decoding_strategy": "nl_to_format",
+      "dense_similarity_threshold": 0.8,
+      "reranker_threshold": 0.6,
+      "trace_dense_retrieval": true
+    },
+    "phase3b": {
+      "enabled": true,
+      "dense_similarity_threshold": 0.8,
+      "relation_overlap_threshold": 0.8
+    },
+    "phase4_maturation": {
+      "maturation_top_k": 5,
+      "batch_size": 10,
+      "entity_synthesis_decoding_strategy": "direct_constrained"
+    },
+    "phase4": {
+      "acc_confidence_threshold": 0.0,
+      "batch_size": 10,
+      "acc_decoding_strategy": "nl_to_format",
+      "arc_decoding_strategy": "nl_to_format",
+      "arc_confidence_threshold": 0.65,
+      "arc_subgraph_depth": 2,
+      "arc_max_candidates_per_component": 10,
+      "arc_use_priority_rank": false
+    },
+    "phase5": {
+      "argument_clustering_enabled": true,
+      "theory_fusion_enabled": true,
+      "fusion_similarity_threshold": 0.85,
+      "cluster_layer": "both"
+    },
+    "phase6": {
+      "enabled": true
+    },
+    "execution": {
+      "persist_run_manifests": true,
+      "persist_phase1_artifacts": true,
+      "persist_phase2_artifacts": true,
+      "persist_phase3_artifacts": true,
+      "persist_phase3b_artifacts": true,
+      "persist_phase4_maturation_artifacts": true,
+      "persist_phase4_artifacts": true,
+      "persist_phase5_artifacts": true,
+      "persist_phase6_artifacts": true
     }
   },
-  "fingerprints": {}
+  "fingerprints": {
+    "source_corpus": "8f3c2a1b4d9e7012a5c6b8e9f0123456789abcdef0123456789abcdef012345",
+    "phase1": "11a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f80",
+    "phase2": "22b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8091",
+    "phase3": "33c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8091a2",
+    "phase4": "44d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3",
+    "phase5": "55e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4",
+    "phase6": "66f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5"
+  },
+  "method_fingerprints": {
+    "llm_model": "anthropic/claude-3-5-sonnet@v1",
+    "embedding_model": "all-MiniLM-L6-v2@v2",
+    "reranker_model": "gte-reranker-modernbert-base@v1",
+    "decision_cascade": "conformal-s1-s2-alpha0.05"
+  },
+  "usage_summary": {
+    "billed_prompt_tokens": 18420,
+    "billed_completion_tokens": 4180,
+    "cached_prompt_tokens": 6240,
+    "cached_completion_tokens": 1320,
+    "prompt_tokens": 24660,
+    "completion_tokens": 5500,
+    "cached_llm_hits": 11,
+    "stage_latencies_seconds": {
+      "Phase 1: Data Foundation": 14.0,
+      "Phase 2: Entity & Local Relation Discovery": 35.0,
+      "Phase 3: Global Relation Extraction": 34.0,
+      "Phase 3b: Latent Graph Consolidation": 18.0,
+      "Phase 4: Entity Maturation": 28.0,
+      "Phase 4: Argument Mining": 42.0,
+      "Phase 5: Inter-Document Argument Web": 32.0,
+      "Phase 6: TheoryNet Projection": 17.0
+    },
+    "estimated_billed_cost_usd": 0.1179
+  },
+  "decision_metrics": {
+    "total_decisions": 64,
+    "fast_exit_count": 41,
+    "fast_exit_ratio": 0.6406,
+    "llm_escalation_count": 20,
+    "llm_escalation_ratio": 0.3125,
+    "stochastic_audit_count": 3,
+    "tokens_saved_estimate": 29520,
+    "cost_saved_usd_estimate": 0.0886,
+    "latency_p50_ms": 18.4,
+    "latency_p95_ms": 142.0,
+    "latency_p99_ms": 410.5,
+    "by_phase": {
+      "Phase 2: Entity & Local Relation Discovery": {
+        "phase_name": "Phase 2: Entity & Local Relation Discovery",
+        "total_evaluations": 24,
+        "fast_exits": 16,
+        "escalations_to_llm": 7,
+        "stochastic_audits": 1,
+        "tokens_saved_estimate": 11200,
+        "duration_seconds": 6.4,
+        "avg_empirical_accuracy": 0.96
+      },
+      "Phase 3: Global Relation Extraction": {
+        "phase_name": "Phase 3: Global Relation Extraction",
+        "total_evaluations": 18,
+        "fast_exits": 12,
+        "escalations_to_llm": 5,
+        "stochastic_audits": 1,
+        "tokens_saved_estimate": 8640,
+        "duration_seconds": 8.1,
+        "avg_empirical_accuracy": 0.94
+      },
+      "Phase 4: Argument Mining": {
+        "phase_name": "Phase 4: Argument Mining",
+        "total_evaluations": 22,
+        "fast_exits": 13,
+        "escalations_to_llm": 8,
+        "stochastic_audits": 1,
+        "tokens_saved_estimate": 9680,
+        "duration_seconds": 11.2,
+        "avg_empirical_accuracy": 0.95
+      }
+    },
+    "by_primitive": {
+      "noul": 28,
+      "choice": 22,
+      "score": 14
+    }
+  }
 }

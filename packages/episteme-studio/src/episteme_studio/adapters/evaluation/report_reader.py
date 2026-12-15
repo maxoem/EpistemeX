@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -26,7 +26,6 @@ from episteme_studio.domain.evaluation import (
     NoiseRobustnessReportDetail,
     RetrievalDiagnosticsResponse,
 )
-from episteme_studio.fixtures import get_fixture_reports_dir
 
 logger = logging.getLogger(__name__)
 
@@ -59,26 +58,25 @@ class EvaluationReportReader:
     def __init__(
         self,
         reports_dir: Path | str = "evaluation/reports",
-        include_fixtures: bool = False,
+        extra_reports_dirs: Sequence[Path | str] = (),
         catalog: CatalogIndexPort | None = None,
     ) -> None:
-        """Bind the reports directory and optional demo report source."""
+        """Bind the primary reports directory and any secondary report sources."""
         self.reports_dir = Path(reports_dir)
-        self.include_fixtures = include_fixtures
+        self.extra_reports_dirs = [Path(p) for p in extra_reports_dirs]
         self.catalog = catalog
 
     def _resolve_search_reports_dirs(self) -> list[Path]:
         """Resolve all candidate directories hosting evaluation reports."""
         dirs: list[Path] = []
-        if self.reports_dir.is_dir():
-            dirs.append(self.reports_dir)
-        if self.include_fixtures:
-            try:
-                f_rep = get_fixture_reports_dir()
-                if f_rep.is_dir() and f_rep not in dirs:
-                    dirs.append(f_rep)
-            except Exception:  # noqa: BLE001, S110 baseline
-                pass
+        seen: set[Path] = set()
+        for candidate in (self.reports_dir, *self.extra_reports_dirs):
+            if not candidate.is_dir():
+                continue
+            resolved = candidate.resolve()
+            if resolved not in seen:
+                seen.add(resolved)
+                dirs.append(candidate)
         return dirs
 
     def list_reports(
@@ -219,43 +217,45 @@ class EvaluationReportReader:
     def get_robustness_report(
         self, evaluation_id: str
     ) -> RobustnessArtifact | NoiseRobustnessReportDetail | None:
-        """Read a measured study by ID, or a bundled demo curve in demo mode."""
-        try:
-            path = resolve_safe_child(
-                self.reports_dir, robustness_artifact_filename(evaluation_id)
-            )
-            artifact = RobustnessArtifact.model_validate_json(path.read_bytes())
-            if artifact.evaluation_id != evaluation_id:
-                raise ValueError("Robustness artifact ID does not match the request.")
-        except FileNotFoundError:
-            return (
-                self._read_demo_robustness(evaluation_id)
-                if self.include_fixtures
-                else None
-            )
-        except (OSError, ValueError) as exc:
-            logger.warning("Unable to read robustness study %s: %s", evaluation_id, exc)
-            raise ValueError("Unreadable robustness study artifact.") from exc
-        return artifact
-
-    def _read_demo_robustness(
-        self, evaluation_id: str
-    ) -> NoiseRobustnessReportDetail | None:
-        """Read an explicitly bundled, historical demo curve."""
-        root = get_fixture_reports_dir()
-        clean_id = evaluation_id.removeprefix("eval_")
-        for demo_id in dict.fromkeys((evaluation_id, clean_id, f"eval_{clean_id}")):
+        """Read a measured robustness study or sidecar curve by evaluation ID."""
+        search_dirs = self._resolve_search_reports_dirs()
+        for root in search_dirs:
             try:
-                path = resolve_safe_child(root, f"robustness_{demo_id}.json")
-                return NoiseRobustnessReportDetail.model_validate_json(
-                    path.read_bytes()
+                path = resolve_safe_child(
+                    root, robustness_artifact_filename(evaluation_id)
                 )
+                artifact = RobustnessArtifact.model_validate_json(path.read_bytes())
+                if artifact.evaluation_id != evaluation_id:
+                    raise ValueError(
+                        "Robustness artifact ID does not match the request."
+                    )
+                return artifact
             except FileNotFoundError:
                 continue
             except (OSError, ValueError) as exc:
                 logger.warning(
-                    "Unable to read demo robustness curve %s: %s", demo_id, exc
+                    "Unable to read robustness study %s: %s", evaluation_id, exc
                 )
+                raise ValueError("Unreadable robustness study artifact.") from exc
+
+        clean_id = evaluation_id.removeprefix("eval_")
+        for root in self.extra_reports_dirs:
+            if not root.is_dir():
+                continue
+            for sidecar_id in dict.fromkeys(
+                (evaluation_id, clean_id, f"eval_{clean_id}")
+            ):
+                try:
+                    path = resolve_safe_child(root, f"robustness_{sidecar_id}.json")
+                    return NoiseRobustnessReportDetail.model_validate_json(
+                        path.read_bytes()
+                    )
+                except FileNotFoundError:
+                    continue
+                except (OSError, ValueError) as exc:
+                    logger.warning(
+                        "Unable to read robustness sidecar %s: %s", sidecar_id, exc
+                    )
         return None
 
     def get_ablation_study(self, study_id: str) -> AblationArtifact | None:
@@ -295,8 +295,6 @@ class EvaluationReportReader:
                 include_ghosts=include_ghosts,
                 filter_status=filter_status,
             )
-        if not self.include_fixtures or path.parent != get_fixture_reports_dir():
-            return None
         overlay_path = path.with_name(f"overlay_{path.name.removeprefix('report_')}")
         try:
             overlay = EvaluationGraphOverlay.model_validate_json(

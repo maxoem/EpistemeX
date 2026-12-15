@@ -2056,6 +2056,17 @@ class TestStudioDemoModeEvaluation:
         assert run_eval is not None
         assert run_eval["outcome"] == "pass"
 
+        # 4. Run detail has complete graph, telemetry, and config fields
+        detail_resp = demo_client.get("/api/runs/run-demo-festinger1959")
+        assert detail_resp.status_code == 200
+        detail = detail_resp.json()
+        assert detail["artifact_counts_by_kind"]["global_relation"] == 4
+        assert detail["usage_summary"]["prompt_tokens"] > 0
+        assert detail["decision_metrics"]["total_decisions"] == 64
+        assert detail["structural_anchor"]["global_thesis"]
+        assert detail["fingerprints"]["phase3"]
+        assert "phase3" in detail["config_snapshot"]
+
     def test_demo_evaluation_metrics_and_decomposition(self, demo_client: TestClient):
         """Verify Festinger report achieves gold metrics and full Bourbaki model decomposition."""
         resp = demo_client.get("/api/evaluation/reports/eval_run-demo-festinger1959")
