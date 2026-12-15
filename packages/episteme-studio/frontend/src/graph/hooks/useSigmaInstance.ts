@@ -15,6 +15,7 @@ import type { ComputedEdgeStyle } from "../styling/edgeStyling";
 import {
   attachDrag,
   buildSigmaOptions,
+  centerNode,
   computeFourLayerColors,
   drawLast,
   focusNode,
@@ -25,6 +26,7 @@ import {
   neighborNodeState,
   NODE_TYPE_SHELL,
   NODE_TYPE_SQUARE,
+  nudgeNodeIntoView,
   releaseOverlayCanvas,
   selectedNodeState,
   softMutedNode,
@@ -122,6 +124,9 @@ export function useSigmaInstance({
   const hoveredNodeIdRef = useRef<string | null>(null);
   const paletteRef = useRef<GraphPalette>(refreshPalette(isDark));
   const nodePositionsRef = useRef<Map<string, { x: number; y: number }>>(new Map());
+  const prevRunIdRef = useRef<string | null>(selectedRunId);
+  const prevGraphDataRef = useRef<GraphView | null>(null);
+  const pendingRunFitRef = useRef<boolean>(false);
 
   // Keep latest callbacks/state in refs for Sigma event listeners and reducers
   const nodesByIdRef = useRef<Map<string, StudioNode>>(new Map());
@@ -551,12 +556,18 @@ export function useSigmaInstance({
     const nextEdgesById = new Map<string, StudioEdge>();
 
     const prevNodeCount = graph.order;
-    // Cache current node positions so stage scrubbing preserves layout coordinates
-    graph.forEachNode((nid, attrs) => {
-      if (typeof attrs.x === "number" && typeof attrs.y === "number") {
-        nodePositionsRef.current.set(nid, { x: attrs.x, y: attrs.y });
-      }
-    });
+    if (selectedRunId !== prevRunIdRef.current) {
+      prevRunIdRef.current = selectedRunId;
+      pendingRunFitRef.current = true;
+      nodePositionsRef.current.clear();
+    } else {
+      // Cache current node positions so stage scrubbing preserves layout coordinates
+      graph.forEachNode((nid, attrs) => {
+        if (typeof attrs.x === "number" && typeof attrs.y === "number") {
+          nodePositionsRef.current.set(nid, { x: attrs.x, y: attrs.y });
+        }
+      });
+    }
 
     const syncNodes = filteredNodes.map((node) => {
       nextNodesById.set(node.id, node);
@@ -674,17 +685,23 @@ export function useSigmaInstance({
     syncGraph(graph, syncNodes, syncEdges);
     layOutParallelEdges(graph);
 
-    // Run layout when topology changes materially or initial graph loads
-    if (prevNodeCount === 0 && graph.order > 0) {
+    // Run layout and zoom out to fit the whole graph on initial load or run switch
+    const isRunGraphArrival = pendingRunFitRef.current && graphData !== prevGraphDataRef.current;
+    if (graph.order > 0 && (prevNodeCount === 0 || isRunGraphArrival)) {
+      pendingRunFitRef.current = false;
+      prevGraphDataRef.current = graphData;
       applyStaticLayout(graph, layoutType);
       if (layoutType === "fa2" || layoutType === "d3-force") {
         fa2Ref.current.start(graph);
       }
-      sigma.getCamera().animatedReset({ duration: 250 });
+      sigma.refresh();
+      void sigma.getCamera().animate({ x: 0.5, y: 0.5, ratio: 1.15 }, { duration: 250 });
+    } else {
+      sigma.refresh();
     }
-
-    sigma.refresh();
   }, [
+    selectedRunId,
+    graphData,
     filteredNodes,
     filteredEdges,
     getNodeStyle,
@@ -695,7 +712,7 @@ export function useSigmaInstance({
     layoutType,
   ]);
 
-  // Re-run layout when `layoutType` or `selectedRunId` changes
+  // Re-run layout when `layoutType` changes
   useEffect(() => {
     const graph = graphRef.current;
     const sigma = sigmaRef.current;
@@ -707,8 +724,8 @@ export function useSigmaInstance({
       fa2Ref.current.start(graph);
     }
     sigma.refresh();
-    sigma.getCamera().animatedReset({ duration: 300 });
-  }, [layoutType, selectedRunId]);
+    void sigma.getCamera().animate({ x: 0.5, y: 0.5, ratio: 1.15 }, { duration: 300 });
+  }, [layoutType]);
 
   // Refresh reducer states when selection / pinning / worldview changes
   useEffect(() => {
@@ -738,15 +755,27 @@ export function useSigmaInstance({
     void sigmaRef.current?.getCamera().animate({ x: 0.5, y: 0.5, ratio: 1 }, { duration: 250 });
   }, []);
 
-  const focusElement = useCallback((nodeId: string) => {
+  const focusElement = useCallback((nodeId: string, rightInsetPx = 0) => {
     if (sigmaRef.current) {
-      focusNode(sigmaRef.current, nodeId);
+      focusNode(sigmaRef.current, nodeId, 0.45, rightInsetPx);
     }
   }, []);
 
-  const frameEdgeEndpoints = useCallback((sourceId: string, targetId: string) => {
+  const centerElement = useCallback((nodeId: string, rightInsetPx = 0) => {
     if (sigmaRef.current) {
-      frameEndpoints(sigmaRef.current, sourceId, targetId);
+      centerNode(sigmaRef.current, nodeId, rightInsetPx);
+    }
+  }, []);
+
+  const nudgeElementIntoView = useCallback((nodeId: string, rightInsetPx: number) => {
+    if (sigmaRef.current) {
+      nudgeNodeIntoView(sigmaRef.current, nodeId, rightInsetPx);
+    }
+  }, []);
+
+  const frameEdgeEndpoints = useCallback((sourceId: string, targetId: string, rightInsetPx = 0) => {
+    if (sigmaRef.current) {
+      frameEndpoints(sigmaRef.current, sourceId, targetId, rightInsetPx);
     }
   }, []);
 
@@ -769,6 +798,8 @@ export function useSigmaInstance({
     handleFitView,
     handleFitCenter,
     focusElement,
+    centerElement,
+    nudgeElementIntoView,
     frameEdgeEndpoints,
     resetPositions,
   };
