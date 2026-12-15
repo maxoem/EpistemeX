@@ -891,8 +891,103 @@ class TestEvaluationAPI:
                 "delta": canonical.delta,
                 "favorable": True,
                 "winner": "canonical_b",
+                "domain": domain.value,
+                "ci": None,
+                "p_value": None,
+                "adjusted_p_value": None,
+                "effect_size": None,
+                "commensurable_domain": True,
+                "low_power": False,
             }
         ]
+
+    def test_compare_runs_raises_422_on_incommensurable_domains(
+        self, client: TestClient
+    ):
+        """Return 422 when all shared metrics belong to incompatible domains."""
+        reports_dir = client.app.state.settings.reports_dir
+        for run_id, domain in (
+            ("incomm_a", EvaluationDomain.KNOWLEDGE_GRAPH),
+            ("incomm_b", EvaluationDomain.THEORY_NET),
+        ):
+            report = EvaluationReport(
+                evaluation_id=f"eval_{run_id}",
+                dataset_id="incomm-fixture",
+                provenance=ProvenanceBinding(run_id=run_id),
+                slices=(
+                    EvaluationSliceResult(
+                        evaluator_name="fixture",
+                        evaluator_fingerprint="fixture",
+                        domain=domain,
+                        metrics=(
+                            MetricValue(name="strict_f1", domain=domain, value=0.8),
+                        ),
+                    ),
+                ),
+            )
+            (reports_dir / f"report_{run_id}.json").write_text(
+                report.model_dump_json(), encoding="utf-8"
+            )
+
+        response = client.post(
+            "/api/evaluation/compare",
+            json={"run_id_a": "incomm_a", "run_id_b": "incomm_b"},
+        )
+        assert response.status_code == 422
+        assert "Incommensurable evaluation domains" in response.json()["detail"]
+
+    def test_report_projection_preserves_paired_significance_fields(
+        self, tmp_path: Path
+    ):
+        """Project PairedMetricDelta CI, p-values, effect_size, and inconclusive winner."""
+        from episteme_studio.adapters.evaluation.report_projection import (
+            map_json_to_detail,
+        )
+
+        report_path = tmp_path / "report_sig.json"
+        report_path.write_text("{}", encoding="utf-8")
+        payload = {
+            "evaluation_id": "eval_sig",
+            "run_ids": ["run_sig"],
+            "pairwise_comparisons": [
+                {
+                    "metric_name": "delta_rag",
+                    "domain": "extrinsic_retrieval",
+                    "baseline_value": 0.51,
+                    "candidate_value": 0.58,
+                    "delta": 0.07,
+                    "ci": {
+                        "lower": -0.01,
+                        "upper": 0.15,
+                        "confidence_level": 0.95,
+                        "method": "cluster_bootstrap",
+                        "resamples": 10000,
+                        "low_power": True,
+                    },
+                    "p_value": 0.12,
+                    "adjusted_p_value": 0.24,
+                    "effect_size": 0.31,
+                    "commensurable_domain": True,
+                    "low_power": True,
+                    "winner": "inconclusive (low_power)",
+                }
+            ],
+        }
+        detail = map_json_to_detail(payload, report_path)
+        assert len(detail.comparative_deltas) == 1
+        d = detail.comparative_deltas[0]
+        assert d.domain == EvaluationDomain.EXTRINSIC_RETRIEVAL
+        assert d.value_baseline == 0.51
+        assert d.value_pipeline == 0.58
+        assert d.ci is not None
+        assert d.ci.lower == -0.01
+        assert d.ci.upper == 0.15
+        assert d.p_value == 0.12
+        assert d.adjusted_p_value == 0.24
+        assert d.effect_size == 0.31
+        assert d.commensurable_domain is True
+        assert d.low_power is True
+        assert d.winner == "inconclusive (low_power)"
 
     def test_evaluate_run_endpoint(self, client: TestClient):
         """Verify POST /api/evaluation/run executes in-memory evaluation and returns 201."""

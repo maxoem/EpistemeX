@@ -787,6 +787,15 @@ export interface RetrievalEvaluationDetail {
   num_queries: number;
 }
 
+export interface EvaluationConfidenceInterval {
+  lower: number;
+  upper: number;
+  confidence_level: number;
+  method: string;
+  resamples: number;
+  low_power: boolean;
+}
+
 export interface ComparativeMetricDelta {
   metric_name: string;
   value_baseline: number;
@@ -794,6 +803,13 @@ export interface ComparativeMetricDelta {
   delta: number;
   favorable?: boolean | null;
   winner?: string;
+  domain?: string | null;
+  ci?: EvaluationConfidenceInterval | null;
+  p_value?: number | null;
+  adjusted_p_value?: number | null;
+  effect_size?: number | null;
+  commensurable_domain?: boolean | null;
+  low_power?: boolean | null;
 }
 
 export interface EvaluationLevelResult {

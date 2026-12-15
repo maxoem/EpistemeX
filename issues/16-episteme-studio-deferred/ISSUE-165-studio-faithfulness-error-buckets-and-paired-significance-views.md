@@ -6,7 +6,7 @@
 | **Domain / Category** | `16-Episteme Studio` — Faithfulness Diagnostics & Statistical Comparison |
 | **Target Package(s)** | `packages/episteme-studio/src/episteme_studio/` (`domain/evaluation.py`, `adapters/evaluation/worker_comparison.py`, `adapters/evaluation/report_projection.py`) + `packages/episteme-studio/frontend/src/panels/evaluation/` (`inspector/suite15/`, `leaderboard/PairwiseDiffDrawer.tsx`, `api/types.ts`) |
 | **Priority** | **High** *(Drops `ReasoningFaithfulnessMatrix`, `EvaluationErrorBucket`, and `PairedMetricDelta` statistical significance fields)* |
-| **Status** | `Open` |
+| **Status** | `Implemented` |
 | **Prerequisites** | Suite 15 (`ISSUE-129`, `ISSUE-132`, `ISSUE-134`), [ISSUE-160](ISSUE-160-studio-suite15-scorecard-and-graphqa-contract-alignment.md) |
 | **Related Issues** | [ISSUE-133](ISSUE-133-studio-evaluation-read-plane-decoupling-and-curation-loop.md), [ISSUE-162](resolved/ISSUE-162-studio-stage-ablation-workbench-and-job-execution.md) |
 
@@ -41,6 +41,6 @@ Suite 15 introduced two first-class scientific structures that `episteme-studio`
 
 ## 3. Acceptance Criteria
 
-- [ ] `Suite15ScorecardView` renders `ReasoningFaithfulnessMatrix` $2 \times 2$ grids and `EvaluationErrorBucket` counts from real `EvaluationSliceResult` slices.
-- [ ] `POST /api/evaluation/compare`, `PairwiseDiffDrawer`, and `Suite15ScorecardView` preserve and render `ci`, `p_value`, `adjusted_p_value`, `effect_size`, `low_power`, and `inconclusive` winner badges.
-- [ ] Backend unit tests (`packages/episteme-studio/tests`) and frontend `npm test && npm run build` pass.
+- [x] `Suite15ScorecardView` renders `ReasoningFaithfulnessMatrix` $2 \times 2$ grids and `EvaluationErrorBucket` counts from real `EvaluationSliceResult` slices.
+- [x] `POST /api/evaluation/compare`, `PairwiseDiffDrawer`, and `Suite15ScorecardView` preserve and render `ci`, `p_value`, `adjusted_p_value`, `effect_size`, `low_power`, and `inconclusive` winner badges.
+- [x] Backend unit tests (`packages/episteme-studio/tests`) and frontend `npm test && npm run build` pass.

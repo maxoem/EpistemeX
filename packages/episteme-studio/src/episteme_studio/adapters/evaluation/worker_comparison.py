@@ -120,30 +120,49 @@ def compare_runs(
 
     comparator = EvaluationComparator()
     deltas: list[ComparativeMetricDelta] = []
+    commensurability_errors: list[str] = []
     for metric_name in sorted(metrics_a.keys() & metrics_b.keys()):
         try:
             cmp_res = comparator.compare_metrics(
                 metrics_a[metric_name], metrics_b[metric_name]
             )
-        except ComparisonCommensurabilityError:
+        except ComparisonCommensurabilityError as exc:
+            commensurability_errors.append(str(exc))
             continue
-        winner = (
-            run_id_b
-            if cmp_res.winner == "candidate"
-            else (run_id_a if cmp_res.winner == "baseline" else "Tie")
-        )
+
+        if cmp_res.winner == "candidate":
+            winner = run_id_b
+            favorable: bool | None = True
+        elif cmp_res.winner == "baseline":
+            winner = run_id_a
+            favorable = False
+        elif cmp_res.winner == "tie":
+            winner = "Tie"
+            favorable = None
+        else:
+            winner = cmp_res.winner
+            favorable = None
+
         deltas.append(
             ComparativeMetricDelta(
                 metric_name=metric_name,
                 value_baseline=cmp_res.baseline_value,
                 value_pipeline=cmp_res.candidate_value,
                 delta=round(cmp_res.delta, 6),
-                favorable=(cmp_res.winner == "candidate")
-                if cmp_res.winner != "tie"
-                else None,
+                favorable=favorable,
                 winner=winner,
+                domain=cmp_res.domain,
+                ci=cmp_res.ci,
+                p_value=cmp_res.p_value,
+                adjusted_p_value=cmp_res.adjusted_p_value,
+                effect_size=cmp_res.effect_size,
+                commensurable_domain=cmp_res.commensurable_domain,
+                low_power=cmp_res.low_power,
             )
         )
+
+    if not deltas and commensurability_errors:
+        raise ComparisonCommensurabilityError("; ".join(commensurability_errors))
 
     summary_md = _format_comparison_markdown(
         deltas,

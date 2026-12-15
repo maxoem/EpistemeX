@@ -13,6 +13,7 @@ from uuid import uuid4
 
 from episteme_contracts.benchmarks import BenchmarkTier
 from episteme_contracts.evaluation import (
+    ConfidenceInterval,
     EvaluationDomain,
     EvaluationJudgment,
     EvaluationReport,
@@ -207,7 +208,21 @@ class ComparativeMetricDelta(BaseModel):
     favorable : bool or None, optional
         True if delta represents positive improvement.
     winner : str, default 'Tie'
-        Which approach performed better ('Pipeline', 'Baseline', or 'Tie').
+        Which approach performed better, or an inconclusive significance label.
+    domain : EvaluationDomain or None, optional
+        Shared evaluation domain when known.
+    ci : ConfidenceInterval or None, optional
+        Cluster-paired bootstrap confidence interval on ``delta``.
+    p_value : float or None, optional
+        Two-sided paired approximate randomization p-value.
+    adjusted_p_value : float or None, optional
+        Holm-Bonferroni adjusted p-value across the comparison family.
+    effect_size : float or None, optional
+        Standardized paired effect size (e.g., paired Cohen's d).
+    commensurable_domain : bool or None, optional
+        Whether baseline and candidate metrics share the exact same domain.
+    low_power : bool or None, optional
+        ``True`` when cluster sample size falls below ``20``.
     """
 
     metric_name: str
@@ -216,6 +231,13 @@ class ComparativeMetricDelta(BaseModel):
     delta: float
     favorable: bool | None = None
     winner: str = "Tie"
+    domain: EvaluationDomain | None = None
+    ci: ConfidenceInterval | None = None
+    p_value: float | None = None
+    adjusted_p_value: float | None = None
+    effect_size: float | None = None
+    commensurable_domain: bool | None = None
+    low_power: bool | None = None
 
 
 class EvaluationLevelResult(BaseModel):

@@ -1,5 +1,5 @@
 import React from "react";
-import {ArrowDown, ArrowUp, ChevronDown, ChevronUp, ExternalLink, Split, X,} from "lucide-react";
+import {AlertTriangle, ArrowDown, ArrowUp, ChevronDown, ChevronUp, ExternalLink, Split, X,} from "lucide-react";
 import {useLeaderboardStore} from "../../../store/leaderboardStore";
 import {useEvaluationStore} from "../../../store/evaluationStore";
 import type {ComparativeMetricDelta} from "../../../api/types";
@@ -17,6 +17,7 @@ export const PairwiseDiffDrawer: React.FC<PairwiseDiffDrawerProps> = ({ classNam
     setIsDiffDrawerOpen,
     clearComparison,
     isLoadingDiff,
+    error,
     entries,
   } = useLeaderboardStore();
 
@@ -243,26 +244,86 @@ export const PairwiseDiffDrawer: React.FC<PairwiseDiffDrawerProps> = ({ classNam
             </div>
 
             <div className="flex-1 overflow-y-auto divide-y divide-app-border/40 border border-app-border rounded bg-app-bg text-xs">
-              {deltas.length > 0 ? (
-                deltas.map((d, i) => (
-                  <div key={i} className="px-3 py-1.5 flex items-center justify-between">
-                    <span className="font-medium text-app-heading">{d.metric_name}</span>
-                    <div className="flex items-center gap-4 font-mono tabular-nums">
-                      <span className="text-app-muted">A: {d.value_baseline.toFixed(3)}</span>
-                      <span className="text-app-muted">B: {d.value_pipeline.toFixed(3)}</span>
-                      <span
-                        className={`font-semibold ${
-                          (d.delta >= 0 && d.favorable !== false) || (d.delta < 0 && d.favorable === true)
-                            ? "text-emerald-600 dark:text-emerald-400"
-                            : "text-rose-500"
-                        }`}
-                      >
-                        {d.delta >= 0 ? "+" : ""}
-                        {d.delta.toFixed(3)}
-                      </span>
-                    </div>
+              {error ? (
+                <div className="p-3 flex items-start gap-2 text-rose-600 dark:text-rose-400">
+                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <div className="space-y-0.5">
+                    <div className="font-semibold">Comparison Blocked / Incommensurable</div>
+                    <div className="font-mono text-[11px] break-words">{error}</div>
                   </div>
-                ))
+                </div>
+              ) : deltas.length > 0 ? (
+                deltas.map((d, i) => {
+                  const isLowPower = Boolean(d.low_power || d.ci?.low_power);
+                  const isInconclusive =
+                    typeof d.winner === "string" && d.winner.startsWith("inconclusive");
+                  const pDisplay = d.adjusted_p_value ?? d.p_value;
+                  return (
+                    <div key={i} className="px-3 py-1.5 flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="font-medium text-app-heading">{d.metric_name}</span>
+                        {d.domain && (
+                          <span className="text-[10px] font-mono text-app-muted">
+                            [{d.domain}]
+                          </span>
+                        )}
+                        {isLowPower && (
+                          <span
+                            className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-mono bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/30"
+                            title="Sample size N < 20: low statistical power"
+                          >
+                            <AlertTriangle className="w-2.5 h-2.5" />
+                            N &lt; 20
+                          </span>
+                        )}
+                        {d.winner && (
+                          <span
+                            className={`rounded px-1.5 py-0.5 text-[10px] font-mono border ${
+                              isInconclusive
+                                ? "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30"
+                                : "bg-app-subtle text-app-muted border-app-border"
+                            }`}
+                          >
+                            {d.winner}
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-3 font-mono tabular-nums text-[11px]">
+                        <span className="text-app-muted">A: {d.value_baseline.toFixed(3)}</span>
+                        <span className="text-app-muted">B: {d.value_pipeline.toFixed(3)}</span>
+                        <span
+                          className={`font-semibold ${
+                            isInconclusive
+                              ? "text-app-muted"
+                              : (d.delta >= 0 && d.favorable !== false) ||
+                                  (d.delta < 0 && d.favorable === true)
+                                ? "text-emerald-600 dark:text-emerald-400"
+                                : "text-rose-500"
+                          }`}
+                        >
+                          {d.delta >= 0 ? "+" : ""}
+                          {d.delta.toFixed(3)}
+                        </span>
+                        {d.ci && (
+                          <span className="text-app-muted">
+                            CI [{d.ci.lower.toFixed(3)}, {d.ci.upper.toFixed(3)}]
+                          </span>
+                        )}
+                        {pDisplay !== null && pDisplay !== undefined && (
+                          <span className="text-app-muted">
+                            {d.adjusted_p_value !== null && d.adjusted_p_value !== undefined
+                              ? "p_adj="
+                              : "p="}
+                            {pDisplay.toFixed(4)}
+                          </span>
+                        )}
+                        {d.effect_size !== null && d.effect_size !== undefined && (
+                          <span className="text-app-muted">d={d.effect_size.toFixed(2)}</span>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })
               ) : (
                 <div className="divide-y divide-app-border/40 font-mono text-[11px]">
                   <div className="px-3 py-1.5 flex items-center justify-between">

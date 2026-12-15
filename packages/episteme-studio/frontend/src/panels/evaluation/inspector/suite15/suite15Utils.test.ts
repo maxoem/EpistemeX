@@ -278,3 +278,58 @@ test("extractGraphQALift distinguishes oracle_passage_gap when upper_bound_kind 
   assert.equal(lift.closed_book_memorization_saturated, true);
   assert.equal(lift.zero_memorization_claim_eligible, false);
 });
+
+test("extractSuite15Slices parses ReasoningFaithfulnessMatrix and EvaluationErrorBucket arrays", () => {
+  const slices = extractSuite15Slices({
+    slices: [
+      {
+        evaluator_name: "graph_qa_reasoning",
+        domain: "extrinsic_retrieval",
+        slice_name: "graph_qa",
+        metrics: [],
+        faithfulness_matrices: [
+          {
+            task_name: "theory_graph_verdict",
+            correct_and_grounded: 14,
+            correct_and_ungrounded: 3,
+            incorrect_and_grounded: 2,
+            incorrect_and_ungrounded: 5,
+            unfaithful_shortcut_rate: 3 / 17,
+            grounded_accuracy: 14 / 24,
+          },
+        ],
+        error_buckets: [
+          {
+            bucket: "ungrounded_memorized_guess",
+            count: 3,
+            description: "Correct label without supporting context grounding",
+          },
+          {
+            bucket: "s_con_override",
+            count: 2,
+            description: "Consistency penalty overridden by low-evidence answer",
+          },
+        ],
+      },
+    ],
+  });
+
+  assert.equal(slices.length, 1);
+  assert.equal(slices[0].faithfulness_matrices.length, 1);
+  const fm = slices[0].faithfulness_matrices[0];
+  assert.equal(fm.task_name, "theory_graph_verdict");
+  assert.equal(fm.correct_and_grounded, 14);
+  assert.equal(fm.correct_and_ungrounded, 3);
+  assert.equal(fm.incorrect_and_grounded, 2);
+  assert.equal(fm.incorrect_and_ungrounded, 5);
+  assert.ok(Math.abs(fm.unfaithful_shortcut_rate - 3 / 17) < 1e-9);
+  assert.ok(Math.abs(fm.grounded_accuracy - 14 / 24) < 1e-9);
+
+  assert.equal(slices[0].error_buckets.length, 2);
+  assert.equal(slices[0].error_buckets[0].bucket, "ungrounded_memorized_guess");
+  assert.equal(slices[0].error_buckets[0].count, 3);
+  assert.equal(
+    slices[0].error_buckets[0].description,
+    "Correct label without supporting context grounding",
+  );
+});
