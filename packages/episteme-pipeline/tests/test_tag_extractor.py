@@ -45,7 +45,7 @@ class TestCandidatePairs:
         ]
         pairs = extractor._candidate_pairs(entities)
         assert len(pairs) == 1
-        ids = {e_id for a, b in pairs for e_id in (a.id, b.id)}
+        ids = {e_id for pair in pairs for e_id in (pair.entity_a.id, pair.entity_b.id)}
         assert ids == {"e1", "e2"}
 
     def test_no_self_pairs(self, extractor):
@@ -80,7 +80,11 @@ class TestCandidatePairs:
         ]
         pairs = extractor._candidate_pairs(entities)
         # e_hub should be paired with at most max_candidates_per_entity_pair=2 entities
-        hub_pair_count = sum(1 for a, b in pairs if a.id == "e_hub" or b.id == "e_hub")
+        hub_pair_count = sum(
+            1
+            for pair in pairs
+            if pair.entity_a.id == "e_hub" or pair.entity_b.id == "e_hub"
+        )
         assert hub_pair_count <= 2
 
     def test_entities_with_no_chunks_produce_no_pairs(self, extractor):

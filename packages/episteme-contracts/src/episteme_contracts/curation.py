@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Final, Literal
+from typing import TYPE_CHECKING, Final, Literal, TypedDict
 
 from pydantic import BaseModel, Field
 
@@ -12,6 +12,12 @@ from episteme_contracts.domain import L2Triple, TheoryAtom, TheoryRelation
 
 if TYPE_CHECKING:
     from episteme_contracts.schema import SchemaConfig
+
+
+class _TheoryRelationExtraKwargs(TypedDict, total=False):
+    weight_support: float
+    weight_attack: float
+    inferential_warrant: float
 
 
 class EpistemicCurationLedger(BaseModel):
@@ -194,7 +200,7 @@ class EpistemicCurationLedger(BaseModel):
     @staticmethod
     def _polarity_weight_kwargs(
         pol_sign: int | None, confidence: float
-    ) -> dict[str, float]:
+    ) -> _TheoryRelationExtraKwargs:
         """Build directional support/attack weights from an explicit polarity sign."""
         if pol_sign is None:
             return {}
@@ -334,7 +340,7 @@ class EpistemicCurationLedger(BaseModel):
                 # to recompute effective_weight, active_weight, and clear stale polarity caches.
                 # Only preserve inferential_warrant if explicitly set and neither relation_type nor polarity changed,
                 # so downstream TheoryNetProjector can derive the warrant for a changed relation_type.
-                extra_kwargs: dict[str, Any] = self._polarity_weight_kwargs(
+                extra_kwargs: _TheoryRelationExtraKwargs = self._polarity_weight_kwargs(
                     pol_sign, override.confidence
                 )
                 if (
@@ -384,7 +390,9 @@ class EpistemicCurationLedger(BaseModel):
                 )
             ):
                 pol_sign = override.resolved_polarity_sign(schema=schema)
-                extra_inj = self._polarity_weight_kwargs(pol_sign, override.confidence)
+                extra_inj: _TheoryRelationExtraKwargs = self._polarity_weight_kwargs(
+                    pol_sign, override.confidence
+                )
                 injected = TheoryRelation(
                     source_id=override.source_id,
                     target_id=override.target_id,

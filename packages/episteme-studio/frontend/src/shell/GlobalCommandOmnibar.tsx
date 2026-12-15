@@ -38,6 +38,7 @@ import type { SettingsTabParam, StudioTab } from "../router/searchParams";
 interface GlobalCommandOmnibarProps {
   nodes?: StudioNode[];
   onSelectNode: (node: StudioNode) => void;
+  onSelectRun: (runId: string) => void;
   activeTab: StudioTab;
   setActiveTab: (tab: StudioTab) => void;
   onOpenSettingsTab: (tab: SettingsTabParam) => void;
@@ -105,6 +106,7 @@ const getStatusPip = (status: string) => {
 export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
   nodes = [],
   onSelectNode,
+  onSelectRun,
   activeTab,
   setActiveTab,
   onOpenSettingsTab,
@@ -385,10 +387,7 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
                           key={r.run_id}
                           value={getRunSearchText(r, docName)}
                           onSelect={() => {
-                            selectRun(r.run_id);
-                            if (activeTab !== "runs" && activeTab !== "graph") {
-                              setActiveTab("runs");
-                            }
+                            onSelectRun(r.run_id);
                             setIsOpen(false);
                           }}
                           className="flex items-center justify-between px-3 py-2 rounded-md cursor-pointer text-small text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-app-hover data-[selected=true]:text-app-heading transition-colors"
@@ -833,10 +832,7 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
                           key={r.run_id}
                           value={`${getRunSearchText(r, docName)} run`}
                           onSelect={() => {
-                            selectRun(r.run_id);
-                            if (activeTab !== "runs" && activeTab !== "graph") {
-                              setActiveTab("runs");
-                            }
+                            onSelectRun(r.run_id);
                             setIsOpen(false);
                           }}
                           className="flex items-center justify-between px-2.5 py-2 rounded-md cursor-pointer text-small text-app-text hover:bg-app-subtle hover:text-app-heading data-[selected=true]:bg-app-hover data-[selected=true]:text-app-heading transition-colors"
@@ -907,8 +903,7 @@ export const GlobalCommandOmnibar: React.FC<GlobalCommandOmnibarProps> = ({
                           onSelect={() => {
                             const action = resolveSearchHitAction(hit);
                             if (action.kind === "run") {
-                              selectRun(action.runId);
-                              setActiveTab("runs");
+                              onSelectRun(action.runId);
                             } else if (action.kind === "l1_chunk") {
                               selectRun(action.runId);
                               openDocViewer({

@@ -112,7 +112,9 @@ RELATION_POLARITIES: dict[str, int] = {
 }
 
 
-COMPONENT_PARTITIONS: dict[str, str] = {
+PartitionId = Literal["A", "B"]
+
+COMPONENT_PARTITIONS: dict[str, PartitionId] = {
     "ObservationUnit": "B",
     "EmpiricalStatement": "B",
     "TheoreticalHypothesis": "A",
@@ -131,7 +133,7 @@ INVERSE_RELATIONS: dict[str, str] = {
 FUNCTIONAL_RELATIONS: frozenset[str] = frozenset()
 
 # Explicit aliases for external argument-mining schemas and custom extensions.
-COMPONENT_PARTITION_ALIASES: dict[str, str] = {
+COMPONENT_PARTITION_ALIASES: dict[str, PartitionId] = {
     "Claim": "A",
     "MajorClaim": "A",
     "Premise": "A",
@@ -352,10 +354,10 @@ class SchemaConfig(BaseModel):
     relation_polarities: dict[str, int] = Field(
         default_factory=lambda: dict(RELATION_POLARITIES)
     )
-    component_partitions: dict[str, str] = Field(
+    component_partitions: dict[str, PartitionId] = Field(
         default_factory=lambda: dict(COMPONENT_PARTITIONS)
     )
-    component_partition_aliases: dict[str, str] = Field(
+    component_partition_aliases: dict[str, PartitionId] = Field(
         default_factory=lambda: dict(COMPONENT_PARTITION_ALIASES)
     )
     scope_types: list[str] = Field(default_factory=lambda: list(SCOPE_TYPES))
@@ -562,7 +564,7 @@ class SchemaConfig(BaseModel):
         component_type: str,
         *,
         atom_type: str | None = None,
-    ) -> Literal["A", "B"] | None:
+    ) -> PartitionId | None:
         """Resolve epistemic partition (``"A"`` theoretical or ``"B"`` empirical).
 
         Resolves strictly via canonical ``component_partitions``, declared
@@ -583,20 +585,20 @@ class SchemaConfig(BaseModel):
         """
         if component_type:
             direct = self.component_partitions.get(component_type)
-            if direct in {"A", "B"}:
-                return direct  # type: ignore[return-value]
+            if direct is not None:
+                return direct
             lowered = component_type.strip().lower()
             for table in (self.component_partitions, self.component_partition_aliases):
                 for key, part in table.items():
-                    if key.lower() == lowered and part in {"A", "B"}:
-                        return part  # type: ignore[return-value]
+                    if key.lower() == lowered:
+                        return part
         if atom_type == "law":
             return "A"
         if atom_type == "fact":
             return "B"
         return None
 
-    def get_partition_components(self, partition: Literal["A", "B"]) -> list[str]:
+    def get_partition_components(self, partition: PartitionId) -> list[str]:
         """Return canonical schema component types assigned to a partition.
 
         Parameters

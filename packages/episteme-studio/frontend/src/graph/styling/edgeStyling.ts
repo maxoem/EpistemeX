@@ -30,6 +30,7 @@ export function computeEdgeStyle(edge: StudioEdge, ctx: EdgeStyleContext): Compu
 
   let stroke = isDark ? "#94a3b8" : "#475569"; // neutral (0)
   let lineDash: [number, number] | undefined = undefined;
+  let isUnmapped = false;
 
   if (polarity === 1) {
     stroke = isDark ? "#10b981" : "#047857"; // support (+1) emerald (high-contrast in Paper-Light)
@@ -41,6 +42,7 @@ export function computeEdgeStyle(edge: StudioEdge, ctx: EdgeStyleContext): Compu
     // null or undefined: open-vocabulary unmapped predicate (D-15)
     stroke = "#64748b";
     lineDash = [4, 4];
+    isUnmapped = true;
   }
 
   // 2. Diff mode edge styling
@@ -74,9 +76,16 @@ export function computeEdgeStyle(edge: StudioEdge, ctx: EdgeStyleContext): Compu
     }
   }
 
-  // Apply customizable edge thickness multiplier; boost minimum stroke in Paper-Light
-  const minWidth = isDark ? 0.5 : 1.75;
-  lineWidth = Math.max(minWidth, Math.round(lineWidth * graphSettings.edgeThicknessMultiplier * 2) / 2);
+  // Keep open-vocabulary unmapped dashed edges slightly lighter than primary mapped edges
+  if (isUnmapped && !(isDiffActive && diffData && diffData.edge_diff[edge.id])) {
+    lineWidth = Math.min(1.5, lineWidth * 0.6);
+  }
+
+  // Apply customizable edge thickness multiplier; keep unmapped dashed strokes refined
+  const minWidth = isDark ? 0.85 : isUnmapped ? 1.35 : 1.5;
+  lineWidth = isUnmapped
+    ? Math.max(minWidth, Math.round(lineWidth * graphSettings.edgeThicknessMultiplier * 4) / 4)
+    : Math.max(minWidth, Math.round(lineWidth * graphSettings.edgeThicknessMultiplier * 2) / 2);
 
   // 3. Metric Overlay edge styling (Check across all active instances)
   const activeInstances = (ctx.metricInstances || []).filter(

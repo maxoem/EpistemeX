@@ -115,7 +115,7 @@ export function hoveredNode(
 ): Partial<NodeReducerDisplayAttrs> {
   const ink = `rgb(${palette.inkRgb[0]}, ${palette.inkRgb[1]}, ${palette.inkRgb[2]})`;
   return {
-    size: Math.max(baseSize * 1.08, 10.4),
+    size: Math.max(baseSize * 1.1, 11.5),
     ringColor: lerpColor(typeColor, ink, RING_HOVER_MIX),
     label: baseLabel,
     forceLabel: true,
@@ -133,7 +133,7 @@ export function selectedNodeState(
 ): Partial<NodeReducerDisplayAttrs> {
   const ink = `rgb(${palette.inkRgb[0]}, ${palette.inkRgb[1]}, ${palette.inkRgb[2]})`;
   return {
-    size: Math.max(baseSize * 1.02, 9.2),
+    size: Math.max(baseSize * 1.05, 10.5),
     ringColor: lerpColor(typeColor, ink, RING_SELECT_MIX),
     label: baseLabel,
     forceLabel: true,
@@ -146,10 +146,10 @@ export function selectedNodeState(
 
 export function neighborNodeState(
   baseSize: number,
-  scale = 0.76,
+  scale = 0.85,
 ): Partial<NodeReducerDisplayAttrs> {
   return {
-    size: scale === 1 ? baseSize : Math.max(baseSize * scale, 4),
+    size: scale === 1 ? baseSize : Math.max(baseSize * scale, 5.5),
     zIndex: 2,
   };
 }

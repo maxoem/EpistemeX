@@ -1,7 +1,7 @@
 [project]
 site_name = "Episteme"
 site_url = "https://docs.episteme.maoem.de"
-strict = false
+strict = true
 docs_dir = "docs"
 repo_name = "maoem/episteme"
 repo = "fontawesome/brands/git-alt"

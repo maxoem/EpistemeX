@@ -9,8 +9,12 @@
 import type MultiGraph from "graphology";
 import type Sigma from "sigma";
 import type { Settings } from "sigma/settings";
-import { createEdgeCompoundProgram, EdgeArrowHeadProgram, EdgeArrowProgram } from "sigma/rendering";
-import { EdgeCurvedArrowProgram } from "@sigma/edge-curve";
+import {
+  createEdgeArrowHeadProgram,
+  createEdgeArrowProgram,
+  createEdgeCompoundProgram,
+} from "sigma/rendering";
+import { createEdgeCurveProgram } from "@sigma/edge-curve";
 import {
   CANVAS_LABEL_FONT,
   CANVAS_LABEL_SIZE,
@@ -53,17 +57,26 @@ export const NODE_PROGRAMS = {
   [NODE_TYPE_SQUARE]: SquareShellProgram,
 } as const;
 
-const DashedEdgeArrowProgram = createEdgeCompoundProgram([DashedEdgeProgram, EdgeArrowHeadProgram]);
-const DashedEdgeCurvedArrowProgram = createEdgeCompoundProgram([DashedEdgeCurveProgram, EdgeArrowHeadProgram]);
+const ARROW_HEAD_OPTIONS = {
+  extremity: "target" as const,
+  lengthToThicknessRatio: 5.5,
+  widenessToThicknessRatio: 4.0,
+};
+
+const CustomEdgeArrowHeadProgram = createEdgeArrowHeadProgram(ARROW_HEAD_OPTIONS);
+const CustomEdgeArrowProgram = createEdgeArrowProgram(ARROW_HEAD_OPTIONS);
+const CustomEdgeCurvedArrowProgram = createEdgeCurveProgram({ arrowHead: ARROW_HEAD_OPTIONS });
+const DashedEdgeArrowProgram = createEdgeCompoundProgram([DashedEdgeProgram, CustomEdgeArrowHeadProgram]);
+const DashedEdgeCurvedArrowProgram = createEdgeCompoundProgram([DashedEdgeCurveProgram, CustomEdgeArrowHeadProgram]);
 
 export const EDGE_PROGRAM_CLASSES = {
-  line: EdgeArrowProgram,
-  curved: EdgeCurvedArrowProgram,
+  line: CustomEdgeArrowProgram,
+  curved: CustomEdgeCurvedArrowProgram,
   dashed: DashedEdgeArrowProgram,
   dashedCurved: DashedEdgeCurvedArrowProgram,
   // Top-layer duplicate registrations prevent cross-program z-fighting
-  lineTop: EdgeArrowProgram,
-  curvedTop: EdgeCurvedArrowProgram,
+  lineTop: CustomEdgeArrowProgram,
+  curvedTop: CustomEdgeCurvedArrowProgram,
   dashedTop: DashedEdgeArrowProgram,
   dashedCurvedTop: DashedEdgeCurvedArrowProgram,
 } as const;

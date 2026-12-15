@@ -9,9 +9,9 @@ for correlation and filtering.
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, Self
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 class UnlinkableMentionError(Exception):
@@ -30,6 +30,8 @@ class BaseEvent(BaseModel):
     phase : str, optional
         Name of the pipeline phase when this event occurred.
     """
+
+    model_config = ConfigDict(frozen=True)
 
     timestamp: datetime = Field(default_factory=lambda: datetime.now(UTC))
     run_id: str | None = None
@@ -703,7 +705,18 @@ class ProgressCompleted(BaseEvent):
     task_name: str
 
 
-class EvaluationStarted(BaseEvent):
+class EvaluationEvent(BaseEvent):
+    """Base class for evaluation lifecycle events requiring a bound ``run_id``."""
+
+    @model_validator(mode="after")
+    def _require_run_id(self) -> Self:
+        """Validate that ``run_id`` is explicitly provided."""
+        if self.run_id is None:
+            raise ValueError("run_id is required for evaluation events")
+        return self
+
+
+class EvaluationStarted(EvaluationEvent):
     """An evaluation run has started.
 
     Attributes
@@ -721,13 +734,12 @@ class EvaluationStarted(BaseEvent):
     """
 
     evaluation_id: str
-    run_id: str
     dataset_id: str | None = None
     domains: list[str] = Field(default_factory=list)
     evaluator_names: list[str] = Field(default_factory=list)
 
 
-class AlignmentCompleted(BaseEvent):
+class AlignmentCompleted(EvaluationEvent):
     """A graph alignment pass between predicted and reference structures completed.
 
     Attributes
@@ -753,7 +765,6 @@ class AlignmentCompleted(BaseEvent):
     """
 
     alignment_id: str
-    run_id: str
     dataset_id: str
     domain: str
     aligner_fingerprint: str
@@ -763,7 +774,7 @@ class AlignmentCompleted(BaseEvent):
     cache_hit: bool = False
 
 
-class EvaluatorSliceCompleted(BaseEvent):
+class EvaluatorSliceCompleted(EvaluationEvent):
     """A single evaluator slice completed scoring.
 
     Attributes
@@ -787,7 +798,6 @@ class EvaluatorSliceCompleted(BaseEvent):
     """
 
     evaluation_id: str
-    run_id: str
     evaluator_name: str
     domain: str
     slice_name: str = "overall"
@@ -796,7 +806,7 @@ class EvaluatorSliceCompleted(BaseEvent):
     evaluator_fingerprint: str | None = None
 
 
-class EvaluationCompleted(BaseEvent):
+class EvaluationCompleted(EvaluationEvent):
     """An evaluation run has completed.
 
     Attributes
@@ -822,7 +832,6 @@ class EvaluationCompleted(BaseEvent):
     """
 
     evaluation_id: str
-    run_id: str
     metrics: dict[str, float]
     outcome: str
     dataset_id: str | None = None

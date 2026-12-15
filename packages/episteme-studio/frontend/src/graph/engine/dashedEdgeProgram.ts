@@ -28,13 +28,14 @@ const STRAIGHT_UNIFORMS = [
 const STRAIGHT_VERTEX_SHADER = /* glsl */ `
 attribute vec4 a_id;
 attribute vec4 a_color;
-attribute vec2 a_position;
+attribute vec2 a_positionStart;
+attribute vec2 a_positionEnd;
 attribute vec2 a_normal;
-attribute vec2 a_delta;
 attribute float a_thickness;
-attribute float a_along;
 attribute float a_dashLength;
 attribute float a_dashGap;
+attribute float a_positionCoef;
+attribute float a_normalCoef;
 
 uniform mat3 u_matrix;
 uniform float u_sizeRatio;
@@ -45,6 +46,7 @@ uniform float u_feather;
 
 varying vec4 v_color;
 varying float v_along;
+varying float v_crossDist;
 varying float v_dashLength;
 varying float v_dashGap;
 varying float v_feather;
@@ -54,21 +56,30 @@ const float bias = 255.0 / 254.0;
 
 void main() {
   float thickness = max(u_minEdgeThickness, a_thickness / u_sizeRatio) * u_pixelRatio;
-  v_halfThickness = thickness * 0.5;
-  v_feather = u_feather;
+  float halfThickness = thickness * 0.5;
+  float feather = u_feather * u_pixelRatio;
+  v_halfThickness = halfThickness;
+  v_feather = feather;
 
-  vec2 clipPos = (u_matrix * vec3(a_position, 1.0)).xy;
-  vec2 clipNormal = (u_matrix * vec3(a_position + a_normal, 1.0)).xy - clipPos;
+  vec2 position = a_positionStart * (1.0 - a_positionCoef) + a_positionEnd * a_positionCoef;
+  vec2 normal = a_normal * a_normalCoef;
+
+  vec2 clipPos = (u_matrix * vec3(position, 1.0)).xy;
+  vec2 clipNormal = (u_matrix * vec3(position + normal, 1.0)).xy - clipPos;
   vec2 pxNormal = clipNormal * u_dimensions * 0.5;
   float pxLen = length(pxNormal);
   vec2 unitPxNormal = pxLen > 0.0001 ? pxNormal / pxLen : vec2(0.0, 1.0);
 
-  vec2 offsetClip = (unitPxNormal * (thickness * 0.5 + u_feather)) / (u_dimensions * 0.5);
+  float outerHalf = halfThickness + feather;
+  v_crossDist = a_normalCoef * outerHalf;
+
+  vec2 offsetClip = (unitPxNormal * outerHalf) / (u_dimensions * 0.5);
   gl_Position = vec4(clipPos + offsetClip, 0.0, 1.0);
 
-  vec2 clipDelta = (u_matrix * vec3(a_position + a_delta, 1.0)).xy - clipPos;
+  vec2 delta = a_positionEnd - a_positionStart;
+  vec2 clipDelta = (u_matrix * vec3(position + delta, 1.0)).xy - clipPos;
   float pxEdgeLen = length(clipDelta * u_dimensions * 0.5);
-  v_along = a_along * pxEdgeLen * u_pixelRatio;
+  v_along = a_positionCoef * pxEdgeLen;
   v_dashLength = a_dashLength * u_pixelRatio;
   v_dashGap = a_dashGap * u_pixelRatio;
 
@@ -86,6 +97,7 @@ precision highp float;
 
 varying vec4 v_color;
 varying float v_along;
+varying float v_crossDist;
 varying float v_dashLength;
 varying float v_dashGap;
 varying float v_feather;
@@ -97,6 +109,10 @@ void main(void) {
   #ifdef PICKING_MODE
   gl_FragColor = v_color;
   #else
+  float crossAlpha = 1.0 - smoothstep(max(0.0, v_halfThickness - v_feather), v_halfThickness + v_feather * 0.25, abs(v_crossDist));
+  if (crossAlpha <= 0.01) {
+    discard;
+  }
   float period = max(2.0, v_dashLength + v_dashGap);
   float phase = mod(v_along, period);
   float dashAlpha = 1.0;
@@ -105,10 +121,11 @@ void main(void) {
   } else if (phase < 1.0) {
     dashAlpha = smoothstep(0.0, 1.0, phase);
   }
-  if (dashAlpha <= 0.01) {
+  float alpha = dashAlpha * crossAlpha;
+  if (alpha <= 0.01) {
     discard;
   }
-  gl_FragColor = vec4(v_color.rgb, v_color.a * dashAlpha);
+  gl_FragColor = mix(transparent, v_color, alpha);
   #endif
 }
 `;
@@ -128,18 +145,27 @@ export class DashedEdgeProgram<
       METHOD: WebGLRenderingContext.TRIANGLES,
       UNIFORMS: STRAIGHT_UNIFORMS,
       ATTRIBUTES: [
-        { name: "a_position", size: 2, type: WebGLRenderingContext.FLOAT },
+        { name: "a_positionStart", size: 2, type: WebGLRenderingContext.FLOAT },
+        { name: "a_positionEnd", size: 2, type: WebGLRenderingContext.FLOAT },
         { name: "a_normal", size: 2, type: WebGLRenderingContext.FLOAT },
-        { name: "a_delta", size: 2, type: WebGLRenderingContext.FLOAT },
         { name: "a_thickness", size: 1, type: WebGLRenderingContext.FLOAT },
-        { name: "a_along", size: 1, type: WebGLRenderingContext.FLOAT },
         { name: "a_dashLength", size: 1, type: WebGLRenderingContext.FLOAT },
         { name: "a_dashGap", size: 1, type: WebGLRenderingContext.FLOAT },
         { name: "a_color", size: 4, type: WebGLRenderingContext.UNSIGNED_BYTE, normalized: true },
         { name: "a_id", size: 4, type: WebGLRenderingContext.UNSIGNED_BYTE, normalized: true },
       ],
-      CONSTANT_ATTRIBUTES: [],
-      CONSTANT_DATA: [[], [], [], [], [], []],
+      CONSTANT_ATTRIBUTES: [
+        { name: "a_positionCoef", size: 1, type: WebGLRenderingContext.FLOAT },
+        { name: "a_normalCoef", size: 1, type: WebGLRenderingContext.FLOAT },
+      ],
+      CONSTANT_DATA: [
+        [0, 1],
+        [0, -1],
+        [1, 1],
+        [1, 1],
+        [0, -1],
+        [1, -1],
+      ],
     };
   }
 
@@ -166,30 +192,17 @@ export class DashedEdgeProgram<
     const color = floatColor(data.color);
 
     const array = this.array;
-    const stride = this.STRIDE;
-
-    const writeVertex = (idx: number, px: number, py: number, vx: number, vy: number, along: number) => {
-      let o = idx;
-      array[o++] = px;
-      array[o++] = py;
-      array[o++] = vx;
-      array[o++] = vy;
-      array[o++] = dx;
-      array[o++] = dy;
-      array[o++] = thickness;
-      array[o++] = along;
-      array[o++] = dashLength;
-      array[o++] = dashGap;
-      array[o++] = color;
-      array[o++] = edgeIndex;
-    };
-
-    writeVertex(startIndex + stride * 0, x1, y1, nx, ny, 0);
-    writeVertex(startIndex + stride * 1, x1, y1, -nx, -ny, 0);
-    writeVertex(startIndex + stride * 2, x2, y2, nx, ny, 1);
-    writeVertex(startIndex + stride * 3, x2, y2, nx, ny, 1);
-    writeVertex(startIndex + stride * 4, x1, y1, -nx, -ny, 0);
-    writeVertex(startIndex + stride * 5, x2, y2, -nx, -ny, 1);
+    array[startIndex++] = x1;
+    array[startIndex++] = y1;
+    array[startIndex++] = x2;
+    array[startIndex++] = y2;
+    array[startIndex++] = nx;
+    array[startIndex++] = ny;
+    array[startIndex++] = thickness;
+    array[startIndex++] = dashLength;
+    array[startIndex++] = dashGap;
+    array[startIndex++] = color;
+    array[startIndex++] = edgeIndex;
   }
 
   setUniforms(params: RenderParams, { gl, uniformLocations }: ProgramInfo): void {
@@ -197,7 +210,7 @@ export class DashedEdgeProgram<
     gl.uniformMatrix3fv(u_matrix, false, params.matrix);
     gl.uniform1f(u_sizeRatio, params.sizeRatio);
     gl.uniform1f(u_pixelRatio, params.pixelRatio);
-    gl.uniform2f(u_dimensions, params.width, params.height);
+    gl.uniform2f(u_dimensions, params.width * params.pixelRatio, params.height * params.pixelRatio);
     gl.uniform1f(u_minEdgeThickness, params.minEdgeThickness);
     gl.uniform1f(u_feather, params.antiAliasingFeather);
   }
@@ -283,7 +296,7 @@ void main() {
 
   vec2 viewportOffsetPosition = (
     viewportPosition +
-    unitNormal * (boundingBoxThickness / 2.0 + sign(boundingBoxThickness) * (curveThickness + epsilon)) *
+    unitNormal * (boundingBoxThickness / 2.0 + sign(boundingBoxThickness) * (v_thickness + epsilon * u_pixelRatio)) *
     max(0.0, a_direction)
   );
 
@@ -427,7 +440,7 @@ export class DashedEdgeCurveProgram<
     gl.uniformMatrix3fv(u_matrix, false, params.matrix);
     gl.uniform1f(u_sizeRatio, params.sizeRatio);
     gl.uniform1f(u_pixelRatio, params.pixelRatio);
-    gl.uniform2f(u_dimensions, params.width, params.height);
+    gl.uniform2f(u_dimensions, params.width * params.pixelRatio, params.height * params.pixelRatio);
     gl.uniform1f(u_minEdgeThickness, params.minEdgeThickness);
     gl.uniform1f(u_feather, params.antiAliasingFeather);
   }

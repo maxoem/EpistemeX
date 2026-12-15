@@ -221,6 +221,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                 setActiveTab("graph");
               }
             }}
+            onSelectRun={onSelectRun}
             activeTab={activeTab}
             setActiveTab={setActiveTab}
             onOpenSettingsTab={openSettingsTab}

@@ -374,6 +374,7 @@ export function useSigmaInstance({
           baseLabel?: string;
           isContested?: boolean;
           baseColor?: string;
+          dashed?: boolean;
         };
         const pal = paletteRef.current;
         const selNode = selectedNodeRef.current;
@@ -412,7 +413,7 @@ export function useSigmaInstance({
           if (src === focusId || tgt === focusId) {
             res.type = drawLast(baseType);
             res.color = res.isContested ? pal.edgeContestFocus : res.color;
-            res.size = Math.max(Number(res.size || 1.5), 2.2);
+            res.size = Math.max(Number(res.size || 1.5), res.dashed ? 1.8 : 2.2);
             // Suppress edge label on very short edges (<64px) so it doesn't collide with node pills
             let showShortLabel = true;
             const sigmaInst = sigmaRef.current;
@@ -585,12 +586,12 @@ export function useSigmaInstance({
 
       const deg = node.degree ?? 1;
       const baseSize = Math.max(
-        4,
-        Math.min(14, (5 + Math.min(8, Math.sqrt(deg) * 1.6)) * (graphSettings.nodeSizeMultiplier || 1)),
+        6.5,
+        Math.min(18, (7.5 + Math.min(10, Math.sqrt(deg) * 2.2)) * (graphSettings.nodeSizeMultiplier || 1)),
       );
       const isIterOrOverride = computed.lineWidth >= 3;
       const resolvedSize = isIterOrOverride
-        ? Math.max(5, Math.min(18, computed.size * 0.45))
+        ? Math.max(7, Math.min(20, computed.size * 0.55))
         : baseSize;
       const isSquare = Boolean(node.synthetic || node.type === "UNDERCUTS" || node.layer === 1);
       const cachedPos = nodePositionsRef.current.get(node.id);
