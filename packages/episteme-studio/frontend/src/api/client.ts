@@ -541,11 +541,18 @@ export const api = {
     return handleResponse(res);
   },
 
-  async validateBenchmark(content: string): Promise<BenchmarkValidationResult> {
+  async validateBenchmark(
+    content: string,
+    companionContent?: string | null
+  ): Promise<BenchmarkValidationResult> {
+    const payload: Record<string, string> = { content };
+    if (companionContent !== undefined && companionContent !== null) {
+      payload.companion_content = companionContent;
+    }
     const res = await fetch(`${BASE_URL}/api/evaluation/benchmarks/validate`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ content }),
+      body: JSON.stringify(payload),
     });
     return handleResponse(res);
   },

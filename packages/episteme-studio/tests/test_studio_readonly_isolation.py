@@ -1164,6 +1164,8 @@ with TestClient(create_app(StudioSettings(
         dataset_id="sample",
         corpus_regime="counterfactual",
         upper_bound_kind="gold_passages",
+        canonical_closed_book_mask={"q1": False},
+        canonical_mask_reader_fingerprint="reader-sha256-abc",
         items=(GraphQAItem(
             query_id="q1", query="Where did Alice study?", gold_answer="ETH Zurich",
             gold_passages=("Alice attended ETH Zurich.",), document_id="paper-one",
@@ -1191,7 +1193,17 @@ with TestClient(create_app(StudioSettings(
     assert not validate(json.dumps({**doc, "relations": [[[0, 0, 3, 3, "USED-FOR"]]]}))["is_valid"]
 
     assert entries["sample"]["tier"] == "tier2_graph_qa"
+    assert entries["sample"]["dataset_type"] == "graph_qa"
     assert entries["sample"]["splits"]["gold"]["item_count"] == 1
+    assert entries["sample"]["graph_qa_details"] == {
+        "dataset_id": "sample",
+        "corpus_regime": "counterfactual",
+        "upper_bound_kind": "gold_passages",
+        "has_canonical_closed_book_mask": True,
+        "canonical_closed_book_mask_size": 1,
+        "canonical_mask_reader_fingerprint": "reader-sha256-abc",
+        "item_count": 1,
+    }
     result = preview("sample")
     assert result["records"][0]["extra"]["gold_answer"] == "ETH Zurich"
     assert result["records"][0]["class_or_category"] == "counterfactual"

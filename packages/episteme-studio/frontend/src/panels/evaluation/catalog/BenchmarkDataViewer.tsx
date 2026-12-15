@@ -146,6 +146,32 @@ export const BenchmarkDataViewer: React.FC<BenchmarkDataViewerProps> = ({
       </div>
 
       {/* ─────────────────────────────────────────────────────────────────── */}
+      {/* GraphQABenchmarkReference Metadata Strip (Tier 2)                   */}
+      {/* ─────────────────────────────────────────────────────────────────── */}
+      {benchmark.graph_qa_details && (
+        <div className="px-4 py-1.5 border-b border-app-border bg-app-surface/40 shrink-0 flex flex-wrap items-center gap-2 text-[11px]">
+          <span className="px-2 py-0.5 rounded font-medium bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/30">
+            Regime: {benchmark.graph_qa_details.corpus_regime}
+          </span>
+          <span className="px-2 py-0.5 rounded font-medium bg-app-subtle text-app-heading border border-app-border">
+            Upper Bound: {benchmark.graph_qa_details.upper_bound_kind ?? "unspecified"}
+          </span>
+          {benchmark.graph_qa_details.has_canonical_closed_book_mask ? (
+            <span className="px-2 py-0.5 rounded font-mono bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
+              ClosedBook Mask ({benchmark.graph_qa_details.canonical_closed_book_mask_size})
+              {benchmark.graph_qa_details.canonical_mask_reader_fingerprint
+                ? ` · ${benchmark.graph_qa_details.canonical_mask_reader_fingerprint}`
+                : ""}
+            </span>
+          ) : (
+            <span className="px-2 py-0.5 rounded font-mono bg-app-subtle text-app-muted border border-app-border">
+              No ClosedBook Mask
+            </span>
+          )}
+        </div>
+      )}
+
+      {/* ─────────────────────────────────────────────────────────────────── */}
       {/* Main Table Content / Loading / Error                                */}
       {/* ─────────────────────────────────────────────────────────────────── */}
       <div className="flex-1 overflow-auto">
@@ -237,12 +263,26 @@ export const BenchmarkDataViewer: React.FC<BenchmarkDataViewerProps> = ({
                     </span>
                   </td>
 
-                  {/* Anchor / Page */}
+                  {/* Anchor / Page / Dataset-Specific Summary */}
                   <td className="px-3 py-1 text-right text-app-muted font-mono text-[11px] tabular-nums">
                     {rec.page !== null && rec.page !== undefined ? (
                       <span>p. {rec.page}</span>
                     ) : rec.bbox ? (
                       <span>bbox</span>
+                    ) : Array.isArray(rec.extra?.spans) ? (
+                      <span>
+                        {(rec.extra.spans as [number, number][])
+                          .map(([s, e]) => `${s}:${e}`)
+                          .join(";")}
+                      </span>
+                    ) : Array.isArray(rec.extra?.edu_ids) ? (
+                      <span>{(rec.extra.edu_ids as string[]).length} EDUs</span>
+                    ) : Array.isArray(rec.extra?.triples) ? (
+                      <span>{(rec.extra.triples as unknown[]).length} triples</span>
+                    ) : Array.isArray(rec.extra?.vertexSet) ? (
+                      <span>{(rec.extra.vertexSet as unknown[]).length} clusters</span>
+                    ) : rec.extra?.reasoning_hop_count ? (
+                      <span>{rec.extra.reasoning_hop_count}-hop</span>
                     ) : (
                       <span>—</span>
                     )}
@@ -258,7 +298,7 @@ export const BenchmarkDataViewer: React.FC<BenchmarkDataViewerProps> = ({
       {/* Bottom Drawer: Selected Record Inspector                           */}
       {/* ─────────────────────────────────────────────────────────────────── */}
       {selectedRecord && (
-        <div className="h-36 border-t border-app-border bg-app-surface p-3 flex flex-col justify-between shrink-0 select-text font-mono text-xs">
+        <div className="h-52 border-t border-app-border bg-app-surface p-3 flex flex-col justify-between shrink-0 select-text font-mono text-xs">
           <div className="flex items-center justify-between pb-1.5 border-b border-app-border/60">
             <div className="flex items-center gap-2">
               <span className="text-[11px] uppercase font-semibold text-app-muted">Record Detail:</span>
@@ -275,26 +315,217 @@ export const BenchmarkDataViewer: React.FC<BenchmarkDataViewerProps> = ({
             </button>
           </div>
 
-          <div className="grid grid-cols-2 gap-4 py-2 overflow-y-auto text-[11px]">
-            <div>
-              <span className="text-app-muted">Label / Representation:</span>
-              <p className="text-app-text font-sans font-medium mt-0.5">{selectedRecord.label_or_text}</p>
-            </div>
-            <div>
-              <span className="text-app-muted">Provenance & Grounding:</span>
-              <p className="text-app-text mt-0.5">
-                {selectedRecord.source_doc || "None"}{" "}
-                {selectedRecord.page ? `· Page ${selectedRecord.page}` : ""}
-              </p>
-              {selectedRecord.bbox && (
-                <p className="text-[10px] text-app-muted">
-                  BBox: [{selectedRecord.bbox.join(", ")}]
+          <div className="grid grid-cols-2 gap-4 py-2 overflow-y-auto text-[11px] flex-1">
+            <div className="space-y-2">
+              <div>
+                <span className="text-app-muted">Label / Representation:</span>
+                <p className="text-app-text font-sans font-medium mt-0.5">{selectedRecord.label_or_text}</p>
+              </div>
+              <div>
+                <span className="text-app-muted">Provenance & Grounding:</span>
+                <p className="text-app-text mt-0.5">
+                  {selectedRecord.source_doc || "None"}{" "}
+                  {selectedRecord.page ? `· Page ${selectedRecord.page}` : ""}
                 </p>
-              )}
+                {selectedRecord.bbox && (
+                  <p className="text-[10px] text-app-muted">
+                    BBox: [{selectedRecord.bbox.join(", ")}]
+                  </p>
+                )}
+              </div>
+            </div>
+
+            <div className="space-y-1.5 overflow-y-auto">
+              <RecordExtraDetail benchmark={benchmark} record={selectedRecord} />
             </div>
           </div>
         </div>
       )}
     </div>
+  );
+};
+
+const RecordExtraDetail: React.FC<{
+  benchmark: BenchmarkDescriptor;
+  record: BenchmarkPreviewRecord;
+}> = ({ benchmark, record }) => {
+  const extra = record.extra ?? {};
+  const datasetType = benchmark.dataset_type;
+
+  // Arg-Microtexts: EDU/ADU & und/add relations
+  if (datasetType === "arg_microtexts") {
+    return (
+      <div className="space-y-1">
+        {Array.isArray(extra.edu_ids) && (
+          <div>
+            <span className="text-app-muted">EDU Segments: </span>
+            <span className="text-app-heading">{(extra.edu_ids as string[]).join(", ")}</span>
+          </div>
+        )}
+        {extra.source && extra.target && (
+          <div>
+            <span className="text-app-muted">Argument Edge ({record.class_or_category}): </span>
+            <span className="text-app-heading">
+              {String(extra.source)} → {String(extra.target)}
+            </span>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // AbstRCT: discontinuous BRAT spans & relation source_label
+  if (datasetType === "abstrct") {
+    return (
+      <div className="space-y-1">
+        {Array.isArray(extra.spans) && (
+          <div>
+            <span className="text-app-muted">BRAT Spans: </span>
+            <span className="text-app-heading">
+              {(extra.spans as [number, number][])
+                .map(([s, e]) => `[${s}, ${e})`)
+                .join(" ; ")}
+            </span>
+          </div>
+        )}
+        {extra.source && extra.target && (
+          <div>
+            <span className="text-app-muted">
+              Relation ({String(extra.source_label || record.class_or_category)}):{" "}
+            </span>
+            <span className="text-app-heading">
+              {String(extra.source)} → {String(extra.target)}
+            </span>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // SciFact: verdict + rationale sentences
+  if (datasetType === "scifact") {
+    const evidence = (extra.evidence ?? {}) as Record<
+      string,
+      Array<{ label: string; sentences: number[]; sentence_text?: string[] }>
+    >;
+    return (
+      <div className="space-y-1.5">
+        {Array.isArray(extra.cited_doc_ids) && (
+          <div>
+            <span className="text-app-muted">Cited Docs: </span>
+            <span className="text-app-heading">
+              {(extra.cited_doc_ids as number[]).join(", ") || "None"}
+            </span>
+          </div>
+        )}
+        {Object.entries(evidence).map(([docId, groups]) => (
+          <div key={docId} className="space-y-0.5 border-l-2 border-app-border pl-2">
+            <span className="text-app-muted">Doc {docId}:</span>
+            {groups.map((g, idx) => (
+              <div key={idx} className="font-sans text-[11px] text-app-text">
+                <span className="font-mono text-[10px] font-semibold mr-1">{g.label}</span>
+                <span className="text-app-muted mr-1">[{g.sentences.join(", ")}]</span>
+                {g.sentence_text && g.sentence_text.length > 0 && (
+                  <span>{g.sentence_text.join(" ")}</span>
+                )}
+              </div>
+            ))}
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  // Re-DocRED: clusters + relation names
+  if (datasetType === "redocred") {
+    const clusters = (extra.vertexSet ?? []) as Array<Array<{ name: string; type: string }>>;
+    const labels = (extra.labels ?? []) as Array<{ h: number; t: number; r: string; evidence?: number[] }>;
+    const relNames = (extra.relation_names ?? {}) as Record<string, string>;
+    return (
+      <div className="space-y-1">
+        {extra.title && (
+          <div>
+            <span className="text-app-muted">Title: </span>
+            <span className="font-sans text-app-heading">{String(extra.title)}</span>
+          </div>
+        )}
+        <div>
+          <span className="text-app-muted">Coref Clusters ({clusters.length}): </span>
+          <span className="font-sans text-app-text">
+            {clusters
+              .slice(0, 5)
+              .map((c) => `${c[0]?.name ?? "?"} (${c[0]?.type ?? "?"})`)
+              .join(", ")}
+            {clusters.length > 5 ? " …" : ""}
+          </span>
+        </div>
+        <div>
+          <span className="text-app-muted">Relations ({labels.length}): </span>
+          <span className="font-sans text-app-text">
+            {labels
+              .slice(0, 4)
+              .map((l) => `${clusters[l.h]?.[0]?.name ?? l.h} —[${relNames[l.r] ?? l.r}]→ ${clusters[l.t]?.[0]?.name ?? l.t}`)
+              .join("; ")}
+          </span>
+        </div>
+      </div>
+    );
+  }
+
+  // Text2KGBench: ontology triples
+  if (datasetType === "text2kgbench" && Array.isArray(extra.triples)) {
+    return (
+      <div className="space-y-1">
+        <span className="text-app-muted">Ontology Triples:</span>
+        {(extra.triples as [string, string, string][]).map(([s, p, o], idx) => (
+          <div key={idx} className="text-app-heading">
+            ({s}, <span className="text-blue-500">{p}</span>, {o})
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  // Tier 2 Graph-QA
+  if (benchmark.task_type === "graph_qa" || benchmark.graph_qa_details) {
+    return (
+      <div className="space-y-1">
+        {extra.gold_answer !== undefined && (
+          <div>
+            <span className="text-app-muted">Gold Answer: </span>
+            <span className="font-sans text-app-heading font-medium">{String(extra.gold_answer)}</span>
+          </div>
+        )}
+        <div className="flex flex-wrap gap-2">
+          {extra.reasoning_hop_count !== undefined && (
+            <span className="text-app-muted">Hops: {String(extra.reasoning_hop_count)}</span>
+          )}
+          {extra.expected_conclusion_polarity && (
+            <span className="text-app-muted">
+              Polarity: {String(extra.expected_conclusion_polarity)}
+            </span>
+          )}
+        </div>
+        {Array.isArray(extra.supporting_facts) && extra.supporting_facts.length > 0 && (
+          <div>
+            <span className="text-app-muted">Supporting Facts: </span>
+            <span className="font-sans text-app-text">
+              {(extra.supporting_facts as string[]).join("; ")}
+            </span>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // Fallback for STNB / Retrieval / SciERC
+  const keys = Object.keys(extra);
+  if (keys.length === 0) {
+    return <span className="text-app-muted">No additional record metadata.</span>;
+  }
+  return (
+    <pre className="text-[10px] text-app-text whitespace-pre-wrap break-words">
+      {JSON.stringify(extra, null, 2)}
+    </pre>
   );
 };

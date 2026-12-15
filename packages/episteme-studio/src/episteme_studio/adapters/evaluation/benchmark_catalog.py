@@ -203,6 +203,9 @@ class BenchmarkCatalogReader:
                             name=f"Benchmark: {benchmark_id}",
                             description=f"Auto-discovered gold benchmark from {path.name}",
                             task_type=task_type,
+                            dataset_type="graph_qa"
+                            if task_type == "graph_qa"
+                            else None,
                             tier=tier
                             if task_type == "graph_qa"
                             or benchmark_id.startswith("stnb_")

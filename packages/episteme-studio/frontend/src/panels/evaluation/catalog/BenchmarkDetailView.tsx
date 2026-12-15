@@ -6,9 +6,11 @@ import {BenchmarkCardTab} from "./BenchmarkCardTab";
 import {StructuralistSpecializationTab} from "./StructuralistSpecializationTab";
 import {RetrievalSpecializationTab} from "./RetrievalSpecializationTab";
 import {ExtractionSpecializationTab} from "./ExtractionSpecializationTab";
+import {GraphQASpecializationTab} from "./GraphQASpecializationTab";
 import {BenchmarkRunsTab} from "./BenchmarkRunsTab";
 import {PreFlightLinterRail} from "./PreFlightLinterRail";
 import type {BenchmarkDescriptor} from "../../../api/types";
+import {getTierLabel} from "./benchmarkTaxonomy";
 
 interface BenchmarkDetailViewProps {
   benchmark: BenchmarkDescriptor;
@@ -36,7 +38,13 @@ export const BenchmarkDetailView: React.FC<BenchmarkDetailViewProps> = ({
       ? "Competency Queries"
       : benchmark.task_type === "extraction"
       ? "Entity Taxonomy"
+      : benchmark.task_type === "graph_qa"
+      ? "Graph-QA Regime"
       : "Domain Specialization";
+
+  const primaryFormat =
+    benchmark.splits?.["gold"]?.format?.toUpperCase() ||
+    (benchmark.task_type === "structuralist" ? "JSON-LD" : "JSON");
 
   return (
     <div className="flex-1 flex h-full w-full overflow-hidden bg-app-bg text-app-text font-sans">
@@ -103,9 +111,11 @@ export const BenchmarkDetailView: React.FC<BenchmarkDetailViewProps> = ({
 
           {/* Quick info tag on the right */}
           <div className="hidden lg:flex items-center gap-2 text-xs text-app-muted font-sans">
+            <span>Tier: <strong className="font-medium text-app-heading">{getTierLabel(benchmark.tier)}</strong></span>
+            <span>·</span>
             <span>Domain: <strong className="font-medium text-app-heading">{benchmark.domain || "General"}</strong></span>
             <span>·</span>
-            <span>Format: <strong className="font-mono text-[11px] text-app-muted">JSON-LD</strong></span>
+            <span>Format: <strong className="font-mono text-[11px] text-app-muted">{primaryFormat}</strong></span>
           </div>
         </div>
 
@@ -122,6 +132,8 @@ export const BenchmarkDetailView: React.FC<BenchmarkDetailViewProps> = ({
               <StructuralistSpecializationTab benchmark={benchmark} />
             ) : benchmark.task_type === "retrieval" ? (
               <RetrievalSpecializationTab benchmark={benchmark} />
+            ) : benchmark.task_type === "graph_qa" || benchmark.graph_qa_details ? (
+              <GraphQASpecializationTab benchmark={benchmark} />
             ) : (
               <ExtractionSpecializationTab benchmark={benchmark} />
             )
@@ -140,6 +152,7 @@ export const BenchmarkDetailView: React.FC<BenchmarkDetailViewProps> = ({
       {isLinterRailOpen && (
         <PreFlightLinterRail
           benchmarkName={benchmark.name}
+          datasetType={benchmark.dataset_type}
           className="shrink-0 animate-in slide-in-from-right duration-150"
         />
       )}

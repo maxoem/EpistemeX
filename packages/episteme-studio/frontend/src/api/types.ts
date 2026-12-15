@@ -963,11 +963,29 @@ export interface BenchmarkPreviewResponse {
   format: string;
 }
 
+export type BenchmarkTier = "tier1_external" | "tier2_graph_qa" | "tier3_stnb";
+
+export interface GraphQASpecialization {
+  dataset_id: string;
+  corpus_regime:
+    | "zero_memorization"
+    | "closed_book_stratified"
+    | "counterfactual"
+    | "legacy_uncontrolled";
+  upper_bound_kind?: "gold_graph" | "gold_passages" | null;
+  has_canonical_closed_book_mask: boolean;
+  canonical_closed_book_mask_size: number;
+  canonical_mask_reader_fingerprint?: string | null;
+  item_count: number;
+}
+
 export interface BenchmarkDescriptor {
   id: string;
   name: string;
   description: string;
   task_type: string;
+  dataset_type?: string | null;
+  tier?: BenchmarkTier | null;
   gold_standard_path: string;
   queries_path?: string | null;
   available: boolean;
@@ -981,6 +999,7 @@ export interface BenchmarkDescriptor {
   structuralist_details?: StructuralistSpecialization | null;
   retrieval_details?: RetrievalSpecialization | null;
   extraction_details?: ExtractionSpecialization | null;
+  graph_qa_details?: GraphQASpecialization | null;
 }
 
 export interface EvaluateRunRequest {

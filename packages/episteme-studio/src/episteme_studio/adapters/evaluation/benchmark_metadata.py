@@ -22,6 +22,7 @@ from episteme_studio.domain.evaluation import (
     BenchmarkSplitResource,
     BourbakiInvariantsSummary,
     ExtractionSpecialization,
+    GraphQASpecialization,
     PosetPreviewEdge,
     PosetPreviewGraph,
     PosetPreviewNode,
@@ -283,12 +284,28 @@ def enrich_benchmark_descriptor(b: BenchmarkDescriptor) -> BenchmarkDescriptor:
         except (OSError, TypeError, ValueError, yaml.YAMLError) as error:
             logger.warning("Failed to enrich SciERC benchmark %s: %s", b.id, error)
 
-    if b.task_type == "graph_qa" and gold_path and "gold" in b.splits:
+    if (
+        (b.task_type == "graph_qa" or b.dataset_type == "graph_qa")
+        and gold_path
+        and "gold" in b.splits
+    ):
         try:
             reference = graph_qa_reference(
                 parse_benchmark(gold_path.read_text(encoding="utf-8"))
             )
             b.splits["gold"].item_count = len(reference.items)
+            mask = reference.canonical_closed_book_mask
+            b.graph_qa_details = GraphQASpecialization(
+                dataset_id=reference.dataset_id,
+                corpus_regime=reference.corpus_regime,
+                upper_bound_kind=reference.upper_bound_kind,
+                has_canonical_closed_book_mask=mask is not None,
+                canonical_closed_book_mask_size=len(mask) if mask is not None else 0,
+                canonical_mask_reader_fingerprint=reference.canonical_mask_reader_fingerprint,
+                item_count=len(reference.items),
+            )
+            if not b.target_metrics:
+                b.target_metrics = ["EM", "F1", "Support F1"]
         except (OSError, TypeError, ValueError, yaml.YAMLError) as error:
             logger.warning("Failed to enrich Graph-QA benchmark %s: %s", b.id, error)
 

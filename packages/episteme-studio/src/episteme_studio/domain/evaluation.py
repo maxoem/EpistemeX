@@ -17,6 +17,7 @@ from episteme_contracts.evaluation import (
     EvaluationDomain,
     EvaluationJudgment,
     EvaluationReport,
+    GraphQACorpusRegime,
 )
 from pydantic import (
     AwareDatetime,
@@ -549,6 +550,36 @@ class ExtractionSpecialization(BaseModel):
     sentence_count: int = 0
 
 
+class GraphQASpecialization(BaseModel):
+    """Domain specialization payload for Suite 15 Tier 2 Graph-QA benchmarks.
+
+    Parameters
+    ----------
+    dataset_id : str, default 'graph_qa'
+        Evaluated QA dataset identifier (e.g., ``'qasper'``, ``'musique'``).
+    corpus_regime : GraphQACorpusRegime, default 'closed_book_stratified'
+        Memorization-control corpus regime classifying zero-memorization eligibility.
+    upper_bound_kind : {'gold_graph', 'gold_passages'} or None, optional
+        Explicit Condition 5 upper-bound classification.
+    has_canonical_closed_book_mask : bool, default False
+        Whether a canonical closed-book memorization mask is attached.
+    canonical_closed_book_mask_size : int, default 0
+        Number of query entries covered by ``canonical_closed_book_mask``.
+    canonical_mask_reader_fingerprint : str or None, optional
+        Fingerprint of the canonical reader LLM that produced the mask.
+    item_count : int, default 0
+        Number of Graph-QA queries in the benchmark reference.
+    """
+
+    dataset_id: str = "graph_qa"
+    corpus_regime: GraphQACorpusRegime = "closed_book_stratified"
+    upper_bound_kind: Literal["gold_graph", "gold_passages"] | None = None
+    has_canonical_closed_book_mask: bool = False
+    canonical_closed_book_mask_size: int = 0
+    canonical_mask_reader_fingerprint: str | None = None
+    item_count: int = 0
+
+
 class BenchmarkPreviewRecord(BaseModel):
     """Single record in the Hugging Face-style data viewer.
 
@@ -649,6 +680,8 @@ class BenchmarkDescriptor(BaseModel):
         Competency query details if task_type is 'retrieval'.
     extraction_details : ExtractionSpecialization or None, optional
         Entity/relation taxonomy details if task_type is 'extraction'.
+    graph_qa_details : GraphQASpecialization or None, optional
+        Memorization-regime and upper-bound metadata if task_type or dataset_type is 'graph_qa'.
     """
 
     id: str
@@ -670,6 +703,7 @@ class BenchmarkDescriptor(BaseModel):
     structuralist_details: StructuralistSpecialization | None = None
     retrieval_details: RetrievalSpecialization | None = None
     extraction_details: ExtractionSpecialization | None = None
+    graph_qa_details: GraphQASpecialization | None = None
 
 
 class EvaluateRunRequest(BaseModel):
