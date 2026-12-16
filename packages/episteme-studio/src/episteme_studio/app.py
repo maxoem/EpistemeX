@@ -36,7 +36,11 @@ from episteme_studio.domain.errors import (
     ResultTooLargeError,
 )
 from episteme_studio.lifespan import compose_services, create_lifespan
-from episteme_studio.security import resolve_safe_child, validate_host_and_token
+from episteme_studio.security import (
+    is_valid_bearer_token,
+    resolve_safe_child,
+    validate_host_and_token,
+)
 from episteme_studio.settings import StudioSettings, get_default_settings
 
 
@@ -85,6 +89,35 @@ def create_app(settings: StudioSettings | None = None) -> FastAPI:
         lifespan=create_lifespan(current_settings),
     )
     compose_services(app, current_settings)
+
+    if current_settings.token:
+        expected_token = current_settings.token
+
+        @app.middleware("http")
+        async def verify_bearer_token(request: Request, call_next):
+            """Require a valid Bearer token on API endpoints when configured."""
+            path = request.url.path
+            if (
+                request.method != "OPTIONS"
+                and (path == "/api" or path.startswith("/api/"))
+                and path != "/api/health"
+                and not is_valid_bearer_token(
+                    request.headers.get("authorization"),
+                    expected_token,
+                )
+            ):
+                response = problem_json_response(
+                    ProblemDetail(
+                        type="unauthorized",
+                        title="Unauthorized",
+                        status=401,
+                        detail="Valid Bearer token required.",
+                        instance=path,
+                    )
+                )
+                response.headers["WWW-Authenticate"] = "Bearer"
+                return response
+            return await call_next(request)
 
     # CORS configuration
     app.add_middleware(

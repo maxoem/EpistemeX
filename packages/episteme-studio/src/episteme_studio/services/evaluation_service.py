@@ -1404,6 +1404,9 @@ class EvaluationService:
         import json
         from pathlib import Path
 
+        self._require_adjudication_writes(
+            f"/api/runs/{run_id}/decisions/{decision_id}/adjudicate"
+        )
         safe_run_id = validate_safe_identifier(run_id, "run_id")
         run_dir = resolve_safe_child(Path(".pipeline_runs"), safe_run_id)
         adjudications_file = run_dir / "adjudications.json"
@@ -1476,6 +1479,9 @@ class EvaluationService:
         import json
         from pathlib import Path
 
+        self._require_adjudication_writes(
+            f"/api/runs/{run_id}/decisions/export-active-learning"
+        )
         name = dataset_name or f"episteme-active-learning-{run_id[:8]}"
         items = self.get_borderline_decisions(run_id)
         curated_records: list[dict[str, Any]] = []
