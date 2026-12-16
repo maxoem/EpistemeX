@@ -53,7 +53,7 @@
       "duration_seconds": 14.0,
       "reused": false,
       "artifact_count": 7,
-      "yield_summary": "1 Document · 6 Chunks",
+      "yield_summary": "1 Document \u00b7 6 Chunks",
       "artifact_counts_by_kind": {
         "document": 1,
         "chunk": 6
@@ -370,5 +370,7 @@
       "choice": 22,
       "score": 14
     }
-  }
+  },
+  "schema_fingerprint": "84ea41af1dd2b6b0a2fdd83975090fe585cb442b1b971a8ad1e3fe9164008c82",
+  "schema_revision_id": "84ea41af1dd2"
 }

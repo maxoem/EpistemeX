@@ -153,3 +153,74 @@ def test_get_ontology_violations_aggregates_from_run_artifacts(
     )
     assert filtered.status_code == 200
     assert filtered.json()["total_violations"] == 1
+
+
+def test_demo_mode_exposes_festinger_revisions_diagnostics_and_violations(
+    tmp_path: Path,
+) -> None:
+    """Demo mode seeds Festinger ontology revision history, constraints, diagnostics, and violations."""
+    runs_dir = tmp_path / "runs"
+    artifacts_dir = tmp_path / "artifacts"
+    runs_dir.mkdir(parents=True, exist_ok=True)
+    artifacts_dir.mkdir(parents=True, exist_ok=True)
+
+    app = create_app(
+        StudioSettings(
+            demo_mode=True,
+            runs_dir=runs_dir,
+            artifacts_dir=artifacts_dir,
+        )
+    )
+    with TestClient(app) as client:
+        revs_resp = client.get("/api/engine/ontology/revisions")
+        assert revs_resp.status_code == 200
+        revs = revs_resp.json()
+        assert len(revs) == 3
+        revisions_have_diffs = [r for r in revs[1:] if r["diffs"]]
+        assert len(revisions_have_diffs) == 2
+        head_rev = revs[-1]
+        assert head_rev["run_count"] == 1
+        head_fp = head_rev["schema_fingerprint"]
+
+        settings_resp = client.get("/api/engine/settings")
+        assert settings_resp.status_code == 200
+        settings_body = settings_resp.json()
+        assert settings_body["schema_revision_id"] == head_rev["revision_id"]
+        schema_cfg = settings_body["schema_config"]
+        assert "INDUCES_DISSONANCE" in schema_cfg["domain_range_constraints"]
+        assert schema_cfg["disjoint_relations"] == [
+            ["SUPPORTS", "REFUTES"],
+            ["SUPPORTS_ARG", "ATTACKS"],
+        ]
+        assert "MEASURED_BY" in schema_cfg["functional_relations"]
+        assert "GENERATES_DISSONANCE" in schema_cfg["predicate_aliases"]
+
+        val_resp = client.post(
+            "/api/engine/ontology/validate",
+            json={"schema_config": schema_cfg},
+        )
+        assert val_resp.status_code == 200
+        val_body = val_resp.json()
+        assert val_body["valid"] is True
+        assert val_body["error_count"] == 0
+        assert val_body["warning_count"] == 2
+        assert {(d["code"], d["item_id"]) for d in val_body["diagnostics"]} == {
+            ("MISSING_DEFINITION", "CognitiveState"),
+            ("MISSING_COMPONENT_PARTITION", "Hypothesis"),
+        }
+
+        viol_resp = client.get(
+            "/api/engine/ontology/violations",
+            params={"schema_fingerprint": head_fp},
+        )
+        assert viol_resp.status_code == 200
+        viol_body = viol_resp.json()
+        assert viol_body["total_violations"] == 5
+        assert viol_body["by_severity"] == {"error": 4, "warning": 1}
+        assert {r["rule_name"] for r in viol_body["by_rule"]} == {
+            "direct_disjointness",
+            "transitive_disjointness",
+            "domain_range_conformance",
+            "type_constraints",
+            "functional_cardinality",
+        }

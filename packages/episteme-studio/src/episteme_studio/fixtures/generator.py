@@ -30,6 +30,9 @@ def generate_fixtures(base_dir: Path | None = None) -> None:
     _generate_physics_run(runs_dir, artifacts_dir)
     _generate_psychology_run(runs_dir, artifacts_dir)
     _generate_festinger1959_run(runs_dir, artifacts_dir)
+    from episteme_studio.fixtures.demo_ontology import write_demo_ontology_fixtures
+
+    write_demo_ontology_fixtures(base_dir)
 
 
 def _write_envelope(
@@ -1246,10 +1249,17 @@ def _generate_festinger1959_run(runs_dir: Path, artifacts_dir: Path) -> None:
         )
 
     # 6. Run Manifest
+    from episteme_contracts.schema_revisions import compute_schema_fingerprint
+
+    from episteme_studio.fixtures.demo_ontology import build_demo_ontology_revisions
+
+    head_rev = build_demo_ontology_revisions()[-1]
     manifest = {
         "run_id": run_id,
         "pipeline_version": "0.1.0",
         "schema_version": "v1",
+        "schema_fingerprint": compute_schema_fingerprint(head_rev.schema_config),
+        "schema_revision_id": head_rev.revision_id,
         "status": "completed",
         "created_at": "2026-09-02T14:00:00Z",
         "started_at": "2026-09-02T14:00:05Z",
