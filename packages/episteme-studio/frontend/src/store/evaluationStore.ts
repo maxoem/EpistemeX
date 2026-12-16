@@ -51,6 +51,7 @@ export interface EvaluationState {
   catalogViewMode: "table" | "detail";
   catalogSearchQuery: string;
   catalogTaskFilter: string;
+  catalogTierFilter: string;
   isPromoteModalOpen: boolean;
   isRegisterModalOpen: boolean;
   isLinterRailOpen: boolean;
@@ -94,6 +95,7 @@ export interface EvaluationState {
   setCatalogViewMode: (mode: "table" | "detail") => void;
   setCatalogSearchQuery: (query: string) => void;
   setCatalogTaskFilter: (filter: string) => void;
+  setCatalogTierFilter: (filter: string) => void;
   setIsPromoteModalOpen: (open: boolean) => void;
   setIsRegisterModalOpen: (open: boolean) => void;
   setIsLinterRailOpen: (open: boolean) => void;
@@ -164,6 +166,7 @@ export const useEvaluationStore = create<EvaluationState>((set, get) => ({
   catalogViewMode: "table",
   catalogSearchQuery: "",
   catalogTaskFilter: "all",
+  catalogTierFilter: "all",
   isPromoteModalOpen: false,
   isRegisterModalOpen: false,
   isLinterRailOpen: false,
@@ -198,6 +201,8 @@ export const useEvaluationStore = create<EvaluationState>((set, get) => ({
   setCatalogSearchQuery: (query) => set({ catalogSearchQuery: query }),
 
   setCatalogTaskFilter: (filter) => set({ catalogTaskFilter: filter }),
+
+  setCatalogTierFilter: (filter) => set({ catalogTierFilter: filter }),
 
   setIsPromoteModalOpen: (open) => set({ isPromoteModalOpen: open }),
 
@@ -447,6 +452,7 @@ export const useEvaluationStore = create<EvaluationState>((set, get) => ({
       catalogViewMode: "table",
       catalogSearchQuery: "",
       catalogTaskFilter: "all",
+      catalogTierFilter: "all",
       isPromoteModalOpen: false,
       isRegisterModalOpen: false,
       isLinterRailOpen: false,

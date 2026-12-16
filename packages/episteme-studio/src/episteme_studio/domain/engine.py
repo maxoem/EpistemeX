@@ -8,6 +8,9 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Any, Literal
 
+from episteme_contracts.schema import DiagnosticSeverity, SchemaConfig
+from episteme_contracts.schema_revisions import SchemaFieldDiff
+from episteme_contracts.schema_validation import SchemaDiagnostic
 from pydantic import BaseModel, ConfigDict, Field
 
 
@@ -351,6 +354,7 @@ class EngineSettings(BaseModel):
     """
 
     schema_config: dict[str, Any] = Field(default_factory=dict)
+    schema_revision_id: str | None = None
     predicate_aliases: dict[str, Any] = Field(default_factory=dict)
     models: EngineModelConfig = Field(default_factory=EngineModelConfig)
     decision_engine: DecisionEngineSettings = Field(
@@ -382,3 +386,151 @@ class EngineSettingsPatch(BaseModel):
     models: EngineModelConfig | None = None
     decision_engine: DecisionEngineSettings | None = None
     modal_resolver: ModalResolverSettings | None = None
+
+
+class OntologyRevisionSummary(BaseModel):
+    """Chronological revision metadata and computed structural diffs.
+
+    Parameters
+    ----------
+    revision_id : str
+        Content-addressed revision identifier.
+    parent_revision_id : str or None, optional
+        Preceding revision identifier in the ontology DAG.
+    schema_name : str, default 'default'
+        Named ontology stream identifier.
+    created_at : str
+        UTC ISO 8601 creation timestamp.
+    message : str, default ''
+        Human or system commit summary.
+    source : Literal['studio', 'cli', 'sdk', 'reset'], default 'studio'
+        Origin of the revision.
+    schema_fingerprint : str
+        Full 64-character SHA-256 fingerprint of ``schema_config``.
+    run_count : int, default 0
+        Number of recorded runs matching this revision or schema fingerprint.
+    diffs : list of SchemaFieldDiff, default []
+        Computed structural diffs relative to the parent revision.
+    """
+
+    revision_id: str
+    parent_revision_id: str | None = None
+    schema_name: str = "default"
+    created_at: str
+    message: str = ""
+    source: Literal["studio", "cli", "sdk", "reset"] = "studio"
+    schema_fingerprint: str
+    run_count: int = 0
+    diffs: list[SchemaFieldDiff] = Field(default_factory=list)
+
+
+class OntologyRevisionDetail(OntologyRevisionSummary):
+    """Full immutable ontology revision snapshot including ``schema_config``.
+
+    Parameters
+    ----------
+    schema_config : SchemaConfig
+        Complete ontology schema snapshot for this revision.
+    """
+
+    schema_config: SchemaConfig
+
+
+class OntologyRestoreRequest(BaseModel):
+    """Optional payload when restoring a historical ontology revision.
+
+    Parameters
+    ----------
+    schema_name : str, default 'default'
+        Named ontology stream to advance with the restored snapshot.
+    message : str or None, optional
+        Optional commit message override.
+    """
+
+    schema_name: str = "default"
+    message: str | None = None
+
+
+class OntologyValidateRequest(BaseModel):
+    """Payload for live TBox validation of a draft or active ``SchemaConfig``.
+
+    Parameters
+    ----------
+    schema_config : dict of str to Any, SchemaConfig, or None, optional
+        Draft schema configuration to validate. When omitted, validates the
+        currently active engine schema.
+    """
+
+    schema_config: dict[str, Any] | SchemaConfig | None = None
+
+
+class OntologyValidateResponse(BaseModel):
+    """Result of pure TBox ``validate_schema`` execution.
+
+    Parameters
+    ----------
+    valid : bool
+        ``True`` when no ``'error'`` diagnostics were emitted.
+    error_count : int
+        Number of ``'error'`` diagnostics.
+    warning_count : int
+        Number of ``'warning'`` diagnostics.
+    info_count : int
+        Number of ``'info'`` diagnostics.
+    schema_fingerprint : str
+        Deterministic SHA-256 fingerprint of the validated schema.
+    diagnostics : list of SchemaDiagnostic
+        Ordered list of TBox well-formedness diagnostics.
+    """
+
+    valid: bool
+    error_count: int
+    warning_count: int
+    info_count: int
+    schema_fingerprint: str
+    diagnostics: list[SchemaDiagnostic] = Field(default_factory=list)
+
+
+class OntologyViolationRuleCount(BaseModel):
+    """Aggregated ABox violation count for a single rule and item category.
+
+    Parameters
+    ----------
+    rule_name : str
+        Violated constraint rule identifier.
+    severity : {'error', 'warning', 'info'}
+        Policy severity level recorded on the violation.
+    item_type : str
+        Ontology element category associated with the violation.
+    count : int
+        Total persisted occurrences across inspected runs.
+    """
+
+    rule_name: str
+    severity: DiagnosticSeverity
+    item_type: str
+    count: int
+
+
+class OntologyViolationsResponse(BaseModel):
+    """Aggregated historical ABox violation counts from run artifacts.
+
+    Parameters
+    ----------
+    total_violations : int
+        Total persisted violation events matching the filter.
+    runs_inspected : int
+        Number of runs scanned for violation artifacts.
+    by_rule : list of OntologyViolationRuleCount
+        Violation counts grouped by rule, severity, and item type.
+    by_severity : dict of str to int
+        Violation counts grouped by severity level.
+    recent_violations : list of dict
+        Sample of recent persisted violation payloads (capped at 50).
+    """
+
+    total_violations: int = 0
+    runs_inspected: int = 0
+    by_rule: list[OntologyViolationRuleCount] = Field(default_factory=list)
+    by_severity: dict[str, int] = Field(default_factory=dict)
+    recent_violations: list[dict[str, Any]] = Field(default_factory=list)

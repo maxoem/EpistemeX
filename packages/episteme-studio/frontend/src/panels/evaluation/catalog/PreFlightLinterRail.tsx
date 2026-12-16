@@ -1,11 +1,14 @@
 import React, {useCallback, useEffect, useMemo, useState} from "react";
-import {AlertCircle, AlertTriangle, CheckCircle2, Copy, Download, FileCode, RefreshCw, Wand2,} from "lucide-react";
+import {AlertCircle, AlertTriangle, CheckCircle2, Copy, Download, FileCode, Paperclip, RefreshCw, Wand2,} from "lucide-react";
 import {api} from "../../../api/client";
 import type {BenchmarkValidationResult} from "../../../api/types";
+import {getCompanionRequirement} from "./benchmarkTaxonomy";
 
 interface PreFlightLinterRailProps {
   initialContent?: string;
+  initialCompanionContent?: string;
   benchmarkName?: string;
+  datasetType?: string | null;
   onContentChange?: (content: string) => void;
   className?: string;
 }
@@ -56,11 +59,18 @@ const DEFAULT_SAMPLE_JSONLD = JSON.stringify(
 
 export const PreFlightLinterRail: React.FC<PreFlightLinterRailProps> = ({
   initialContent = DEFAULT_SAMPLE_JSONLD,
+  initialCompanionContent = "",
   benchmarkName = "Benchmark Spec",
+  datasetType = null,
   onContentChange,
   className = "",
 }) => {
+  const companionReq = useMemo(() => getCompanionRequirement(datasetType), [datasetType]);
   const [content, setContent] = useState<string>(initialContent);
+  const [companionContent, setCompanionContent] = useState<string>(initialCompanionContent);
+  const [showCompanionEditor, setShowCompanionEditor] = useState<boolean>(
+    Boolean(initialCompanionContent || companionReq)
+  );
   const [validationResult, setValidationResult] = useState<BenchmarkValidationResult | null>(null);
   const [isValidating, setIsValidating] = useState<boolean>(false);
   const [validationError, setValidationError] = useState<string | null>(null);
@@ -74,22 +84,25 @@ export const PreFlightLinterRail: React.FC<PreFlightLinterRailProps> = ({
     }
   }, [initialContent]);
 
+  useEffect(() => {
+    if (companionReq) {
+      setShowCompanionEditor(true);
+    }
+  }, [companionReq]);
+
   // Validation execution
   const runValidation = useCallback(
-    async (textToValidate: string) => {
+    async (textToValidate: string, companionToValidate?: string) => {
       setIsValidating(true);
       setValidationError(null);
-
-      // Client-side quick JSON syntax check
-      try {
-        JSON.parse(textToValidate);
-        setJsonSyntaxError(null);
-      } catch (err: any) {
-        setJsonSyntaxError(err?.message || "Invalid JSON syntax");
-      }
+      setJsonSyntaxError(null);
 
       try {
-        const result = await api.validateBenchmark(textToValidate);
+        const companionPayload =
+          companionToValidate && companionToValidate.trim().length > 0
+            ? companionToValidate
+            : undefined;
+        const result = await api.validateBenchmark(textToValidate, companionPayload);
         setValidationResult(result);
       } catch (err: any) {
         setValidationError(err?.message || "Validation endpoint error");
@@ -102,7 +115,7 @@ export const PreFlightLinterRail: React.FC<PreFlightLinterRailProps> = ({
 
   // Validate on mount or content initialization
   useEffect(() => {
-    runValidation(content);
+    runValidation(content, showCompanionEditor ? companionContent : undefined);
   }, [runValidation]);
 
   const handleTextChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
@@ -374,11 +387,24 @@ export const PreFlightLinterRail: React.FC<PreFlightLinterRailProps> = ({
             >
               <Download className="w-3.5 h-3.5" />
             </button>
+            <button
+              type="button"
+              onClick={() => setShowCompanionEditor((prev) => !prev)}
+              className={`flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium border transition-colors cursor-pointer ${
+                showCompanionEditor
+                  ? "bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/30"
+                  : "text-app-muted hover:text-app-text border-app-border"
+              }`}
+              title="Attach optional companion resource (SciFact corpus, Re-DocRED rel_info, Text2KGBench ontology, AbstRCT text)"
+            >
+              <Paperclip className="w-3 h-3" />
+              <span>Companion</span>
+            </button>
             <div className="h-3.5 w-px bg-app-border mx-0.5" />
             <button
-              onClick={() => runValidation(content)}
+              onClick={() => runValidation(content, showCompanionEditor ? companionContent : undefined)}
               disabled={isValidating}
-              className="flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-medium bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50 transition-colors"
+              className="flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-medium bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50 transition-colors cursor-pointer"
             >
               <RefreshCw className={`w-3 h-3 ${isValidating ? "animate-spin" : ""}`} />
               <span>Re-Validate</span>
@@ -403,9 +429,40 @@ export const PreFlightLinterRail: React.FC<PreFlightLinterRailProps> = ({
             onChange={handleTextChange}
             spellCheck={false}
             className="flex-1 h-full p-2 bg-transparent text-app-text font-mono text-[11px] leading-[18px] resize-none outline-hidden overflow-auto whitespace-pre tab-[2] selection:bg-blue-500/20"
-            placeholder="Paste or edit benchmark JSON-LD schema specification here..."
+            placeholder="Paste or edit benchmark JSON-LD, JSONL, YAML, GraPat XML, or BRAT annotation..."
           />
         </div>
+
+        {/* Optional Companion Resource Editor (Paired Tier 1 Formats) */}
+        {showCompanionEditor && (
+          <div className="h-36 border-t border-app-border bg-app-surface/40 flex flex-col shrink-0">
+            <div className="h-7 px-3 border-b border-app-border/70 flex items-center justify-between text-[10px]">
+              <span className="font-semibold uppercase tracking-wider text-app-muted">
+                {companionReq ? companionReq.label : "Companion Resource (Optional)"}
+              </span>
+              {companionContent.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setCompanionContent("")}
+                  className="text-app-muted hover:text-app-text cursor-pointer"
+                >
+                  Clear
+                </button>
+              )}
+            </div>
+            <textarea
+              value={companionContent}
+              onChange={(e) => setCompanionContent(e.target.value)}
+              spellCheck={false}
+              className="flex-1 p-2 bg-transparent text-app-text font-mono text-[11px] leading-[16px] resize-none outline-hidden overflow-auto whitespace-pre selection:bg-blue-500/20"
+              placeholder={
+                companionReq
+                  ? companionReq.placeholder
+                  : "Optional companion_content (SciFact corpus JSONL, Re-DocRED rel_info.json, Text2KGBench ontology.json, or AbstRCT .txt)..."
+              }
+            />
+          </div>
+        )}
       </div>
     </div>
   );

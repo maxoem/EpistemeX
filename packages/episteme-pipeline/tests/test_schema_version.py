@@ -97,8 +97,14 @@ def test_build_manifest_includes_schema_version(config):
         pipeline_input=PipelineInput(source_paths=["/path/doc.md"]),
     )
 
+    from episteme_contracts.schema_revisions import compute_schema_fingerprint
+
+    expected_fp = compute_schema_fingerprint(config.graph_schema)
     assert manifest.schema_version == config.graph_schema.version
     assert manifest.schema_version == "v1"
+    assert manifest.schema_fingerprint == expected_fp
+    assert manifest.schema_revision_id == expected_fp[:12]
+    assert not hasattr(config, "schema_revision_id")
 
 
 def test_build_manifest_schema_version_tracks_config_change(config):

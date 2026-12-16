@@ -1,6 +1,7 @@
 import React, {useState} from "react";
 import {Copy, Terminal} from "lucide-react";
 import type {BenchmarkDescriptor} from "../../../api/types";
+import {getAvailabilityDiagnostics, getTaskTypeLabel, getTierLabel} from "./benchmarkTaxonomy";
 
 interface BenchmarkCardTabProps {
   benchmark: BenchmarkDescriptor;
@@ -89,21 +90,60 @@ print(slice_result.metrics)`;
               <span className="font-mono text-xs text-app-heading">{benchmark.id}</span>
             </div>
 
-            {/* Quality Tier / Gold Status (Given its own clean row instead of inline badge) */}
+            {/* Quality Tier / Suite 15 Tier */}
             <div className="flex items-center px-4 py-2.5">
-              <span className="w-52 text-app-muted font-medium shrink-0">Dataset Tier</span>
-              <span className="text-app-text font-sans">
-                Gold Standard Reference Dataset (Authoritative Curation)
-              </span>
+              <span className="w-52 text-app-muted font-medium shrink-0">Suite 15 Tier</span>
+              <div className="flex items-center gap-2">
+                <span className="text-app-text font-sans">
+                  {getTierLabel(benchmark.tier)}
+                </span>
+                <span
+                  className={`px-1.5 py-0.2 rounded text-[10px] font-medium border ${
+                    benchmark.available
+                      ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30"
+                      : "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30"
+                  }`}
+                >
+                  {getAvailabilityDiagnostics(benchmark).missingHint ||
+                    getAvailabilityDiagnostics(benchmark).label}
+                </span>
+              </div>
             </div>
 
             {/* Task Category */}
             <div className="flex items-center px-4 py-2.5">
               <span className="w-52 text-app-muted font-medium shrink-0">Evaluation Task</span>
-              <span className="text-app-text font-sans capitalize">
-                {benchmark.task_type} Task (Level {benchmark.level || 4} Evaluation)
+              <span className="text-app-text font-sans">
+                {getTaskTypeLabel(benchmark.task_type)} (Level {benchmark.level || 4} Evaluation)
               </span>
             </div>
+
+            {benchmark.graph_qa_details && (
+              <>
+                <div className="flex items-center px-4 py-2.5">
+                  <span className="w-52 text-app-muted font-medium shrink-0">Memorization Regime</span>
+                  <span className="font-mono text-xs text-app-heading">
+                    {benchmark.graph_qa_details.corpus_regime}
+                  </span>
+                </div>
+                <div className="flex items-center px-4 py-2.5">
+                  <span className="w-52 text-app-muted font-medium shrink-0">Upper-Bound Kind</span>
+                  <span className="font-mono text-xs text-app-heading">
+                    {benchmark.graph_qa_details.upper_bound_kind ?? "—"}
+                  </span>
+                </div>
+                <div className="flex items-center px-4 py-2.5">
+                  <span className="w-52 text-app-muted font-medium shrink-0">Closed-Book Mask</span>
+                  <span className="font-mono text-xs text-app-text">
+                    {benchmark.graph_qa_details.has_canonical_closed_book_mask
+                      ? `${benchmark.graph_qa_details.canonical_closed_book_mask_size} entries · ${
+                          benchmark.graph_qa_details.canonical_mask_reader_fingerprint || "no fingerprint"
+                        }`
+                      : "None"}
+                  </span>
+                </div>
+              </>
+            )}
 
             {/* Scientific Domain */}
             <div className="flex items-center px-4 py-2.5">

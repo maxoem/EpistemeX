@@ -13,9 +13,11 @@ from uuid import uuid4
 
 from episteme_contracts.benchmarks import BenchmarkTier
 from episteme_contracts.evaluation import (
+    ConfidenceInterval,
     EvaluationDomain,
     EvaluationJudgment,
     EvaluationReport,
+    GraphQACorpusRegime,
 )
 from pydantic import (
     AwareDatetime,
@@ -207,7 +209,21 @@ class ComparativeMetricDelta(BaseModel):
     favorable : bool or None, optional
         True if delta represents positive improvement.
     winner : str, default 'Tie'
-        Which approach performed better ('Pipeline', 'Baseline', or 'Tie').
+        Which approach performed better, or an inconclusive significance label.
+    domain : EvaluationDomain or None, optional
+        Shared evaluation domain when known.
+    ci : ConfidenceInterval or None, optional
+        Cluster-paired bootstrap confidence interval on ``delta``.
+    p_value : float or None, optional
+        Two-sided paired approximate randomization p-value.
+    adjusted_p_value : float or None, optional
+        Holm-Bonferroni adjusted p-value across the comparison family.
+    effect_size : float or None, optional
+        Standardized paired effect size (e.g., paired Cohen's d).
+    commensurable_domain : bool or None, optional
+        Whether baseline and candidate metrics share the exact same domain.
+    low_power : bool or None, optional
+        ``True`` when cluster sample size falls below ``20``.
     """
 
     metric_name: str
@@ -216,6 +232,13 @@ class ComparativeMetricDelta(BaseModel):
     delta: float
     favorable: bool | None = None
     winner: str = "Tie"
+    domain: EvaluationDomain | None = None
+    ci: ConfidenceInterval | None = None
+    p_value: float | None = None
+    adjusted_p_value: float | None = None
+    effect_size: float | None = None
+    commensurable_domain: bool | None = None
+    low_power: bool | None = None
 
 
 class EvaluationLevelResult(BaseModel):
@@ -527,6 +550,36 @@ class ExtractionSpecialization(BaseModel):
     sentence_count: int = 0
 
 
+class GraphQASpecialization(BaseModel):
+    """Domain specialization payload for Suite 15 Tier 2 Graph-QA benchmarks.
+
+    Parameters
+    ----------
+    dataset_id : str, default 'graph_qa'
+        Evaluated QA dataset identifier (e.g., ``'qasper'``, ``'musique'``).
+    corpus_regime : GraphQACorpusRegime, default 'closed_book_stratified'
+        Memorization-control corpus regime classifying zero-memorization eligibility.
+    upper_bound_kind : {'gold_graph', 'gold_passages'} or None, optional
+        Explicit Condition 5 upper-bound classification.
+    has_canonical_closed_book_mask : bool, default False
+        Whether a canonical closed-book memorization mask is attached.
+    canonical_closed_book_mask_size : int, default 0
+        Number of query entries covered by ``canonical_closed_book_mask``.
+    canonical_mask_reader_fingerprint : str or None, optional
+        Fingerprint of the canonical reader LLM that produced the mask.
+    item_count : int, default 0
+        Number of Graph-QA queries in the benchmark reference.
+    """
+
+    dataset_id: str = "graph_qa"
+    corpus_regime: GraphQACorpusRegime = "closed_book_stratified"
+    upper_bound_kind: Literal["gold_graph", "gold_passages"] | None = None
+    has_canonical_closed_book_mask: bool = False
+    canonical_closed_book_mask_size: int = 0
+    canonical_mask_reader_fingerprint: str | None = None
+    item_count: int = 0
+
+
 class BenchmarkPreviewRecord(BaseModel):
     """Single record in the Hugging Face-style data viewer.
 
@@ -627,6 +680,8 @@ class BenchmarkDescriptor(BaseModel):
         Competency query details if task_type is 'retrieval'.
     extraction_details : ExtractionSpecialization or None, optional
         Entity/relation taxonomy details if task_type is 'extraction'.
+    graph_qa_details : GraphQASpecialization or None, optional
+        Memorization-regime and upper-bound metadata if task_type or dataset_type is 'graph_qa'.
     """
 
     id: str
@@ -648,6 +703,7 @@ class BenchmarkDescriptor(BaseModel):
     structuralist_details: StructuralistSpecialization | None = None
     retrieval_details: RetrievalSpecialization | None = None
     extraction_details: ExtractionSpecialization | None = None
+    graph_qa_details: GraphQASpecialization | None = None
 
 
 class EvaluateRunRequest(BaseModel):
@@ -2025,11 +2081,19 @@ class RegisterBenchmarkRequest(BaseModel):
     description : str
         Methodological and scientific description.
     task_type : str, default 'structuralist'
-        Benchmark task type ('structuralist', 'extraction', 'argumentation', 'retrieval').
+        Benchmark task type ('structuralist', 'extraction', 'argumentation',
+        'retrieval', 'graph_qa').
     gold_standard_jsonld : str
-        Raw JSON-LD content string or filesystem path.
+        Raw inline benchmark content string (JSON-LD, Graph-QA JSON,
+        JSON/JSONL, XML, or YAML).
     queries_yaml : str or None, optional
-        Raw YAML content or path for competency queries.
+        Raw inline YAML content for competency queries.
+    file_format : str or None, optional
+        Optional file extension hint (e.g., ``'jsonld'``, ``'graphqa.json'``,
+        ``'json'``, ``'jsonl'``, ``'yaml'``, ``'xml'``).
+    dataset_type : str or None, optional
+        Optional explicit dataset type (e.g., ``'structuralist'``,
+        ``'graph_qa'``, ``'scierc'``, ``'arg_microtexts'``).
     """
 
     id: str
@@ -2038,6 +2102,8 @@ class RegisterBenchmarkRequest(BaseModel):
     task_type: str = "structuralist"
     gold_standard_jsonld: str
     queries_yaml: str | None = None
+    file_format: str | None = None
+    dataset_type: str | None = None
 
 
 class BorderlineDecisionItem(BaseModel):

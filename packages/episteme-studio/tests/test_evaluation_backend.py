@@ -891,8 +891,103 @@ class TestEvaluationAPI:
                 "delta": canonical.delta,
                 "favorable": True,
                 "winner": "canonical_b",
+                "domain": domain.value,
+                "ci": None,
+                "p_value": None,
+                "adjusted_p_value": None,
+                "effect_size": None,
+                "commensurable_domain": True,
+                "low_power": False,
             }
         ]
+
+    def test_compare_runs_raises_422_on_incommensurable_domains(
+        self, client: TestClient
+    ):
+        """Return 422 when all shared metrics belong to incompatible domains."""
+        reports_dir = client.app.state.settings.reports_dir
+        for run_id, domain in (
+            ("incomm_a", EvaluationDomain.KNOWLEDGE_GRAPH),
+            ("incomm_b", EvaluationDomain.THEORY_NET),
+        ):
+            report = EvaluationReport(
+                evaluation_id=f"eval_{run_id}",
+                dataset_id="incomm-fixture",
+                provenance=ProvenanceBinding(run_id=run_id),
+                slices=(
+                    EvaluationSliceResult(
+                        evaluator_name="fixture",
+                        evaluator_fingerprint="fixture",
+                        domain=domain,
+                        metrics=(
+                            MetricValue(name="strict_f1", domain=domain, value=0.8),
+                        ),
+                    ),
+                ),
+            )
+            (reports_dir / f"report_{run_id}.json").write_text(
+                report.model_dump_json(), encoding="utf-8"
+            )
+
+        response = client.post(
+            "/api/evaluation/compare",
+            json={"run_id_a": "incomm_a", "run_id_b": "incomm_b"},
+        )
+        assert response.status_code == 422
+        assert "Incommensurable evaluation domains" in response.json()["detail"]
+
+    def test_report_projection_preserves_paired_significance_fields(
+        self, tmp_path: Path
+    ):
+        """Project PairedMetricDelta CI, p-values, effect_size, and inconclusive winner."""
+        from episteme_studio.adapters.evaluation.report_projection import (
+            map_json_to_detail,
+        )
+
+        report_path = tmp_path / "report_sig.json"
+        report_path.write_text("{}", encoding="utf-8")
+        payload = {
+            "evaluation_id": "eval_sig",
+            "run_ids": ["run_sig"],
+            "pairwise_comparisons": [
+                {
+                    "metric_name": "delta_rag",
+                    "domain": "extrinsic_retrieval",
+                    "baseline_value": 0.51,
+                    "candidate_value": 0.58,
+                    "delta": 0.07,
+                    "ci": {
+                        "lower": -0.01,
+                        "upper": 0.15,
+                        "confidence_level": 0.95,
+                        "method": "cluster_bootstrap",
+                        "resamples": 10000,
+                        "low_power": True,
+                    },
+                    "p_value": 0.12,
+                    "adjusted_p_value": 0.24,
+                    "effect_size": 0.31,
+                    "commensurable_domain": True,
+                    "low_power": True,
+                    "winner": "inconclusive (low_power)",
+                }
+            ],
+        }
+        detail = map_json_to_detail(payload, report_path)
+        assert len(detail.comparative_deltas) == 1
+        d = detail.comparative_deltas[0]
+        assert d.domain == EvaluationDomain.EXTRINSIC_RETRIEVAL
+        assert d.value_baseline == 0.51
+        assert d.value_pipeline == 0.58
+        assert d.ci is not None
+        assert d.ci.lower == -0.01
+        assert d.ci.upper == 0.15
+        assert d.p_value == 0.12
+        assert d.adjusted_p_value == 0.24
+        assert d.effect_size == 0.31
+        assert d.commensurable_domain is True
+        assert d.low_power is True
+        assert d.winner == "inconclusive (low_power)"
 
     def test_evaluate_run_endpoint(self, client: TestClient):
         """Verify POST /api/evaluation/run executes in-memory evaluation and returns 201."""
@@ -1961,6 +2056,17 @@ class TestStudioDemoModeEvaluation:
         assert run_eval is not None
         assert run_eval["outcome"] == "pass"
 
+        # 4. Run detail has complete graph, telemetry, and config fields
+        detail_resp = demo_client.get("/api/runs/run-demo-festinger1959")
+        assert detail_resp.status_code == 200
+        detail = detail_resp.json()
+        assert detail["artifact_counts_by_kind"]["global_relation"] == 4
+        assert detail["usage_summary"]["prompt_tokens"] > 0
+        assert detail["decision_metrics"]["total_decisions"] == 64
+        assert detail["structural_anchor"]["global_thesis"]
+        assert detail["fingerprints"]["phase3"]
+        assert "phase3" in detail["config_snapshot"]
+
     def test_demo_evaluation_metrics_and_decomposition(self, demo_client: TestClient):
         """Verify Festinger report achieves gold metrics and full Bourbaki model decomposition."""
         resp = demo_client.get("/api/evaluation/reports/eval_run-demo-festinger1959")
@@ -2338,3 +2444,67 @@ class TestEvaluationAdapterCutoverGuards:
         (alignment,) = saved.contract_report.alignments
         assert alignment.run_id == saved.contract_report.provenance.run_id
         assert alignment.dataset_id == saved.contract_report.dataset_id
+
+
+def test_register_benchmark_supports_formats_and_discovery(tmp_path: Path):
+    """Register STNB, Graph-QA, and manifest-backed benchmarks and re-discover them."""
+    from episteme_studio.domain.evaluation import RegisterBenchmarkRequest
+
+    catalog = BenchmarkCatalogReader(eval_data_dir=tmp_path)
+
+    stnb = catalog.register_benchmark(
+        RegisterBenchmarkRequest(
+            id="custom_stnb_test",
+            name="Custom STNB",
+            description="Test structuralist benchmark",
+            task_type="structuralist",
+            gold_standard_jsonld=json.dumps(
+                {"@graph": [{"@id": "tn:T0", "class_name": "Mp"}]}
+            ),
+            queries_yaml="queries:\n  - id: q1\n    query: What is T0?\n    gold_target_ids: [tn:T0]\n",
+        )
+    )
+    assert stnb.gold_standard_path.endswith("custom_stnb_test.jsonld")
+    assert stnb.queries_path is not None and stnb.queries_path.endswith(
+        "custom_stnb_test_queries.yaml"
+    )
+
+    graphqa = catalog.register_benchmark(
+        RegisterBenchmarkRequest(
+            id="custom_graphqa_test",
+            name="Custom Graph-QA",
+            description="Test Graph-QA benchmark",
+            task_type="graph_qa",
+            gold_standard_jsonld=json.dumps(
+                {"items": [{"id": "q1", "question": "Q?", "answer": "A"}]}
+            ),
+        )
+    )
+    assert graphqa.gold_standard_path.endswith("custom_graphqa_test.graphqa.json")
+    assert graphqa.tier == "tier2_graph_qa"
+
+    scierc = catalog.register_benchmark(
+        RegisterBenchmarkRequest(
+            id="custom_scierc_test",
+            name="Custom SciERC",
+            description="Test SciERC benchmark",
+            task_type="extraction",
+            file_format="jsonl",
+            dataset_type="scierc",
+            gold_standard_jsonld=json.dumps(
+                {
+                    "doc_key": "d1",
+                    "sentences": [["A", "B"]],
+                    "ner": [[]],
+                    "relations": [[]],
+                }
+            ),
+        )
+    )
+    assert scierc.gold_standard_path.endswith("custom_scierc_test.jsonl")
+    assert (tmp_path / "manifests" / "custom_scierc_test.yaml").is_file()
+
+    discovered_ids = {b.id for b in catalog.discover_benchmarks()}
+    assert {"custom_stnb_test", "custom_graphqa_test", "custom_scierc_test"}.issubset(
+        discovered_ids
+    )

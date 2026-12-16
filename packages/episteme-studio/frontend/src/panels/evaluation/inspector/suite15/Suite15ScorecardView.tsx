@@ -22,6 +22,7 @@ import {
     extractGraphQALift,
     extractSuite15Slices,
     type Suite15ConfusionMatrix,
+    type Suite15FaithfulnessMatrix,
 } from "./suite15Utils";
 
 export interface Suite15ScorecardViewProps {
@@ -65,6 +66,11 @@ export const Suite15ScorecardView: React.FC<Suite15ScorecardViewProps> = ({
 
   const confusionMatrices = useMemo(
     () => filteredSlices.flatMap((s) => s.confusion_matrices),
+    [filteredSlices],
+  );
+
+  const faithfulnessMatrices = useMemo(
+    () => filteredSlices.flatMap((s) => s.faithfulness_matrices),
     [filteredSlices],
   );
 
@@ -285,6 +291,33 @@ export const Suite15ScorecardView: React.FC<Suite15ScorecardViewProps> = ({
                   </div>
                 ))}
               </div>
+
+              {slice.error_buckets.length > 0 && (
+                <div className="border-t border-app-border-subtle pt-2.5 space-y-1.5">
+                  <div className="text-fine font-medium text-app-muted">
+                    Error Buckets ({slice.error_buckets.length})
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {slice.error_buckets.map((eb) => (
+                      <div
+                        key={`${slice.slice_id}-bucket-${eb.bucket}`}
+                        className="rounded-cell border border-app-border bg-app-bg px-2.5 py-1 text-fine flex items-center gap-2"
+                        title={eb.description ?? undefined}
+                      >
+                        <span className="font-mono text-app-heading">{eb.bucket}</span>
+                        <span className="rounded-cell bg-app-surface border border-app-border-subtle px-1.5 py-0.5 font-mono font-semibold text-app-text u-num">
+                          {eb.count}
+                        </span>
+                        {eb.description && (
+                          <span className="text-app-muted max-w-xs truncate">
+                            {eb.description}
+                          </span>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
             </section>
           ))}
         </div>
@@ -324,6 +357,29 @@ export const Suite15ScorecardView: React.FC<Suite15ScorecardViewProps> = ({
                 mode={matrixMode}
                 onInspectCanvas={onOpenCanvas}
               />
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* 2b. 2x2 Reasoning Faithfulness Matrices */}
+      {faithfulnessMatrices.length > 0 && (
+        <section className="rounded-card border border-app-border bg-app-surface p-4 space-y-3">
+          <div className="flex items-center justify-between gap-2 border-b border-app-border-subtle pb-2">
+            <div className="flex items-center gap-2">
+              <ShieldAlert className="size-4 text-app-accent" />
+              <h3 className="text-small font-semibold text-app-heading">
+                Reasoning Faithfulness (2×2 Correctness × Grounding)
+              </h3>
+            </div>
+            <span className="text-fine text-app-muted">
+              Exposes unfaithful shortcuts (correct label with ungrounded evidence)
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            {faithfulnessMatrices.map((fm, idx) => (
+              <FaithfulnessMatrixCard key={`${fm.task_name}-${idx}`} matrix={fm} />
             ))}
           </div>
         </section>
@@ -557,21 +613,73 @@ export const Suite15ScorecardView: React.FC<Suite15ScorecardViewProps> = ({
                   <th className="py-1.5 pr-3 text-right">Pipeline</th>
                   <th className="py-1.5 pr-3 text-right">Baseline</th>
                   <th className="py-1.5 pr-3 text-right">Δ</th>
-                  <th className="py-1.5 text-right">Winner</th>
+                  <th className="py-1.5 pr-3 text-right">95% CI</th>
+                  <th className="py-1.5 pr-3 text-right">p_adj / p</th>
+                  <th className="py-1.5 pr-3 text-right">Effect d</th>
+                  <th className="py-1.5 text-right">Winner / Guard</th>
                 </tr>
               </thead>
               <tbody>
-                {activeReport.comparative_deltas.map((d, idx) => (
-                  <tr key={`${d.metric_name}-${idx}`} className="border-b border-app-border-subtle">
-                    <td className="py-1.5 pr-3 font-mono text-app-heading">{d.metric_name}</td>
-                    <td className="py-1.5 pr-3 text-right font-mono u-num">{d.value_pipeline.toFixed(3)}</td>
-                    <td className="py-1.5 pr-3 text-right font-mono u-num">{d.value_baseline.toFixed(3)}</td>
-                    <td className="py-1.5 pr-3 text-right font-mono font-semibold u-num">
-                      {d.delta >= 0 ? `+${d.delta.toFixed(3)}` : d.delta.toFixed(3)}
-                    </td>
-                    <td className="py-1.5 text-right font-mono text-app-muted">{d.winner ?? "—"}</td>
-                  </tr>
-                ))}
+                {activeReport.comparative_deltas.map((d, idx) => {
+                  const isLowPower = Boolean(d.low_power || d.ci?.low_power);
+                  const isInconclusive =
+                    typeof d.winner === "string" && d.winner.startsWith("inconclusive");
+                  const pDisplay = d.adjusted_p_value ?? d.p_value;
+                  return (
+                    <tr key={`${d.metric_name}-${idx}`} className="border-b border-app-border-subtle">
+                      <td className="py-1.5 pr-3 font-mono text-app-heading">
+                        <span>{d.metric_name}</span>
+                        {d.domain && (
+                          <span className="ml-1.5 text-[10px] text-app-muted">
+                            ({d.domain})
+                          </span>
+                        )}
+                      </td>
+                      <td className="py-1.5 pr-3 text-right font-mono u-num">{d.value_pipeline.toFixed(3)}</td>
+                      <td className="py-1.5 pr-3 text-right font-mono u-num">{d.value_baseline.toFixed(3)}</td>
+                      <td className="py-1.5 pr-3 text-right font-mono font-semibold u-num">
+                        {d.delta >= 0 ? `+${d.delta.toFixed(3)}` : d.delta.toFixed(3)}
+                      </td>
+                      <td className="py-1.5 pr-3 text-right font-mono text-app-muted u-num">
+                        {d.ci
+                          ? `[${d.ci.lower.toFixed(3)}, ${d.ci.upper.toFixed(3)}]`
+                          : "—"}
+                      </td>
+                      <td className="py-1.5 pr-3 text-right font-mono text-app-muted u-num">
+                        {pDisplay !== null && pDisplay !== undefined
+                          ? `${d.adjusted_p_value !== null && d.adjusted_p_value !== undefined ? "adj " : ""}${pDisplay.toFixed(4)}`
+                          : "—"}
+                      </td>
+                      <td className="py-1.5 pr-3 text-right font-mono text-app-muted u-num">
+                        {d.effect_size !== null && d.effect_size !== undefined
+                          ? d.effect_size.toFixed(3)
+                          : "—"}
+                      </td>
+                      <td className="py-1.5 text-right font-mono">
+                        <div className="inline-flex items-center justify-end gap-1.5">
+                          {isLowPower && (
+                            <span
+                              className="inline-flex items-center gap-1 rounded-cell border border-app-warning/40 bg-app-warning/10 px-1.5 py-0.5 text-[10px] font-medium text-app-warning"
+                              title="Sample size N < 20: low statistical power"
+                            >
+                              <AlertTriangle className="size-2.5" />
+                              <span>N &lt; 20</span>
+                            </span>
+                          )}
+                          <span
+                            className={
+                              isInconclusive
+                                ? "rounded-cell border border-app-warning/40 bg-app-warning/10 px-1.5 py-0.5 text-app-warning"
+                                : "text-app-muted"
+                            }
+                          >
+                            {d.winner ?? "—"}
+                          </span>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -709,6 +817,75 @@ const ConfusionMatrixCard: React.FC<{
           ))}
         </div>
       )}
+    </div>
+  );
+};
+
+const FaithfulnessMatrixCard: React.FC<{
+  matrix: Suite15FaithfulnessMatrix;
+}> = ({ matrix }) => {
+  const hasShortcut = matrix.correct_and_ungrounded > 0 || matrix.unfaithful_shortcut_rate > 0;
+  return (
+    <div className="rounded-cell border border-app-border bg-app-bg p-3 space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-small font-medium text-app-heading font-mono">
+          {matrix.task_name}
+        </span>
+        <div className="flex flex-wrap items-center gap-2 font-mono text-fine">
+          <span className="rounded-cell border border-app-border bg-app-surface px-2 py-0.5 text-app-heading">
+            Grounded Acc: {(matrix.grounded_accuracy * 100).toFixed(1)}%
+          </span>
+          <span
+            className={
+              hasShortcut
+                ? "rounded-cell border border-app-warning/40 bg-app-warning/10 px-2 py-0.5 text-app-warning"
+                : "rounded-cell border border-app-border bg-app-surface px-2 py-0.5 text-app-muted"
+            }
+          >
+            Shortcut Rate: {(matrix.unfaithful_shortcut_rate * 100).toFixed(1)}%
+          </span>
+        </div>
+      </div>
+
+      <table className="w-full text-fine font-mono border-collapse">
+        <thead>
+          <tr>
+            <th className="p-1.5 text-left text-app-muted">Label \ Evidence</th>
+            <th className="p-1.5 text-center text-app-muted">Grounded</th>
+            <th className="p-1.5 text-center text-app-muted">Ungrounded</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td className="p-1.5 font-medium text-app-heading">Correct</td>
+            <td className="p-1.5 text-center border border-app-border-subtle bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 font-semibold u-num">
+              {matrix.correct_and_grounded}
+            </td>
+            <td
+              className={`p-1.5 text-center border border-app-border-subtle u-num ${
+                matrix.correct_and_ungrounded > 0
+                  ? "bg-amber-500/15 text-amber-700 dark:text-amber-300 font-semibold"
+                  : "text-app-muted"
+              }`}
+              title="Unfaithful shortcut: correct label with ungrounded evidence"
+            >
+              {matrix.correct_and_ungrounded}
+              {matrix.correct_and_ungrounded > 0 && (
+                <span className="ml-1 text-[10px] uppercase">shortcut</span>
+              )}
+            </td>
+          </tr>
+          <tr>
+            <td className="p-1.5 font-medium text-app-heading">Incorrect</td>
+            <td className="p-1.5 text-center border border-app-border-subtle text-app-text u-num">
+              {matrix.incorrect_and_grounded}
+            </td>
+            <td className="p-1.5 text-center border border-app-border-subtle bg-rose-500/10 text-rose-700 dark:text-rose-300 u-num">
+              {matrix.incorrect_and_ungrounded}
+            </td>
+          </tr>
+        </tbody>
+      </table>
     </div>
   );
 };

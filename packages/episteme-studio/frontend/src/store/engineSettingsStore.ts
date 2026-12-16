@@ -16,6 +16,12 @@ import type {SelectedItem} from "../panels/engine/types.ts";
 export interface EngineSettingsState {
   settings: EngineSettings | null;
   schema: SchemaConfig;
+  draftSchema: SchemaConfig;
+  draftAliases: Record<string, any>;
+  setDraftSchema: (next: SchemaConfig | ((prev: SchemaConfig) => SchemaConfig)) => void;
+  setDraftAliases: (next: Record<string, any> | ((prev: Record<string, any>) => Record<string, any>)) => void;
+  discardOntologyDraft: () => void;
+  saveOntologyDraft: () => Promise<void>;
   unmappedPredicates: UnmappedPredicateInfo[];
   isLoading: boolean;
   isSaving: boolean;
@@ -75,12 +81,41 @@ const EMPTY_SCHEMA: SchemaConfig = {
   argument_relation_definitions: {},
   relation_polarities: {},
   component_partitions: {},
+  scope_types: [],
+  epistemic_statuses: [],
+  symmetric_relations: [],
+  functional_relations: [],
+  inverse_relations: {},
   predicate_aliases: {},
 };
 
 export const useEngineSettingsStore = create<EngineSettingsState>((set, get) => ({
   settings: null,
   schema: EMPTY_SCHEMA,
+  draftSchema: EMPTY_SCHEMA,
+  draftAliases: {},
+  setDraftSchema: (next) =>
+    set((state) => ({
+      draftSchema: typeof next === "function" ? next(state.draftSchema) : next,
+    })),
+  setDraftAliases: (next) =>
+    set((state) => ({
+      draftAliases: typeof next === "function" ? next(state.draftAliases) : next,
+    })),
+  discardOntologyDraft: () => {
+    const { settings, schema } = get();
+    set({
+      draftSchema: settings?.schema_config ?? schema,
+      draftAliases: settings?.predicate_aliases ?? {},
+    });
+  },
+  saveOntologyDraft: async () => {
+    const { draftSchema, draftAliases, updateEngineSettings } = get();
+    await updateEngineSettings({
+      schema_config: draftSchema,
+      predicate_aliases: draftAliases,
+    });
+  },
   unmappedPredicates: [],
   isLoading: false,
   isSaving: false,
@@ -115,13 +150,17 @@ export const useEngineSettingsStore = create<EngineSettingsState>((set, get) => 
       set({
         settings,
         schema: settings.schema_config,
+        draftSchema: settings.schema_config,
+        draftAliases: settings.predicate_aliases || {},
         isLoading: false,
       });
     } catch (err: any) {
       try {
         const runtimeSchema = (await api.getSchema()) as SchemaConfig;
+        const merged = { ...EMPTY_SCHEMA, ...runtimeSchema };
         set({
-          schema: { ...EMPTY_SCHEMA, ...runtimeSchema },
+          schema: merged,
+          draftSchema: merged,
           isLoading: false,
           error: err?.detail || err?.message || "Failed to load settings",
         });
@@ -148,6 +187,8 @@ export const useEngineSettingsStore = create<EngineSettingsState>((set, get) => 
       set({
         settings: updated,
         schema: updated.schema_config,
+        draftSchema: updated.schema_config,
+        draftAliases: updated.predicate_aliases || {},
         isSaving: false,
       });
       // Re-fetch unmapped predicates to reflect newly resolved mappings
@@ -168,6 +209,8 @@ export const useEngineSettingsStore = create<EngineSettingsState>((set, get) => 
       set({
         settings: clean,
         schema: clean.schema_config,
+        draftSchema: clean.schema_config,
+        draftAliases: clean.predicate_aliases || {},
         isSaving: false,
       });
       get().fetchUnmappedPredicates();
@@ -187,6 +230,8 @@ export const useEngineSettingsStore = create<EngineSettingsState>((set, get) => 
       set({
         settings: updated,
         schema: updated.schema_config,
+        draftSchema: updated.schema_config,
+        draftAliases: updated.predicate_aliases || {},
         isSaving: false,
       });
       get().fetchUnmappedPredicates();

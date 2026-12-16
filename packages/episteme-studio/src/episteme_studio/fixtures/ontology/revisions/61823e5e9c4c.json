@@ -1,0 +1,242 @@
+{
+  "revision_id": "61823e5e9c4c",
+  "parent_revision_id": "584ef4a06969",
+  "schema_name": "default",
+  "created_at": "2026-09-02T13:35:00+00:00",
+  "message": "Add Festinger (1959) forced-compliance types, constraints, and predicate aliases",
+  "source": "studio",
+  "schema_config": {
+    "version": "v1",
+    "node_types": [
+      "Concept",
+      "Person",
+      "Work",
+      "Theory",
+      "Institution",
+      "ExperimentalCondition"
+    ],
+    "relation_types": [
+      "RELATED_TO",
+      "INSTANCE_OF",
+      "PART_OF",
+      "HAS_PART",
+      "SUBCLASS_OF",
+      "SUPPORTS",
+      "REFUTES",
+      "IMPLIES",
+      "CONTRADICTS",
+      "INDUCES_DISSONANCE",
+      "MEASURED_BY"
+    ],
+    "node_definitions": {
+      "Concept": "Abstract idea, category, mental construct, or theoretical term (e.g. 'Justified True Belief', 'Working Memory').",
+      "Person": "Individual thinker, scientist, philosopher, author, or historical figure (e.g. 'Edmund Gettier', 'Immanuel Kant').",
+      "Work": "Publication, paper, treatise, book, or essay (e.g. 'Is Justified True Belief Knowledge?', 'Critique of Pure Reason').",
+      "Theory": "Cohesive conceptual framework, formal model, doctrine, or system (e.g. 'Classical Theory of Knowledge', 'Behaviorism').",
+      "Institution": "Academic school, university, research group, movement, or organization (e.g. 'Vienna Circle', 'Harvard University').",
+      "ExperimentalCondition": "Controlled experimental manipulation arm or incentive group (e.g. '$1 condition', '$20 condition', 'Control')."
+    },
+    "relation_definitions": {
+      "RELATED_TO": "General associative semantic connection between entities.",
+      "INSTANCE_OF": "Entity is a concrete realization or token of a conceptual type.",
+      "PART_OF": "Mereological containment or constituent sub-component.",
+      "HAS_PART": "Mereological containment where the subject comprises or includes the object (inverse of PART_OF).",
+      "SUBCLASS_OF": "Taxonomic specialization or categorical subsumption.",
+      "SUPPORTS": "Entity evidence or premise positively contributes to another.",
+      "REFUTES": "Entity evidence or counterargument denies or falsifies another.",
+      "IMPLIES": "Logical, causal, or inferential entailment from source to target.",
+      "CONTRADICTS": "Direct propositional inconsistency or mutual exclusivity.",
+      "INDUCES_DISSONANCE": "Experimental or situational condition that elicits cognitive dissonance.",
+      "MEASURED_BY": "Construct or theoretical variable operationalized via a single empirical indicator."
+    },
+    "component_types": [
+      "ObservationUnit",
+      "EmpiricalStatement",
+      "TheoreticalHypothesis",
+      "CoreExpansion"
+    ],
+    "argument_relation_types": [
+      "ATTACKS",
+      "SUPPORTS_ARG",
+      "UNDERCUTS",
+      "BACKS",
+      "SPECIALIZES",
+      "CONSTRAINS",
+      "REDUCES_TO",
+      "ENTAILS",
+      "DEDUCES",
+      "COHERES_WITH",
+      "INHIBITS"
+    ],
+    "component_definitions": {
+      "ObservationUnit": "Singular or localized statements containing exclusively observational terms. Act as raw data nodes.",
+      "EmpiricalStatement": "Statements containing only logical and empirical concepts.",
+      "TheoreticalHypothesis": "Statements containing theoretical concepts or whose quantifiers have theoretical scope. These represent core laws or abstract hypotheses.",
+      "CoreExpansion": "Special auxiliary laws and constraints that form a shifting superstructure around the stable theory core."
+    },
+    "argument_relation_definitions": {
+      "ATTACKS": "Argument component attacks another (critical relationship).",
+      "SUPPORTS_ARG": "Argument component provides support for another.",
+      "UNDERCUTS": "Argument component undermines the inference of another.",
+      "BACKS": "Argument component provides warrant backing for an inference step.",
+      "SPECIALIZES": "Directed vertical edges forming a hierarchy where a specialized node inherits and restricts properties from its parent.",
+      "CONSTRAINS": "Lateral/horizontal edges crossing overlapping applications to ensure intrinsic properties remain constant.",
+      "REDUCES_TO": "Intertheoretical links connecting entirely separate theories, including strict reduction from older to newer theories.",
+      "ENTAILS": "Intertheoretical links connecting entirely separate theories, including strict reduction from older to newer theories.",
+      "DEDUCES": "Logical entailments between nodes such as Explanation Patterns (Erklärungsschema) and Falsification Patterns (Falsifikationsschema).",
+      "COHERES_WITH": "Positive (excitatory) connections between hypotheses that explain evidence, or co-hypotheses that jointly explain a fact.",
+      "INHIBITS": "Negative (inhibitory) weights representing incoherence between logically contradictory or competing hypotheses."
+    },
+    "relation_polarities": {
+      "RELATED_TO": 0,
+      "INSTANCE_OF": 0,
+      "PART_OF": 0,
+      "HAS_PART": 0,
+      "SUBCLASS_OF": 0,
+      "SUPPORTS": 1,
+      "REFUTES": -1,
+      "IMPLIES": 1,
+      "CONTRADICTS": -1,
+      "ATTACKS": -1,
+      "SUPPORTS_ARG": 1,
+      "UNDERCUTS": -1,
+      "BACKS": 1,
+      "SPECIALIZES": 0,
+      "CONSTRAINS": 0,
+      "REDUCES_TO": 1,
+      "ENTAILS": 1,
+      "DEDUCES": 1,
+      "COHERES_WITH": 1,
+      "INHIBITS": -1,
+      "INDUCES_DISSONANCE": 1,
+      "MEASURED_BY": 0
+    },
+    "component_partitions": {
+      "ObservationUnit": "B",
+      "EmpiricalStatement": "B",
+      "TheoreticalHypothesis": "A",
+      "CoreExpansion": "A"
+    },
+    "component_partition_aliases": {
+      "Claim": "A",
+      "MajorClaim": "A",
+      "Premise": "A",
+      "TheoreticalClaim": "A",
+      "Hypothesis": "A",
+      "Principle": "A",
+      "Axiom": "A",
+      "Law": "A",
+      "Theorem": "A",
+      "Observation": "B",
+      "EmpiricalEvidence": "B",
+      "Datum": "B"
+    },
+    "scope_types": [
+      "Essentieller Allsatz",
+      "Lokalisierter Allsatz",
+      "Lokalisierter Existenzsatz",
+      "Statistischer/probabilistischer Allsatz",
+      "Existenzsatz"
+    ],
+    "epistemic_statuses": [
+      "Analytisch",
+      "Synthetisch"
+    ],
+    "symmetric_relations": [
+      "COHERES_WITH",
+      "CONTRADICTS",
+      "RELATED_TO"
+    ],
+    "inverse_relations": {
+      "PART_OF": "HAS_PART",
+      "HAS_PART": "PART_OF"
+    },
+    "functional_relations": [
+      "MEASURED_BY"
+    ],
+    "predicate_aliases": {
+      "GENERATES_DISSONANCE": {
+        "canonical": "INDUCES_DISSONANCE",
+        "polarity": 1,
+        "definition": "Experimental manipulation eliciting cognitive dissonance under forced compliance."
+      },
+      "REBUTS_ALTERNATIVE": {
+        "canonical": "ATTACKS",
+        "polarity": -1,
+        "definition": "Empirical control observation refuting a rival explanation (e.g. Janis-King rehearsal)."
+      }
+    },
+    "domain_range_constraints": {
+      "INDUCES_DISSONANCE": {
+        "source_types": [
+          "ExperimentalCondition",
+          "Concept"
+        ],
+        "target_types": [
+          "Concept",
+          "Theory"
+        ]
+      },
+      "PART_OF": {
+        "source_types": [
+          "Concept",
+          "Theory",
+          "Work"
+        ],
+        "target_types": [
+          "Theory",
+          "Work",
+          "Concept"
+        ]
+      }
+    },
+    "disjoint_relations": [
+      [
+        "SUPPORTS",
+        "REFUTES"
+      ],
+      [
+        "SUPPORTS_ARG",
+        "ATTACKS"
+      ]
+    ],
+    "validation_policies": [
+      {
+        "rule_id": "direct_disjointness",
+        "scope": "arg_relation",
+        "severity": "error",
+        "enabled": true
+      },
+      {
+        "rule_id": "transitive_disjointness",
+        "scope": "arg_relation",
+        "severity": "warning",
+        "enabled": true
+      },
+      {
+        "rule_id": "type_constraints",
+        "scope": "component",
+        "severity": "error",
+        "enabled": true
+      },
+      {
+        "rule_id": "functional_cardinality",
+        "scope": "relation",
+        "severity": "error",
+        "enabled": true
+      },
+      {
+        "rule_id": "inverse_symmetry",
+        "scope": "relation",
+        "severity": "warning",
+        "enabled": false
+      },
+      {
+        "rule_id": "domain_range_conformance",
+        "scope": "relation",
+        "severity": "error",
+        "enabled": true
+      }
+    ]
+  }
+}

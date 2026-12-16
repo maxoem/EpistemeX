@@ -1222,3 +1222,77 @@ class ArtifactReader:
             layer = 1
 
         return EvidenceTrail(node_id=node_id, layer=layer, chunks=evidence_chunks)
+
+    def get_run_validation_violations(self, run_id: str) -> list[dict[str, Any]]:
+        """Read persisted ``ValidationViolationDetected`` records for ``run_id``.
+
+        Inspects ``validation_violations.json`` and ``events.jsonl`` inside the
+        run directory without importing ``episteme_pipeline``.
+
+        Parameters
+        ----------
+        run_id : str
+            Unique run identifier.
+
+        Returns
+        -------
+        list of dict
+            Persisted violation payloads enriched with ``run_id``.
+        """
+        safe_run_id = validate_safe_identifier(run_id, "run_id")
+        run_dir = resolve_safe_child(self.runs_dir, safe_run_id)
+        if not run_dir.is_dir():
+            for r_dir in self.extra_runs_dirs:
+                cand = resolve_safe_child(r_dir, safe_run_id)
+                if cand.is_dir():
+                    run_dir = cand
+                    break
+        if not run_dir.is_dir():
+            return []
+
+        records: list[dict[str, Any]] = []
+        violations_path = run_dir / "validation_violations.json"
+        if violations_path.is_file():
+            try:
+                payload = json.loads(violations_path.read_text(encoding="utf-8"))
+                raw_list = (
+                    payload.get("violations", []) if isinstance(payload, dict) else []
+                )
+                for item in raw_list:
+                    if isinstance(item, dict):
+                        entry = dict(item)
+                        entry.setdefault("run_id", safe_run_id)
+                        records.append(entry)
+            except Exception as exc:  # noqa: BLE001
+                logger.warning(
+                    "Failed to read validation_violations.json for %s: %s",
+                    safe_run_id,
+                    exc,
+                )
+
+        if records:
+            return records
+
+        events_path = run_dir / "events.jsonl"
+        if events_path.is_file():
+            try:
+                for raw_line in events_path.read_text(encoding="utf-8").splitlines():
+                    line = raw_line.strip()
+                    if not line:
+                        continue
+                    event = json.loads(line)
+                    if not isinstance(event, dict):
+                        continue
+                    ev_type = event.get("event_type") or event.get("_raw_type")
+                    if ev_type == "ValidationViolationDetected":
+                        entry = dict(event)
+                        entry.setdefault("run_id", safe_run_id)
+                        records.append(entry)
+            except Exception as exc:  # noqa: BLE001
+                logger.warning(
+                    "Failed to read events.jsonl violations for %s: %s",
+                    safe_run_id,
+                    exc,
+                )
+
+        return records

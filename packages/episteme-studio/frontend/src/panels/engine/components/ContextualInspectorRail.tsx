@@ -1,34 +1,85 @@
-import React from "react";
-import {Activity, CheckCircle2, Loader2, RotateCcw, Save, X,} from "lucide-react";
-import {SelectedItem} from "../types";
-import {SchemaConfig, UnmappedPredicateInfo} from "../../../api/types";
-import {DemoEditHistory, DemoValidationRules} from "./DemoMetadataInspector";
+import React, { useEffect, useMemo, useState } from "react";
+import { useNavigate } from "@tanstack/react-router";
+import {
+  AlertTriangle,
+  ArrowLeftRight,
+  CheckCircle2,
+  ChevronDown,
+  ChevronRight,
+  Crosshair,
+  History,
+  Info,
+  PlusCircle,
+  ShieldCheck,
+  Trash2,
+  X,
+} from "lucide-react";
+import { api } from "../../../api/client";
+import type {
+  OntologyRevisionSummary,
+  OntologyValidateResponse,
+  SchemaConfig,
+  SchemaDiagnostic,
+  UnmappedPredicateInfo,
+} from "../../../api/types";
+import { SelectedItem, SelectedItemType } from "../types";
+import { computeSchemaSummary, deriveQuickMapTargets } from "../ontologyHelpers";
+
+const SEMANTIC_TYPE_BADGE: Record<
+  SelectedItemType,
+  { label: string; className: string }
+> = {
+  node: {
+    label: "Entity Class",
+    className: "bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20",
+  },
+  component: {
+    label: "Theory Component",
+    className: "bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/20",
+  },
+  relation: {
+    label: "Domain Relation",
+    className: "bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border-indigo-500/20",
+  },
+  arg_relation: {
+    label: "Argument Relation",
+    className: "bg-violet-500/10 text-violet-600 dark:text-violet-400 border-violet-500/20",
+  },
+  alias: {
+    label: "Predicate Alias",
+    className: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20",
+  },
+  unmapped_predicate: {
+    label: "Unmapped Predicate",
+    className: "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20",
+  },
+};
 
 interface ContextualInspectorRailProps {
   selectedItem: SelectedItem | null;
+  onSelectItem?: (item: SelectedItem) => void;
   onDeselect: () => void;
   draftSchema: SchemaConfig;
   onUpdateSchema: (nextSchema: SchemaConfig) => void;
   draftAliases: Record<string, any>;
   onUpdateAliases: (nextAliases: Record<string, any>) => void;
   unmappedPredicates: UnmappedPredicateInfo[];
-  onQuickMap: (predicate: string, polarity: -1 | 0 | 1, canonical?: string) => Promise<void>;
+  onQuickMap: (
+    predicate: string,
+    polarity: -1 | 0 | 1,
+    canonical?: string,
+    definition?: string,
+  ) => Promise<void>;
   allCanonicalRelations: string[];
-  hasUnsavedChanges: boolean;
-  isSaving: boolean;
-  saveSuccess: boolean;
-  onSave: () => Promise<void>;
-  onReset: () => Promise<void>;
-  totalEntityCount: number;
-  totalRelationCount: number;
-  totalAliasesCount: number;
-  draftModels: any;
+  onFocusInGraph?: (classId: string) => void;
+  draftModels?: any;
   draftDecisionEngine?: any;
   activeCategory?: string;
 }
 
 export const ContextualInspectorRail: React.FC<ContextualInspectorRailProps> = ({
   selectedItem,
+  onSelectItem,
   onDeselect,
   draftSchema,
   onUpdateSchema,
@@ -37,19 +88,71 @@ export const ContextualInspectorRail: React.FC<ContextualInspectorRailProps> = (
   unmappedPredicates,
   onQuickMap,
   allCanonicalRelations,
-  hasUnsavedChanges,
-  isSaving,
-  saveSuccess,
-  onSave,
-  onReset,
-  totalEntityCount,
-  totalRelationCount,
-  totalAliasesCount,
+  onFocusInGraph,
   draftModels,
   draftDecisionEngine,
   activeCategory,
 }) => {
-  // Helper to extract item definition based on type
+  const navigate = useNavigate();
+  const [showPromptPreview, setShowPromptPreview] = useState(false);
+  const [unmappedDefDraft, setUnmappedDefDraft] = useState("");
+  const [validationResult, setValidationResult] = useState<OntologyValidateResponse | null>(null);
+  const [revisions, setRevisions] = useState<OntologyRevisionSummary[]>([]);
+  const [revisionsLoaded, setRevisionsLoaded] = useState(false);
+
+  // Reset per-item ephemeral state when selection changes
+  useEffect(() => {
+    setShowPromptPreview(false);
+    setUnmappedDefDraft("");
+  }, [selectedItem?.type, selectedItem?.id]);
+
+  // Run live TBox validation on draftSchema (ISSUE-170)
+  useEffect(() => {
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      api
+        .validateOntology(draftSchema)
+        .then((res) => {
+          if (!cancelled) setValidationResult(res);
+        })
+        .catch(() => {
+          if (!cancelled) setValidationResult(null);
+        });
+    }, 250);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [draftSchema]);
+
+  // Fetch ontology revision history (ISSUE-169)
+  useEffect(() => {
+    let cancelled = false;
+    const params = selectedItem
+      ? {
+          item_type: selectedItem.type === "unmapped_predicate" ? undefined : selectedItem.type,
+          item_id: selectedItem.type === "unmapped_predicate" ? undefined : selectedItem.id,
+        }
+      : undefined;
+    api
+      .listOntologyRevisions(params)
+      .then((list) => {
+        if (!cancelled) {
+          setRevisions(list);
+          setRevisionsLoaded(true);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setRevisions([]);
+          setRevisionsLoaded(false);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedItem?.type, selectedItem?.id, draftSchema.version]);
+
   const getItemDefinition = (): string => {
     if (!selectedItem) return "";
     switch (selectedItem.type) {
@@ -65,39 +168,27 @@ export const ContextualInspectorRail: React.FC<ContextualInspectorRailProps> = (
         const entry = draftAliases[selectedItem.id];
         return typeof entry === "object" ? entry?.definition || "" : "";
       }
-      case "unmapped_predicate":
-        return "";
       default:
         return "";
     }
   };
 
-  // Helper to update definition in draft schema
   const handleDefinitionChange = (newDef: string) => {
     if (!selectedItem) return;
     if (selectedItem.type === "node") {
       onUpdateSchema({
         ...draftSchema,
-        node_definitions: {
-          ...draftSchema.node_definitions,
-          [selectedItem.id]: newDef,
-        },
+        node_definitions: { ...draftSchema.node_definitions, [selectedItem.id]: newDef },
       });
     } else if (selectedItem.type === "relation") {
       onUpdateSchema({
         ...draftSchema,
-        relation_definitions: {
-          ...draftSchema.relation_definitions,
-          [selectedItem.id]: newDef,
-        },
+        relation_definitions: { ...draftSchema.relation_definitions, [selectedItem.id]: newDef },
       });
     } else if (selectedItem.type === "component") {
       onUpdateSchema({
         ...draftSchema,
-        component_definitions: {
-          ...draftSchema.component_definitions,
-          [selectedItem.id]: newDef,
-        },
+        component_definitions: { ...draftSchema.component_definitions, [selectedItem.id]: newDef },
       });
     } else if (selectedItem.type === "arg_relation") {
       onUpdateSchema({
@@ -112,159 +203,342 @@ export const ContextualInspectorRail: React.FC<ContextualInspectorRailProps> = (
       const nextEntry =
         typeof prev === "object"
           ? { ...prev, definition: newDef }
-          : { polarity: prev ?? 0, definition: newDef };
-      onUpdateAliases({
-        ...draftAliases,
-        [selectedItem.id]: nextEntry,
-      });
+          : { polarity: prev ?? 0, canonical: null, definition: newDef };
+      onUpdateAliases({ ...draftAliases, [selectedItem.id]: nextEntry });
     }
   };
 
-  // Find linked aliases pointing to this item if it's a relation
-  const linkedAliases = React.useMemo(() => {
+  const linkedAliases = useMemo(() => {
     if (!selectedItem || (selectedItem.type !== "relation" && selectedItem.type !== "arg_relation")) {
       return [];
     }
     return Object.entries(draftAliases)
-      .filter(([_, details]) => typeof details === "object" && details?.canonical === selectedItem.id)
+      .filter(([, details]) => typeof details === "object" && details?.canonical === selectedItem.id)
       .map(([alias]) => alias);
   }, [selectedItem, draftAliases]);
 
-  // Selected unmapped item lookup
-  const selectedUnmappedInfo = React.useMemo(() => {
+  const selectedUnmappedInfo = useMemo(() => {
     if (!selectedItem || selectedItem.type !== "unmapped_predicate") return null;
     return unmappedPredicates.find((p) => p.predicate === selectedItem.id) || null;
   }, [selectedItem, unmappedPredicates]);
 
+  const quickMapTargets = useMemo(() => deriveQuickMapTargets(draftSchema), [draftSchema]);
+
+  const schemaSummary = useMemo(
+    () => computeSchemaSummary(draftSchema, draftAliases, unmappedPredicates.length),
+    [draftSchema, draftAliases, unmappedPredicates.length],
+  );
+
+  const itemDiagnostics: SchemaDiagnostic[] = useMemo(() => {
+    if (!validationResult?.diagnostics) return [];
+    if (!selectedItem) return validationResult.diagnostics;
+    return validationResult.diagnostics.filter(
+      (d) => d.item_type === selectedItem.type && d.item_id === selectedItem.id,
+    );
+  }, [validationResult, selectedItem]);
+
   const definitionText = getItemDefinition();
+  const isSchemaDefinitionType =
+    selectedItem?.type === "node" ||
+    selectedItem?.type === "component" ||
+    selectedItem?.type === "relation" ||
+    selectedItem?.type === "arg_relation";
 
-  return (
-    <div className="w-full h-full flex flex-col bg-app-surface border-l border-app-border overflow-hidden select-none">
-      {/* ───────────────────────────────────────────────────────────────── */}
-      {/* 1. ANCHORED RAIL HEADER & ACTIONS (Unified, Compact CTA)          */}
-      {/* ───────────────────────────────────────────────────────────────── */}
-      <div className="h-12 px-4 border-b border-app-border bg-app-surface flex items-center justify-between gap-2 shrink-0">
-        <div className="flex items-center gap-2 min-w-0">
-          <Activity className="w-4 h-4 text-app-text shrink-0" />
-          <div className="min-w-0">
-            <div className="flex items-center gap-1.5">
-              <h2 className="font-sans font-semibold text-[13px] text-app-text tracking-tight truncate">
-                Contextual Inspector
-              </h2>
-              {hasUnsavedChanges ? (
-                <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse shrink-0" title="Unsaved changes" />
-              ) : (
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" title="Synced to disk" />
-              )}
-            </div>
-            <span className="font-sans text-[11px] text-app-muted block truncate">
-              {selectedItem ? `Inspecting ${selectedItem.id}` : "Domain Overview"}
-            </span>
-          </div>
-        </div>
+  const isRelationType =
+    selectedItem?.type === "relation" || selectedItem?.type === "arg_relation";
 
-        {/* Compact Right Actions: Reset + Primary Action Save */}
-        <div className="flex items-center gap-1.5 shrink-0">
-          {hasUnsavedChanges && (
-            <button
-              type="button"
-              onClick={onReset}
-              disabled={isSaving}
-              className="h-[28px] px-2.5 rounded-[4px] border border-app-border bg-app-bg hover:bg-app-subtle text-app-muted text-[11px] font-sans font-medium transition-colors cursor-pointer disabled:opacity-40 flex items-center gap-1"
-              title="Reset engine settings to defaults"
-            >
-              <RotateCcw className="w-3 h-3" />
-              <span className="hidden sm:inline">Reset</span>
-            </button>
-          )}
+  const symmetricSet = useMemo(
+    () => new Set(draftSchema.symmetric_relations || []),
+    [draftSchema.symmetric_relations],
+  );
+  const functionalSet = useMemo(
+    () => new Set(draftSchema.functional_relations || []),
+    [draftSchema.functional_relations],
+  );
 
-          <button
-            type="button"
-            onClick={onSave}
-            disabled={isSaving || !hasUnsavedChanges}
-            className={`h-[28px] px-3 rounded-[4px] font-sans font-medium text-[11px] transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
-              hasUnsavedChanges
-                ? "bg-[#2563EB] hover:bg-blue-600 active:bg-blue-700 text-[#FFFFFF]"
-                : "bg-[#2563EB] text-[#FFFFFF]"
-            }`}
-            title={hasUnsavedChanges ? "Save changes to disk" : "All changes committed to disk"}
-          >
-            {isSaving ? (
-              <>
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                <span>Saving...</span>
-              </>
-            ) : (
-              <>
-                <Save className="w-3.5 h-3.5" />
-                <span>Save</span>
-              </>
-            )}
-          </button>
-        </div>
+  const toggleRelationSetField = (
+    field: "symmetric_relations" | "functional_relations",
+    relId: string,
+  ) => {
+    const current = new Set(draftSchema[field] || []);
+    if (current.has(relId)) {
+      current.delete(relId);
+    } else {
+      current.add(relId);
+    }
+    onUpdateSchema({
+      ...draftSchema,
+      [field]: Array.from(current).sort(),
+    });
+  };
+
+  const handleInverseChange = (relId: string, targetInverse: string) => {
+    const nextInverses = { ...(draftSchema.inverse_relations || {}) };
+    if (!targetInverse) {
+      delete nextInverses[relId];
+    } else {
+      nextInverses[relId] = targetInverse;
+    }
+    onUpdateSchema({
+      ...draftSchema,
+      inverse_relations: nextInverses,
+    });
+  };
+
+  const currentInverse =
+    isRelationType && selectedItem ? draftSchema.inverse_relations?.[selectedItem.id] || "" : "";
+  const reciprocalInverse =
+    currentInverse ? draftSchema.inverse_relations?.[currentInverse] || "" : "";
+  const hasInverseMismatch =
+    Boolean(currentInverse) &&
+    selectedItem !== null &&
+    reciprocalInverse !== selectedItem.id;
+
+  const handleSyncReciprocal = () => {
+    if (!selectedItem || !currentInverse) return;
+    onUpdateSchema({
+      ...draftSchema,
+      inverse_relations: {
+        ...(draftSchema.inverse_relations || {}),
+        [selectedItem.id]: currentInverse,
+        [currentInverse]: selectedItem.id,
+      },
+    });
+  };
+
+  // Alias entry helpers
+  const aliasEntry =
+    selectedItem?.type === "alias" ? draftAliases[selectedItem.id] : undefined;
+  const aliasPolarity: number =
+    typeof aliasEntry === "number"
+      ? aliasEntry
+      : aliasEntry?.polarity !== undefined
+      ? aliasEntry.polarity
+      : 0;
+  const aliasCanonical: string =
+    typeof aliasEntry === "object" && aliasEntry?.canonical ? aliasEntry.canonical : "";
+
+  const handleAliasPatch = (patch: {
+    canonical?: string | null;
+    polarity?: number;
+    definition?: string;
+  }) => {
+    if (!selectedItem || selectedItem.type !== "alias") return;
+    const prev = draftAliases[selectedItem.id];
+    const base =
+      typeof prev === "object" && prev !== null
+        ? prev
+        : { polarity: typeof prev === "number" ? prev : 0, canonical: null, definition: "" };
+    onUpdateAliases({
+      ...draftAliases,
+      [selectedItem.id]: { ...base, ...patch },
+    });
+  };
+
+  const handleDeleteAlias = () => {
+    if (!selectedItem || selectedItem.type !== "alias") return;
+    const next = { ...draftAliases };
+    delete next[selectedItem.id];
+    onUpdateAliases(next);
+    onDeselect();
+  };
+
+  const handlePromoteUnmapped = (targetKind: "relation" | "arg_relation") => {
+    if (!selectedItem || selectedItem.type !== "unmapped_predicate") return;
+    const pred = selectedItem.id;
+    const def = unmappedDefDraft.trim();
+    if (targetKind === "relation") {
+      const nextTypes = draftSchema.relation_types.includes(pred)
+        ? draftSchema.relation_types
+        : [...draftSchema.relation_types, pred];
+      onUpdateSchema({
+        ...draftSchema,
+        relation_types: nextTypes,
+        relation_definitions: def
+          ? { ...draftSchema.relation_definitions, [pred]: def }
+          : draftSchema.relation_definitions,
+      });
+      onSelectItem?.({ type: "relation", id: pred });
+    } else {
+      const nextTypes = draftSchema.argument_relation_types.includes(pred)
+        ? draftSchema.argument_relation_types
+        : [...draftSchema.argument_relation_types, pred];
+      onUpdateSchema({
+        ...draftSchema,
+        argument_relation_types: nextTypes,
+        argument_relation_definitions: def
+          ? { ...draftSchema.argument_relation_definitions, [pred]: def }
+          : draftSchema.argument_relation_definitions,
+        relation_polarities: {
+          ...draftSchema.relation_polarities,
+          [pred]: draftSchema.relation_polarities?.[pred] ?? 0,
+        },
+      });
+      onSelectItem?.({ type: "arg_relation", id: pred });
+    }
+  };
+
+  const renderDiagnosticsSection = (diagnostics: SchemaDiagnostic[], title: string) => (
+    <div className="space-y-2 pt-3 border-t border-app-border">
+      <div className="flex items-center justify-between">
+        <span className="font-sans text-[12px] font-semibold text-app-text flex items-center gap-1.5">
+          <ShieldCheck className="w-3.5 h-3.5 text-app-muted" />
+          <span>{title}</span>
+        </span>
+        <span className="font-mono text-[10px] text-app-muted">
+          {diagnostics.length} {diagnostics.length === 1 ? "issue" : "issues"}
+        </span>
       </div>
 
-      {/* ───────────────────────────────────────────────────────────────── */}
-      {/* 2. SCROLLABLE INSPECTOR BODY (Master-Detail Pattern)               */}
-      {/* ───────────────────────────────────────────────────────────────── */}
-      <div className="flex-1 overflow-y-auto p-4 space-y-4 select-text">
-        {saveSuccess && (
-          <div className="p-2.5 rounded-[4px] bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 text-xs flex items-center gap-1.5 shrink-0 animate-in fade-in">
-            <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-            <span>Settings successfully committed to disk</span>
-          </div>
-        )}
+      {diagnostics.length === 0 ? (
+        <div className="p-2.5 rounded-[4px] bg-app-bg border border-app-border/70 text-[11px] font-sans text-app-muted flex items-center gap-1.5">
+          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+          <span>
+            {validationResult
+              ? "No TBox diagnostics reported."
+              : "TBox validator unavailable offline."}
+          </span>
+        </div>
+      ) : (
+        <div className="space-y-1.5">
+          {diagnostics.slice(0, 6).map((diag, idx) => {
+            const badgeStyles =
+              diag.severity === "error"
+                ? "bg-rose-500/15 text-rose-600 dark:text-rose-400 border-rose-500/20"
+                : diag.severity === "warning"
+                ? "bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/20"
+                : "bg-blue-500/15 text-blue-600 dark:text-blue-400 border-blue-500/20";
+            return (
+              <div
+                key={`${diag.code}-${diag.item_id}-${idx}`}
+                className="p-2 rounded-[4px] bg-app-bg border border-app-border/70 space-y-1"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-mono text-[10px] font-medium text-app-text truncate">
+                    {diag.code}
+                  </span>
+                  <span
+                    className={`px-1.5 py-0.2 rounded font-mono text-[9px] font-semibold uppercase border shrink-0 ${badgeStyles}`}
+                  >
+                    {diag.severity}
+                  </span>
+                </div>
+                <p className="font-sans text-[11px] text-app-muted leading-snug">
+                  {diag.message}
+                </p>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
 
+  const renderRevisionsSection = (title: string) => (
+    <div className="space-y-2 pt-3 border-t border-app-border">
+      <div className="flex items-center justify-between">
+        <span className="font-sans text-[12px] font-semibold text-app-text flex items-center gap-1.5">
+          <History className="w-3.5 h-3.5 text-app-muted" />
+          <span>{title}</span>
+        </span>
+        <span className="font-mono text-[10px] text-app-muted">
+          {revisions.length} {revisions.length === 1 ? "revision" : "revisions"}
+        </span>
+      </div>
+
+      {revisions.length === 0 ? (
+        <div className="p-2.5 rounded-[4px] bg-app-bg border border-app-border/70 text-[11px] font-sans text-app-muted">
+          {revisionsLoaded
+            ? "No recorded ontology revisions yet."
+            : "Revision history unavailable offline."}
+        </div>
+      ) : (
+        <div className="border-l border-app-border pl-3 space-y-2.5 pt-0.5">
+          {revisions.slice(0, 5).map((rev) => (
+            <div key={rev.revision_id} className="space-y-0.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-mono text-[11px] font-medium text-app-text truncate">
+                  {rev.revision_id.slice(0, 10)}
+                </span>
+                <span className="font-mono text-[10px] text-app-muted shrink-0">
+                  {rev.created_at.slice(0, 16).replace("T", " ")}
+                </span>
+              </div>
+              <p className="font-sans text-[11px] text-app-muted leading-snug">
+                {rev.message || `Updated via ${rev.source}`}
+              </p>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+
+  return (
+    <div className="w-full h-full flex flex-col bg-app-surface overflow-hidden select-none">
+      {/* Compact Header */}
+      {selectedItem ? (
+        <div className="px-4 py-2.5 border-b border-app-border bg-app-surface flex items-center justify-between gap-2 shrink-0">
+          <div className="min-w-0 flex items-center gap-2">
+            <h2
+              className="font-display text-[14px] font-semibold text-app-text truncate"
+              title={selectedItem.id}
+            >
+              {selectedItem.id}
+            </h2>
+            <span
+              className={`px-1.5 py-0.5 rounded text-[10px] font-mono border shrink-0 ${
+                SEMANTIC_TYPE_BADGE[selectedItem.type].className
+              }`}
+            >
+              {SEMANTIC_TYPE_BADGE[selectedItem.type].label}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={onDeselect}
+            className="p-1 rounded hover:bg-app-subtle dark:hover:bg-white/10 text-app-muted hover:text-app-text transition-colors cursor-pointer shrink-0"
+            title="Close Inspector"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      ) : (
+        <div className="px-4 py-2.5 border-b border-app-border bg-app-surface flex items-center justify-between gap-2 shrink-0">
+          <span className="font-sans font-semibold text-[13px] text-app-text tracking-tight">
+            Schema Summary
+          </span>
+          <span className="font-mono text-[10px] text-app-muted">
+            {schemaSummary.version}
+          </span>
+        </div>
+      )}
+
+      {/* Scrollable Inspector Body */}
+      <div className="flex-1 overflow-y-auto p-4 space-y-4 select-text">
         {selectedItem ? (
           <div className="space-y-4">
-            {/* Node Metadata Identity Block */}
-            <div className="bg-app-surface border border-app-border rounded-[4px] p-3 space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <h3
-                  className="font-display text-[16px] font-semibold text-app-text leading-snug truncate"
-                  title={selectedItem.id}
-                >
-                  {selectedItem.id}
-                </h3>
+            {/* Focus in TBox Graph action for classes & components */}
+            {(selectedItem.type === "node" || selectedItem.type === "component") &&
+              onFocusInGraph && (
                 <button
                   type="button"
-                  onClick={onDeselect}
-                  className="p-1 rounded hover:bg-app-subtle dark:hover:bg-white/10 text-app-muted hover:text-app-text transition-colors cursor-pointer shrink-0"
-                  title="Close Inspector"
+                  onClick={() => onFocusInGraph(selectedItem.id)}
+                  className="w-full h-7 px-2.5 rounded-[4px] border border-app-border bg-app-bg hover:bg-app-subtle text-app-text text-xs font-sans font-medium transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5"
                 >
-                  <X className="w-3.5 h-3.5" />
+                  <Crosshair className="w-3.5 h-3.5 text-[#2563EB]" />
+                  <span>Focus in TBox Graph</span>
                 </button>
-              </div>
+              )}
 
-              {/* Attributes Grid (2-column key-value rows) */}
-              <div className="space-y-1.5">
-                <div className="grid grid-cols-[80px_1fr] items-center gap-2">
-                  <span className="font-sans text-[11px] font-medium text-app-muted">
-                    Scope
-                  </span>
-                  <span className="font-mono text-[11px] font-normal text-app-text text-right truncate">
-                    schema.{selectedItem.type === "node" ? "node_types" : selectedItem.type === "relation" ? "relation_types" : selectedItem.type === "component" ? "component_types" : selectedItem.type === "arg_relation" ? "argument_relation_types" : selectedItem.type === "alias" ? "predicate_aliases" : "unmapped_predicates"}
-                  </span>
-                </div>
-                <div className="grid grid-cols-[80px_1fr] items-center gap-2">
-                  <span className="font-sans text-[11px] font-medium text-app-muted">
-                    Identifier
-                  </span>
-                  <span className="font-mono text-[11px] font-normal text-app-text text-right truncate">
-                    {selectedItem.id}
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            {/* A. Semantic Prompt Guidance Section */}
+            {/* Prompt Guidance Editor (for node, component, relation, arg_relation, alias) */}
             {selectedItem.type !== "unmapped_predicate" && (
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="font-sans text-[12px] font-semibold text-app-text">
                     Semantic Prompt Guidance
                   </span>
-                  <span className="font-mono text-[10px] font-normal text-app-muted uppercase">
+                  <span className="font-mono text-[10px] text-app-muted uppercase">
                     {definitionText.length} CHARS
                   </span>
                 </div>
@@ -273,16 +547,48 @@ export const ContextualInspectorRail: React.FC<ContextualInspectorRailProps> = (
                   value={definitionText}
                   onChange={(e) => handleDefinitionChange(e.target.value)}
                   rows={5}
-                  placeholder="Enter full multi-paragraph extraction criteria and prompt guidance for this schema element..."
+                  placeholder="Enter extraction criteria and taxonomy boundaries for this element..."
                   className="w-full p-[10px] rounded-[4px] bg-app-subtle text-app-text font-sans text-[13px] leading-[18px] border border-app-border focus:bg-app-bg focus:border-[#2563EB] focus:outline-none placeholder:text-app-muted/50 resize-y transition-colors"
                 />
-                <span className="font-sans text-[11px] text-app-muted block leading-normal">
-                  Injected into extraction prompts to define taxonomy boundaries and contextual grounding.
-                </span>
+
+                {isSchemaDefinitionType && !definitionText.trim() && (
+                  <div className="flex items-center gap-1.5 text-[11px] font-sans text-amber-600 dark:text-amber-400">
+                    <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                    <span>Empty — falls back to &apos;No description provided.&apos;</span>
+                  </div>
+                )}
+
+                {isSchemaDefinitionType && (
+                  <div>
+                    <button
+                      type="button"
+                      onClick={() => setShowPromptPreview((v) => !v)}
+                      className="inline-flex items-center gap-1 text-[11px] font-sans text-app-muted hover:text-app-text cursor-pointer"
+                    >
+                      {showPromptPreview ? (
+                        <ChevronDown className="w-3 h-3" />
+                      ) : (
+                        <ChevronRight className="w-3 h-3" />
+                      )}
+                      <span>Preview prompt fragment</span>
+                    </button>
+                    {showPromptPreview && (
+                      <pre className="mt-1.5 p-2 rounded-[4px] bg-app-bg border border-app-border font-mono text-[11px] text-app-muted whitespace-pre-wrap break-words">
+                        {JSON.stringify(
+                          {
+                            [selectedItem.id]:
+                              definitionText.trim() || "No description provided.",
+                          },
+                          null,
+                          2,
+                        )}
+                      </pre>
+                    )}
+                  </div>
+                )}
               </div>
             )}
 
-            {/* B. Specific Type Modifiers */}
             {/* Component Partition Toggle */}
             {selectedItem.type === "component" && (
               <div className="space-y-2 pt-1">
@@ -307,7 +613,7 @@ export const ContextualInspectorRail: React.FC<ContextualInspectorRailProps> = (
                         : "text-app-muted hover:text-app-text"
                     }`}
                   >
-                    Part. A (Theoretical Core)
+                    Part. A (Core)
                   </button>
                   <button
                     type="button"
@@ -326,83 +632,190 @@ export const ContextualInspectorRail: React.FC<ContextualInspectorRailProps> = (
                         : "text-app-muted hover:text-app-text"
                     }`}
                   >
-                    Part. B (Empirical Data)
+                    Part. B (Data)
                   </button>
                 </div>
               </div>
             )}
 
-            {/* Argument Relation Polarity Toggle */}
-            {selectedItem.type === "arg_relation" && (
+            {/* Relation & Argument Relation Formal Properties */}
+            {isRelationType && (
+              <div className="space-y-3 pt-2 border-t border-app-border">
+                <span className="font-sans text-[12px] font-semibold text-app-text block">
+                  Formal Relation Properties
+                </span>
+
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      toggleRelationSetField("symmetric_relations", selectedItem.id)
+                    }
+                    className={`h-7 px-2 rounded-[4px] border text-xs font-mono transition-colors cursor-pointer ${
+                      symmetricSet.has(selectedItem.id)
+                        ? "bg-purple-500/15 text-purple-700 dark:text-purple-300 border-purple-500/30 font-semibold"
+                        : "bg-app-bg text-app-muted border-app-border hover:text-app-text"
+                    }`}
+                  >
+                    Symmetric
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      toggleRelationSetField("functional_relations", selectedItem.id)
+                    }
+                    className={`h-7 px-2 rounded-[4px] border text-xs font-mono transition-colors cursor-pointer ${
+                      functionalSet.has(selectedItem.id)
+                        ? "bg-blue-500/15 text-blue-700 dark:text-blue-300 border-blue-500/30 font-semibold"
+                        : "bg-app-bg text-app-muted border-app-border hover:text-app-text"
+                    }`}
+                  >
+                    Functional
+                  </button>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="font-sans text-[11px] font-medium text-app-muted flex items-center gap-1">
+                    <ArrowLeftRight className="w-3 h-3" />
+                    <span>Inverse Relation</span>
+                  </label>
+                  <select
+                    value={currentInverse}
+                    onChange={(e) => handleInverseChange(selectedItem.id, e.target.value)}
+                    className="w-full h-7 px-2 rounded-[4px] bg-app-bg text-app-text border border-app-border text-xs font-mono focus:outline-none focus:border-[#2563EB]"
+                  >
+                    <option value="">None (no inverse)</option>
+                    {allCanonicalRelations
+                      .filter((r) => r !== selectedItem.id)
+                      .map((r) => (
+                        <option key={r} value={r}>
+                          {r}
+                        </option>
+                      ))}
+                  </select>
+                  {hasInverseMismatch && (
+                    <div className="flex items-center justify-between gap-2 pt-1 text-[11px] text-amber-600 dark:text-amber-400">
+                      <span className="truncate">
+                        {currentInverse} does not point back to {selectedItem.id}.
+                      </span>
+                      <button
+                        type="button"
+                        onClick={handleSyncReciprocal}
+                        className="px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-500/30 font-mono text-[10px] shrink-0 cursor-pointer hover:bg-amber-500/25"
+                      >
+                        Sync
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* Dialectical Polarity for arg_relation, or relation when present */}
+            {(selectedItem.type === "arg_relation" ||
+              (selectedItem.type === "relation" &&
+                selectedItem.id in (draftSchema.relation_polarities || {}))) && (
               <div className="space-y-2 pt-1">
                 <span className="font-sans text-[12px] font-semibold text-app-text block">
                   Dialectical Polarity Weight
                 </span>
                 <div className="p-0.5 inline-flex items-center bg-app-subtle/60 rounded-[4px] border border-app-border/60 gap-0.5 text-xs font-mono w-full">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onUpdateSchema({
-                        ...draftSchema,
-                        relation_polarities: {
-                          ...draftSchema.relation_polarities,
-                          [selectedItem.id]: 1,
-                        },
-                      });
-                    }}
-                    className={`flex-1 py-1 rounded-[3px] transition-all cursor-pointer text-center ${
-                      (draftSchema.relation_polarities?.[selectedItem.id] ?? 0) === 1
-                        ? "bg-app-bg text-emerald-700 dark:text-emerald-400 font-semibold border border-app-border dark:border-emerald-500/30 shadow-2xs"
-                        : "text-app-muted hover:text-app-text"
-                    }`}
-                  >
-                    +1 Support
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onUpdateSchema({
-                        ...draftSchema,
-                        relation_polarities: {
-                          ...draftSchema.relation_polarities,
-                          [selectedItem.id]: 0,
-                        },
-                      });
-                    }}
-                    className={`flex-1 py-1 rounded-[3px] transition-all cursor-pointer text-center ${
-                      (draftSchema.relation_polarities?.[selectedItem.id] ?? 0) === 0
-                        ? "bg-app-bg text-app-text font-semibold border border-app-border shadow-2xs"
-                        : "text-app-muted hover:text-app-text"
-                    }`}
-                  >
-                    0 Neutral
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onUpdateSchema({
-                        ...draftSchema,
-                        relation_polarities: {
-                          ...draftSchema.relation_polarities,
-                          [selectedItem.id]: -1,
-                        },
-                      });
-                    }}
-                    className={`flex-1 py-1 rounded-[3px] transition-all cursor-pointer text-center ${
-                      (draftSchema.relation_polarities?.[selectedItem.id] ?? 0) === -1
-                        ? "bg-app-bg text-rose-700 dark:text-rose-400 font-semibold border border-app-border dark:border-rose-500/30 shadow-2xs"
-                        : "text-app-muted hover:text-app-text"
-                    }`}
-                  >
-                    -1 Attack
-                  </button>
+                  {[
+                    { val: 1, label: "+1 Support", activeCls: "text-emerald-700 dark:text-emerald-400 dark:border-emerald-500/30" },
+                    { val: 0, label: "0 Neutral", activeCls: "text-app-text" },
+                    { val: -1, label: "-1 Attack", activeCls: "text-rose-700 dark:text-rose-400 dark:border-rose-500/30" },
+                  ].map((opt) => {
+                    const currentPol = draftSchema.relation_polarities?.[selectedItem.id] ?? 0;
+                    return (
+                      <button
+                        key={opt.val}
+                        type="button"
+                        onClick={() =>
+                          onUpdateSchema({
+                            ...draftSchema,
+                            relation_polarities: {
+                              ...draftSchema.relation_polarities,
+                              [selectedItem.id]: opt.val,
+                            },
+                          })
+                        }
+                        className={`flex-1 py-1 rounded-[3px] transition-all cursor-pointer text-center ${
+                          currentPol === opt.val
+                            ? `bg-app-bg font-semibold border border-app-border shadow-2xs ${opt.activeCls}`
+                            : "text-app-muted hover:text-app-text"
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             )}
 
-            {/* Unmapped Predicate Deep Actions */}
+            {/* Alias Editor (canonical, polarity, delete) */}
+            {selectedItem.type === "alias" && (
+              <div className="space-y-3 pt-2 border-t border-app-border">
+                <div className="space-y-1">
+                  <label className="font-sans text-[12px] font-semibold text-app-text block">
+                    Canonical Target Relation
+                  </label>
+                  <select
+                    value={aliasCanonical}
+                    onChange={(e) =>
+                      handleAliasPatch({ canonical: e.target.value || null })
+                    }
+                    className="w-full h-7 px-2 rounded-[4px] bg-app-bg text-app-text border border-app-border text-xs font-mono focus:outline-none focus:border-[#2563EB]"
+                  >
+                    <option value="">Unlinked (polarity only)</option>
+                    {allCanonicalRelations.map((r) => (
+                      <option key={r} value={r}>
+                        → {r}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="space-y-1.5">
+                  <span className="font-sans text-[12px] font-semibold text-app-text block">
+                    Alias Polarity
+                  </span>
+                  <div className="p-0.5 inline-flex items-center bg-app-subtle/60 rounded-[4px] border border-app-border/60 gap-0.5 text-xs font-mono w-full">
+                    {[
+                      { val: 1, label: "+1 Supp", activeCls: "text-emerald-700 dark:text-emerald-400" },
+                      { val: 0, label: "0 Neut", activeCls: "text-app-text" },
+                      { val: -1, label: "-1 Atk", activeCls: "text-rose-700 dark:text-rose-400" },
+                    ].map((opt) => (
+                      <button
+                        key={opt.val}
+                        type="button"
+                        onClick={() => handleAliasPatch({ polarity: opt.val })}
+                        className={`flex-1 py-1 rounded-[3px] transition-all cursor-pointer text-center ${
+                          aliasPolarity === opt.val
+                            ? `bg-app-bg font-semibold border border-app-border shadow-2xs ${opt.activeCls}`
+                            : "text-app-muted hover:text-app-text"
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleDeleteAlias}
+                  className="w-full h-7 px-2.5 rounded-[4px] border border-rose-500/30 bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 text-xs font-sans font-medium transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Delete Alias</span>
+                </button>
+              </div>
+            )}
+
+            {/* Unmapped Predicate Actions */}
             {selectedItem.type === "unmapped_predicate" && selectedUnmappedInfo && (
-              <div className="space-y-2.5 pt-1 text-xs">
+              <div className="space-y-3 pt-1 text-xs">
                 <div className="flex items-center justify-between">
                   <span className="font-sans text-[12px] font-semibold text-app-text">
                     Runtime Occurrences
@@ -414,18 +827,46 @@ export const ContextualInspectorRail: React.FC<ContextualInspectorRailProps> = (
 
                 <div className="space-y-1">
                   <span className="font-sans text-[12px] font-semibold text-app-text">
-                    Sample Run Inferences:
+                    Sample Runs
                   </span>
-                  <div className="p-2 rounded-[4px] bg-app-bg dark:bg-app-subtle font-mono text-[11px] text-app-muted max-h-24 overflow-y-auto space-y-0.5 border border-app-border/60">
-                    {selectedUnmappedInfo.sample_runs.map((r, i) => (
-                      <div key={i} className="truncate">• {r}</div>
-                    ))}
+                  <div className="p-2 rounded-[4px] bg-app-bg border border-app-border/60 font-mono text-[11px] max-h-24 overflow-y-auto space-y-1">
+                    {selectedUnmappedInfo.sample_runs.length === 0 ? (
+                      <span className="text-app-muted">No sample runs recorded.</span>
+                    ) : (
+                      selectedUnmappedInfo.sample_runs.map((runId) => (
+                        <div key={runId} className="truncate">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void navigate({ to: "/runs/$runId", params: { runId } })
+                            }
+                            className="text-[#2563EB] dark:text-blue-400 hover:underline cursor-pointer truncate max-w-full text-left"
+                            title={`Open run ${runId}`}
+                          >
+                            → {runId}
+                          </button>
+                        </div>
+                      ))
+                    )}
                   </div>
                 </div>
 
                 <div className="space-y-1.5 pt-2 border-t border-app-border">
+                  <label className="font-sans text-[12px] font-semibold text-app-text block">
+                    Optional Mapping Definition
+                  </label>
+                  <input
+                    type="text"
+                    value={unmappedDefDraft}
+                    onChange={(e) => setUnmappedDefDraft(e.target.value)}
+                    placeholder="Criteria or rationale for this predicate..."
+                    className="w-full h-7 px-2 rounded-[4px] bg-app-bg text-app-text border border-app-border text-xs font-sans focus:outline-none focus:border-[#2563EB]"
+                  />
+                </div>
+
+                <div className="space-y-1.5">
                   <span className="font-sans text-[12px] font-semibold text-app-text block">
-                    Map to Canonical Target:
+                    Map to Canonical Target
                   </span>
                   <select
                     defaultValue=""
@@ -433,10 +874,15 @@ export const ContextualInspectorRail: React.FC<ContextualInspectorRailProps> = (
                       const canonical = e.target.value;
                       if (!canonical) return;
                       const pol = draftSchema.relation_polarities?.[canonical] ?? 0;
-                      onQuickMap(selectedItem.id, pol as -1 | 0 | 1, canonical);
+                      onQuickMap(
+                        selectedItem.id,
+                        pol as -1 | 0 | 1,
+                        canonical,
+                        unmappedDefDraft.trim() || undefined,
+                      );
                       e.target.value = "";
                     }}
-                    className="w-full h-7 px-2 rounded-[4px] bg-app-bg dark:bg-app-subtle text-app-text border border-app-border text-xs font-mono focus:outline-none focus:border-[#2563EB]"
+                    className="w-full h-7 px-2 rounded-[4px] bg-app-bg text-app-text border border-app-border text-xs font-mono focus:outline-none focus:border-[#2563EB]"
                   >
                     <option value="">Select Target Relation...</option>
                     {allCanonicalRelations.map((r) => (
@@ -447,226 +893,200 @@ export const ContextualInspectorRail: React.FC<ContextualInspectorRailProps> = (
                   </select>
                 </div>
 
-                <div className="grid grid-cols-3 gap-1 pt-1 font-mono text-[11px]">
-                  <button
-                    type="button"
-                    onClick={() => onQuickMap(selectedItem.id, 1, "SUPPORTS")}
-                    className="h-6 rounded-[4px] bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/25 border border-emerald-500/25 cursor-pointer font-medium"
-                  >
-                    +1 Supp.
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onQuickMap(selectedItem.id, 0, "RELATED_TO")}
-                    className="h-6 rounded-[4px] bg-app-bg dark:bg-app-subtle text-app-muted hover:text-app-text border border-app-border cursor-pointer font-medium"
-                  >
-                    0 Neut.
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onQuickMap(selectedItem.id, -1, "ATTACKS")}
-                    className="h-6 rounded-[4px] bg-rose-500/15 text-rose-600 dark:text-rose-400 hover:bg-rose-500/25 border border-rose-500/25 cursor-pointer font-medium"
-                  >
-                    -1 Attack
-                  </button>
+                {quickMapTargets.length > 0 && (
+                  <div className="grid grid-cols-3 gap-1 font-mono text-[11px]">
+                    {quickMapTargets.map((target) => {
+                      const cls =
+                        target.polarity > 0
+                          ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/25 border-emerald-500/25"
+                          : target.polarity < 0
+                          ? "bg-rose-500/15 text-rose-600 dark:text-rose-400 hover:bg-rose-500/25 border-rose-500/25"
+                          : "bg-app-bg text-app-muted hover:text-app-text border-app-border";
+                      return (
+                        <button
+                          key={target.canonical}
+                          type="button"
+                          onClick={() =>
+                            onQuickMap(
+                              selectedItem.id,
+                              target.polarity,
+                              target.canonical,
+                              unmappedDefDraft.trim() || undefined,
+                            )
+                          }
+                          className={`h-6 px-1 rounded-[4px] border cursor-pointer font-medium truncate ${cls}`}
+                          title={`Map to ${target.canonical}`}
+                        >
+                          {target.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                <div className="space-y-1.5 pt-2 border-t border-app-border">
+                  <span className="font-sans text-[12px] font-semibold text-app-text block">
+                    Promote to New Canonical Relation
+                  </span>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => handlePromoteUnmapped("relation")}
+                      className="h-7 px-2 rounded-[4px] border border-app-border bg-app-bg hover:bg-app-subtle text-app-text text-[11px] font-sans font-medium cursor-pointer inline-flex items-center justify-center gap-1"
+                    >
+                      <PlusCircle className="w-3 h-3 text-[#2563EB]" />
+                      <span>Domain Rel.</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handlePromoteUnmapped("arg_relation")}
+                      className="h-7 px-2 rounded-[4px] border border-app-border bg-app-bg hover:bg-app-subtle text-app-text text-[11px] font-sans font-medium cursor-pointer inline-flex items-center justify-center gap-1"
+                    >
+                      <PlusCircle className="w-3 h-3 text-purple-500" />
+                      <span>Arg. Relation</span>
+                    </button>
+                  </div>
                 </div>
               </div>
             )}
 
-            {/* Mapped Aliases List (if relation) */}
+            {/* Clickable Mapped Aliases List (if relation) */}
             {linkedAliases.length > 0 && (
               <div className="space-y-1.5 pt-2 border-t border-app-border">
                 <div className="flex items-center justify-between">
                   <span className="font-sans text-[12px] font-semibold text-app-text">
                     Mapped Aliases
                   </span>
-                  <span className="font-mono text-[10px] font-normal text-app-muted">
-                    {linkedAliases.length} aliases
+                  <span className="font-mono text-[10px] text-app-muted">
+                    {linkedAliases.length} {linkedAliases.length === 1 ? "alias" : "aliases"}
                   </span>
                 </div>
                 <div className="flex flex-wrap gap-1 pt-0.5">
                   {linkedAliases.map((alias) => (
-                    <span
+                    <button
                       key={alias}
-                      className="px-1.5 py-0.5 rounded-[4px] bg-app-bg dark:bg-app-subtle text-app-text font-mono text-[11px] border border-app-border/70"
+                      type="button"
+                      onClick={() => onSelectItem?.({ type: "alias", id: alias })}
+                      className="px-1.5 py-0.5 rounded-[4px] bg-app-bg hover:bg-app-subtle text-app-text font-mono text-[11px] border border-app-border/70 cursor-pointer transition-colors"
+                      title={`Inspect alias "${alias}"`}
                     >
                       {alias}
-                    </span>
+                    </button>
                   ))}
                 </div>
               </div>
             )}
 
-            {/* C. SOLID Demo Subcomponents: Validation Rules & Audit History */}
-            <DemoValidationRules itemId={selectedItem.id} itemType={selectedItem.type} />
-            <DemoEditHistory itemId={selectedItem.id} itemType={selectedItem.type} />
+            {/* Typed Slots for ISSUE-170 Diagnostics & ISSUE-169 Revisions */}
+            {renderDiagnosticsSection(itemDiagnostics, "Schema Diagnostics & Constraints")}
+            {renderRevisionsSection("Revision History")}
           </div>
         ) : (
-          /* Fallback: Domain Overview and Telemetry */
+          /* Honest Schema Summary when selectedItem === null */
           <div className="space-y-4">
-            <div className="space-y-1 pb-3 border-b border-app-border/70">
-              <div className="font-sans text-[12px] font-semibold text-app-text">
-                Domain Overview
-              </div>
-              <p className="font-sans text-[12px] text-app-muted leading-relaxed">
-                Click any row in the center workspace table to inspect and edit its prompt criteria, validation heuristics, and runtime aliases.
-              </p>
-            </div>
-
-            {/* High-Density Structural Epistemic Telemetry */}
-            <div className="space-y-2.5">
-              <div className="flex items-center justify-between">
-                <span className="font-sans text-[12px] font-semibold text-app-text">
-                  Structural Telemetry
-                </span>
-                <span className="text-[10px] font-mono text-app-muted">
-                  Epistemic Graph
+            <div className="rounded-[4px] bg-app-bg border border-app-border overflow-hidden divide-y divide-app-border">
+              <div className="px-3 py-2 flex items-center justify-between text-xs">
+                <span className="font-sans text-app-muted text-[11px]">Entity Classes</span>
+                <span className="font-mono font-medium text-app-text">
+                  {schemaSummary.nodeCount}
                 </span>
               </div>
-
-              {/* High-density Key-Value Telemetry Table */}
-              <div className="rounded-[4px] bg-app-surface border border-app-border overflow-hidden divide-y divide-app-border">
-                <div className="px-3 py-2 flex items-center justify-between text-xs">
-                  <span className="font-sans text-app-muted text-[11px]">
-                    Topological Sparsity
-                  </span>
-                  <span
-                    className="font-mono font-medium text-app-text"
-                    style={{ fontFeatureSettings: '"tnum" 1' }}
-                  >
-                    0.042
-                  </span>
-                </div>
-
-                <div className="px-3 py-2 flex items-center justify-between text-xs">
-                  <span className="font-sans text-app-muted text-[11px]">
-                    DAG Acyclicity (Cycles)
-                  </span>
-                  <span className="font-mono font-semibold text-emerald-600 dark:text-emerald-400">
-                    0.00 (Strict DAG)
-                  </span>
-                </div>
-
-                <div className="px-3 py-2 flex items-center justify-between text-xs">
-                  <span className="font-sans text-app-muted text-[11px]">
-                    Dialectical Balance
-                  </span>
-                  <div className="flex items-center gap-1.5 font-mono text-[11px]">
-                    <span className="text-emerald-600 dark:text-emerald-400 font-medium">64% Supp</span>
-                    <span className="text-app-muted">/</span>
-                    <span className="text-rose-600 dark:text-rose-400 font-medium">36% Atk</span>
-                  </div>
-                </div>
-
-                <div className="px-3 py-2 flex items-center justify-between text-xs">
-                  <span className="font-sans text-app-muted text-[11px]">
-                    Contradiction Rate
-                  </span>
-                  <span
-                    className="font-mono font-medium text-amber-600 dark:text-amber-400"
-                    style={{ fontFeatureSettings: '"tnum" 1' }}
-                  >
-                    1.4%
-                  </span>
-                </div>
-
-                <div className="px-3 py-2 flex items-center justify-between text-xs">
-                  <span className="font-sans text-app-muted text-[11px]">
-                    Open-Vocabulary Drift
-                  </span>
-                  <span
-                    className={`font-mono font-semibold ${
-                      unmappedPredicates.length > 0 ? "text-amber-600 dark:text-amber-400" : "text-emerald-600 dark:text-emerald-400"
-                    }`}
-                    style={{ fontFeatureSettings: '"tnum" 1' }}
-                  >
-                    {unmappedPredicates.length} pending
-                  </span>
-                </div>
+              <div className="px-3 py-2 flex items-center justify-between text-xs">
+                <span className="font-sans text-app-muted text-[11px]">Theory Components</span>
+                <span className="font-mono font-medium text-app-text">
+                  {schemaSummary.componentCount}
+                </span>
               </div>
-
-              {/* Ontological Distribution Summary Bar */}
-              <div className="p-3 rounded-[4px] bg-app-surface border border-app-border space-y-2">
-                <div className="flex items-center justify-between text-[11px] font-sans">
-                  <span className="text-app-muted">Ontological Schema Classes</span>
-                  <span className="font-mono font-medium text-app-text">
-                    {totalEntityCount + totalRelationCount} total
-                  </span>
-                </div>
-
-                <div className="h-1.5 w-full bg-app-border rounded-full overflow-hidden flex">
-                  <div
-                    className="h-full bg-blue-500"
-                    style={{
-                      width: `${(totalEntityCount / (totalEntityCount + totalRelationCount || 1)) * 100}%`,
-                    }}
-                    title={`Entities: ${totalEntityCount}`}
-                  />
-                  <div
-                    className="h-full bg-purple-500"
-                    style={{
-                      width: `${(totalRelationCount / (totalEntityCount + totalRelationCount || 1)) * 100}%`,
-                    }}
-                    title={`Relations: ${totalRelationCount}`}
-                  />
-                </div>
-
-                <div className="flex items-center justify-between text-[10px] font-mono text-app-muted">
-                  <span className="flex items-center gap-1">
-                    <span className="w-1.5 h-1.5 rounded-full bg-blue-500" />
-                    {totalEntityCount} Entities ({draftSchema.node_types?.length || 0} nodes, {draftSchema.component_types?.length || 0} comps)
-                  </span>
-                  <span className="flex items-center gap-1">
-                    <span className="w-1.5 h-1.5 rounded-full bg-purple-500" />
-                    {totalRelationCount} Relations ({draftSchema.relation_types?.length || 0} dom, {draftSchema.argument_relation_types?.length || 0} arg)
-                  </span>
-                </div>
+              <div className="px-3 py-2 flex items-center justify-between text-xs">
+                <span className="font-sans text-app-muted text-[11px]">Domain Relations</span>
+                <span className="font-mono font-medium text-app-text">
+                  {schemaSummary.relationCount}
+                </span>
               </div>
+              <div className="px-3 py-2 flex items-center justify-between text-xs">
+                <span className="font-sans text-app-muted text-[11px]">Argument Relations</span>
+                <span className="font-mono font-medium text-app-text">
+                  {schemaSummary.argRelationCount}
+                </span>
+              </div>
+              <div className="px-3 py-2 flex items-center justify-between text-xs">
+                <span className="font-sans text-app-muted text-[11px]">Missing Definitions</span>
+                <span
+                  className={`font-mono font-medium ${
+                    schemaSummary.missingDefinitionsCount > 0
+                      ? "text-amber-600 dark:text-amber-400"
+                      : "text-emerald-600 dark:text-emerald-400"
+                  }`}
+                >
+                  {schemaSummary.missingDefinitionsCount}
+                </span>
+              </div>
+              <div className="px-3 py-2 flex items-center justify-between text-xs">
+                <span className="font-sans text-app-muted text-[11px]">Mapped Aliases</span>
+                <span className="font-mono font-medium text-app-text">
+                  {schemaSummary.mappedAliasesCount}
+                </span>
+              </div>
+              <div className="px-3 py-2 flex items-center justify-between text-xs">
+                <span className="font-sans text-app-muted text-[11px]">Pending Unmapped</span>
+                <span
+                  className={`font-mono font-medium ${
+                    schemaSummary.pendingUnmappedCount > 0
+                      ? "text-amber-600 dark:text-amber-400"
+                      : "text-emerald-600 dark:text-emerald-400"
+                  }`}
+                >
+                  {schemaSummary.pendingUnmappedCount}
+                </span>
+              </div>
+              {validationResult?.schema_fingerprint && (
+                <div className="px-3 py-2 flex items-center justify-between text-xs gap-2">
+                  <span className="font-sans text-app-muted text-[11px] shrink-0">
+                    Fingerprint
+                  </span>
+                  <span
+                    className="font-mono text-[11px] text-app-text truncate"
+                    title={validationResult.schema_fingerprint}
+                  >
+                    {validationResult.schema_fingerprint.slice(0, 12)}
+                  </span>
+                </div>
+              )}
             </div>
 
-            {/* Model / Decision Engine Telemetry */}
-            {activeCategory === "decision" ? (
-              <div className="space-y-2 pt-2 border-t border-app-border/70">
-                <div className="flex items-center justify-between">
-                  <div className="font-sans text-[12px] font-semibold text-app-text">
-                    Decision Engine Telemetry
-                  </div>
-                  <span className="text-[10px] font-mono text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-1.5 py-0.2 rounded border border-emerald-500/20 font-medium">
-                    Dual-Process
+            {renderDiagnosticsSection(
+              validationResult?.diagnostics || [],
+              "Schema Diagnostics",
+            )}
+            {renderRevisionsSection("Recent Revisions")}
+
+            {/* Settings-mode summaries when used outside ontology */}
+            {(activeCategory === "models" || activeCategory === "decision") && (
+              <div className="space-y-1.5 pt-2 border-t border-app-border">
+                <div className="font-sans text-[12px] font-semibold text-app-text flex items-center gap-1.5">
+                  <Info className="w-3.5 h-3.5 text-app-muted" />
+                  <span>
+                    {activeCategory === "decision"
+                      ? "Decision Engine"
+                      : "Active Engine LLM"}
                   </span>
                 </div>
-                <div className="space-y-1.5 text-xs">
-                  <div className="font-mono text-xs text-app-text truncate font-medium" title={draftDecisionEngine?.model_checkpoint}>
-                    {draftDecisionEngine?.model_checkpoint || "aac6fef/laya-mlx"}
+                {activeCategory === "decision" ? (
+                  <div className="font-mono text-[11px] text-app-muted space-y-0.5">
+                    <div className="text-app-text truncate">
+                      {draftDecisionEngine?.model_checkpoint || "aac6fef/laya-mlx"}
+                    </div>
+                    <div>
+                      Provider: {(draftDecisionEngine?.provider || "laya").toUpperCase()}
+                    </div>
                   </div>
-                  <div className="text-[10px] font-mono text-app-muted flex items-center justify-between">
-                    <span>Provider: {(draftDecisionEngine?.provider || "laya").toUpperCase()}</span>
-                    <span>Device: {draftDecisionEngine?.device || "auto"}</span>
+                ) : (
+                  <div className="font-mono text-[11px] text-app-muted">
+                    <div className="text-app-text truncate">
+                      {draftModels?.llm_model || "openai/gpt-4o-mini"}
+                    </div>
                   </div>
-                  <div className="text-[10px] font-mono text-app-muted flex items-center justify-between">
-                    <span>Fast-Exit: {((draftDecisionEngine?.fast_exit_threshold ?? 0.92) * 100).toFixed(0)}%</span>
-                    <span>Uncertainty: {((draftDecisionEngine?.uncertainty_threshold ?? 0.55) * 100).toFixed(0)}%</span>
-                  </div>
-                  <div className="text-[10px] font-mono text-app-muted flex items-center justify-between">
-                    <span>Audit Rate: {((draftDecisionEngine?.stochastic_audit_rate ?? 0.05) * 100).toFixed(1)}%</span>
-                    <span>Active Gates: {["phase2_entity_discovery", "phase3_global_relations", "phase4_argument_mining", "phase4_entity_maturation", "phase5_fusion", "phase6_theorynet"].filter(k => (draftDecisionEngine?.phase_gates as any)?.[k] !== false).length}/6</span>
-                  </div>
-                </div>
-              </div>
-            ) : (
-              <div className="space-y-1.5 pt-2 border-t border-app-border/70">
-                <div className="font-sans text-[12px] font-semibold text-app-text">
-                  Active Engine LLM
-                </div>
-                <div className="space-y-1 text-xs">
-                  <div className="font-mono text-xs text-app-text truncate font-medium" title={draftModels?.llm_model}>
-                    {draftModels?.llm_model || "openai/gpt-4o-mini"}
-                  </div>
-                  <div className="text-[10px] font-mono text-app-muted flex items-center justify-between">
-                    <span>Temperature: {draftModels?.temperature ?? 0}</span>
-                    <span className="uppercase">Thinking: {draftModels?.thinking_level || "off"}</span>
-                  </div>
-                </div>
+                )}
               </div>
             )}
           </div>

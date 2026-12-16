@@ -312,7 +312,7 @@ class EpistemicStateView:
         """
         return ArtifactSubgraphReader.from_view(self)
 
-    def _l3_atoms_and_relations(self) -> tuple[list[TheoryAtom], list[TheoryRelation]]:
+    def resolved_l3_graph(self) -> tuple[list[TheoryAtom], list[TheoryRelation]]:
         """Return canonical L3 atoms/relations with raw L3 fallback.
 
         Returns
@@ -326,7 +326,7 @@ class EpistemicStateView:
 
     def _subgraph_query(self) -> ProjectedTheorySubgraphQuery:
         """Build a :class:`ProjectedTheorySubgraphQuery` backed by active L3 state."""
-        atoms, relations = self._l3_atoms_and_relations()
+        atoms, relations = self.resolved_l3_graph()
         return ProjectedTheorySubgraphQuery(atoms=atoms, relations=relations)
 
     def poset_ancestors(self, atom_ids: tuple[str, ...]) -> list[TheoryAtom]:

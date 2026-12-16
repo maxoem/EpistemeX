@@ -1,0 +1,23 @@
+{
+  "artifact_id": "grel_fc_4",
+  "identity_key": "grel_fc_4",
+  "kind": "global_relation",
+  "run_id": "run-demo-festinger1959",
+  "phase_name": "Phase 3: Global Relation Extraction",
+  "payload": {
+    "relation_id": "grel_fc_4",
+    "subject_entity_id": "str:EV_Rehearsal_Defeated",
+    "predicate": "attacks",
+    "object_entity_id": "str:TE_Alternative_Rehearsal",
+    "confidence": 0.95,
+    "scope": "global",
+    "source_chunk_id": "chunk_fc1959_rehearsal_defeated"
+  },
+  "provenance": {
+    "source_path": "datasets/festinger_carlsmith_1959.md",
+    "notes": {
+      "generated": "demo_fixture"
+    }
+  },
+  "created_at": "2026-09-02T14:01:18Z"
+}

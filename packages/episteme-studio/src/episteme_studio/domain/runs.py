@@ -179,6 +179,10 @@ class RunSummary(BaseModel):
         Version of the pipeline code that executed this run.
     schema_version : str or None, optional
         Version of the schema snapshot used for this run.
+    schema_fingerprint : str or None, optional
+        Deterministic SHA-256 fingerprint of the active ``SchemaConfig``.
+    schema_revision_id : str or None, optional
+        Content-addressed ``SchemaRevision.revision_id`` used for this run.
     input_sources : list of str, optional
         Paths or identifiers of input documents.
     bib_sources : list of str, optional
@@ -214,6 +218,8 @@ class RunSummary(BaseModel):
     duration_seconds: float | None = None
     pipeline_version: str
     schema_version: str | None = None
+    schema_fingerprint: str | None = None
+    schema_revision_id: str | None = None
     input_sources: list[str] = Field(default_factory=list)
     bib_sources: list[str] = Field(default_factory=list)
     metadata: dict[str, str] = Field(default_factory=dict)

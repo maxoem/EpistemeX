@@ -113,6 +113,22 @@ export interface GraphQALiftSummary {
   conditions: GraphQAConditionSummary[];
 }
 
+export interface Suite15FaithfulnessMatrix {
+  task_name: string;
+  correct_and_grounded: number;
+  correct_and_ungrounded: number;
+  incorrect_and_grounded: number;
+  incorrect_and_ungrounded: number;
+  unfaithful_shortcut_rate: number;
+  grounded_accuracy: number;
+}
+
+export interface Suite15ErrorBucket {
+  bucket: string;
+  count: number;
+  description: string | null;
+}
+
 export interface Suite15SliceView {
   slice_id: string;
   slice_name: string;
@@ -122,6 +138,8 @@ export interface Suite15SliceView {
   role_view: string;
   metrics: Suite15MetricCard[];
   confusion_matrices: Suite15ConfusionMatrix[];
+  faithfulness_matrices: Suite15FaithfulnessMatrix[];
+  error_buckets: Suite15ErrorBucket[];
   notes: Record<string, string>;
   metadata: Record<string, unknown>;
 }
@@ -334,6 +352,36 @@ export function extractSuite15Slices(contractReport: unknown): Suite15SliceView[
         });
       }
 
+      const rawFaithfulness = Array.isArray(s.faithfulness_matrices)
+        ? s.faithfulness_matrices
+        : [];
+      const faithfulness_matrices: Suite15FaithfulnessMatrix[] = [];
+      for (const rfm of rawFaithfulness) {
+        const fm = asRecord(rfm);
+        if (!fm) continue;
+        faithfulness_matrices.push({
+          task_name: String(fm.task_name ?? `${domain} Faithfulness`),
+          correct_and_grounded: asNumber(fm.correct_and_grounded) ?? 0,
+          correct_and_ungrounded: asNumber(fm.correct_and_ungrounded) ?? 0,
+          incorrect_and_grounded: asNumber(fm.incorrect_and_grounded) ?? 0,
+          incorrect_and_ungrounded: asNumber(fm.incorrect_and_ungrounded) ?? 0,
+          unfaithful_shortcut_rate: asNumber(fm.unfaithful_shortcut_rate) ?? 0,
+          grounded_accuracy: asNumber(fm.grounded_accuracy) ?? 0,
+        });
+      }
+
+      const rawBuckets = Array.isArray(s.error_buckets) ? s.error_buckets : [];
+      const error_buckets: Suite15ErrorBucket[] = [];
+      for (const reb of rawBuckets) {
+        const eb = asRecord(reb);
+        if (!eb || typeof eb.bucket !== "string") continue;
+        error_buckets.push({
+          bucket: eb.bucket,
+          count: asNumber(eb.count) ?? 0,
+          description: typeof eb.description === "string" ? eb.description : null,
+        });
+      }
+
       return {
         slice_id: sliceId,
         slice_name: sliceName,
@@ -343,6 +391,8 @@ export function extractSuite15Slices(contractReport: unknown): Suite15SliceView[
         role_view: sliceName,
         metrics,
         confusion_matrices,
+        faithfulness_matrices,
+        error_buckets,
         notes: asStringRecord(s.notes),
         metadata: asRecord(s.metadata) ?? {},
       };

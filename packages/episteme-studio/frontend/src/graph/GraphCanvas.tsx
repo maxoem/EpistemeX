@@ -374,7 +374,7 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({
     handleZoomOut,
     handleFitView,
     handleFitCenter,
-    focusElement,
+    centerElement,
     frameEdgeEndpoints,
     resetPositions,
   } = useSigmaInstance({
@@ -434,6 +434,21 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({
     },
   });
 
+  const [floatingInspectorWidth, setFloatingInspectorWidth] = useState(384);
+  const isDockedDrawerOpen = isMetricsDrawerOpen || isViewOverlayDrawerOpen;
+  const isFloatingInspectorOpen = Boolean(
+    (selectedNode || selectedEdge) && graphData && !isDockedDrawerOpen,
+  );
+  const floatingInsetPx = isFloatingInspectorOpen ? floatingInspectorWidth + 12 : 0;
+
+  useEffect(() => {
+    if (!selectedNode || !isFloatingInspectorOpen) return;
+    const rafId = requestAnimationFrame(() => {
+      centerElement(selectedNode.id, floatingInspectorWidth + 12);
+    });
+    return () => cancelAnimationFrame(rafId);
+  }, [selectedNode, isFloatingInspectorOpen, floatingInspectorWidth, centerElement]);
+
   // Sync searchable nodes to global header search
   useEffect(() => {
     if (graphData?.nodes) {
@@ -451,7 +466,7 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({
         setSelectedNode(target);
         setSelectedEdge(null);
         if (isGraphReadyRef.current) {
-          focusElement(target.id);
+          centerElement(target.id, floatingInspectorWidth + 12);
         }
       }
       if (focusedNodeId) {
@@ -466,7 +481,7 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({
         setSelectedNode(null);
       }
     }
-  }, [focusedNodeId, initialSearch?.node, initialSearch?.edge, graphData, setFocusedNodeId, focusElement, isGraphReadyRef]);
+  }, [focusedNodeId, initialSearch?.node, initialSearch?.edge, graphData, setFocusedNodeId, centerElement, isGraphReadyRef]);
 
   useEffect(() => {
     if (!onUrlSync) return;
@@ -565,8 +580,9 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({
     <div className="flex-1 flex h-full bg-app-bg overflow-hidden relative">
       {/* Interactive Canvas Container */}
       <div
+        style={{ "--graph-floating-inset": `${floatingInsetPx}px` } as React.CSSProperties}
         className={`flex-1 bg-app-surface relative overflow-hidden flex flex-col ${
-          selectedNode || selectedEdge || isMetricsDrawerOpen || isViewOverlayDrawerOpen
+          isDockedDrawerOpen || (showUnmapped && !isFloatingInspectorOpen)
             ? "u-canvas-chrome-docked"
             : ""
         }`}
@@ -633,7 +649,10 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({
 
         {/* Notification Toast */}
         {notification && (
-          <div className="absolute top-14 right-3 z-30 flex items-center gap-1.5 px-3 py-1.5 bg-emerald-500/20 text-emerald-600 dark:text-emerald-300 border border-emerald-500/40 rounded shadow-lg text-fine backdrop-blur-xs">
+          <div
+            style={isFloatingInspectorOpen ? { right: `${floatingInsetPx + 12}px` } : undefined}
+            className="absolute top-14 right-3 z-30 flex items-center gap-1.5 px-3 py-1.5 bg-emerald-500/20 text-emerald-600 dark:text-emerald-300 border border-emerald-500/40 rounded shadow-lg text-fine backdrop-blur-xs transition-[right] duration-200"
+          >
             <Check className="w-3.5 h-3.5" />
             <span>{notification}</span>
           </div>
@@ -744,6 +763,67 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({
           }}
           isRunRunning={selectedRunDetail?.status === "running"}
         />
+
+        {/* Floating Right Node Inspector Panel (overlays canvas without resizing it) */}
+        {selectedNode && graphData && !isMetricsDrawerOpen && !isViewOverlayDrawerOpen && (
+          <ResizablePanel
+            floating
+            storageKey="episteme.panel-nodeinspector-width"
+            onWidthChange={setFloatingInspectorWidth}
+          >
+            <NodeInspectorPanel
+              node={selectedNode}
+              runId={dataSource === "artifacts" ? selectedRunId : null}
+              allNodes={graphData.nodes}
+              edges={graphData.edges}
+              activeOverlay={activeOverlay}
+              isNeo4j={dataSource === "neo4j"}
+              onExpand={handleExpandNode}
+              onCalculateMetrics={(n) => openMetricsDrawer("single_node", undefined, n.id)}
+              onClose={() => setSelectedNode(null)}
+              onSelectNode={(nodeId) => {
+                const target = graphData.nodes.find((n) => n.id === nodeId);
+                if (target) setSelectedNode(target);
+              }}
+              onHoverEdge={(edge) => {
+                setHoveredPinEdge(edge ? { id: edge.id, source: edge.source, target: edge.target } : null);
+              }}
+              onPinEdge={(edge) => {
+                setPinnedEdge({ id: edge.id, source: edge.source, target: edge.target });
+                frameEdgeEndpoints(edge.source, edge.target, floatingInsetPx);
+              }}
+              onNotify={setNotification}
+            />
+          </ResizablePanel>
+        )}
+
+        {/* Floating Right Edge Inspector Panel (overlays canvas without resizing it) */}
+        {selectedEdge && graphData && !isMetricsDrawerOpen && !isViewOverlayDrawerOpen && (
+          <ResizablePanel
+            floating
+            storageKey="episteme.panel-edgeinspector-width"
+            onWidthChange={setFloatingInspectorWidth}
+          >
+            <EdgeInspectorPanel
+              edge={selectedEdge}
+              allNodes={graphData.nodes}
+              allEdges={graphData.edges}
+              activeMetricResult={activeMetricResult}
+              onClose={() => setSelectedEdge(null)}
+              onSelectNode={(nodeId) => {
+                const target = graphData.nodes.find((n) => n.id === nodeId);
+                if (target) {
+                  setSelectedEdge(null);
+                  setSelectedNode(target);
+                }
+              }}
+              onFrameEdge={() => {
+                frameEdgeEndpoints(selectedEdge.source, selectedEdge.target, floatingInsetPx);
+              }}
+              onNotify={setNotification}
+            />
+          </ResizablePanel>
+        )}
       </div>
 
       {/* Docked Right Metrics Panel */}
@@ -776,59 +856,6 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({
             edgeTypesInGraph={edgeTypesInGraph}
             onNavigateToCypher={onNavigateToCypher}
             onClose={closeViewOverlayDrawer}
-          />
-        </ResizablePanel>
-      )}
-
-      {/* Docked Right Node Inspector Panel */}
-      {selectedNode && graphData && !isMetricsDrawerOpen && !isViewOverlayDrawerOpen && (
-        <ResizablePanel storageKey="episteme.panel-nodeinspector-width">
-          <NodeInspectorPanel
-            node={selectedNode}
-            runId={dataSource === "artifacts" ? selectedRunId : null}
-            allNodes={graphData.nodes}
-            edges={graphData.edges}
-            activeOverlay={activeOverlay}
-            isNeo4j={dataSource === "neo4j"}
-            onExpand={handleExpandNode}
-            onCalculateMetrics={(n) => openMetricsDrawer("single_node", undefined, n.id)}
-            onClose={() => setSelectedNode(null)}
-            onSelectNode={(nodeId) => {
-              const target = graphData.nodes.find((n) => n.id === nodeId);
-              if (target) setSelectedNode(target);
-            }}
-            onHoverEdge={(edge) => {
-              setHoveredPinEdge(edge ? { id: edge.id, source: edge.source, target: edge.target } : null);
-            }}
-            onPinEdge={(edge) => {
-              setPinnedEdge({ id: edge.id, source: edge.source, target: edge.target });
-              frameEdgeEndpoints(edge.source, edge.target);
-            }}
-            onNotify={setNotification}
-          />
-        </ResizablePanel>
-      )}
-
-      {/* Docked Right Edge Inspector Panel */}
-      {selectedEdge && graphData && !isMetricsDrawerOpen && !isViewOverlayDrawerOpen && (
-        <ResizablePanel storageKey="episteme.panel-edgeinspector-width">
-          <EdgeInspectorPanel
-            edge={selectedEdge}
-            allNodes={graphData.nodes}
-            allEdges={graphData.edges}
-            activeMetricResult={activeMetricResult}
-            onClose={() => setSelectedEdge(null)}
-            onSelectNode={(nodeId) => {
-              const target = graphData.nodes.find((n) => n.id === nodeId);
-              if (target) {
-                setSelectedEdge(null);
-                setSelectedNode(target);
-              }
-            }}
-            onFrameEdge={() => {
-              frameEdgeEndpoints(selectedEdge.source, selectedEdge.target);
-            }}
-            onNotify={setNotification}
           />
         </ResizablePanel>
       )}
@@ -911,7 +938,7 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({
           if (target) {
             setSelectedNode(target);
             if (isGraphReadyRef.current) {
-              focusElement(target.id);
+              centerElement(target.id, floatingInspectorWidth + 12);
             }
           }
         }}

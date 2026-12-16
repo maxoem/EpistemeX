@@ -296,6 +296,7 @@ class StudioSettings(BaseSettings):
     reports_dir: Path = Field(default_factory=_resolve_default_reports_dir)
     extra_runs_dirs: list[Path] = Field(default_factory=list)
     extra_artifacts_dirs: list[Path] = Field(default_factory=list)
+    extra_reports_dirs: list[Path] = Field(default_factory=list)
     node_budget: int = 2500
     overlay_cache_max_entries: int = 128
     overlay_cache_ttl_seconds: float = 3600.0
@@ -337,6 +338,7 @@ class StudioSettings(BaseSettings):
             try:
                 from episteme_studio.fixtures import (
                     get_fixture_artifacts_dir,
+                    get_fixture_reports_dir,
                     get_fixture_runs_dir,
                 )
 
@@ -349,6 +351,9 @@ class StudioSettings(BaseSettings):
                     and f_artifacts not in self.extra_artifacts_dirs
                 ):
                     self.extra_artifacts_dirs.append(f_artifacts)
+                f_reports = get_fixture_reports_dir()
+                if f_reports.is_dir() and f_reports not in self.extra_reports_dirs:
+                    self.extra_reports_dirs.append(f_reports)
             except Exception:  # noqa: BLE001, S110 baseline
                 pass
 

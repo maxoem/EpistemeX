@@ -2,11 +2,16 @@
 
 from __future__ import annotations
 
+import json
+import shutil
+import tempfile
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from importlib.util import find_spec
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from episteme_contracts.schema_revisions import SchemaRevision
 from fastapi import FastAPI
 
 from episteme_studio.adapters.artifact_reader import ArtifactReader
@@ -15,6 +20,7 @@ from episteme_studio.adapters.evaluation.benchmark_catalog import BenchmarkCatal
 from episteme_studio.adapters.evaluation.curation_bridge import EvaluationCurationBridge
 from episteme_studio.adapters.evaluation.report_reader import EvaluationReportReader
 from episteme_studio.adapters.neo4j_reader import Neo4jReader
+from episteme_studio.adapters.ontology_registry import FileOntologyRegistry
 from episteme_studio.adapters.review_reader import ReviewQueueReader
 from episteme_studio.api.deps import read_app_state
 from episteme_studio.runtime.broker import EventBroker
@@ -41,6 +47,48 @@ def package_available(module_name: str) -> bool:
         return False
 
 
+def _build_demo_engine_storage_and_registry(
+    state: Any,
+) -> tuple[FileEngineSettingsStorage, FileOntologyRegistry]:
+    """Create an isolated temp demo workspace seeded with Festinger ontology fixtures."""
+    from episteme_studio.domain.engine import EngineSettings
+    from episteme_studio.fixtures import get_fixture_ontology_dir
+
+    demo_workspace = Path(tempfile.mkdtemp(prefix="episteme-studio-demo-"))
+    state._demo_temp_dir = demo_workspace
+    ontology_dir = demo_workspace / "ontology"
+    fixture_ontology_dir = get_fixture_ontology_dir()
+    if fixture_ontology_dir.is_dir():
+        shutil.copytree(fixture_ontology_dir, ontology_dir, dirs_exist_ok=True)
+    else:
+        ontology_dir.mkdir(parents=True, exist_ok=True)
+
+    settings_path = demo_workspace / ".pipeline_engine_settings.json"
+    head_file = ontology_dir / "heads" / "default.json"
+    if head_file.is_file():
+        head_doc = json.loads(head_file.read_text(encoding="utf-8"))
+        head_id = head_doc.get("head_revision_id")
+        if isinstance(head_id, str) and head_id:
+            rev_file = ontology_dir / "revisions" / f"{head_id}.json"
+            if rev_file.is_file():
+                rev = SchemaRevision.model_validate_json(
+                    rev_file.read_text(encoding="utf-8")
+                )
+                seeded = EngineSettings(
+                    schema_config=rev.schema_config.model_dump(mode="json"),
+                    schema_revision_id=rev.revision_id,
+                    predicate_aliases={
+                        k: v.model_dump(mode="json")
+                        for k, v in rev.schema_config.predicate_aliases.items()
+                    },
+                )
+                settings_path.write_text(
+                    seeded.model_dump_json(indent=2), encoding="utf-8"
+                )
+
+    return FileEngineSettingsStorage(settings_path), FileOntologyRegistry(ontology_dir)
+
+
 def compose_services(app: FastAPI, settings: StudioSettings) -> None:
     """Bind the application catalog, services, and optional worker adapters.
 
@@ -57,6 +105,7 @@ def compose_services(app: FastAPI, settings: StudioSettings) -> None:
     state.registry = RunRegistry()
     state.neo4j_driver = None
     state.neo4j_available = False
+    state._demo_temp_dir = None
     reader = ArtifactReader(
         runs_dir=settings.runs_dir,
         artifacts_dir=settings.artifacts_dir,
@@ -103,19 +152,41 @@ def compose_services(app: FastAPI, settings: StudioSettings) -> None:
         max_executions=settings.metric_cache_max_entries,
         ttl_seconds=settings.metric_cache_ttl_seconds,
     )
-    state.engine_settings_service = EngineSettingsService(
-        storage=FileEngineSettingsStorage(
+    if settings.demo_mode:
+        engine_storage, ontology_registry = _build_demo_engine_storage_and_registry(
+            state
+        )
+    else:
+        engine_storage = FileEngineSettingsStorage(
             settings.runs_dir.parent / ".pipeline_engine_settings.json"
             if settings.runs_dir
             else None
-        ),
+        )
+        ontology_registry = FileOntologyRegistry(
+            settings.runs_dir.parent / ".episteme" / "ontology"
+            if settings.runs_dir
+            else None
+        )
+    state.engine_settings_service = EngineSettingsService(
+        storage=engine_storage,
+        ontology_registry=ontology_registry,
         reader=reader,
         settings=settings,
         decision_resolver=resolve_engine,
     )
+    extra_reports_dirs = list(settings.extra_reports_dirs)
+    if settings.demo_mode:
+        from episteme_studio.fixtures import get_fixture_reports_dir
+
+        fixture_reports_dir = get_fixture_reports_dir()
+        if (
+            fixture_reports_dir.is_dir()
+            and fixture_reports_dir not in extra_reports_dirs
+        ):
+            extra_reports_dirs.append(fixture_reports_dir)
     evaluation_reader = EvaluationReportReader(
         reports_dir=settings.reports_dir,
-        include_fixtures=settings.demo_mode,
+        extra_reports_dirs=extra_reports_dirs,
         catalog=reader,
     )
     benchmarks = BenchmarkCatalogReader()
@@ -259,6 +330,11 @@ def create_lifespan(settings: StudioSettings):
             catalog_reader = read_app_state(app.state, lambda s: s.catalog_reader)
             if catalog_reader is not None:
                 catalog_reader.close()
+
+            # Teardown: clean up isolated demo ontology workspace
+            demo_dir = read_app_state(app.state, lambda s: s._demo_temp_dir)
+            if demo_dir is not None:
+                shutil.rmtree(demo_dir, ignore_errors=True)
 
     return lifespan
 

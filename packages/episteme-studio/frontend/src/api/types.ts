@@ -592,7 +592,50 @@ export interface SchemaConfig {
   argument_relation_definitions: Record<string, string>;
   relation_polarities: Record<string, number>;
   component_partitions: Record<string, string>;
+  scope_types?: string[];
+  epistemic_statuses?: string[];
+  symmetric_relations?: string[];
+  functional_relations?: string[];
+  inverse_relations?: Record<string, string>;
   predicate_aliases?: Record<string, any>;
+}
+
+export interface SchemaDiagnostic {
+  code: string;
+  severity: "error" | "warning" | "info";
+  item_type: "node" | "relation" | "component" | "arg_relation" | "alias" | "global";
+  item_id: string;
+  message: string;
+}
+
+export interface OntologyValidateResponse {
+  valid: boolean;
+  error_count: number;
+  warning_count: number;
+  info_count: number;
+  schema_fingerprint: string;
+  diagnostics: SchemaDiagnostic[];
+}
+
+export interface SchemaFieldDiff {
+  field: string;
+  item_type: string;
+  item_id: string;
+  change_type: "added" | "removed" | "modified";
+  before?: unknown;
+  after?: unknown;
+}
+
+export interface OntologyRevisionSummary {
+  revision_id: string;
+  parent_revision_id?: string | null;
+  schema_name: string;
+  created_at: string;
+  message: string;
+  source: "studio" | "cli" | "sdk" | "reset";
+  schema_fingerprint: string;
+  run_count: number;
+  diffs: SchemaFieldDiff[];
 }
 
 export interface PredicateMapping {
@@ -787,6 +830,15 @@ export interface RetrievalEvaluationDetail {
   num_queries: number;
 }
 
+export interface EvaluationConfidenceInterval {
+  lower: number;
+  upper: number;
+  confidence_level: number;
+  method: string;
+  resamples: number;
+  low_power: boolean;
+}
+
 export interface ComparativeMetricDelta {
   metric_name: string;
   value_baseline: number;
@@ -794,6 +846,13 @@ export interface ComparativeMetricDelta {
   delta: number;
   favorable?: boolean | null;
   winner?: string;
+  domain?: string | null;
+  ci?: EvaluationConfidenceInterval | null;
+  p_value?: number | null;
+  adjusted_p_value?: number | null;
+  effect_size?: number | null;
+  commensurable_domain?: boolean | null;
+  low_power?: boolean | null;
 }
 
 export interface EvaluationLevelResult {
@@ -947,11 +1006,29 @@ export interface BenchmarkPreviewResponse {
   format: string;
 }
 
+export type BenchmarkTier = "tier1_external" | "tier2_graph_qa" | "tier3_stnb";
+
+export interface GraphQASpecialization {
+  dataset_id: string;
+  corpus_regime:
+    | "zero_memorization"
+    | "closed_book_stratified"
+    | "counterfactual"
+    | "legacy_uncontrolled";
+  upper_bound_kind?: "gold_graph" | "gold_passages" | null;
+  has_canonical_closed_book_mask: boolean;
+  canonical_closed_book_mask_size: number;
+  canonical_mask_reader_fingerprint?: string | null;
+  item_count: number;
+}
+
 export interface BenchmarkDescriptor {
   id: string;
   name: string;
   description: string;
   task_type: string;
+  dataset_type?: string | null;
+  tier?: BenchmarkTier | null;
   gold_standard_path: string;
   queries_path?: string | null;
   available: boolean;
@@ -965,6 +1042,7 @@ export interface BenchmarkDescriptor {
   structuralist_details?: StructuralistSpecialization | null;
   retrieval_details?: RetrievalSpecialization | null;
   extraction_details?: ExtractionSpecialization | null;
+  graph_qa_details?: GraphQASpecialization | null;
 }
 
 export interface EvaluateRunRequest {
@@ -1527,6 +1605,8 @@ export interface RegisterBenchmarkRequest {
   task_type?: string;
   gold_standard_jsonld: string;
   queries_yaml?: string | null;
+  file_format?: string | null;
+  dataset_type?: string | null;
 }
 
 import type { components } from "./generated.d.ts";

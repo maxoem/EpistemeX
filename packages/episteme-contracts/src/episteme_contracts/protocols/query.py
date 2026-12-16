@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from typing import Protocol, runtime_checkable
+from typing import Any, Protocol, runtime_checkable
 
 from episteme_contracts.domain import (
     L1Chunk,
@@ -33,14 +33,14 @@ class GraphReader(GraphHandle, ABC):
 
     @abstractmethod
     async def get_chunks(
-        self, filters: dict | None = None, limit: int | None = None
+        self, filters: dict[str, Any] | None = None, limit: int | None = None
     ) -> list[L1Chunk]: ...
 
     @abstractmethod
     async def get_entities(
         self,
         labels: list[str] | None = None,
-        filters: dict | None = None,
+        filters: dict[str, Any] | None = None,
     ) -> list[L2Entity]: ...
 
     @abstractmethod

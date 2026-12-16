@@ -1,3 +1,5 @@
+"""Canonical ontology schema definitions, Schurz enums, and ``SchemaConfig``."""
+
 from __future__ import annotations
 
 from enum import Enum, StrEnum
@@ -55,6 +57,7 @@ L2_RELATION_DEFINITIONS: dict[str, str] = {
     "RELATED_TO": "General associative semantic connection between entities.",
     "INSTANCE_OF": "Entity is a concrete realization or token of a conceptual type.",
     "PART_OF": "Mereological containment or constituent sub-component.",
+    "HAS_PART": "Mereological containment where the subject comprises or includes the object (inverse of PART_OF).",
     "SUBCLASS_OF": "Taxonomic specialization or categorical subsumption.",
     "SUPPORTS": "Entity evidence or premise positively contributes to another.",
     "REFUTES": "Entity evidence or counterargument denies or falsifies another.",
@@ -93,6 +96,7 @@ RELATION_POLARITIES: dict[str, int] = {
     "RELATED_TO": 0,
     "INSTANCE_OF": 0,
     "PART_OF": 0,
+    "HAS_PART": 0,
     "SUBCLASS_OF": 0,
     "SUPPORTS": 1,
     "REFUTES": -1,
@@ -112,7 +116,9 @@ RELATION_POLARITIES: dict[str, int] = {
 }
 
 
-COMPONENT_PARTITIONS: dict[str, str] = {
+PartitionId = Literal["A", "B"]
+
+COMPONENT_PARTITIONS: dict[str, PartitionId] = {
     "ObservationUnit": "B",
     "EmpiricalStatement": "B",
     "TheoreticalHypothesis": "A",
@@ -131,7 +137,7 @@ INVERSE_RELATIONS: dict[str, str] = {
 FUNCTIONAL_RELATIONS: frozenset[str] = frozenset()
 
 # Explicit aliases for external argument-mining schemas and custom extensions.
-COMPONENT_PARTITION_ALIASES: dict[str, str] = {
+COMPONENT_PARTITION_ALIASES: dict[str, PartitionId] = {
     "Claim": "A",
     "MajorClaim": "A",
     "Premise": "A",
@@ -321,6 +327,110 @@ EPISTEMIC_STATUSES: list[str] = [m.value for m in EpistemicStatus]
 INTENSIONAL_MODES: list[str] = [m.value for m in IntensionalMode]
 
 
+class PredicateAliasSpec(BaseModel):
+    """Typed specification mapping an open-vocabulary predicate to schema rules.
+
+    Parameters
+    ----------
+    canonical : str or None, optional
+        Canonical schema relation target (e.g. ``'ATTACKS'`` or ``'SUPPORTS'``).
+    polarity : Literal[-1, 0, 1]
+        Argumentative polarity: ``+1`` (support), ``0`` (neutral), or ``-1`` (attack).
+    definition : str, default ''
+        Prompt guidance or semantic description for this predicate alias.
+    """
+
+    canonical: str | None = None
+    polarity: Literal[-1, 0, 1]
+    definition: str = ""
+
+
+DiagnosticSeverity = Literal["error", "warning", "info"]
+SchemaConstraintScope = Literal[
+    "node", "relation", "component", "arg_relation", "global"
+]
+
+
+class DomainRangeConstraint(BaseModel):
+    """Declarative source and target class constraint for a schema relation.
+
+    Parameters
+    ----------
+    source_types : list of str, default []
+        Allowed source node or component types. Empty means unconstrained.
+    target_types : list of str, default []
+        Allowed target node or component types. Empty means unconstrained.
+    """
+
+    source_types: list[str] = Field(default_factory=list)
+    target_types: list[str] = Field(default_factory=list)
+
+
+class SchemaConstraintPolicy(BaseModel):
+    """Typed policy toggle governing enforcement of a built-in formal axiom.
+
+    Parameters
+    ----------
+    rule_id : str
+        Canonical validation rule identifier (e.g. ``'direct_disjointness'``).
+    scope : {'node', 'relation', 'component', 'arg_relation', 'global'}, default 'global'
+        Ontology scope governed by the policy.
+    severity : {'error', 'warning', 'info'}, default 'error'
+        Severity level emitted when the rule is violated.
+    enabled : bool, default True
+        Whether the rule is actively evaluated.
+    """
+
+    rule_id: str
+    scope: SchemaConstraintScope = "global"
+    severity: DiagnosticSeverity = "error"
+    enabled: bool = True
+
+
+DEFAULT_VALIDATION_POLICIES: tuple[SchemaConstraintPolicy, ...] = (
+    SchemaConstraintPolicy(
+        rule_id="direct_disjointness",
+        scope="arg_relation",
+        severity="error",
+        enabled=True,
+    ),
+    SchemaConstraintPolicy(
+        rule_id="transitive_disjointness",
+        scope="arg_relation",
+        severity="warning",
+        enabled=True,
+    ),
+    SchemaConstraintPolicy(
+        rule_id="type_constraints",
+        scope="component",
+        severity="error",
+        enabled=True,
+    ),
+    SchemaConstraintPolicy(
+        rule_id="functional_cardinality",
+        scope="relation",
+        severity="error",
+        enabled=True,
+    ),
+    SchemaConstraintPolicy(
+        rule_id="inverse_symmetry",
+        scope="relation",
+        severity="warning",
+        enabled=False,
+    ),
+    SchemaConstraintPolicy(
+        rule_id="domain_range_conformance",
+        scope="relation",
+        severity="error",
+        enabled=True,
+    ),
+)
+
+KNOWN_VALIDATION_RULE_IDS: frozenset[str] = frozenset(
+    policy.rule_id for policy in DEFAULT_VALIDATION_POLICIES
+)
+
+
 class SchemaConfig(BaseModel):
     """
     Decoupled schema configuration — all node/edge types the pipeline uses.
@@ -352,10 +462,10 @@ class SchemaConfig(BaseModel):
     relation_polarities: dict[str, int] = Field(
         default_factory=lambda: dict(RELATION_POLARITIES)
     )
-    component_partitions: dict[str, str] = Field(
+    component_partitions: dict[str, PartitionId] = Field(
         default_factory=lambda: dict(COMPONENT_PARTITIONS)
     )
-    component_partition_aliases: dict[str, str] = Field(
+    component_partition_aliases: dict[str, PartitionId] = Field(
         default_factory=lambda: dict(COMPONENT_PARTITION_ALIASES)
     )
     scope_types: list[str] = Field(default_factory=lambda: list(SCOPE_TYPES))
@@ -370,6 +480,14 @@ class SchemaConfig(BaseModel):
     )
     functional_relations: frozenset[str] = Field(
         default_factory=lambda: frozenset(FUNCTIONAL_RELATIONS)
+    )
+    predicate_aliases: dict[str, PredicateAliasSpec] = Field(default_factory=dict)
+    domain_range_constraints: dict[str, DomainRangeConstraint] = Field(
+        default_factory=dict
+    )
+    disjoint_relations: list[tuple[str, str]] = Field(default_factory=list)
+    validation_policies: list[SchemaConstraintPolicy] = Field(
+        default_factory=lambda: [p.model_copy() for p in DEFAULT_VALIDATION_POLICIES]
     )
 
     @field_serializer("symmetric_relations", "functional_relations", when_used="json")
@@ -562,7 +680,7 @@ class SchemaConfig(BaseModel):
         component_type: str,
         *,
         atom_type: str | None = None,
-    ) -> Literal["A", "B"] | None:
+    ) -> PartitionId | None:
         """Resolve epistemic partition (``"A"`` theoretical or ``"B"`` empirical).
 
         Resolves strictly via canonical ``component_partitions``, declared
@@ -583,20 +701,20 @@ class SchemaConfig(BaseModel):
         """
         if component_type:
             direct = self.component_partitions.get(component_type)
-            if direct in {"A", "B"}:
-                return direct  # type: ignore[return-value]
+            if direct is not None:
+                return direct
             lowered = component_type.strip().lower()
             for table in (self.component_partitions, self.component_partition_aliases):
                 for key, part in table.items():
-                    if key.lower() == lowered and part in {"A", "B"}:
-                        return part  # type: ignore[return-value]
+                    if key.lower() == lowered:
+                        return part
         if atom_type == "law":
             return "A"
         if atom_type == "fact":
             return "B"
         return None
 
-    def get_partition_components(self, partition: Literal["A", "B"]) -> list[str]:
+    def get_partition_components(self, partition: PartitionId) -> list[str]:
         """Return canonical schema component types assigned to a partition.
 
         Parameters
@@ -918,6 +1036,24 @@ class SchemaConfig(BaseModel):
             return True
         upper = relation_type.strip().upper()
         return any(rel.upper() == upper for rel in self.functional_relations)
+
+    def get_validation_policy(self, rule_id: str) -> SchemaConstraintPolicy | None:
+        """Return the configured ``SchemaConstraintPolicy`` for ``rule_id``, if any.
+
+        Parameters
+        ----------
+        rule_id : str
+            Canonical validation rule identifier.
+
+        Returns
+        -------
+        SchemaConstraintPolicy or None
+            Matching policy entry, or ``None`` if not explicitly configured.
+        """
+        for policy in self.validation_policies:
+            if policy.rule_id == rule_id:
+                return policy
+        return None
 
 
 DEFAULT_SCHEMA = SchemaConfig()

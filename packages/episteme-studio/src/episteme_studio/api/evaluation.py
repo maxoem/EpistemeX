@@ -227,7 +227,13 @@ async def compare_runs(
     ComparativeEvaluationResponse
         Pairwise metric deltas and summary comparison markdown.
     """
-    return service.compare_runs(request)
+    try:
+        return service.compare_runs(request)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=str(exc),
+        ) from exc
 
 
 @router.get("/benchmarks", response_model=list[BenchmarkDescriptor])

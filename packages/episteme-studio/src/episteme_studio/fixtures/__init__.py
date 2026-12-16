@@ -67,10 +67,22 @@ def get_fixture_reports_dir() -> Path:
     return get_fixtures_dir() / "reports"
 
 
+def get_fixture_ontology_dir() -> Path:
+    """Resolve directory containing canned demo ontology revision history.
+
+    Returns
+    -------
+    Path
+        Path to packaged ontology directory.
+    """
+    return get_fixtures_dir() / "ontology"
+
+
 __all__ = [
     "DEMO_RUN_MANIFEST",
     "get_fixture_artifacts_dir",
     "get_fixture_cypher_dir",
+    "get_fixture_ontology_dir",
     "get_fixture_reports_dir",
     "get_fixture_runs_dir",
     "get_fixtures_dir",

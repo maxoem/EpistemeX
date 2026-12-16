@@ -9,8 +9,12 @@
 import type MultiGraph from "graphology";
 import type Sigma from "sigma";
 import type { Settings } from "sigma/settings";
-import { createEdgeCompoundProgram, EdgeArrowHeadProgram, EdgeArrowProgram } from "sigma/rendering";
-import { EdgeCurvedArrowProgram } from "@sigma/edge-curve";
+import {
+  createEdgeArrowHeadProgram,
+  createEdgeArrowProgram,
+  createEdgeCompoundProgram,
+} from "sigma/rendering";
+import { createEdgeCurveProgram } from "@sigma/edge-curve";
 import {
   CANVAS_LABEL_FONT,
   CANVAS_LABEL_SIZE,
@@ -53,17 +57,26 @@ export const NODE_PROGRAMS = {
   [NODE_TYPE_SQUARE]: SquareShellProgram,
 } as const;
 
-const DashedEdgeArrowProgram = createEdgeCompoundProgram([DashedEdgeProgram, EdgeArrowHeadProgram]);
-const DashedEdgeCurvedArrowProgram = createEdgeCompoundProgram([DashedEdgeCurveProgram, EdgeArrowHeadProgram]);
+const ARROW_HEAD_OPTIONS = {
+  extremity: "target" as const,
+  lengthToThicknessRatio: 5.5,
+  widenessToThicknessRatio: 4.0,
+};
+
+const CustomEdgeArrowHeadProgram = createEdgeArrowHeadProgram(ARROW_HEAD_OPTIONS);
+const CustomEdgeArrowProgram = createEdgeArrowProgram(ARROW_HEAD_OPTIONS);
+const CustomEdgeCurvedArrowProgram = createEdgeCurveProgram({ arrowHead: ARROW_HEAD_OPTIONS });
+const DashedEdgeArrowProgram = createEdgeCompoundProgram([DashedEdgeProgram, CustomEdgeArrowHeadProgram]);
+const DashedEdgeCurvedArrowProgram = createEdgeCompoundProgram([DashedEdgeCurveProgram, CustomEdgeArrowHeadProgram]);
 
 export const EDGE_PROGRAM_CLASSES = {
-  line: EdgeArrowProgram,
-  curved: EdgeCurvedArrowProgram,
+  line: CustomEdgeArrowProgram,
+  curved: CustomEdgeCurvedArrowProgram,
   dashed: DashedEdgeArrowProgram,
   dashedCurved: DashedEdgeCurvedArrowProgram,
   // Top-layer duplicate registrations prevent cross-program z-fighting
-  lineTop: EdgeArrowProgram,
-  curvedTop: EdgeCurvedArrowProgram,
+  lineTop: CustomEdgeArrowProgram,
+  curvedTop: CustomEdgeCurvedArrowProgram,
   dashedTop: DashedEdgeArrowProgram,
   dashedCurvedTop: DashedEdgeCurvedArrowProgram,
 } as const;
@@ -109,19 +122,102 @@ export function buildSigmaOptions(opts: BuildSigmaOptionsParams): Partial<Settin
 }
 
 /**
- * Smoothly focus a single node using Sigma's `viewportToFramedGraph(graphToViewport(...))`
- * coordinate round-trip so graph-vs-framed coordinates cancel exactly.
+ * Compute the framed-graph X offset corresponding to shifting the viewport
+ * center right by `rightInsetPx / 2` so targets center in the unoccluded left area.
  */
-export function focusNode(sigma: Sigma, nodeId: string, maxRatio = 0.45): void {
+function framedOffsetForRightInset(
+  sigma: Sigma,
+  rightInsetPx: number,
+  targetRatio: number,
+): number {
+  if (rightInsetPx <= 0) return 0;
+  const { width, height } = sigma.getDimensions();
+  if (width <= 0 || height <= 0) return 0;
+  const camera = sigma.getCamera();
+  const center = sigma.viewportToFramedGraph({ x: width / 2, y: height / 2 });
+  const shifted = sigma.viewportToFramedGraph({
+    x: width / 2 + rightInsetPx / 2,
+    y: height / 2,
+  });
+  const scale = camera.ratio > 0 ? targetRatio / camera.ratio : 1;
+  return (shifted.x - center.x) * scale;
+}
+
+/**
+ * Pan the camera horizontally only when `nodeId` would be occluded by a
+ * right-side floating panel of width `rightInsetPx`.
+ */
+export function nudgeNodeIntoView(
+  sigma: Sigma,
+  nodeId: string,
+  rightInsetPx: number,
+  paddingPx = 48,
+): void {
+  if (rightInsetPx <= 0) return;
   const pos = sigma.getNodeDisplayData(nodeId);
   if (!pos) return;
-  const framed = sigma.viewportToFramedGraph(sigma.graphToViewport({ x: pos.x, y: pos.y }));
+
+  const { width, height } = sigma.getDimensions();
+  const safeMaxX = width - rightInsetPx - paddingPx;
+  if (safeMaxX <= 80 || height <= 0) return;
+
+  const vp = sigma.framedGraphToViewport({ x: pos.x, y: pos.y });
+  if (vp.x <= safeMaxX) return;
+
+  const deltaPx = vp.x - safeMaxX;
+  const nextCenter = sigma.viewportToFramedGraph({
+    x: width / 2 + deltaPx,
+    y: height / 2,
+  });
+  void sigma.getCamera().animate(
+    { x: nextCenter.x, y: nextCenter.y },
+    { duration: 220 },
+  );
+}
+
+/**
+ * Smoothly center the camera around `nodeId` (accounting for `rightInsetPx`
+ * so it centers in the unoccluded viewport) without changing zoom level.
+ * Note: `sigma.getNodeDisplayData` already returns framed graph coordinates.
+ */
+export function centerNode(
+  sigma: Sigma,
+  nodeId: string,
+  rightInsetPx = 0,
+): void {
+  const pos = sigma.getNodeDisplayData(nodeId);
+  if (!pos) return;
   const camera = sigma.getCamera();
+  const insetOffset = framedOffsetForRightInset(sigma, rightInsetPx, camera.ratio);
   void camera.animate(
     {
-      x: framed.x,
-      y: framed.y,
-      ratio: Math.min(camera.ratio, maxRatio),
+      x: pos.x + insetOffset,
+      y: pos.y,
+    },
+    { duration: 250 },
+  );
+}
+
+/**
+ * Smoothly focus a single node using framed graph coordinates from
+ * `sigma.getNodeDisplayData`.
+ */
+export function focusNode(
+  sigma: Sigma,
+  nodeId: string,
+  maxRatio = 0.45,
+  rightInsetPx = 0,
+): void {
+  const pos = sigma.getNodeDisplayData(nodeId);
+  if (!pos) return;
+  const camera = sigma.getCamera();
+  const targetRatio = Math.min(camera.ratio, maxRatio);
+  const insetOffset = framedOffsetForRightInset(sigma, rightInsetPx, targetRatio);
+  void camera.animate(
+    {
+      x: pos.x + insetOffset,
+      y: pos.y,
+      ratio: targetRatio,
     },
     { duration: 300 },
   );
@@ -131,27 +227,31 @@ export function focusNode(sigma: Sigma, nodeId: string, maxRatio = 0.45): void {
  * Smoothly frame two endpoint nodes (`ratio = min(0.6, max(0.12, span * 1.3))`)
  * for bidirectional inspector-to-canvas pinning.
  */
-export function frameEndpoints(sigma: Sigma, sourceId: string, targetId: string): void {
+export function frameEndpoints(
+  sigma: Sigma,
+  sourceId: string,
+  targetId: string,
+  rightInsetPx = 0,
+): void {
   const sPos = sigma.getNodeDisplayData(sourceId);
   const tPos = sigma.getNodeDisplayData(targetId);
   if (!sPos && !tPos) return;
   if (!sPos) {
-    focusNode(sigma, targetId);
+    focusNode(sigma, targetId, 0.45, rightInsetPx);
     return;
   }
   if (!tPos) {
-    focusNode(sigma, sourceId);
+    focusNode(sigma, sourceId, 0.45, rightInsetPx);
     return;
   }
 
-  const sFramed = sigma.viewportToFramedGraph(sigma.graphToViewport({ x: sPos.x, y: sPos.y }));
-  const tFramed = sigma.viewportToFramedGraph(sigma.graphToViewport({ x: tPos.x, y: tPos.y }));
-  const cx = (sFramed.x + tFramed.x) / 2;
-  const cy = (sFramed.y + tFramed.y) / 2;
-  const span = Math.hypot(tFramed.x - sFramed.x, tFramed.y - sFramed.y);
+  const cx = (sPos.x + tPos.x) / 2;
+  const cy = (sPos.y + tPos.y) / 2;
+  const span = Math.hypot(tPos.x - sPos.x, tPos.y - sPos.y);
   const ratio = Math.min(0.6, Math.max(0.12, span * 1.3));
+  const insetOffset = framedOffsetForRightInset(sigma, rightInsetPx, ratio);
 
-  void sigma.getCamera().animate({ x: cx, y: cy, ratio }, { duration: 300 });
+  void sigma.getCamera().animate({ x: cx + insetOffset, y: cy, ratio }, { duration: 300 });
 }
 
 export interface SyncNodeEntry {

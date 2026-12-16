@@ -26,21 +26,17 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
-# Install uv from official image
-COPY --from=ghcr.io/astral-sh/uv:latest /uv /bin/uv
+# Install uv from official image (pinned version matching workspace toolchain)
+COPY --from=ghcr.io/astral-sh/uv:0.9.30 /uv /bin/uv
 
-# Copy workspace manifests and package sources
+# Copy workspace manifests first so third-party dependency layers stay cached across source edits
 COPY pyproject.toml uv.lock README.md ./
-COPY packages/episteme-contracts packages/episteme-contracts
-COPY packages/epistemetrics packages/epistemetrics
-COPY packages/episteme-pipeline packages/episteme-pipeline
-COPY packages/episteme-eval packages/episteme-eval
-COPY packages/episteme-studio packages/episteme-studio
-
-# Copy pre-compiled frontend assets from Stage 1 into studio static dir
-COPY --from=frontend-builder \
-    /app/packages/episteme-studio/src/episteme_studio/static \
-    /app/packages/episteme-studio/src/episteme_studio/static
+COPY packages/episteme-contracts/pyproject.toml packages/episteme-contracts/pyproject.toml
+COPY packages/epistemetrics/pyproject.toml packages/epistemetrics/README.md packages/epistemetrics/
+COPY packages/episteme-pipeline/pyproject.toml packages/episteme-pipeline/pyproject.toml
+COPY packages/episteme-eval/pyproject.toml packages/episteme-eval/pyproject.toml
+COPY packages/episteme-studio/pyproject.toml packages/episteme-studio/pyproject.toml
+COPY packages/episteme-studio/docs/README.md packages/episteme-studio/docs/README.md
 
 ENV UV_COMPILE_BYTECODE=1
 ENV UV_LINK_MODE=copy
@@ -50,6 +46,19 @@ ENV UV_LINK_MODE=copy
 # ─────────────────────────────────────────────────────────────────────────────
 FROM python-builder-base AS python-builder-lite
 
+# 1. Install third-party dependencies (cached unless pyproject.toml / uv.lock changes)
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv sync --frozen --no-dev --no-install-workspace --package episteme-studio --extra neo4j
+
+# 2. Copy only the workspace packages required by studio-lite + compiled frontend assets
+COPY packages/episteme-contracts packages/episteme-contracts
+COPY packages/epistemetrics packages/epistemetrics
+COPY packages/episteme-studio packages/episteme-studio
+COPY --from=frontend-builder \
+    /app/packages/episteme-studio/src/episteme_studio/static \
+    /app/packages/episteme-studio/src/episteme_studio/static
+
+# 3. Install workspace packages non-editably into the cached .venv
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-dev --no-editable --package episteme-studio --extra neo4j
 
@@ -58,9 +67,24 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 # ─────────────────────────────────────────────────────────────────────────────
 FROM python-builder-base AS python-builder-full
 
+# 1. Install third-party dependencies + CPU sentence-transformers (cached across source edits)
 RUN --mount=type=cache,target=/root/.cache/uv \
-    uv sync --frozen --no-dev --no-editable --package episteme-studio --extra worker && \
+    uv sync --frozen --no-dev --no-install-workspace --package episteme-studio --extra worker && \
     uv pip install --python /app/.venv/bin/python --torch-backend=cpu "sentence-transformers==6.0.1"
+
+# 2. Copy all workspace package sources + compiled frontend assets
+COPY packages/episteme-contracts packages/episteme-contracts
+COPY packages/epistemetrics packages/epistemetrics
+COPY packages/episteme-pipeline packages/episteme-pipeline
+COPY packages/episteme-eval packages/episteme-eval
+COPY packages/episteme-studio packages/episteme-studio
+COPY --from=frontend-builder \
+    /app/packages/episteme-studio/src/episteme_studio/static \
+    /app/packages/episteme-studio/src/episteme_studio/static
+
+# 3. Install workspace packages non-editably while preserving CPU sentence-transformers (--inexact)
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv sync --frozen --no-dev --no-editable --inexact --package episteme-studio --extra worker
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Stage 3: Shared Clean Runtime Base (no build tools, no uv, no cache)

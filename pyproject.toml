@@ -74,3 +74,8 @@ extend-immutable-calls = [
     "fastapi.Path",
     "fastapi.Form",
 ]
+
+[tool.basedpyright]
+pythonVersion = "3.13"
+typeCheckingMode = "standard"
+include = ["packages/episteme-contracts/src"]

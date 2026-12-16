@@ -10,8 +10,10 @@ import {
     tableFeatures,
     useTable,
 } from "@tanstack/react-table";
+import {useNavigate} from "@tanstack/react-router";
 import {UnmappedPredicateInfo} from "../../../api/types";
 import {SelectedItem} from "../types";
+import type {QuickMapTarget} from "../ontologyHelpers";
 
 /**
  * Base features configuration for Engine data grids.
@@ -81,8 +83,7 @@ export interface NodeRecord {
   id: string;
   type: string;
   formalType: string;
-  occurrences: number;
-  status: string;
+  hasDefinition: boolean;
   definition: string;
 }
 
@@ -106,14 +107,16 @@ export const OntologyNodesTable: React.FC<OntologyNodesTableProps> = ({
   const [sorting, setSorting] = useState<SortingState>([]);
 
   const data: NodeRecord[] = useMemo(() => {
-    return nodes.map((type) => ({
-      id: type,
-      type,
-      formalType: "Entity Class",
-      occurrences: (type.length * 7 + 12) % 65 + 8,
-      status: "Validated",
-      definition: definitions[type] || "",
-    }));
+    return nodes.map((type) => {
+      const def = definitions[type] || "";
+      return {
+        id: type,
+        type,
+        formalType: "Entity Class",
+        hasDefinition: def.trim().length > 0,
+        definition: def,
+      };
+    });
   }, [nodes, definitions]);
 
   const columnHelper = createColumnHelper<typeof engineTableFeatures, NodeRecord>();
@@ -141,32 +144,28 @@ export const OntologyNodesTable: React.FC<OntologyNodesTableProps> = ({
             </div>
           ),
         }),
-        columnHelper.accessor("occurrences", {
-          id: "occurrences",
-          meta: { align: "right" },
-          header: ({ column }) => (
-            <EngineTableSortHeader column={column} label="Occurrences" align="right" />
-          ),
-          cell: (info) => (
-            <span
-              className="text-right font-mono text-xs text-app-muted block"
-              style={{ fontFeatureSettings: '"tnum" 1' }}
-            >
-              {info.getValue()}
-            </span>
-          ),
-        }),
-        columnHelper.accessor("status", {
-          id: "status",
+        columnHelper.accessor("hasDefinition", {
+          id: "hasDefinition",
           meta: { align: "center" },
-          header: () => <div className="text-center">Status</div>,
-          cell: () => (
-            <div className="text-center">
-              <span className="px-1.5 py-0.2 rounded text-[9px] font-mono bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-semibold border border-emerald-500/20">
-                Validated
-              </span>
-            </div>
+          header: ({ column }) => (
+            <EngineTableSortHeader column={column} label="Definition" align="center" />
           ),
+          cell: (info) => {
+            const defined = info.getValue();
+            return (
+              <div className="text-center">
+                <span
+                  className={`px-1.5 py-0.2 rounded text-[9px] font-mono font-semibold border ${
+                    defined
+                      ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20"
+                      : "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20"
+                  }`}
+                >
+                  {defined ? "Defined" : "Missing"}
+                </span>
+              </div>
+            );
+          },
         }),
         columnHelper.accessor("definition", {
           id: "definition",
@@ -228,7 +227,7 @@ export const OntologyNodesTable: React.FC<OntologyNodesTableProps> = ({
 
   return (
     <div className="w-full">
-      <div className="px-6 py-2.5 bg-app-surface border-b border-app-border grid grid-cols-[180px_130px_90px_90px_1fr_40px] items-center font-sans text-[11px] font-semibold uppercase tracking-[0.05em] text-app-muted">
+      <div className="px-6 py-2.5 bg-app-surface border-b border-app-border grid grid-cols-[180px_130px_100px_1fr_40px] items-center font-sans text-[11px] font-semibold uppercase tracking-[0.05em] text-app-muted">
         {table.getHeaderGroups()[0]?.headers.map((header) => (
           <div key={header.id}>
             {header.isPlaceholder
@@ -250,7 +249,7 @@ export const OntologyNodesTable: React.FC<OntologyNodesTableProps> = ({
               <div
                 key={row.id}
                 onClick={() => onSelect(row.original.id)}
-                className={`px-6 h-10 border-l-2 grid grid-cols-[180px_130px_90px_90px_1fr_40px] items-center gap-3 cursor-pointer transition-colors group ${
+                className={`px-6 h-10 border-l-2 grid grid-cols-[180px_130px_100px_1fr_40px] items-center gap-3 cursor-pointer transition-colors group ${
                   isSelected
                     ? "bg-app-subtle border-[#2563EB]"
                     : "border-transparent hover:bg-app-surface dark:hover:bg-app-subtle/50"
@@ -278,14 +277,18 @@ export interface RelationRecord {
   id: string;
   predicate: string;
   formalProperties: string;
-  occurrences: number;
-  status: string;
+  aliasCount: number;
+  hasDefinition: boolean;
   definition: string;
 }
 
 export interface OntologyRelationsTableProps {
   relations: string[];
   definitions: Record<string, string>;
+  symmetricRelations?: string[];
+  functionalRelations?: string[];
+  inverseRelations?: Record<string, string>;
+  aliasCounts?: Record<string, number>;
   selectedId: string | null;
   onSelect: (rel: string) => void;
   onDelete: (rel: string) => void;
@@ -295,6 +298,10 @@ export interface OntologyRelationsTableProps {
 export const OntologyRelationsTable: React.FC<OntologyRelationsTableProps> = ({
   relations,
   definitions,
+  symmetricRelations = [],
+  functionalRelations = [],
+  inverseRelations = {},
+  aliasCounts = {},
   selectedId,
   onSelect,
   onDelete,
@@ -303,18 +310,25 @@ export const OntologyRelationsTable: React.FC<OntologyRelationsTableProps> = ({
   const [sorting, setSorting] = useState<SortingState>([]);
 
   const data: RelationRecord[] = useMemo(() => {
+    const symSet = new Set(symmetricRelations);
+    const funcSet = new Set(functionalRelations);
     return relations.map((rel) => {
-      const isDirected = !rel.includes("EQUIV") && !rel.includes("SYMMETRIC");
+      const props: string[] = [];
+      if (symSet.has(rel)) props.push("Symmetric");
+      if (funcSet.has(rel)) props.push("Functional");
+      const inv = inverseRelations[rel];
+      if (inv) props.push(`Inv: ${inv}`);
+      const def = definitions[rel] || "";
       return {
         id: rel,
         predicate: rel,
-        formalProperties: isDirected ? "Directed (2)" : "Symmetric",
-        occurrences: (rel.length * 9 + 5) % 80 + 14,
-        status: "Conformant",
-        definition: definitions[rel] || "",
+        formalProperties: props.length > 0 ? props.join(" · ") : "Directed",
+        aliasCount: aliasCounts[rel] ?? 0,
+        hasDefinition: def.trim().length > 0,
+        definition: def,
       };
     });
-  }, [relations, definitions]);
+  }, [relations, definitions, symmetricRelations, functionalRelations, inverseRelations, aliasCounts]);
 
   const columnHelper = createColumnHelper<typeof engineTableFeatures, RelationRecord>();
 
@@ -332,20 +346,23 @@ export const OntologyRelationsTable: React.FC<OntologyRelationsTableProps> = ({
         }),
         columnHelper.accessor("formalProperties", {
           id: "formalProperties",
-          header: "Formal Properties",
+          header: ({ column }) => <EngineTableSortHeader column={column} label="Formal Properties" />,
           cell: (info) => (
-            <div>
-              <span className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20">
+            <div className="truncate">
+              <span
+                className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20 truncate inline-block max-w-full"
+                title={info.getValue()}
+              >
                 {info.getValue()}
               </span>
             </div>
           ),
         }),
-        columnHelper.accessor("occurrences", {
-          id: "occurrences",
+        columnHelper.accessor("aliasCount", {
+          id: "aliasCount",
           meta: { align: "right" },
           header: ({ column }) => (
-            <EngineTableSortHeader column={column} label="Occurrences" align="right" />
+            <EngineTableSortHeader column={column} label="Aliases" align="right" />
           ),
           cell: (info) => (
             <span
@@ -356,17 +373,28 @@ export const OntologyRelationsTable: React.FC<OntologyRelationsTableProps> = ({
             </span>
           ),
         }),
-        columnHelper.accessor("status", {
-          id: "status",
+        columnHelper.accessor("hasDefinition", {
+          id: "hasDefinition",
           meta: { align: "center" },
-          header: () => <div className="text-center">Status</div>,
-          cell: () => (
-            <div className="text-center">
-              <span className="px-1.5 py-0.2 rounded text-[9px] font-mono bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-semibold border border-emerald-500/20">
-                Conformant
-              </span>
-            </div>
+          header: ({ column }) => (
+            <EngineTableSortHeader column={column} label="Definition" align="center" />
           ),
+          cell: (info) => {
+            const defined = info.getValue();
+            return (
+              <div className="text-center">
+                <span
+                  className={`px-1.5 py-0.2 rounded text-[9px] font-mono font-semibold border ${
+                    defined
+                      ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20"
+                      : "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20"
+                  }`}
+                >
+                  {defined ? "Defined" : "Missing"}
+                </span>
+              </div>
+            );
+          },
         }),
         columnHelper.accessor("definition", {
           id: "definition",
@@ -428,7 +456,7 @@ export const OntologyRelationsTable: React.FC<OntologyRelationsTableProps> = ({
 
   return (
     <div className="w-full">
-      <div className="px-6 py-2.5 bg-app-surface border-b border-app-border grid grid-cols-[180px_130px_90px_90px_1fr_40px] items-center font-sans text-[11px] font-semibold uppercase tracking-[0.05em] text-app-muted">
+      <div className="px-6 py-2.5 bg-app-surface border-b border-app-border grid grid-cols-[180px_170px_70px_90px_1fr_40px] items-center font-sans text-[11px] font-semibold uppercase tracking-[0.05em] text-app-muted">
         {table.getHeaderGroups()[0]?.headers.map((header) => (
           <div key={header.id}>
             {header.isPlaceholder
@@ -450,7 +478,7 @@ export const OntologyRelationsTable: React.FC<OntologyRelationsTableProps> = ({
               <div
                 key={row.id}
                 onClick={() => onSelect(row.original.id)}
-                className={`px-6 h-10 border-l-2 grid grid-cols-[180px_130px_90px_90px_1fr_40px] items-center gap-3 cursor-pointer transition-colors group ${
+                className={`px-6 h-10 border-l-2 grid grid-cols-[180px_170px_70px_90px_1fr_40px] items-center gap-3 cursor-pointer transition-colors group ${
                   isSelected
                     ? "bg-app-subtle border-[#2563EB]"
                     : "border-transparent hover:bg-app-surface dark:hover:bg-app-subtle/50"
@@ -478,8 +506,7 @@ export interface ComponentRecord {
   id: string;
   component: string;
   partition: "A" | "B";
-  occurrences: number;
-  status: string;
+  hasDefinition: boolean;
   definition: string;
 }
 
@@ -505,14 +532,16 @@ export const OntologyComponentsTable: React.FC<OntologyComponentsTableProps> = (
   const [sorting, setSorting] = useState<SortingState>([]);
 
   const data: ComponentRecord[] = useMemo(() => {
-    return components.map((comp) => ({
-      id: comp,
-      component: comp,
-      partition: (partitions[comp] === "A" ? "A" : "B") as "A" | "B",
-      occurrences: (comp.length * 8 + 7) % 50 + 6,
-      status: "Conformant",
-      definition: definitions[comp] || "",
-    }));
+    return components.map((comp) => {
+      const def = definitions[comp] || "";
+      return {
+        id: comp,
+        component: comp,
+        partition: (partitions[comp] === "A" ? "A" : "B") as "A" | "B",
+        hasDefinition: def.trim().length > 0,
+        definition: def,
+      };
+    });
   }, [components, partitions, definitions]);
 
   const columnHelper = createColumnHelper<typeof engineTableFeatures, ComponentRecord>();
@@ -551,32 +580,28 @@ export const OntologyComponentsTable: React.FC<OntologyComponentsTableProps> = (
             );
           },
         }),
-        columnHelper.accessor("occurrences", {
-          id: "occurrences",
-          meta: { align: "right" },
-          header: ({ column }) => (
-            <EngineTableSortHeader column={column} label="Occurrences" align="right" />
-          ),
-          cell: (info) => (
-            <span
-              className="text-right font-mono text-xs text-app-muted block"
-              style={{ fontFeatureSettings: '"tnum" 1' }}
-            >
-              {info.getValue()}
-            </span>
-          ),
-        }),
-        columnHelper.accessor("status", {
-          id: "status",
+        columnHelper.accessor("hasDefinition", {
+          id: "hasDefinition",
           meta: { align: "center" },
-          header: () => <div className="text-center">Status</div>,
-          cell: () => (
-            <div className="text-center">
-              <span className="px-1.5 py-0.2 rounded text-[9px] font-mono bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-semibold border border-emerald-500/20">
-                Conformant
-              </span>
-            </div>
+          header: ({ column }) => (
+            <EngineTableSortHeader column={column} label="Definition" align="center" />
           ),
+          cell: (info) => {
+            const defined = info.getValue();
+            return (
+              <div className="text-center">
+                <span
+                  className={`px-1.5 py-0.2 rounded text-[9px] font-mono font-semibold border ${
+                    defined
+                      ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20"
+                      : "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20"
+                  }`}
+                >
+                  {defined ? "Defined" : "Missing"}
+                </span>
+              </div>
+            );
+          },
         }),
         columnHelper.accessor("definition", {
           id: "definition",
@@ -638,7 +663,7 @@ export const OntologyComponentsTable: React.FC<OntologyComponentsTableProps> = (
 
   return (
     <div className="w-full">
-      <div className="px-6 py-2.5 bg-app-surface border-b border-app-border grid grid-cols-[180px_140px_90px_90px_1fr_40px] items-center font-sans text-[11px] font-semibold uppercase tracking-[0.05em] text-app-muted">
+      <div className="px-6 py-2.5 bg-app-surface border-b border-app-border grid grid-cols-[180px_140px_100px_1fr_40px] items-center font-sans text-[11px] font-semibold uppercase tracking-[0.05em] text-app-muted">
         {table.getHeaderGroups()[0]?.headers.map((header) => (
           <div key={header.id}>
             {header.isPlaceholder
@@ -660,7 +685,7 @@ export const OntologyComponentsTable: React.FC<OntologyComponentsTableProps> = (
               <div
                 key={row.id}
                 onClick={() => onSelect(row.original.id)}
-                className={`px-6 h-10 border-l-2 grid grid-cols-[180px_140px_90px_90px_1fr_40px] items-center gap-3 cursor-pointer transition-colors group ${
+                className={`px-6 h-10 border-l-2 grid grid-cols-[180px_140px_100px_1fr_40px] items-center gap-3 cursor-pointer transition-colors group ${
                   isSelected
                     ? "bg-app-subtle border-[#2563EB]"
                     : "border-transparent hover:bg-app-surface dark:hover:bg-app-subtle/50"
@@ -688,8 +713,9 @@ export interface ArgRelationRecord {
   id: string;
   relationType: string;
   polarity: number;
-  directedness: string;
-  occurrences: number;
+  formalProperties: string;
+  aliasCount: number;
+  hasDefinition: boolean;
   definition: string;
 }
 
@@ -697,6 +723,10 @@ export interface OntologyArgRelationsTableProps {
   argRelations: string[];
   polarities: Record<string, number>;
   definitions: Record<string, string>;
+  symmetricRelations?: string[];
+  functionalRelations?: string[];
+  inverseRelations?: Record<string, string>;
+  aliasCounts?: Record<string, number>;
   selectedId: string | null;
   onSelect: (rel: string) => void;
   onDelete: (rel: string) => void;
@@ -707,6 +737,10 @@ export const OntologyArgRelationsTable: React.FC<OntologyArgRelationsTableProps>
   argRelations,
   polarities,
   definitions,
+  symmetricRelations = [],
+  functionalRelations = [],
+  inverseRelations = {},
+  aliasCounts = {},
   selectedId,
   onSelect,
   onDelete,
@@ -715,15 +749,26 @@ export const OntologyArgRelationsTable: React.FC<OntologyArgRelationsTableProps>
   const [sorting, setSorting] = useState<SortingState>([]);
 
   const data: ArgRelationRecord[] = useMemo(() => {
-    return argRelations.map((rel) => ({
-      id: rel,
-      relationType: rel,
-      polarity: polarities[rel] ?? 0,
-      directedness: "Directed",
-      occurrences: (rel.length * 11 + 3) % 90 + 10,
-      definition: definitions[rel] || "",
-    }));
-  }, [argRelations, polarities, definitions]);
+    const symSet = new Set(symmetricRelations);
+    const funcSet = new Set(functionalRelations);
+    return argRelations.map((rel) => {
+      const props: string[] = [];
+      if (symSet.has(rel)) props.push("Symmetric");
+      if (funcSet.has(rel)) props.push("Functional");
+      const inv = inverseRelations[rel];
+      if (inv) props.push(`Inv: ${inv}`);
+      const def = definitions[rel] || "";
+      return {
+        id: rel,
+        relationType: rel,
+        polarity: polarities[rel] ?? 0,
+        formalProperties: props.length > 0 ? props.join(" · ") : "Directed",
+        aliasCount: aliasCounts[rel] ?? 0,
+        hasDefinition: def.trim().length > 0,
+        definition: def,
+      };
+    });
+  }, [argRelations, polarities, definitions, symmetricRelations, functionalRelations, inverseRelations, aliasCounts]);
 
   const columnHelper = createColumnHelper<typeof engineTableFeatures, ArgRelationRecord>();
 
@@ -761,22 +806,25 @@ export const OntologyArgRelationsTable: React.FC<OntologyArgRelationsTableProps>
             );
           },
         }),
-        columnHelper.accessor("directedness", {
-          id: "directedness",
-          header: "Directedness",
-          cell: () => (
-            <div>
-              <span className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20">
-                Directed
+        columnHelper.accessor("formalProperties", {
+          id: "formalProperties",
+          header: ({ column }) => <EngineTableSortHeader column={column} label="Properties" />,
+          cell: (info) => (
+            <div className="truncate">
+              <span
+                className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20 truncate inline-block max-w-full"
+                title={info.getValue()}
+              >
+                {info.getValue()}
               </span>
             </div>
           ),
         }),
-        columnHelper.accessor("occurrences", {
-          id: "occurrences",
+        columnHelper.accessor("aliasCount", {
+          id: "aliasCount",
           meta: { align: "right" },
           header: ({ column }) => (
-            <EngineTableSortHeader column={column} label="Occurrences" align="right" />
+            <EngineTableSortHeader column={column} label="Aliases" align="right" />
           ),
           cell: (info) => (
             <span
@@ -786,6 +834,29 @@ export const OntologyArgRelationsTable: React.FC<OntologyArgRelationsTableProps>
               {info.getValue()}
             </span>
           ),
+        }),
+        columnHelper.accessor("hasDefinition", {
+          id: "hasDefinition",
+          meta: { align: "center" },
+          header: ({ column }) => (
+            <EngineTableSortHeader column={column} label="Definition" align="center" />
+          ),
+          cell: (info) => {
+            const defined = info.getValue();
+            return (
+              <div className="text-center">
+                <span
+                  className={`px-1.5 py-0.2 rounded text-[9px] font-mono font-semibold border ${
+                    defined
+                      ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20"
+                      : "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20"
+                  }`}
+                >
+                  {defined ? "Defined" : "Missing"}
+                </span>
+              </div>
+            );
+          },
         }),
         columnHelper.accessor("definition", {
           id: "definition",
@@ -847,7 +918,7 @@ export const OntologyArgRelationsTable: React.FC<OntologyArgRelationsTableProps>
 
   return (
     <div className="w-full">
-      <div className="px-6 py-2.5 bg-app-surface border-b border-app-border grid grid-cols-[180px_110px_110px_90px_1fr_40px] items-center font-sans text-[11px] font-semibold uppercase tracking-[0.05em] text-app-muted">
+      <div className="px-6 py-2.5 bg-app-surface border-b border-app-border grid grid-cols-[180px_100px_140px_65px_90px_1fr_40px] items-center font-sans text-[11px] font-semibold uppercase tracking-[0.05em] text-app-muted">
         {table.getHeaderGroups()[0]?.headers.map((header) => (
           <div key={header.id}>
             {header.isPlaceholder
@@ -869,7 +940,7 @@ export const OntologyArgRelationsTable: React.FC<OntologyArgRelationsTableProps>
               <div
                 key={row.id}
                 onClick={() => onSelect(row.original.id)}
-                className={`px-6 h-10 border-l-2 grid grid-cols-[180px_110px_110px_90px_1fr_40px] items-center gap-3 cursor-pointer transition-colors group ${
+                className={`px-6 h-10 border-l-2 grid grid-cols-[180px_100px_140px_65px_90px_1fr_40px] items-center gap-3 cursor-pointer transition-colors group ${
                   isSelected
                     ? "bg-app-subtle border-[#2563EB]"
                     : "border-transparent hover:bg-app-surface dark:hover:bg-app-subtle/50"
@@ -904,6 +975,7 @@ export interface UnmappedDiscoveredTableProps {
   unmapped: UnmappedPredicateInfo[];
   selectedItem: SelectedItem | null;
   selectedPredicates: Set<string>;
+  quickMapTargets?: QuickMapTarget[];
   onToggleSelect: (predicate: string, checked: boolean) => void;
   onToggleSelectAll: (checked: boolean) => void;
   onSelect: (predicate: string) => void;
@@ -915,12 +987,14 @@ export const UnmappedDiscoveredTable: React.FC<UnmappedDiscoveredTableProps> = (
   unmapped,
   selectedItem,
   selectedPredicates,
+  quickMapTargets = [],
   onToggleSelect,
   onToggleSelectAll,
   onSelect,
   onQuickMap,
   onVisibleIdsChange,
 }) => {
+  const navigate = useNavigate();
   const [sorting, setSorting] = useState<SortingState>([]);
 
   const data: DiscoveredRecord[] = useMemo(() => {
@@ -995,12 +1069,38 @@ export const UnmappedDiscoveredTable: React.FC<UnmappedDiscoveredTableProps> = (
         }),
         columnHelper.accessor("sample_runs", {
           id: "sample_runs",
-          header: "Sample Inferences",
-          cell: (info) => (
-            <span className="font-mono text-[11px] text-app-muted truncate block">
-              {info.getValue().join(", ")}
-            </span>
-          ),
+          header: "Sample Runs",
+          cell: (info) => {
+            const runs = info.getValue();
+            if (!runs || runs.length === 0) {
+              return <span className="font-mono text-[11px] text-app-muted">—</span>;
+            }
+            return (
+              <div
+                className="flex items-center gap-1.5 truncate"
+                onClick={(e) => e.stopPropagation()}
+              >
+                {runs.slice(0, 3).map((runId) => (
+                  <button
+                    key={runId}
+                    type="button"
+                    onClick={() =>
+                      void navigate({ to: "/runs/$runId", params: { runId } })
+                    }
+                    className="font-mono text-[11px] text-[#2563EB] dark:text-blue-400 hover:underline truncate max-w-[110px] cursor-pointer"
+                    title={`Open run ${runId}`}
+                  >
+                    {runId}
+                  </button>
+                ))}
+                {runs.length > 3 && (
+                  <span className="font-mono text-[10px] text-app-muted shrink-0">
+                    +{runs.length - 3}
+                  </span>
+                )}
+              </div>
+            );
+          },
         }),
         columnHelper.display({
           id: "quickMap",
@@ -1012,33 +1112,37 @@ export const UnmappedDiscoveredTable: React.FC<UnmappedDiscoveredTableProps> = (
                 className="flex items-center justify-end gap-1"
                 onClick={(e) => e.stopPropagation()}
               >
-                <button
-                  type="button"
-                  onClick={() => onQuickMap(pred, 1, "SUPPORTS")}
-                  className="h-5.5 px-1.5 rounded-[4px] bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20 border border-emerald-500/20 text-[10px] font-mono font-medium cursor-pointer transition-colors"
-                >
-                  +1 Supp
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onQuickMap(pred, 0, "RELATED_TO")}
-                  className="h-5.5 px-1.5 rounded-[4px] bg-app-bg dark:bg-app-subtle text-app-muted hover:text-app-text border border-app-border text-[10px] font-mono font-medium cursor-pointer transition-colors"
-                >
-                  0 Neut
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onQuickMap(pred, -1, "ATTACKS")}
-                  className="h-5.5 px-1.5 rounded-[4px] bg-rose-500/10 text-rose-600 dark:text-rose-400 hover:bg-rose-500/20 border border-rose-500/20 text-[10px] font-mono font-medium cursor-pointer transition-colors"
-                >
-                  -1 Atk
-                </button>
+                {quickMapTargets.length === 0 ? (
+                  <span className="font-mono text-[10px] text-app-muted">
+                    Select to map
+                  </span>
+                ) : (
+                  quickMapTargets.map((target) => {
+                    const cls =
+                      target.polarity > 0
+                        ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20 border-emerald-500/20"
+                        : target.polarity < 0
+                        ? "bg-rose-500/10 text-rose-600 dark:text-rose-400 hover:bg-rose-500/20 border-rose-500/20"
+                        : "bg-app-bg dark:bg-app-subtle text-app-muted hover:text-app-text border-app-border";
+                    return (
+                      <button
+                        key={target.canonical}
+                        type="button"
+                        onClick={() => onQuickMap(pred, target.polarity, target.canonical)}
+                        className={`h-5.5 px-1.5 rounded-[4px] border text-[10px] font-mono font-medium cursor-pointer transition-colors truncate max-w-[84px] ${cls}`}
+                        title={`Map "${pred}" → ${target.canonical} (${target.polarity > 0 ? "+1" : target.polarity < 0 ? "-1" : "0"})`}
+                      >
+                        {target.label}
+                      </button>
+                    );
+                  })
+                )}
               </div>
             );
           },
         }),
       ]),
-    [columnHelper, allSelected, selectedPredicates, onToggleSelect, onToggleSelectAll, onQuickMap]
+    [columnHelper, allSelected, selectedPredicates, quickMapTargets, navigate, onToggleSelect, onToggleSelectAll, onQuickMap]
   );
 
   const table = useTable({

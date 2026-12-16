@@ -79,8 +79,8 @@ class JsonArtifactStore(ArtifactStoreProtocol):
         if not run_dir.exists():
             return []
 
-        artifacts = []
-        for path in run_dir.glob("*.json"):
+        artifacts: list[ArtifactEnvelope[ArtifactPayload]] = []
+        for path in sorted(run_dir.glob("*.json")):
             try:
                 artifact = PipelineArtifactEnvelope.model_validate_json(
                     path.read_text(encoding="utf-8")
@@ -89,6 +89,13 @@ class JsonArtifactStore(ArtifactStoreProtocol):
             except Exception:  # noqa: BLE001, S112 baseline
                 # Skip corrupted files
                 continue
+        artifacts.sort(
+            key=lambda a: (
+                a.created_at.timestamp(),
+                a.provenance.refinement_pass,
+                a.artifact_id,
+            )
+        )
         return artifacts
 
     async def list_phase_artifacts(

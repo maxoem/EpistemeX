@@ -1,0 +1,66 @@
+{
+  "run_id": "run-demo-festinger1959",
+  "total": 5,
+  "violations": [
+    {
+      "timestamp": "2026-09-02T14:03:40Z",
+      "run_id": "run-demo-festinger1959",
+      "phase": "GraphValidation",
+      "rule_name": "direct_disjointness",
+      "source_id": "str:TE_Alternative_Rehearsal",
+      "target_id": "str:TE_DissF6",
+      "description": "Entity 'str:TE_Alternative_Rehearsal' simultaneously supports (SUPPORTS_ARG) and attacks (ATTACKS) 'str:TE_DissF6' across unscoped draft edges.",
+      "severity": "error",
+      "item_type": "arg_relation",
+      "schema_fingerprint": "84ea41af1dd2b6b0a2fdd83975090fe585cb442b1b971a8ad1e3fe9164008c82"
+    },
+    {
+      "timestamp": "2026-09-02T14:03:40Z",
+      "run_id": "run-demo-festinger1959",
+      "phase": "GraphValidation",
+      "rule_name": "transitive_disjointness",
+      "source_id": "str:EV_Rehearsal_Defeated",
+      "target_id": "str:TE_DissF6",
+      "description": "Transitive support path of length 2 from 'str:EV_Rehearsal_Defeated' to 'str:TE_DissF6' conflicts with attack relation 'ATTACKS'.",
+      "severity": "warning",
+      "item_type": "arg_relation",
+      "schema_fingerprint": "84ea41af1dd2b6b0a2fdd83975090fe585cb442b1b971a8ad1e3fe9164008c82"
+    },
+    {
+      "timestamp": "2026-09-02T14:03:40Z",
+      "run_id": "run-demo-festinger1959",
+      "phase": "GraphValidation",
+      "rule_name": "domain_range_conformance",
+      "source_id": "str:I0_Carlsmith1959",
+      "target_id": "str:M_DissF6_InverseRewardLaw",
+      "description": "Relation 'INDUCES_DISSONANCE' source 'str:I0_Carlsmith1959' has type 'Paradigm', expected one of ['ExperimentalCondition', 'Concept'].",
+      "severity": "error",
+      "item_type": "relation",
+      "schema_fingerprint": "84ea41af1dd2b6b0a2fdd83975090fe585cb442b1b971a8ad1e3fe9164008c82"
+    },
+    {
+      "timestamp": "2026-09-02T14:03:40Z",
+      "run_id": "run-demo-festinger1959",
+      "phase": "GraphValidation",
+      "rule_name": "type_constraints",
+      "source_id": "str:MP_DissF6",
+      "target_id": "str:MP_DissF6",
+      "description": "TheoryAtom 'str:MP_DissF6' has invalid component_type 'PotentialModel'.",
+      "severity": "error",
+      "item_type": "component",
+      "schema_fingerprint": "84ea41af1dd2b6b0a2fdd83975090fe585cb442b1b971a8ad1e3fe9164008c82"
+    },
+    {
+      "timestamp": "2026-09-02T14:03:40Z",
+      "run_id": "run-demo-festinger1959",
+      "phase": "GraphValidation",
+      "rule_name": "functional_cardinality",
+      "source_id": "str:TE_DissF6",
+      "target_id": "str:M_DissF6_RatioLaw, str:M_DissF6_InverseRewardLaw",
+      "description": "Functional relation 'MEASURED_BY' from 'str:TE_DissF6' has 2 distinct targets (str:M_DissF6_RatioLaw, str:M_DissF6_InverseRewardLaw).",
+      "severity": "error",
+      "item_type": "relation",
+      "schema_fingerprint": "84ea41af1dd2b6b0a2fdd83975090fe585cb442b1b971a8ad1e3fe9164008c82"
+    }
+  ]
+}

@@ -869,18 +869,15 @@ class CandidatePair(BaseModel):
         elif self.dense_score is not None and self.score is None:
             object.__setattr__(self, "score", self.dense_score)
 
-    def __iter__(self):
-        """Allow unpacking as (entity_a, entity_b)."""
-        yield self.entity_a
-        yield self.entity_b
+    def as_pair(self) -> tuple[L2Entity, L2Entity]:
+        """Return the candidate entities as an explicit 2-tuple.
 
-    def __getitem__(self, item: int) -> L2Entity:
-        """Allow positional indexing for tuple compatibility."""
-        if item == 0:
-            return self.entity_a
-        elif item == 1:
-            return self.entity_b
-        raise IndexError("CandidatePair index out of range")
+        Returns
+        -------
+        tuple of (L2Entity, L2Entity)
+            The ``(entity_a, entity_b)`` pair.
+        """
+        return (self.entity_a, self.entity_b)
 
     @property
     def key(self) -> str:

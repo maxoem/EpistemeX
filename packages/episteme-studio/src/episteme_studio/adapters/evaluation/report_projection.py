@@ -275,11 +275,28 @@ def map_json_to_detail(
             comparative_deltas.append(
                 ComparativeMetricDelta(
                     metric_name=c.get("metric_name", "unknown"),
-                    value_baseline=float(c.get("value_a", 0.0)),
-                    value_pipeline=float(c.get("value_b", 0.0)),
+                    value_baseline=float(
+                        c.get(
+                            "value_baseline",
+                            c.get("baseline_value", c.get("value_a", 0.0)),
+                        )
+                    ),
+                    value_pipeline=float(
+                        c.get(
+                            "value_pipeline",
+                            c.get("candidate_value", c.get("value_b", 0.0)),
+                        )
+                    ),
                     delta=float(c.get("delta", 0.0)),
                     favorable=c.get("favorable"),
                     winner=c.get("winner", "Tie"),
+                    domain=c.get("domain"),
+                    ci=c.get("ci"),
+                    p_value=c.get("p_value"),
+                    adjusted_p_value=c.get("adjusted_p_value"),
+                    effect_size=c.get("effect_size"),
+                    commensurable_domain=c.get("commensurable_domain"),
+                    low_power=c.get("low_power"),
                 )
             )
 

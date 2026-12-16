@@ -170,6 +170,10 @@ class RunManifest(BaseModel):
         Pipeline package version string.
     schema_version : str or None, optional
         Active graph schema version identifier.
+    schema_fingerprint : str or None, optional
+        Deterministic SHA-256 fingerprint of the active ``SchemaConfig``.
+    schema_revision_id : str or None, optional
+        Optional content-addressed ``SchemaRevision.revision_id`` used for this run.
     status : RunStatus, default RunStatus.PLANNED
         Overall run status.
     created_at : datetime
@@ -225,6 +229,8 @@ class RunManifest(BaseModel):
     run_id: str
     pipeline_version: str = "0.1.0"
     schema_version: str | None = None
+    schema_fingerprint: str | None = None
+    schema_revision_id: str | None = None
     status: RunStatus = RunStatus.PLANNED
     created_at: datetime = Field(default_factory=utc_now)
     started_at: datetime | None = None

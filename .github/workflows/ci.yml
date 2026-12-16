@@ -22,11 +22,16 @@ jobs:
     outputs:
       backend: ${{ steps.filter.outputs.backend }}
       frontend: ${{ steps.filter.outputs.frontend }}
+      contracts: ${{ steps.filter.outputs.contracts }}
+      epistemetrics: ${{ steps.filter.outputs.epistemetrics }}
+      docs: ${{ steps.filter.outputs.docs }}
+      docker_lite: ${{ steps.filter.outputs.docker_lite }}
+      docker_full: ${{ steps.filter.outputs.docker_full }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Path Filter
-        uses: dorny/paths-filter@v3
+        uses: dorny/paths-filter@0e4a8c6effa4802afeda77dc8d303f8176d7dfad # v3
         id: filter
         with:
           filters: |
@@ -40,6 +45,45 @@ jobs:
             frontend:
               - 'packages/episteme-studio/frontend/**'
               - '.github/workflows/ci.yml'
+            contracts:
+              - 'packages/episteme-contracts/**'
+              - 'pyproject.toml'
+              - 'uv.lock'
+              - '.github/workflows/ci.yml'
+            epistemetrics:
+              - 'packages/epistemetrics/**'
+              - 'pyproject.toml'
+              - 'uv.lock'
+              - '.github/workflows/ci.yml'
+            docs:
+              - 'docs/**'
+              - 'overrides/**'
+              - 'zensical.toml'
+              - 'README.md'
+              - 'packages/*/src/**'
+              - 'pyproject.toml'
+              - 'uv.lock'
+              - '.github/workflows/ci.yml'
+            docker_lite:
+              - 'Dockerfile'
+              - '.dockerignore'
+              - 'pyproject.toml'
+              - 'uv.lock'
+              - 'packages/episteme-contracts/src/**'
+              - 'packages/episteme-contracts/pyproject.toml'
+              - 'packages/epistemetrics/src/**'
+              - 'packages/epistemetrics/pyproject.toml'
+              - 'packages/epistemetrics/README.md'
+              - 'packages/episteme-studio/src/**'
+              - 'packages/episteme-studio/frontend/**'
+              - 'packages/episteme-studio/pyproject.toml'
+              - 'packages/episteme-studio/docs/README.md'
+              - '.github/workflows/ci.yml'
+            docker_full:
+              - 'Dockerfile'
+              - '.dockerignore'
+              - 'pyproject.toml'
+              - 'uv.lock'
 
   test:
     name: Backend Tests (uv & pytest)
@@ -50,17 +94,16 @@ jobs:
       contents: read
       checks: write
       pull-requests: write
-
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Install uv
-        uses: astral-sh/setup-uv@v5
+        uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5
         with:
           enable-cache: true
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: "3.13"
 
@@ -71,8 +114,8 @@ jobs:
         run: uv run pytest --junitxml=test-results/junit.xml -v
 
       - name: Publish Test Report to GitHub Checks
-        uses: mikepenz/action-junit-report@v5
-        if: always()
+        uses: mikepenz/action-junit-report@3585e9575db828022551b4231f165eb59a0e74e3 # v5
+        if: always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
         with:
           report_paths: 'test-results/junit.xml'
           check_name: 'Pytest Test Suite'
@@ -80,7 +123,7 @@ jobs:
           require_tests: true
 
       - name: Upload Test Results Artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
           name: test-results-junit
@@ -93,10 +136,10 @@ jobs:
     if: needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Install uv
-        uses: astral-sh/setup-uv@v5
+        uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5
         with:
           enable-cache: true
 
@@ -105,6 +148,90 @@ jobs:
 
       - name: Run Ruff Format Check
         run: uvx ruff==0.17.0 format --check .
+
+  typecheck:
+    name: Static Type Check (basedpyright)
+    needs: changes
+    if: needs.changes.outputs.contracts == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5
+        with:
+          enable-cache: true
+
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.13"
+
+      - name: Install Contracts Dependencies
+        run: uv sync --frozen --no-dev --package episteme-contracts
+
+      - name: Run basedpyright on episteme-contracts
+        run: uvx basedpyright==1.40.2 --pythonpath .venv/bin/python
+
+  contracts-isolation:
+    name: Leaf Isolation (episteme-contracts)
+    needs: changes
+    if: needs.changes.outputs.contracts == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5
+        with:
+          enable-cache: true
+
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.13"
+
+      - name: Build Wheel & Test in Isolated Venv
+        run: |
+          uv build --wheel --package episteme-contracts --out-dir /tmp/dist-contracts
+          uv venv /tmp/iso-contracts --python 3.13
+          uv pip install --python /tmp/iso-contracts/bin/python /tmp/dist-contracts/*.whl "pytest>=9.0.3"
+          /tmp/iso-contracts/bin/python -c "
+          import importlib.util, episteme_contracts
+          for forbidden in ('epistemetrics', 'episteme_pipeline', 'episteme_eval', 'episteme_studio'):
+              assert importlib.util.find_spec(forbidden) is None, f'Unexpected sibling in isolated venv: {forbidden}'
+          "
+          /tmp/iso-contracts/bin/pytest -c packages/episteme-contracts/pyproject.toml -o pythonpath= packages/episteme-contracts/tests -v
+
+  epistemetrics-isolation:
+    name: Leaf Isolation (epistemetrics)
+    needs: changes
+    if: needs.changes.outputs.epistemetrics == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5
+        with:
+          enable-cache: true
+
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.13"
+
+      - name: Build Wheel & Test in Isolated Venv
+        run: |
+          uv build --wheel --package epistemetrics --out-dir /tmp/dist-epistemetrics
+          uv venv /tmp/iso-epistemetrics --python 3.13
+          uv pip install --python /tmp/iso-epistemetrics/bin/python /tmp/dist-epistemetrics/*.whl "pytest>=9.0.3" "pytest-asyncio==1.4.0"
+          /tmp/iso-epistemetrics/bin/python -c "
+          import importlib.util, epistemetrics
+          for forbidden in ('episteme_contracts', 'episteme_pipeline', 'episteme_eval', 'episteme_studio'):
+              assert importlib.util.find_spec(forbidden) is None, f'Unexpected sibling in isolated venv: {forbidden}'
+          "
+          /tmp/iso-epistemetrics/bin/pytest -c packages/epistemetrics/pyproject.toml -o pythonpath= packages/epistemetrics/tests -v
 
   frontend:
     name: Studio Frontend Build (TypeScript & Vite)
@@ -115,10 +242,10 @@ jobs:
       run:
         working-directory: packages/episteme-studio/frontend
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 20
           cache: 'npm'
@@ -129,3 +256,86 @@ jobs:
 
       - name: Verify TypeScript & Build
         run: npm run build
+
+  docs-strict:
+    name: Documentation Build (Zensical Strict)
+    needs: changes
+    if: github.event_name == 'pull_request' && needs.changes.outputs.docs == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5
+        with:
+          enable-cache: true
+
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.13"
+
+      - name: Install Docs Toolchain
+        run: uv sync --frozen --only-group dev
+
+      - name: Build Documentation (Strict)
+        run: uv run --no-sync zensical build --clean --strict
+
+  docker-check:
+    name: Docker Build Check (PR amd64)
+    needs: changes
+    if: github.event_name == 'pull_request' && (needs.changes.outputs.docker_lite == 'true' || needs.changes.outputs.docker_full == 'true')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+
+      - name: Build studio-lite (amd64, push=false)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: .
+          target: studio-lite
+          platforms: linux/amd64
+          push: false
+          cache-from: type=gha,scope=studio-lite
+
+      - name: Build studio (amd64, push=false on Dockerfile/lockfile changes)
+        if: needs.changes.outputs.docker_full == 'true'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: .
+          target: studio
+          platforms: linux/amd64
+          push: false
+          cache-from: type=gha,scope=studio
+
+  ci-gate:
+    name: CI Gate
+    needs:
+      - changes
+      - test
+      - lint
+      - typecheck
+      - contracts-isolation
+      - epistemetrics-isolation
+      - frontend
+      - docs-strict
+      - docker-check
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify All Executed Jobs Succeeded
+        run: |
+          python3 -c '
+          import json, os, sys
+          results = json.loads(os.environ["NEEDS_JSON"])
+          failed = [name for name, info in results.items() if info["result"] not in ("success", "skipped")]
+          if failed:
+              print("Failed or cancelled jobs:", ", ".join(failed))
+              sys.exit(1)
+          print("All CI jobs passed or were cleanly skipped.")
+          '
+        env:
+          NEEDS_JSON: ${{ toJson(needs) }}

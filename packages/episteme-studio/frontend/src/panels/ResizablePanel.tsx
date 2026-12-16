@@ -18,6 +18,8 @@ export interface ResizablePanelProps {
   onCollapseChange?: (collapsed: boolean) => void;
   collapsedLabel?: string;
   collapsedContent?: React.ReactNode;
+  floating?: boolean;
+  onWidthChange?: (width: number) => void;
 }
 
 export const ResizablePanel: React.FC<ResizablePanelProps> = ({
@@ -37,6 +39,8 @@ export const ResizablePanel: React.FC<ResizablePanelProps> = ({
   onCollapseChange,
   collapsedLabel,
   collapsedContent,
+  floating = false,
+  onWidthChange,
 }) => {
   const isLeft = side === "left";
 
@@ -106,7 +110,8 @@ export const ResizablePanel: React.FC<ResizablePanelProps> = ({
     if (width >= minWidth) {
       lastExpandedWidthRef.current = width;
     }
-  }, [width, minWidth]);
+    onWidthChange?.(width);
+  }, [width, minWidth, onWidthChange]);
 
   // Sync cursor and prevent text selection during drag operations
   useEffect(() => {
@@ -315,9 +320,15 @@ export const ResizablePanel: React.FC<ResizablePanelProps> = ({
   return (
     <div
       style={{ width: `${width}px` }}
-      className={`relative h-full flex-shrink-0 flex flex-col bg-app-surface overflow-hidden ${
-        isLeft ? "border-r border-app-border" : "border-l border-app-border"
-      } ${isDragging ? "select-none" : ""} ${className}`}
+      className={
+        floating
+          ? `absolute top-14 right-3 bottom-3 z-20 flex flex-col bg-app-surface/95 backdrop-blur-md border border-app-border rounded-xl shadow-xl overflow-hidden ${
+              isDragging ? "select-none" : ""
+            } ${className}`
+          : `relative h-full flex-shrink-0 flex flex-col bg-app-surface overflow-hidden ${
+              isLeft ? "border-r border-app-border" : "border-l border-app-border"
+            } ${isDragging ? "select-none" : ""} ${className}`
+      }
     >
       {/* Precision drag border */}
       <div
