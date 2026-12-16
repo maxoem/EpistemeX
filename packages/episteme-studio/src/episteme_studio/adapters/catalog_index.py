@@ -1986,15 +1986,18 @@ class SqliteCatalogIndex:
             # 2. FTS5 BM25 ranked search
             fts_query = _build_fts_query(cleaned)
             if fts_query and target_layers:
-                placeholders = ",".join("?" for _ in target_layers)
                 sql = (
                     "SELECT run_id, layer, item_id, doc_id, kind, title, "
                     "snippet(fts_index, 6, '<mark>', '</mark>', '...', 24) AS snip, "
                     "bm25(fts_index) AS rank "
                     "FROM fts_index "
-                    f"WHERE fts_index MATCH ? AND layer IN ({placeholders})"
+                    "WHERE fts_index MATCH ?"
                 )
-                params: list[Any] = [fts_query, *sorted(target_layers)]
+                params: list[Any] = [fts_query]
+                if target_layers != {0, 1, 2, 3}:
+                    placeholders = ",".join("?" for _ in target_layers)
+                    sql += f" AND layer IN ({placeholders})"
+                    params.extend(sorted(target_layers))
                 if safe_run_id is not None:
                     sql += " AND run_id = ?"
                     params.append(safe_run_id)
