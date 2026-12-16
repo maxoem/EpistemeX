@@ -9,9 +9,11 @@ for correlation and filtering.
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from typing import Any, Literal, Self
+from typing import Any, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from episteme_contracts.schema import DiagnosticSeverity, SchemaConstraintScope
 
 
 class UnlinkableMentionError(Exception):
@@ -877,7 +879,7 @@ class ValidationViolationDetected(BaseEvent):
         Description of the violation.
     severity : {'error', 'warning', 'info'}, default 'error'
         Configured policy severity for the violated rule.
-    item_type : str, default 'global'
+    item_type : {'node', 'relation', 'component', 'arg_relation', 'global'}, default 'global'
         Ontology element category associated with the violation.
     schema_fingerprint : str or None, optional
         SHA-256 fingerprint of the ``SchemaConfig`` evaluated during validation.
@@ -887,8 +889,8 @@ class ValidationViolationDetected(BaseEvent):
     source_id: str
     target_id: str
     description: str
-    severity: Literal["error", "warning", "info"] = "error"
-    item_type: str = "global"
+    severity: DiagnosticSeverity = "error"
+    item_type: SchemaConstraintScope = "global"
     schema_fingerprint: str | None = None
 
 

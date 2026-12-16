@@ -5,11 +5,8 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING, Any
 
-from episteme_contracts.schema import (
-    DEFAULT_SCHEMA,
-    SchemaConfig,
-    compute_schema_fingerprint,
-)
+from episteme_contracts.schema import DEFAULT_SCHEMA, SchemaConfig
+from episteme_contracts.schema_revisions import compute_schema_fingerprint
 from pydantic import BaseModel, ValidationError
 
 from episteme_studio.adapters.config_adapter import (

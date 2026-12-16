@@ -15,12 +15,14 @@ from episteme_contracts.schema import (
     DEFAULT_SCHEMA,
     PredicateAliasSpec,
     SchemaConfig,
+)
+from episteme_contracts.schema_revisions import (
     SchemaFieldDiff,
     SchemaRevision,
     compute_schema_fingerprint,
     diff_schema_revisions,
-    validate_schema,
 )
+from episteme_contracts.schema_validation import validate_schema
 
 from episteme_studio.adapters.engine_storage import (
     EngineSettingsStorage,

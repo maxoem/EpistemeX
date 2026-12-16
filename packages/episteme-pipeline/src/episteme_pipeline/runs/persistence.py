@@ -3,9 +3,32 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Sequence
 from pathlib import Path
 
+from episteme_contracts.events import ValidationViolationDetected
 from episteme_contracts.runs import RunManifest, RunStatus
+
+
+def _validate_run_id(run_id: str, root_dir: Path) -> Path:
+    """Validate ``run_id`` as a safe single-segment child under ``root_dir``."""
+    cleaned = run_id.strip()
+    if (
+        not cleaned
+        or cleaned != run_id
+        or "/" in cleaned
+        or "\\" in cleaned
+        or ".." in cleaned
+        or cleaned in {".", ".."}
+    ):
+        raise ValueError(f"Unsafe run_id for manifest store persistence: {run_id!r}")
+    root_resolved = root_dir.resolve()
+    candidate = (root_resolved / cleaned).resolve()
+    if not candidate.is_relative_to(root_resolved) or candidate == root_resolved:
+        raise ValueError(
+            f"Resolved run directory escapes root_dir for run_id={run_id!r}"
+        )
+    return candidate
 
 
 class JsonRunManifestStore:
@@ -78,12 +101,48 @@ class JsonRunManifestStore:
         manifests.sort(key=lambda manifest: manifest.created_at)
         return manifests[-1]
 
+    def write_validation_violations(
+        self, run_id: str, violations: Sequence[ValidationViolationDetected]
+    ) -> Path:
+        """Persist ``ValidationViolationDetected`` records under ``{root_dir}/{run_id}/validation_violations.json``."""
+        run_dir = _validate_run_id(run_id, self.root_dir)
+        run_dir.mkdir(parents=True, exist_ok=True)
+        out_path = run_dir / "validation_violations.json"
+        tmp = out_path.with_suffix(".json.tmp")
+        payload = {
+            "run_id": run_id,
+            "total": len(violations),
+            "violations": [v.model_dump(mode="json") for v in violations],
+        }
+        tmp.write_text(
+            json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8"
+        )
+        tmp.replace(out_path)
+        return out_path
+
+    def read_validation_violations(
+        self, run_id: str
+    ) -> list[ValidationViolationDetected]:
+        """Load persisted ``ValidationViolationDetected`` records for ``run_id``."""
+        run_dir = _validate_run_id(run_id, self.root_dir)
+        path = run_dir / "validation_violations.json"
+        if not path.is_file():
+            return []
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        raw_list = payload.get("violations", []) if isinstance(payload, dict) else []
+        return [
+            ValidationViolationDetected.model_validate(item)
+            for item in raw_list
+            if isinstance(item, dict)
+        ]
+
 
 class InMemoryRunManifestStore:
     """In-memory :class:`ManifestStoreProtocol` implementation for unit tests and ephemeral runs."""
 
     def __init__(self) -> None:
         self._manifests: dict[str, RunManifest] = {}
+        self._validation_violations: dict[str, list[ValidationViolationDetected]] = {}
 
     def write_manifest(self, manifest: RunManifest) -> str:
         """Persist a deep copy of ``manifest`` in memory keyed by ``run_id``.
@@ -122,6 +181,27 @@ class InMemoryRunManifestStore:
             return None
         manifests.sort(key=lambda manifest: manifest.created_at)
         return manifests[-1]
+
+    def write_validation_violations(
+        self, run_id: str, violations: Sequence[ValidationViolationDetected]
+    ) -> str:
+        """Persist ``ValidationViolationDetected`` records in memory keyed by ``run_id``."""
+        if not run_id or "/" in run_id or "\\" in run_id or ".." in run_id:
+            raise ValueError(
+                f"Unsafe run_id for manifest store persistence: {run_id!r}"
+            )
+        self._validation_violations[run_id] = [
+            v.model_copy(deep=True) for v in violations
+        ]
+        return run_id
+
+    def read_validation_violations(
+        self, run_id: str
+    ) -> list[ValidationViolationDetected]:
+        """Return copies of persisted validation violations for ``run_id``."""
+        return [
+            v.model_copy(deep=True) for v in self._validation_violations.get(run_id, [])
+        ]
 
 
 __all__ = ["InMemoryRunManifestStore", "JsonRunManifestStore"]

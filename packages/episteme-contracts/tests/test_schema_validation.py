@@ -3,14 +3,22 @@
 from __future__ import annotations
 
 from episteme_contracts import (
+    DEFAULT_SCHEMA,
     DEFAULT_VALIDATION_POLICIES,
+    KNOWN_VALIDATION_RULE_IDS,
     DomainRangeConstraint,
+    PredicateAliasSpec,
     SchemaConfig,
     SchemaConstraintPolicy,
+    SchemaDiagnostic,
+    SchemaFieldDiff,
+    SchemaRevision,
     ValidationViolationDetected,
+    compute_revision_id,
+    compute_schema_fingerprint,
+    diff_schema_revisions,
     validate_schema,
 )
-from episteme_contracts.schema import PredicateAliasSpec
 
 
 def _clean_schema() -> SchemaConfig:
@@ -58,6 +66,28 @@ def _clean_schema() -> SchemaConfig:
 def test_validate_schema_clean_returns_empty_diagnostics() -> None:
     """A fully self-consistent schema produces zero TBox diagnostics."""
     assert validate_schema(_clean_schema()) == []
+
+
+def test_default_schema_passes_validate_schema_and_disables_inverse_symmetry() -> None:
+    """Factory DEFAULT_SCHEMA must be TBox-consistent and opt-out of closed-world inverse_symmetry."""
+    assert validate_schema(DEFAULT_SCHEMA) == []
+    inv_policy = DEFAULT_SCHEMA.get_validation_policy("inverse_symmetry")
+    assert inv_policy is not None
+    assert inv_policy.enabled is False
+    assert set(KNOWN_VALIDATION_RULE_IDS) == {
+        p.rule_id for p in DEFAULT_VALIDATION_POLICIES
+    }
+    assert all(
+        sym is not None
+        for sym in (
+            SchemaDiagnostic,
+            SchemaFieldDiff,
+            SchemaRevision,
+            compute_revision_id,
+            compute_schema_fingerprint,
+            diff_schema_revisions,
+        )
+    )
 
 
 def test_validate_schema_detects_missing_and_blank_definitions() -> None:
@@ -170,3 +200,60 @@ def test_validation_violation_event_and_policy_lookup() -> None:
     assert event.severity == "warning"
     assert event.item_type == "arg_relation"
     assert event.schema_fingerprint == "abc123"
+
+
+def test_validate_schema_checks_axioms_polarities_policies_and_case_normalization() -> (
+    None
+):
+    """validate_schema detects dangling axioms, bad polarities, contradictions, and policy errors."""
+    schema = _clean_schema().model_copy(
+        update={
+            "symmetric_relations": frozenset({"RELATED_TO", "GHOST_SYM", "related_to"}),
+            "functional_relations": frozenset({"GHOST_FUNC"}),
+            "relation_polarities": {
+                "PART_OF": 0,
+                "HAS_PART": 0,
+                "RELATED_TO": 2,
+                "SUPPORTS_ARG": True,  # type: ignore[dict-item]
+                "GHOST_POL": 1,
+            },
+            "inverse_relations": {
+                "PART_OF": "HAS_PART",
+                "HAS_PART": "PART_OF",
+                "RELATED_TO": "PART_OF",
+                "SUPPORTS_ARG": "SUPPORTS_ARG",
+            },
+            "validation_policies": [
+                SchemaConstraintPolicy(rule_id="direct_disjointness"),
+                SchemaConstraintPolicy(rule_id="direct_disjointness"),
+                SchemaConstraintPolicy(rule_id="nonexistent_rule"),
+            ],
+        }
+    )
+    diags = validate_schema(schema)
+    codes = {d.code for d in diags}
+    assert {
+        "DANGLING_SYMMETRIC_RELATION",
+        "DANGLING_FUNCTIONAL_RELATION",
+        "DANGLING_RELATION_POLARITY",
+        "INVALID_RELATION_POLARITY",
+        "SELF_INVERSE_RELATION",
+        "CONTRADICTORY_SYMMETRIC_INVERSE",
+        "UNKNOWN_VALIDATION_POLICY",
+        "DUPLICATE_VALIDATION_POLICY",
+    }.issubset(codes)
+
+    # Lowercase reference to declared relation must match SchemaConfig case-insensitivity
+    case_schema = _clean_schema().model_copy(
+        update={
+            "symmetric_relations": frozenset({"related_to"}),
+            "relation_polarities": {
+                "part_of": 0,
+                "has_part": 0,
+                "related_to": 0,
+                "supports_arg": 1,
+                "attacks": -1,
+            },
+        }
+    )
+    assert validate_schema(case_schema) == []

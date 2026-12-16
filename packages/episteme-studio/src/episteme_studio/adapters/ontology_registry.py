@@ -9,9 +9,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal
 
-from episteme_contracts.fingerprint import stable_fingerprint
-from episteme_contracts.schema import (
-    SchemaConfig,
+from episteme_contracts.schema import SchemaConfig
+from episteme_contracts.schema_revisions import (
     SchemaRevision,
     compute_revision_id,
     compute_schema_fingerprint,
@@ -153,46 +152,31 @@ class FileOntologyRegistry:
         )
 
         candidate_id = compute_revision_id(schema)
-        rev_id = candidate_id
-        if self._revision_path(rev_id).exists():
-            # Preserve immutability of existing snapshot files when revisiting
-            # a previously seen schema state (e.g. non-destructive rollback).
-            rev_id = stable_fingerprint(
-                {
-                    "schema_fingerprint": schema_fp,
-                    "parent_revision_id": resolved_parent,
-                    "seq": len(history),
-                }
-            )[:12]
-            counter = len(history)
-            while self._revision_path(rev_id).exists():
-                counter += 1
-                rev_id = stable_fingerprint(
-                    {
-                        "schema_fingerprint": schema_fp,
-                        "parent_revision_id": resolved_parent,
-                        "seq": counter,
-                    }
-                )[:12]
+        rev_path = self._revision_path(candidate_id)
+        existing = await self.get_revision(candidate_id) if rev_path.is_file() else None
+        if (
+            existing is not None
+            and compute_schema_fingerprint(existing.schema_config) == schema_fp
+        ):
+            revision = existing
+        else:
+            revision = SchemaRevision(
+                revision_id=candidate_id,
+                parent_revision_id=resolved_parent,
+                schema_name=schema_name,
+                message=message,
+                source=source,
+                schema_config=schema,
+            )
+            _write_json_atomic(
+                rev_path,
+                revision.model_dump_json(indent=2),
+            )
 
-        revision = SchemaRevision(
-            revision_id=rev_id,
-            parent_revision_id=resolved_parent,
-            schema_name=schema_name,
-            message=message,
-            source=source,
-            schema_config=schema,
-        )
-
-        _write_json_atomic(
-            self._revision_path(rev_id),
-            revision.model_dump_json(indent=2),
-        )
-
-        updated_history = [*history, rev_id]
+        updated_history = [*history, candidate_id]
         new_head_doc = {
             "schema_name": schema_name,
-            "head_revision_id": rev_id,
+            "head_revision_id": candidate_id,
             "updated_at": datetime.now(UTC).isoformat(),
             "history": updated_history,
         }

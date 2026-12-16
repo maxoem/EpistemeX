@@ -8,12 +8,9 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Any, Literal
 
-from episteme_contracts.schema import (
-    DiagnosticSeverity,
-    SchemaConfig,
-    SchemaDiagnostic,
-    SchemaFieldDiff,
-)
+from episteme_contracts.schema import DiagnosticSeverity, SchemaConfig
+from episteme_contracts.schema_revisions import SchemaFieldDiff
+from episteme_contracts.schema_validation import SchemaDiagnostic
 from pydantic import BaseModel, ConfigDict, Field
 
 

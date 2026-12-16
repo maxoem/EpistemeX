@@ -38,6 +38,7 @@ from episteme_pipeline.artifacts.checkpoint_store import FileSystemCheckpointSto
 from episteme_pipeline.artifacts.execution import (
     ArtifactCollection,
     ArtifactExecutionContext,
+    EpistemicStateView,
 )
 from episteme_pipeline.artifacts.store import JsonArtifactStore
 from episteme_pipeline.config import PipelineConfig
@@ -54,6 +55,7 @@ from episteme_pipeline.events import (
     UsageTelemetryObserver,
     use_event_emitter,
 )
+from episteme_pipeline.graph.validation import GraphValidator
 from episteme_pipeline.observability.logging import run_folder_logger
 from episteme_pipeline.projection.artifact_projector import ArtifactGraphProjector
 from episteme_pipeline.protocols.artifact_store import ArtifactStoreProtocol
@@ -214,6 +216,7 @@ class ArtifactExecutionEngine:
             projection_coordinator=self.projection_coordinator,
             event_emitter=self.event_emitter,
         )
+        self.graph_validator = GraphValidator(schema=config.graph_schema)
 
     def _compose_post_forward_stages(self) -> list[PostForwardStage]:
         """Build ordered list of registered post-forward stages."""
@@ -555,9 +558,10 @@ class ArtifactExecutionEngine:
             prior_manifest=prior_manifest,
         )
 
+        final_collection = forward_collection
         stages = self.post_forward_stages
         if any(stage.is_enabled(self.config) for stage in stages):
-            await self.post_forward_runner.run_stages(
+            final_collection = await self.post_forward_runner.run_stages(
                 stages=stages,
                 run_id=run_id,
                 pipeline_input=pipeline_input,
@@ -567,6 +571,13 @@ class ArtifactExecutionEngine:
                 prior_artifacts=prior_artifacts,
                 prior_manifest=prior_manifest,
             )
+
+        final_state_view = EpistemicStateView.from_collection(
+            final_collection, schema=self.config.graph_schema
+        )
+        validation_violations = self.graph_validator.validate_state(
+            final_state_view, emit_events=True
+        )
 
         manifest.status = RunStatus.COMPLETED
         manifest.completed_at = datetime.now(UTC)
@@ -633,6 +644,9 @@ class ArtifactExecutionEngine:
 
         if self.config.execution.persist_run_manifests:
             self.manifest_store.write_manifest(manifest)
+            self.manifest_store.write_validation_violations(
+                run_id, validation_violations
+            )
 
         return ExecutionResult(manifest=manifest, report=report)
 

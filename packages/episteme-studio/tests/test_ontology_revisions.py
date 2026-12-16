@@ -10,8 +10,8 @@ from episteme_contracts.schema import (
     DEFAULT_SCHEMA,
     PredicateAliasSpec,
     SchemaConfig,
-    compute_schema_fingerprint,
 )
+from episteme_contracts.schema_revisions import compute_schema_fingerprint
 from episteme_studio.adapters.engine_storage import FileEngineSettingsStorage
 from episteme_studio.adapters.ontology_registry import FileOntologyRegistry
 from episteme_studio.adapters.pipeline_config_worker import LivePipelineConfigAdapter
@@ -59,21 +59,20 @@ async def test_ontology_registry_commit_and_non_destructive_rollback(
     assert rev1.parent_revision_id == rev0.revision_id
     assert rev1.revision_id != rev0.revision_id
 
-    # Rollback to rev0 creates a NEW head revision and preserves rev0 & rev1
+    # Rollback to rev0 creates a new head pointer to the content-addressed snapshot and preserves history
     rev2 = await registry.rollback_to_revision(
         rev0.revision_id,
         schema_name="default",
         message="Rollback to initial schema",
     )
-    assert rev2.revision_id not in {rev0.revision_id, rev1.revision_id}
-    assert rev2.parent_revision_id == rev1.revision_id
+    assert rev2.revision_id == rev0.revision_id
     assert rev2.schema_config.node_types == DEFAULT_SCHEMA.node_types
 
     history = await registry.list_revisions("default")
     assert [r.revision_id for r in history] == [
         rev0.revision_id,
         rev1.revision_id,
-        rev2.revision_id,
+        rev0.revision_id,
     ]
 
 
@@ -202,7 +201,7 @@ async def test_studio_ontology_revision_endpoints_filtering_lineage_and_readonly
         )
         assert restore_res.status_code == 200
         restored = restore_res.json()
-        assert restored["revision_id"] != rev1_id
+        assert restored["revision_id"] == rev1_id
         assert (
             restored["schema_config"]["node_definitions"]["Person"]
             == DEFAULT_SCHEMA.node_definitions["Person"]

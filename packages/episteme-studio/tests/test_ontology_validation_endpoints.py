@@ -44,6 +44,8 @@ def test_post_ontology_validate_returns_tbox_diagnostics(tmp_path: Path) -> None
         "component_partitions": {},
         "argument_relation_types": [],
         "argument_relation_definitions": {},
+        "symmetric_relations": [],
+        "relation_polarities": {"SUPPORTS": 1},
         "inverse_relations": {},
     }
     resp = client.post("/api/engine/ontology/validate", json={"schema_config": draft})

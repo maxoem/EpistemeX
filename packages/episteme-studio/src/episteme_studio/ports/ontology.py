@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from typing import Literal, Protocol
 
-from episteme_contracts.schema import SchemaConfig, SchemaRevision
+from episteme_contracts.schema import SchemaConfig
+from episteme_contracts.schema_revisions import SchemaRevision
 
 
 class OntologyRegistryPort(Protocol):

@@ -1,27 +1,31 @@
 """Store-agnostic, schema-driven graph validation and structural constraints.
 
 Evaluates declarative ontology constraints from :class:`SchemaConfig` against
-in-memory artifacts (:class:`EpistemicStateView`, :class:`TheoryNet`,
-:class:`InMemoryGraphStore`) as well as optional Neo4j property-graph stores.
+a unified, layer-separated graph snapshot constructed from public
+:class:`EpistemicStateView`, :class:`TheoryNet`, or :class:`GraphReader` ports
+(including :class:`InMemoryGraphStore` and Neo4j stores).
 """
 
 from __future__ import annotations
 
-import json
 import logging
 from collections import defaultdict, deque
+from collections.abc import Sequence
 from dataclasses import dataclass
-from pathlib import Path
-from typing import Any, Literal, Protocol, runtime_checkable
+from typing import Any, Literal
 
 from episteme_contracts.domain import TheoryNet
 from episteme_contracts.events import ValidationViolationDetected
+from episteme_contracts.protocols.query import GraphReader
 from episteme_contracts.schema import (
     DEFAULT_SCHEMA,
     DiagnosticSeverity,
+    IntensionalMode,
+    IntensionalModeLiteral,
     SchemaConfig,
-    compute_schema_fingerprint,
+    SchemaConstraintScope,
 )
+from episteme_contracts.schema_revisions import compute_schema_fingerprint
 
 from episteme_pipeline.artifacts.execution import EpistemicStateView
 from episteme_pipeline.events.context import get_event_emitter
@@ -37,7 +41,7 @@ _DEFAULT_RULE_SEVERITY: dict[str, DiagnosticSeverity] = {
     "domain_range_conformance": "error",
 }
 
-_RULE_ITEM_TYPE: dict[str, str] = {
+_RULE_ITEM_TYPE: dict[str, SchemaConstraintScope] = {
     "direct_disjointness": "arg_relation",
     "transitive_disjointness": "arg_relation",
     "type_constraints": "component",
@@ -47,32 +51,46 @@ _RULE_ITEM_TYPE: dict[str, str] = {
 }
 
 
+def _normalize_relation_token(value: str) -> str:
+    """Normalize a relation predicate consistently with ``SchemaConfig``."""
+    return value.strip().upper()
+
+
 @dataclass(frozen=True, slots=True)
-class _NodeRecord:
+class _L2NodeRecord:
     node_id: str
-    node_type: str
-    is_l3: bool = False
+    label: str
 
 
 @dataclass(frozen=True, slots=True)
-class _EdgeRecord:
+class _L2EdgeRecord:
     source_id: str
     target_id: str
     relation_type: str
-    item_type: Literal["relation", "arg_relation"] = "relation"
 
 
-@runtime_checkable
-class _InMemoryGraphLike(Protocol):
-    _entities: dict[str, Any]
-    _triples: list[Any]
-    _theory_atoms: dict[str, Any]
-    _theory_relations: list[Any]
+@dataclass(frozen=True, slots=True)
+class _L3NodeRecord:
+    node_id: str
+    component_type: str
+    intensional_mode: IntensionalModeLiteral
 
 
-@runtime_checkable
-class _Neo4jSessionStore(Protocol):
-    def _session(self) -> Any: ...
+@dataclass(frozen=True, slots=True)
+class _L3EdgeRecord:
+    source_id: str
+    target_id: str
+    relation_type: str
+
+
+@dataclass(frozen=True, slots=True)
+class _GraphSnapshot:
+    """Layer-separated L2/L3 graph snapshot used as the single validation input."""
+
+    l2_nodes: dict[str, _L2NodeRecord]
+    l2_edges: list[_L2EdgeRecord]
+    l3_nodes: dict[str, _L3NodeRecord]
+    l3_edges: list[_L3EdgeRecord]
 
 
 class GraphValidator:
@@ -80,26 +98,35 @@ class GraphValidator:
 
     Parameters
     ----------
-    store : Any, optional
-        Optional graph store instance (e.g. ``InMemoryGraphStore`` or a Neo4j
-        store providing ``_session()``). If a :class:`SchemaConfig` is passed
-        as the first positional argument, it is accepted as ``schema``.
     schema : SchemaConfig or None, optional
         Active ontology schema configuration. Defaults to :data:`DEFAULT_SCHEMA`.
+    graph_reader : GraphReader or None, optional
+        Optional read-only graph port for async validation against live stores
+        (e.g. ``InMemoryGraphStore`` or ``Neo4jGraphStore``).
     """
 
     def __init__(
         self,
-        store: Any = None,
         schema: SchemaConfig | None = None,
+        *,
+        graph_reader: GraphReader | None = None,
     ) -> None:
-        if isinstance(store, SchemaConfig) and schema is None:
-            self.store = None
-            self.schema: SchemaConfig = store
-        else:
-            self.store = store
-            self.schema = schema if schema is not None else DEFAULT_SCHEMA
+        self.schema: SchemaConfig = schema if schema is not None else DEFAULT_SCHEMA
+        self.graph_reader: GraphReader | None = graph_reader
         self.schema_fingerprint: str = compute_schema_fingerprint(self.schema)
+
+    def fingerprint(self) -> dict[str, Any]:
+        """Return deterministic fingerprint payload for component discovery.
+
+        Returns
+        -------
+        dict of str to Any
+            JSON-serializable representation of validator configuration.
+        """
+        return {
+            "class": self.__class__.__name__,
+            "schema_fingerprint": self.schema_fingerprint,
+        }
 
     def _is_rule_enabled(self, rule_id: str) -> bool:
         """Return whether ``rule_id`` is enabled under ``self.schema.validation_policies``."""
@@ -122,7 +149,7 @@ class GraphValidator:
         source_id: str,
         target_id: str,
         description: str,
-        item_type: str | None = None,
+        item_type: SchemaConstraintScope | None = None,
     ) -> ValidationViolationDetected:
         """Build a ``ValidationViolationDetected`` event bound to this schema."""
         return ValidationViolationDetected(
@@ -135,270 +162,324 @@ class GraphValidator:
             schema_fingerprint=self.schema_fingerprint,
         )
 
-    def _extract_graph_records(
-        self,
-        target: EpistemicStateView | TheoryNet | Any,
-    ) -> tuple[dict[str, _NodeRecord], list[_EdgeRecord]]:
-        """Normalize ``EpistemicStateView``, ``TheoryNet``, or ``InMemoryGraphStore``."""
-        nodes: dict[str, _NodeRecord] = {}
-        edges: list[_EdgeRecord] = []
-
-        if isinstance(target, TheoryNet):
-            for atom in target.atoms:
-                nodes[atom.id] = _NodeRecord(
-                    node_id=atom.id,
-                    node_type=atom.component_type,
-                    is_l3=True,
-                )
-            for rel in target.relations:
-                edges.append(
-                    _EdgeRecord(
-                        source_id=rel.source_id,
-                        target_id=rel.target_id,
-                        relation_type=rel.relation_type,
-                        item_type="arg_relation",
-                    )
-                )
-            return nodes, edges
-
-        if isinstance(target, EpistemicStateView):
-            for ent in target.entities:
-                nodes[ent.id] = _NodeRecord(
-                    node_id=ent.id,
-                    node_type=ent.label,
-                    is_l3=False,
-                )
-            for triple in (*target.local_triples, *target.global_triples):
-                edges.append(
-                    _EdgeRecord(
-                        source_id=triple.subject_id,
-                        target_id=triple.object_id,
-                        relation_type=triple.predicate,
-                        item_type="relation",
-                    )
-                )
-            atoms, relations = target._l3_atoms_and_relations()
-            for atom in atoms:
-                nodes[atom.id] = _NodeRecord(
-                    node_id=atom.id,
-                    node_type=atom.component_type,
-                    is_l3=True,
-                )
-            for rel in relations:
-                edges.append(
-                    _EdgeRecord(
-                        source_id=rel.source_id,
-                        target_id=rel.target_id,
-                        relation_type=rel.relation_type,
-                        item_type="arg_relation",
-                    )
-                )
-            return nodes, edges
-
-        if isinstance(target, _InMemoryGraphLike):
-            for ent in target._entities.values():
-                nodes[ent.id] = _NodeRecord(
-                    node_id=ent.id,
-                    node_type=ent.label,
-                    is_l3=False,
-                )
-            for triple in target._triples:
-                edges.append(
-                    _EdgeRecord(
-                        source_id=triple.subject_id,
-                        target_id=triple.object_id,
-                        relation_type=triple.predicate,
-                        item_type="relation",
-                    )
-                )
-            for atom in target._theory_atoms.values():
-                nodes[atom.id] = _NodeRecord(
-                    node_id=atom.id,
-                    node_type=atom.component_type,
-                    is_l3=True,
-                )
-            for rel in target._theory_relations:
-                edges.append(
-                    _EdgeRecord(
-                        source_id=rel.source_id,
-                        target_id=rel.target_id,
-                        relation_type=rel.relation_type,
-                        item_type="arg_relation",
-                    )
-                )
-        return nodes, edges
-
-    def validate_state(
-        self,
-        target: EpistemicStateView | TheoryNet | Any | None = None,
-        *,
-        emit_events: bool = True,
-    ) -> list[ValidationViolationDetected]:
-        """Validate all enabled ``SchemaConfig`` constraints in pure Python.
-
-        Parameters
-        ----------
-        target : EpistemicStateView, TheoryNet, InMemoryGraphStore, or None
-            Graph state to validate. Defaults to ``self.store`` if omitted.
-        emit_events : bool, default True
-            Whether to emit ``ValidationViolationDetected`` events on the active
-            context event bus.
-
-        Returns
-        -------
-        list of ValidationViolationDetected
-            Detected ontological constraint violations.
-        """
-        subject = target if target is not None else self.store
-        if subject is None:
-            return []
-
-        nodes, edges = self._extract_graph_records(subject)
-        violations: list[ValidationViolationDetected] = []
-
-        pos_relations = set(self.schema.get_relations_with_polarity(1))
-        neg_relations = set(self.schema.get_relations_with_polarity(-1))
-        valid_component_types = set(self.schema.component_types)
-        all_declared_relations = set(self.schema.relation_types) | set(
-            self.schema.argument_relation_types
+    @staticmethod
+    def _snapshot_from_theory_net(net: TheoryNet) -> _GraphSnapshot:
+        """Build a layer-separated snapshot from an L3 ``TheoryNet``."""
+        l3_nodes = {
+            atom.id: _L3NodeRecord(
+                node_id=atom.id,
+                component_type=atom.component_type,
+                intensional_mode=IntensionalMode.normalize_literal(
+                    atom.intensional_mode
+                ),
+            )
+            for atom in net.atoms
+        }
+        l3_edges = [
+            _L3EdgeRecord(
+                source_id=rel.source_id,
+                target_id=rel.target_id,
+                relation_type=rel.relation_type,
+            )
+            for rel in net.relations
+        ]
+        return _GraphSnapshot(
+            l2_nodes={},
+            l2_edges=[],
+            l3_nodes=l3_nodes,
+            l3_edges=l3_edges,
         )
 
-        # Group edges by (source_id, target_id) and outgoing by (source_id, rel)
-        pair_edges: dict[tuple[str, str], list[_EdgeRecord]] = defaultdict(list)
-        edge_set: set[tuple[str, str, str]] = set()
-        outgoing_by_rel: dict[tuple[str, str], set[str]] = defaultdict(set)
-        pos_adj: dict[str, set[str]] = defaultdict(set)
+    @staticmethod
+    def _snapshot_from_state_view(view: EpistemicStateView) -> _GraphSnapshot:
+        """Build a layer-separated snapshot from an ``EpistemicStateView``."""
+        l2_nodes = {
+            ent.id: _L2NodeRecord(node_id=ent.id, label=ent.label)
+            for ent in view.entities
+        }
+        l2_edges = [
+            _L2EdgeRecord(
+                source_id=triple.subject_id,
+                target_id=triple.object_id,
+                relation_type=triple.predicate,
+            )
+            for triple in (*view.local_triples, *view.global_triples)
+        ]
+        atoms, relations = view.resolved_l3_graph()
+        l3_nodes = {
+            atom.id: _L3NodeRecord(
+                node_id=atom.id,
+                component_type=atom.component_type,
+                intensional_mode=IntensionalMode.normalize_literal(
+                    atom.intensional_mode
+                ),
+            )
+            for atom in atoms
+        }
+        l3_edges = [
+            _L3EdgeRecord(
+                source_id=rel.source_id,
+                target_id=rel.target_id,
+                relation_type=rel.relation_type,
+            )
+            for rel in relations
+        ]
+        return _GraphSnapshot(
+            l2_nodes=l2_nodes,
+            l2_edges=l2_edges,
+            l3_nodes=l3_nodes,
+            l3_edges=l3_edges,
+        )
 
+    @staticmethod
+    async def _snapshot_from_graph_reader(reader: GraphReader) -> _GraphSnapshot:
+        """Load a layer-separated snapshot via the public ``GraphReader`` port."""
+        entities = await reader.get_entities()
+        triples = await reader.get_all_entity_triples()
+        atoms = await reader.get_theory_atoms()
+        relations = await reader.get_all_theory_relations()
+        return _GraphSnapshot(
+            l2_nodes={
+                ent.id: _L2NodeRecord(node_id=ent.id, label=ent.label)
+                for ent in entities
+            },
+            l2_edges=[
+                _L2EdgeRecord(
+                    source_id=triple.subject_id,
+                    target_id=triple.object_id,
+                    relation_type=triple.predicate,
+                )
+                for triple in triples
+            ],
+            l3_nodes={
+                atom.id: _L3NodeRecord(
+                    node_id=atom.id,
+                    component_type=atom.component_type,
+                    intensional_mode=IntensionalMode.normalize_literal(
+                        atom.intensional_mode
+                    ),
+                )
+                for atom in atoms
+            },
+            l3_edges=[
+                _L3EdgeRecord(
+                    source_id=rel.source_id,
+                    target_id=rel.target_id,
+                    relation_type=rel.relation_type,
+                )
+                for rel in relations
+            ],
+        )
+
+    def _is_asserted_l3_pair(
+        self, l3_nodes: dict[str, _L3NodeRecord], source_id: str, target_id: str
+    ) -> bool:
+        """Return whether both L3 endpoints belong to the author's ``asserted`` scope."""
+        src_node = l3_nodes.get(source_id)
+        tgt_node = l3_nodes.get(target_id)
+        src_mode = src_node.intensional_mode if src_node is not None else "asserted"
+        tgt_mode = tgt_node.intensional_mode if tgt_node is not None else "asserted"
+        return src_mode == "asserted" and tgt_mode == "asserted"
+
+    def _evaluate_direct_disjointness_layer(
+        self,
+        *,
+        edges: Sequence[_L2EdgeRecord | _L3EdgeRecord],
+        item_type: Literal["relation", "arg_relation"],
+        pos_relations: set[str],
+        neg_relations: set[str],
+        disjoint_pairs: list[tuple[str, str, str, str]],
+        l3_nodes: dict[str, _L3NodeRecord] | None = None,
+    ) -> list[ValidationViolationDetected]:
+        """Evaluate direct polarity & disjointness violations within one layer."""
+        violations: list[ValidationViolationDetected] = []
+        pair_edges: dict[tuple[str, str], list[_L2EdgeRecord | _L3EdgeRecord]] = (
+            defaultdict(list)
+        )
         for edge in edges:
+            if l3_nodes is not None and not self._is_asserted_l3_pair(
+                l3_nodes, edge.source_id, edge.target_id
+            ):
+                continue
             pair_edges[(edge.source_id, edge.target_id)].append(edge)
-            edge_set.add((edge.source_id, edge.relation_type, edge.target_id))
-            outgoing_by_rel[(edge.source_id, edge.relation_type)].add(edge.target_id)
-            if edge.relation_type in pos_relations:
-                pos_adj[edge.source_id].add(edge.target_id)
 
-        # 1. Direct disjointness (polarity support vs attack + explicit disjoint_relations)
-        if self._is_rule_enabled("direct_disjointness"):
-            for (src, tgt), edge_group in pair_edges.items():
-                pos_found = [e for e in edge_group if e.relation_type in pos_relations]
-                neg_found = [e for e in edge_group if e.relation_type in neg_relations]
-                if pos_found and neg_found:
+        for (src, tgt), edge_group in pair_edges.items():
+            pos_found = [
+                e
+                for e in edge_group
+                if _normalize_relation_token(e.relation_type) in pos_relations
+            ]
+            neg_found = [
+                e
+                for e in edge_group
+                if _normalize_relation_token(e.relation_type) in neg_relations
+            ]
+            reported_pairs: set[frozenset[str]] = set()
+            if pos_found and neg_found:
+                violations.append(
+                    self._make_violation(
+                        rule_name="direct_disjointness",
+                        source_id=src,
+                        target_id=tgt,
+                        description=(
+                            f"Entity '{src}' simultaneously supports "
+                            f"({pos_found[0].relation_type}) and attacks "
+                            f"({neg_found[0].relation_type}) '{tgt}'."
+                        ),
+                        item_type=item_type,
+                    )
+                )
+                for p_edge in pos_found:
+                    for n_edge in neg_found:
+                        reported_pairs.add(
+                            frozenset(
+                                {
+                                    _normalize_relation_token(p_edge.relation_type),
+                                    _normalize_relation_token(n_edge.relation_type),
+                                }
+                            )
+                        )
+
+            rel_types_upper = {
+                _normalize_relation_token(e.relation_type) for e in edge_group
+            }
+            for raw_a, raw_b, norm_a, norm_b in disjoint_pairs:
+                if norm_a in rel_types_upper and norm_b in rel_types_upper:
+                    pair_key = frozenset({norm_a, norm_b})
+                    if pair_key in reported_pairs:
+                        continue
+                    reported_pairs.add(pair_key)
                     violations.append(
                         self._make_violation(
                             rule_name="direct_disjointness",
                             source_id=src,
                             target_id=tgt,
                             description=(
-                                f"Entity '{src}' simultaneously supports "
-                                f"({pos_found[0].relation_type}) and attacks "
-                                f"({neg_found[0].relation_type}) '{tgt}'."
+                                f"Entity '{src}' violates declared disjoint "
+                                f"relations ({raw_a}, {raw_b}) toward '{tgt}'."
                             ),
-                            item_type=pos_found[0].item_type,
+                            item_type=item_type,
                         )
                     )
-                rel_types_on_pair = {e.relation_type for e in edge_group}
-                for rel_a, rel_b in self.schema.disjoint_relations:
-                    if rel_a in rel_types_on_pair and rel_b in rel_types_on_pair:
-                        violations.append(
-                            self._make_violation(
-                                rule_name="direct_disjointness",
-                                source_id=src,
-                                target_id=tgt,
-                                description=(
-                                    f"Entity '{src}' violates declared disjoint "
-                                    f"relations ({rel_a}, {rel_b}) toward '{tgt}'."
-                                ),
-                                item_type="relation",
-                            )
-                        )
+        return violations
 
-        # 2. Transitive disjointness (support path 2..4 + direct attack)
-        if self._is_rule_enabled("transitive_disjointness"):
-            for edge in edges:
-                if edge.relation_type not in neg_relations:
-                    continue
-                depth = self._shortest_support_depth(
-                    pos_adj, edge.source_id, edge.target_id, min_depth=2, max_depth=4
+    def _evaluate_transitive_disjointness_layer(
+        self,
+        *,
+        edges: Sequence[_L2EdgeRecord | _L3EdgeRecord],
+        item_type: Literal["relation", "arg_relation"],
+        pos_relations: set[str],
+        neg_relations: set[str],
+        l3_nodes: dict[str, _L3NodeRecord] | None = None,
+    ) -> list[ValidationViolationDetected]:
+        """Evaluate transitive support-vs-attack contradictions within one layer."""
+        violations: list[ValidationViolationDetected] = []
+        pos_adj: dict[str, set[str]] = defaultdict(set)
+        scoped_edges: list[_L2EdgeRecord | _L3EdgeRecord] = []
+
+        for edge in edges:
+            if l3_nodes is not None and not self._is_asserted_l3_pair(
+                l3_nodes, edge.source_id, edge.target_id
+            ):
+                continue
+            scoped_edges.append(edge)
+            if _normalize_relation_token(edge.relation_type) in pos_relations:
+                pos_adj[edge.source_id].add(edge.target_id)
+
+        for edge in scoped_edges:
+            if _normalize_relation_token(edge.relation_type) not in neg_relations:
+                continue
+            depth = self._shortest_support_depth(
+                pos_adj, edge.source_id, edge.target_id, min_depth=2, max_depth=4
+            )
+            if depth is not None:
+                violations.append(
+                    self._make_violation(
+                        rule_name="transitive_disjointness",
+                        source_id=edge.source_id,
+                        target_id=edge.target_id,
+                        description=(
+                            f"Transitive support path of length {depth} from "
+                            f"'{edge.source_id}' to '{edge.target_id}' conflicts "
+                            f"with attack relation '{edge.relation_type}'."
+                        ),
+                        item_type=item_type,
+                    )
                 )
-                if depth is not None:
+        return violations
+
+    def _evaluate_functional_cardinality_layer(
+        self,
+        *,
+        edges: Sequence[_L2EdgeRecord | _L3EdgeRecord],
+        item_type: Literal["relation", "arg_relation"],
+    ) -> list[ValidationViolationDetected]:
+        """Evaluate functional relation cardinality constraints within one layer."""
+        violations: list[ValidationViolationDetected] = []
+        outgoing_by_rel: dict[tuple[str, str], set[str]] = defaultdict(set)
+        display_rel: dict[str, str] = {}
+        for edge in edges:
+            rel_norm = _normalize_relation_token(edge.relation_type)
+            display_rel.setdefault(rel_norm, edge.relation_type)
+            outgoing_by_rel[(edge.source_id, rel_norm)].add(edge.target_id)
+
+        for (src, rel_norm), targets in outgoing_by_rel.items():
+            if self.schema.is_functional_relation(rel_norm) and len(targets) > 1:
+                sorted_targets = sorted(targets)
+                rel_label = display_rel.get(rel_norm, rel_norm)
+                violations.append(
+                    self._make_violation(
+                        rule_name="functional_cardinality",
+                        source_id=src,
+                        target_id=", ".join(sorted_targets),
+                        description=(
+                            f"Functional relation '{rel_label}' from '{src}' has "
+                            f"{len(targets)} distinct targets ({', '.join(sorted_targets)})."
+                        ),
+                        item_type=item_type,
+                    )
+                )
+        return violations
+
+    def _evaluate_inverse_symmetry_layer(
+        self,
+        *,
+        edges: Sequence[_L2EdgeRecord | _L3EdgeRecord],
+        item_type: Literal["relation", "arg_relation"],
+        all_declared_upper: set[str],
+    ) -> list[ValidationViolationDetected]:
+        """Evaluate reciprocal symmetric and inverse edges within one layer."""
+        violations: list[ValidationViolationDetected] = []
+        edge_set = {
+            (e.source_id, _normalize_relation_token(e.relation_type), e.target_id)
+            for e in edges
+        }
+        for edge in edges:
+            if edge.source_id == edge.target_id:
+                continue
+            rel_norm = _normalize_relation_token(edge.relation_type)
+            if self.schema.is_symmetric_relation(rel_norm):
+                if (edge.target_id, rel_norm, edge.source_id) not in edge_set:
                     violations.append(
                         self._make_violation(
-                            rule_name="transitive_disjointness",
+                            rule_name="inverse_symmetry",
                             source_id=edge.source_id,
                             target_id=edge.target_id,
                             description=(
-                                f"Transitive support path of length {depth} from "
-                                f"'{edge.source_id}' to '{edge.target_id}' conflicts "
-                                f"with attack relation '{edge.relation_type}'."
+                                f"Symmetric relation '{edge.relation_type}' "
+                                f"from '{edge.source_id}' to '{edge.target_id}' "
+                                "is missing its reciprocal edge."
                             ),
-                            item_type=edge.item_type,
+                            item_type=item_type,
                         )
                     )
-
-        # 3. Type constraints (L3 component_type in schema.component_types)
-        if self._is_rule_enabled("type_constraints"):
-            for node in nodes.values():
-                if node.is_l3 and node.node_type not in valid_component_types:
-                    violations.append(
-                        self._make_violation(
-                            rule_name="type_constraints",
-                            source_id=node.node_id,
-                            target_id=node.node_id,
-                            description=(
-                                f"TheoryAtom '{node.node_id}' has invalid "
-                                f"component_type '{node.node_type}'."
-                            ),
-                            item_type="component",
-                        )
-                    )
-
-        # 4. Functional cardinality
-        if self._is_rule_enabled("functional_cardinality"):
-            for (src, rel_type), targets in outgoing_by_rel.items():
-                if self.schema.is_functional_relation(rel_type) and len(targets) > 1:
-                    sorted_targets = sorted(targets)
-                    violations.append(
-                        self._make_violation(
-                            rule_name="functional_cardinality",
-                            source_id=src,
-                            target_id=sorted_targets[1],
-                            description=(
-                                f"Functional relation '{rel_type}' from '{src}' has "
-                                f"{len(targets)} distinct targets ({', '.join(sorted_targets)})."
-                            ),
-                            item_type="relation",
-                        )
-                    )
-
-        # 5. Inverse & symmetric axiom conformance
-        if self._is_rule_enabled("inverse_symmetry"):
-            for edge in edges:
-                if edge.source_id == edge.target_id:
-                    continue
-                if self.schema.is_symmetric_relation(edge.relation_type):
+            else:
+                inv = self.schema.get_inverse_relation(rel_norm)
+                if inv is not None:
+                    inv_norm = _normalize_relation_token(inv)
                     if (
-                        edge.target_id,
-                        edge.relation_type,
-                        edge.source_id,
-                    ) not in edge_set:
-                        violations.append(
-                            self._make_violation(
-                                rule_name="inverse_symmetry",
-                                source_id=edge.source_id,
-                                target_id=edge.target_id,
-                                description=(
-                                    f"Symmetric relation '{edge.relation_type}' "
-                                    f"from '{edge.source_id}' to '{edge.target_id}' "
-                                    "is missing its reciprocal edge."
-                                ),
-                                item_type=edge.item_type,
-                            )
-                        )
-                else:
-                    inv = self.schema.get_inverse_relation(edge.relation_type)
-                    if (
-                        inv is not None
-                        and inv in all_declared_relations
-                        and (edge.target_id, inv, edge.source_id) not in edge_set
+                        inv_norm in all_declared_upper
+                        and (edge.target_id, inv_norm, edge.source_id) not in edge_set
                     ):
                         violations.append(
                             self._make_violation(
@@ -410,59 +491,276 @@ class GraphValidator:
                                     f"'{edge.source_id}' to '{edge.target_id}' is "
                                     f"missing its inverse '{inv}'."
                                 ),
-                                item_type=edge.item_type,
+                                item_type=item_type,
                             )
                         )
+        return violations
 
-        # 6. Domain & range conformance
-        if (
-            self._is_rule_enabled("domain_range_conformance")
-            and self.schema.domain_range_constraints
-        ):
-            for edge in edges:
-                constraint = self.schema.domain_range_constraints.get(
-                    edge.relation_type
+    def _evaluate_domain_range_layer(
+        self,
+        *,
+        edges: Sequence[_L2EdgeRecord | _L3EdgeRecord],
+        node_types_by_id: dict[str, str],
+        item_type: Literal["relation", "arg_relation"],
+        constraints_by_upper: dict[str, Any],
+    ) -> list[ValidationViolationDetected]:
+        """Evaluate domain and range class constraints within one layer."""
+        violations: list[ValidationViolationDetected] = []
+        for edge in edges:
+            constraint = constraints_by_upper.get(
+                _normalize_relation_token(edge.relation_type)
+            )
+            if constraint is None:
+                continue
+            src_type = node_types_by_id.get(edge.source_id)
+            tgt_type = node_types_by_id.get(edge.target_id)
+            if (
+                constraint.source_types
+                and src_type is not None
+                and src_type not in constraint.source_types
+            ):
+                violations.append(
+                    self._make_violation(
+                        rule_name="domain_range_conformance",
+                        source_id=edge.source_id,
+                        target_id=edge.target_id,
+                        description=(
+                            f"Relation '{edge.relation_type}' source "
+                            f"'{edge.source_id}' has type '{src_type}', "
+                            f"expected one of {constraint.source_types}."
+                        ),
+                        item_type=item_type,
+                    )
                 )
-                if constraint is None:
-                    continue
-                src_node = nodes.get(edge.source_id)
-                tgt_node = nodes.get(edge.target_id)
+            if (
+                constraint.target_types
+                and tgt_type is not None
+                and tgt_type not in constraint.target_types
+            ):
+                violations.append(
+                    self._make_violation(
+                        rule_name="domain_range_conformance",
+                        source_id=edge.source_id,
+                        target_id=edge.target_id,
+                        description=(
+                            f"Relation '{edge.relation_type}' target "
+                            f"'{edge.target_id}' has type '{tgt_type}', "
+                            f"expected one of {constraint.target_types}."
+                        ),
+                        item_type=item_type,
+                    )
+                )
+        return violations
+
+    def _evaluate_snapshot(
+        self,
+        snapshot: _GraphSnapshot,
+        *,
+        emit_events: bool = True,
+    ) -> list[ValidationViolationDetected]:
+        """Evaluate all enabled ``SchemaConfig`` rules over a normalized snapshot."""
+        violations: list[ValidationViolationDetected] = []
+
+        pos_relations = {
+            _normalize_relation_token(r)
+            for r in self.schema.get_relations_with_polarity(1)
+        }
+        neg_relations = {
+            _normalize_relation_token(r)
+            for r in self.schema.get_relations_with_polarity(-1)
+        }
+        valid_node_types = set(self.schema.node_types)
+        valid_component_types = set(self.schema.component_types)
+        declared_l2_upper = {
+            _normalize_relation_token(r) for r in self.schema.relation_types
+        }
+        declared_l3_upper = {
+            _normalize_relation_token(r) for r in self.schema.argument_relation_types
+        }
+        declared_aliases_upper = {
+            _normalize_relation_token(a) for a in self.schema.predicate_aliases
+        }
+        all_declared_upper = declared_l2_upper | declared_l3_upper
+        disjoint_pairs = [
+            (
+                raw_a,
+                raw_b,
+                _normalize_relation_token(raw_a),
+                _normalize_relation_token(raw_b),
+            )
+            for raw_a, raw_b in self.schema.disjoint_relations
+        ]
+        constraints_by_upper = {
+            _normalize_relation_token(k): v
+            for k, v in self.schema.domain_range_constraints.items()
+        }
+
+        # 1. Direct disjointness (per layer, IntensionalMode-scoped on L3)
+        if self._is_rule_enabled("direct_disjointness"):
+            violations.extend(
+                self._evaluate_direct_disjointness_layer(
+                    edges=snapshot.l2_edges,
+                    item_type="relation",
+                    pos_relations=pos_relations,
+                    neg_relations=neg_relations,
+                    disjoint_pairs=disjoint_pairs,
+                )
+            )
+            violations.extend(
+                self._evaluate_direct_disjointness_layer(
+                    edges=snapshot.l3_edges,
+                    item_type="arg_relation",
+                    pos_relations=pos_relations,
+                    neg_relations=neg_relations,
+                    disjoint_pairs=disjoint_pairs,
+                    l3_nodes=snapshot.l3_nodes,
+                )
+            )
+
+        # 2. Transitive disjointness (per layer, IntensionalMode-scoped on L3)
+        if self._is_rule_enabled("transitive_disjointness"):
+            violations.extend(
+                self._evaluate_transitive_disjointness_layer(
+                    edges=snapshot.l2_edges,
+                    item_type="relation",
+                    pos_relations=pos_relations,
+                    neg_relations=neg_relations,
+                )
+            )
+            violations.extend(
+                self._evaluate_transitive_disjointness_layer(
+                    edges=snapshot.l3_edges,
+                    item_type="arg_relation",
+                    pos_relations=pos_relations,
+                    neg_relations=neg_relations,
+                    l3_nodes=snapshot.l3_nodes,
+                )
+            )
+
+        # 3. Type constraints (L2 node labels, L3 component_type, L2/L3 relations)
+        if self._is_rule_enabled("type_constraints"):
+            for l2_node in snapshot.l2_nodes.values():
+                if l2_node.label not in valid_node_types:
+                    violations.append(
+                        self._make_violation(
+                            rule_name="type_constraints",
+                            source_id=l2_node.node_id,
+                            target_id=l2_node.node_id,
+                            description=(
+                                f"L2Entity '{l2_node.node_id}' has invalid "
+                                f"label '{l2_node.label}'."
+                            ),
+                            item_type="node",
+                        )
+                    )
+            for l3_node in snapshot.l3_nodes.values():
+                if l3_node.component_type not in valid_component_types:
+                    violations.append(
+                        self._make_violation(
+                            rule_name="type_constraints",
+                            source_id=l3_node.node_id,
+                            target_id=l3_node.node_id,
+                            description=(
+                                f"TheoryAtom '{l3_node.node_id}' has invalid "
+                                f"component_type '{l3_node.component_type}'."
+                            ),
+                            item_type="component",
+                        )
+                    )
+            valid_l2_preds = declared_l2_upper | declared_aliases_upper
+            for l2_edge in snapshot.l2_edges:
                 if (
-                    constraint.source_types
-                    and src_node is not None
-                    and src_node.node_type not in constraint.source_types
+                    _normalize_relation_token(l2_edge.relation_type)
+                    not in valid_l2_preds
                 ):
                     violations.append(
                         self._make_violation(
-                            rule_name="domain_range_conformance",
-                            source_id=edge.source_id,
-                            target_id=edge.target_id,
+                            rule_name="type_constraints",
+                            source_id=l2_edge.source_id,
+                            target_id=l2_edge.target_id,
                             description=(
-                                f"Relation '{edge.relation_type}' source "
-                                f"'{edge.source_id}' has type '{src_node.node_type}', "
-                                f"expected one of {constraint.source_types}."
+                                f"L2Triple predicate '{l2_edge.relation_type}' "
+                                f"between '{l2_edge.source_id}' and "
+                                f"'{l2_edge.target_id}' is not declared in schema."
                             ),
-                            item_type=edge.item_type,
+                            item_type="relation",
                         )
                     )
+            valid_l3_rels = declared_l3_upper | declared_aliases_upper
+            for l3_edge in snapshot.l3_edges:
                 if (
-                    constraint.target_types
-                    and tgt_node is not None
-                    and tgt_node.node_type not in constraint.target_types
+                    _normalize_relation_token(l3_edge.relation_type)
+                    not in valid_l3_rels
                 ):
                     violations.append(
                         self._make_violation(
-                            rule_name="domain_range_conformance",
-                            source_id=edge.source_id,
-                            target_id=edge.target_id,
+                            rule_name="type_constraints",
+                            source_id=l3_edge.source_id,
+                            target_id=l3_edge.target_id,
                             description=(
-                                f"Relation '{edge.relation_type}' target "
-                                f"'{edge.target_id}' has type '{tgt_node.node_type}', "
-                                f"expected one of {constraint.target_types}."
+                                f"TheoryRelation type '{l3_edge.relation_type}' "
+                                f"between '{l3_edge.source_id}' and "
+                                f"'{l3_edge.target_id}' is not declared in schema."
                             ),
-                            item_type=edge.item_type,
+                            item_type="arg_relation",
                         )
                     )
+
+        # 4. Functional cardinality (per layer)
+        if self._is_rule_enabled("functional_cardinality"):
+            violations.extend(
+                self._evaluate_functional_cardinality_layer(
+                    edges=snapshot.l2_edges,
+                    item_type="relation",
+                )
+            )
+            violations.extend(
+                self._evaluate_functional_cardinality_layer(
+                    edges=snapshot.l3_edges,
+                    item_type="arg_relation",
+                )
+            )
+
+        # 5. Inverse & symmetric axiom conformance (opt-in closed-world rule, per layer)
+        if self._is_rule_enabled("inverse_symmetry"):
+            violations.extend(
+                self._evaluate_inverse_symmetry_layer(
+                    edges=snapshot.l2_edges,
+                    item_type="relation",
+                    all_declared_upper=all_declared_upper,
+                )
+            )
+            violations.extend(
+                self._evaluate_inverse_symmetry_layer(
+                    edges=snapshot.l3_edges,
+                    item_type="arg_relation",
+                    all_declared_upper=all_declared_upper,
+                )
+            )
+
+        # 6. Domain & range conformance (per layer)
+        if self._is_rule_enabled("domain_range_conformance") and constraints_by_upper:
+            violations.extend(
+                self._evaluate_domain_range_layer(
+                    edges=snapshot.l2_edges,
+                    node_types_by_id={
+                        nid: node.label for nid, node in snapshot.l2_nodes.items()
+                    },
+                    item_type="relation",
+                    constraints_by_upper=constraints_by_upper,
+                )
+            )
+            violations.extend(
+                self._evaluate_domain_range_layer(
+                    edges=snapshot.l3_edges,
+                    node_types_by_id={
+                        nid: node.component_type
+                        for nid, node in snapshot.l3_nodes.items()
+                    },
+                    item_type="arg_relation",
+                    constraints_by_upper=constraints_by_upper,
+                )
+            )
 
         if emit_events and violations:
             emitter = get_event_emitter()
@@ -470,6 +768,61 @@ class GraphValidator:
                 emitter.emit(violation)
 
         return violations
+
+    def validate_state(
+        self,
+        target: EpistemicStateView | TheoryNet,
+        *,
+        emit_events: bool = True,
+    ) -> list[ValidationViolationDetected]:
+        """Validate all enabled ``SchemaConfig`` constraints against an in-memory view.
+
+        Parameters
+        ----------
+        target : EpistemicStateView or TheoryNet
+            In-memory graph state or Layer-3 theory network to validate.
+        emit_events : bool, default True
+            Whether to emit ``ValidationViolationDetected`` events on the active
+            context event bus.
+
+        Returns
+        -------
+        list of ValidationViolationDetected
+            Detected ontological constraint violations.
+        """
+        snapshot = (
+            self._snapshot_from_theory_net(target)
+            if isinstance(target, TheoryNet)
+            else self._snapshot_from_state_view(target)
+        )
+        return self._evaluate_snapshot(snapshot, emit_events=emit_events)
+
+    async def validate_graph(
+        self,
+        graph_reader: GraphReader | None = None,
+        *,
+        emit_events: bool = True,
+    ) -> list[ValidationViolationDetected]:
+        """Load a graph snapshot via ``GraphReader`` and evaluate all enabled rules.
+
+        Parameters
+        ----------
+        graph_reader : GraphReader or None, optional
+            Graph reader port to query. Defaults to ``self.graph_reader``.
+        emit_events : bool, default True
+            Whether to emit ``ValidationViolationDetected`` events on the active
+            context event bus.
+
+        Returns
+        -------
+        list of ValidationViolationDetected
+            Detected ontological constraint violations.
+        """
+        reader = graph_reader if graph_reader is not None else self.graph_reader
+        if reader is None:
+            return []
+        snapshot = await self._snapshot_from_graph_reader(reader)
+        return self._evaluate_snapshot(snapshot, emit_events=emit_events)
 
     @staticmethod
     def _shortest_support_depth(
@@ -497,129 +850,68 @@ class GraphValidator:
                     queue.append(state)
         return None
 
-    @staticmethod
-    def persist_violations_to_run(
-        runs_dir: Path | str,
-        run_id: str,
-        violations: list[ValidationViolationDetected],
-    ) -> Path:
-        """Persist ``ValidationViolationDetected`` records into a run's artifact directory.
+    async def check_direct_disjointness(
+        self, graph_reader: GraphReader | None = None
+    ) -> list[dict[str, Any]]:
+        """Evaluate ``direct_disjointness`` via the unified ``GraphReader`` path.
 
         Parameters
         ----------
-        runs_dir : Path or str
-            Base directory containing pipeline run folders.
-        run_id : str
-            Run identifier whose directory receives ``validation_violations.json``.
-        violations : list of ValidationViolationDetected
-            Violations detected for the run.
-
-        Returns
-        -------
-        Path
-            Path to the written ``validation_violations.json`` summary file.
-        """
-        run_dir = Path(runs_dir) / run_id
-        run_dir.mkdir(parents=True, exist_ok=True)
-        out_path = run_dir / "validation_violations.json"
-        payload = {
-            "run_id": run_id,
-            "total": len(violations),
-            "violations": [v.model_dump(mode="json") for v in violations],
-        }
-        out_path.write_text(
-            json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8"
-        )
-        return out_path
-
-    async def check_direct_disjointness(self) -> list[dict[str, Any]]:
-        """Find instances where an entity simultaneously supports and attacks the same target.
-
-        Supports both Neo4j stores (with ``_session()``) and offline in-memory
-        stores / views.
+        graph_reader : GraphReader or None, optional
+            Optional override graph reader. Defaults to ``self.graph_reader``.
 
         Returns
         -------
         list of dict
-            Dictionary records containing the violating node IDs.
+            Serialized ``ValidationViolationDetected`` records for direct disjointness.
         """
-        if isinstance(self.store, _Neo4jSessionStore):
-            pos_types = self.schema.get_relations_with_polarity(1)
-            neg_types = self.schema.get_relations_with_polarity(-1)
-            if not pos_types or not neg_types:
-                return []
-            pos_cypher = "|".join(pos_types)
-            neg_cypher = "|".join(neg_types)
-            query = f"""
-            MATCH (a)-[r1:{pos_cypher}]->(b)
-            MATCH (a)-[r2:{neg_cypher}]->(b)
-            RETURN a.id AS source_id, b.id AS target_id, labels(a) AS source_labels, labels(b) AS target_labels, type(r1) AS positive_relation, type(r2) AS negative_relation
-            """
-            logger.info("Executing direct disjointness check...")
-            async with self.store._session() as session:
-                result = await session.run(query)
-                return await result.data()
-
         return [
             v.model_dump(mode="json")
-            for v in self.validate_state(emit_events=False)
+            for v in await self.validate_graph(graph_reader, emit_events=False)
             if v.rule_name == "direct_disjointness"
         ]
 
-    async def check_transitive_disjointness(self) -> list[dict[str, Any]]:
-        """Find cyclical support/attack paths resulting in logical contradictions.
+    async def check_transitive_disjointness(
+        self, graph_reader: GraphReader | None = None
+    ) -> list[dict[str, Any]]:
+        """Evaluate ``transitive_disjointness`` via the unified ``GraphReader`` path.
+
+        Parameters
+        ----------
+        graph_reader : GraphReader or None, optional
+            Optional override graph reader. Defaults to ``self.graph_reader``.
 
         Returns
         -------
         list of dict
-            Dictionary records containing the violating paths.
+            Serialized ``ValidationViolationDetected`` records for transitive disjointness.
         """
-        if isinstance(self.store, _Neo4jSessionStore):
-            pos_types = self.schema.get_relations_with_polarity(1)
-            neg_types = self.schema.get_relations_with_polarity(-1)
-            if not pos_types or not neg_types:
-                return []
-            pos_cypher = "|".join(pos_types)
-            neg_cypher = "|".join(neg_types)
-            query = f"""
-            MATCH path_support = (a)-[:{pos_cypher}*2..4]->(c)
-            MATCH path_attack = (a)-[:{neg_cypher}]->(c)
-            RETURN a.id AS source, c.id AS target, length(path_support) AS support_depth
-            """
-            logger.info("Executing transitive disjointness check...")
-            async with self.store._session() as session:
-                result = await session.run(query)
-                return await result.data()
-
         return [
             v.model_dump(mode="json")
-            for v in self.validate_state(emit_events=False)
+            for v in await self.validate_graph(graph_reader, emit_events=False)
             if v.rule_name == "transitive_disjointness"
         ]
 
-    async def check_type_constraints(self) -> list[dict[str, Any]]:
-        """Verify that TheoryAtom component_type values are valid under ``self.schema``.
+    async def check_type_constraints(
+        self, graph_reader: GraphReader | None = None
+    ) -> list[dict[str, Any]]:
+        """Evaluate ``type_constraints`` via the unified ``GraphReader`` path.
+
+        Parameters
+        ----------
+        graph_reader : GraphReader or None, optional
+            Optional override graph reader. Defaults to ``self.graph_reader``.
 
         Returns
         -------
         list of dict
-            Dictionary records for nodes with invalid component types.
+            Serialized ``ValidationViolationDetected`` records for type constraints.
         """
-        if isinstance(self.store, _Neo4jSessionStore):
-            query = """
-            MATCH (n:TheoryAtom)
-            WHERE NOT n.component_type IN $valid_types
-            RETURN n.id AS node_id, n.component_type AS invalid_type
-            """
-            logger.info("Executing type constraint check...")
-            async with self.store._session() as session:
-                result = await session.run(
-                    query, valid_types=list(self.schema.component_types)
-                )
-                return await result.data()
-
         return [
             v.model_dump(mode="json")
-            for v in self.validate_state(emit_events=False)
+            for v in await self.validate_graph(graph_reader, emit_events=False)
             if v.rule_name == "type_constraints"
         ]
+
+
+__all__ = ["GraphValidator"]
