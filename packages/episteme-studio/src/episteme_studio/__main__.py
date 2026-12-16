@@ -34,13 +34,13 @@ def build_parser() -> argparse.ArgumentParser:
     serve_parser.add_argument(
         "--host",
         type=str,
-        default="127.0.0.1",
+        default=None,
         help="Host interface to bind (default: 127.0.0.1).",
     )
     serve_parser.add_argument(
         "--port",
         type=int,
-        default=8000,
+        default=None,
         help="Port to listen on (default: 8000).",
     )
     serve_parser.add_argument(
@@ -58,11 +58,13 @@ def build_parser() -> argparse.ArgumentParser:
     serve_parser.add_argument(
         "--demo",
         action="store_true",
+        default=None,
         help="Launch with canned demonstration runs and mock dependencies.",
     )
     serve_parser.add_argument(
         "--read-only",
         action="store_true",
+        default=None,
         help="Launch in read-only mode (disables execution triggers and filesystem mutations).",
     )
     serve_parser.add_argument(
@@ -107,14 +109,19 @@ def main(argv: list[str] | None = None) -> None:
     args = parser.parse_args(argv)
 
     if args.command == "serve":
-        kwargs: dict[str, Any] = {
-            "host": args.host,
-            "port": args.port,
-            "token": args.token,
-            "demo_mode": args.demo,
-            "read_only": args.read_only,
-            "dev_mode": args.dev,
-        }
+        kwargs: dict[str, Any] = {}
+        if args.host is not None:
+            kwargs["host"] = args.host
+        if args.port is not None:
+            kwargs["port"] = args.port
+        if args.token is not None:
+            kwargs["token"] = args.token
+        if args.demo is not None:
+            kwargs["demo_mode"] = args.demo
+        if args.read_only is not None:
+            kwargs["read_only"] = args.read_only
+        if args.dev is not None:
+            kwargs["dev_mode"] = args.dev
         if args.runs_dir is not None:
             kwargs["runs_dir"] = Path(args.runs_dir)
         if args.artifacts_dir is not None:

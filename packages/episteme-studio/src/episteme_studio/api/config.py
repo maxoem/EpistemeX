@@ -27,6 +27,8 @@ from episteme_studio.settings import StudioSettings
 
 router = APIRouter(prefix="/api/config", tags=["config"])
 
+MAX_UPLOAD_BYTES = 10 * 1024 * 1024
+
 
 @router.get("/schema")
 def get_config_schema(
@@ -127,6 +129,7 @@ async def preview_invalidation(
 async def resolve_prompts(
     request: PromptResolveRequest,
     config_service: ConfigService = Depends(get_config_service),
+    settings: StudioSettings = Depends(get_settings),
 ) -> PromptResolveResponse:
     """Resolve structured prompt templates from Langfuse or local defaults.
 
@@ -136,12 +139,28 @@ async def resolve_prompts(
         Provider name and target deployment label or version.
     config_service : ConfigService
         Injected configuration service.
+    settings : StudioSettings
+        Injected application settings.
 
     Returns
     -------
     PromptResolveResponse
         Resolved prompt bundles with templates, version metadata, and optional fallback warnings.
     """
+    if settings.read_only and (
+        request.provider.lower() != "default"
+        or request.prompts_dir is not None
+        or request.host is not None
+        or request.public_key is not None
+        or request.secret_key is not None
+    ):
+        raise StudioProblemException(
+            type="read-only-mode",
+            title="Read-Only Mode",
+            status=403,
+            detail="External or filesystem prompt resolution is disabled on this read-only instance.",
+            instance="/api/config/prompts/resolve",
+        )
     return config_service.resolve_prompts(
         provider=request.provider,
         label_or_version=request.label_or_version,
@@ -206,7 +225,15 @@ async def upload_input(
             detail="File upload is disabled on this read-only instance.",
             instance="/api/config/inputs/upload",
         )
-    content = await file.read()
+    content = await file.read(MAX_UPLOAD_BYTES + 1)
+    if len(content) > MAX_UPLOAD_BYTES:
+        raise StudioProblemException(
+            type="payload-too-large",
+            title="Payload Too Large",
+            status=413,
+            detail=f"Uploaded file exceeds maximum allowed size of {MAX_UPLOAD_BYTES // (1024 * 1024)} MiB.",
+            instance="/api/config/inputs/upload",
+        )
     return config_service.upload_input(file.filename or "uploaded_doc.txt", content)
 
 

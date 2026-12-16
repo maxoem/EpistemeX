@@ -18,6 +18,8 @@ dependencies = [
     "sse-starlette>=2.0.0",
     "python-multipart>=0.0.9",
     "epistemetrics",
+    "igraph>=1.0.0",
+    "pyyaml>=6.0",
 ]
 
 [project.optional-dependencies]

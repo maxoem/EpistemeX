@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hmac
 import re
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -37,6 +38,32 @@ def validate_host_and_token(settings: StudioSettings) -> None:
             f"Cannot bind to external interface '{settings.host}' without setting "
             f"EPISTEME_STUDIO_TOKEN. Please set the token or bind to 127.0.0.1."
         )
+
+
+def is_valid_bearer_token(
+    authorization_header: str | None,
+    expected_token: str,
+) -> bool:
+    """Validate an HTTP Authorization Bearer token in constant time.
+
+    Parameters
+    ----------
+    authorization_header : str or None
+        Raw ``Authorization`` HTTP header value.
+    expected_token : str
+        Configured server authentication token.
+
+    Returns
+    -------
+    bool
+        ``True`` if the header contains a ``Bearer`` token matching ``expected_token``.
+    """
+    if not authorization_header or not expected_token:
+        return False
+    parts = authorization_header.strip().split(None, 1)
+    if len(parts) != 2 or parts[0].lower() != "bearer":
+        return False
+    return hmac.compare_digest(parts[1], expected_token)
 
 
 def validate_safe_identifier(value: str, label: str = "identifier") -> str:

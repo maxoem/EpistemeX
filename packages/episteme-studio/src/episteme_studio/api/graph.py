@@ -7,10 +7,12 @@ from typing import Any
 from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, Field
 
-from episteme_studio.api.deps import get_graph_service
+from episteme_studio.api.deps import get_graph_service, get_settings
+from episteme_studio.api.errors import StudioProblemException
 from episteme_studio.domain.graph import CypherResult, GraphView
 from episteme_studio.lifespan import bind_neo4j_reader
 from episteme_studio.services.graph_service import GraphService
+from episteme_studio.settings import StudioSettings
 
 router = APIRouter(prefix="/api/graph", tags=["graph"])
 
@@ -214,6 +216,7 @@ async def get_neo4j_status(request: Request) -> Neo4jStatusResponse:
 async def connect_neo4j(
     payload: Neo4jConnectPayload,
     request: Request,
+    settings: StudioSettings = Depends(get_settings),
 ) -> Neo4jConnectResponse:
     """Test and dynamically establish an in-session Neo4j driver connection.
 
@@ -232,10 +235,17 @@ async def connect_neo4j(
     Raises
     ------
     StudioProblemException
-        If the connection cannot be established or verified.
+        If the instance is in read-only mode or the connection cannot be established or verified.
     """
+    if settings.read_only:
+        raise StudioProblemException(
+            type="read-only-mode",
+            title="Read-Only Mode",
+            status=403,
+            detail="Changing Neo4j connections is disabled on this read-only instance.",
+            instance="/api/graph/connect",
+        )
     from episteme_studio.adapters.neo4j_reader import Neo4jReader
-    from episteme_studio.api.errors import StudioProblemException
     from episteme_studio.domain.errors import Neo4jUnavailableError
 
     try:
@@ -284,7 +294,10 @@ async def connect_neo4j(
 
 
 @router.post("/disconnect")
-async def disconnect_neo4j(request: Request) -> dict[str, Any]:
+async def disconnect_neo4j(
+    request: Request,
+    settings: StudioSettings = Depends(get_settings),
+) -> dict[str, Any]:
     """Disconnect active Neo4j driver connection and reset session state.
 
     Parameters
@@ -297,6 +310,14 @@ async def disconnect_neo4j(request: Request) -> dict[str, Any]:
     dict of str to Any
         Confirmation payload with status 'disconnected'.
     """
+    if settings.read_only:
+        raise StudioProblemException(
+            type="read-only-mode",
+            title="Read-Only Mode",
+            status=403,
+            detail="Disconnecting Neo4j is disabled on this read-only instance.",
+            instance="/api/graph/disconnect",
+        )
     from episteme_studio.api.deps import read_app_state
 
     old_driver = read_app_state(request.app.state, lambda s: s.neo4j_driver)
