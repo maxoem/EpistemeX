@@ -37,6 +37,8 @@ import type {
     EdgeAdjudicationItem,
     EngineSettings,
     EngineSettingsPatch,
+    OntologyRevisionSummary,
+    OntologyValidateResponse,
     EvaluateManifestRequest,
     EvaluateRunRequest,
     EvaluationGraphOverlay,
@@ -404,6 +406,29 @@ export const api = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(mapping),
     });
+    return handleResponse(res);
+  },
+
+  async validateOntology(schemaConfig?: SchemaConfig): Promise<OntologyValidateResponse> {
+    const res = await fetch(`${BASE_URL}/api/engine/ontology/validate`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(schemaConfig ? { schema_config: schemaConfig } : {}),
+    });
+    return handleResponse(res);
+  },
+
+  async listOntologyRevisions(params?: {
+    schema_name?: string;
+    item_type?: string;
+    item_id?: string;
+  }): Promise<OntologyRevisionSummary[]> {
+    const qs = new URLSearchParams();
+    if (params?.schema_name) qs.set("schema_name", params.schema_name);
+    if (params?.item_type) qs.set("item_type", params.item_type);
+    if (params?.item_id) qs.set("item_id", params.item_id);
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    const res = await fetch(`${BASE_URL}/api/engine/ontology/revisions${suffix}`);
     return handleResponse(res);
   },
 

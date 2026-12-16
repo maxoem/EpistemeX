@@ -11,11 +11,22 @@ from episteme_contracts.protocols.decision import (
     DecisionEngine,
     compute_conformal_prediction_set,
 )
+from episteme_contracts.schema import (
+    DEFAULT_SCHEMA,
+    PredicateAliasSpec,
+    SchemaConfig,
+    SchemaFieldDiff,
+    SchemaRevision,
+    compute_schema_fingerprint,
+    diff_schema_revisions,
+    validate_schema,
+)
 
 from episteme_studio.adapters.engine_storage import (
     EngineSettingsStorage,
     FileEngineSettingsStorage,
 )
+from episteme_studio.adapters.ontology_registry import FileOntologyRegistry
 from episteme_studio.adapters.schema_mapper import SchemaMapper
 from episteme_studio.domain.engine import (
     DecisionEngineSettings,
@@ -24,9 +35,15 @@ from episteme_studio.domain.engine import (
     DecisionTestResponse,
     EngineSettings,
     EngineSettingsPatch,
+    OntologyRevisionDetail,
+    OntologyRevisionSummary,
+    OntologyValidateResponse,
+    OntologyViolationRuleCount,
+    OntologyViolationsResponse,
     PredicateMapping,
     UnmappedPredicateInfo,
 )
+from episteme_studio.ports.ontology import OntologyRegistryPort
 from episteme_studio.settings import StudioSettings, get_default_settings
 
 if TYPE_CHECKING:
@@ -59,6 +76,7 @@ class EngineSettingsService:
         settings: StudioSettings | None = None,
         decision_resolver: Callable[[DecisionEngineSettings], DecisionEngine | None]
         | None = None,
+        ontology_registry: OntologyRegistryPort | None = None,
     ) -> None:
         self.storage: EngineSettingsStorage = storage or FileEngineSettingsStorage()
         self.reader: ArtifactReader | None = reader
@@ -67,6 +85,14 @@ class EngineSettingsService:
         self._decision_resolver = decision_resolver
         self._cached_engines: dict[str, DecisionEngine | None] = {}
         self._offline_embedder: Any = None
+        if ontology_registry is not None:
+            self.ontology_registry: OntologyRegistryPort = ontology_registry
+        elif isinstance(self.storage, FileEngineSettingsStorage):
+            self.ontology_registry = FileOntologyRegistry(
+                self.storage.storage_path.parent / ".episteme" / "ontology"
+            )
+        else:
+            self.ontology_registry = FileOntologyRegistry()
 
     def _get_offline_embedder(self) -> Any:
         """Lazily load local SentenceTransformer embedder for dynamic offline decision calibration.
@@ -126,13 +152,78 @@ class EngineSettingsService:
                     )
         return self._cached_settings
 
-    async def update_settings(self, patch: EngineSettingsPatch) -> EngineSettings:
+    @staticmethod
+    def _coerce_predicate_aliases(
+        raw_aliases: dict[str, Any] | None,
+    ) -> dict[str, PredicateAliasSpec]:
+        """Normalize raw predicate alias dicts into typed ``PredicateAliasSpec`` objects."""
+        if not raw_aliases:
+            return {}
+        result: dict[str, PredicateAliasSpec] = {}
+        for key, value in raw_aliases.items():
+            if isinstance(value, PredicateAliasSpec):
+                result[key] = value
+            elif isinstance(value, dict):
+                result[key] = PredicateAliasSpec(
+                    canonical=value.get("canonical"),
+                    polarity=value.get("polarity", 0),
+                    definition=value.get("definition") or "",
+                )
+        return result
+
+    @classmethod
+    def _build_schema_config(
+        cls,
+        schema_dict: dict[str, Any] | None,
+        aliases: dict[str, Any] | None = None,
+    ) -> SchemaConfig:
+        """Build a validated ``SchemaConfig`` with unified ``predicate_aliases``."""
+        payload = (
+            dict(schema_dict) if schema_dict else DEFAULT_SCHEMA.model_dump(mode="json")
+        )
+        if aliases is not None:
+            payload["predicate_aliases"] = {
+                k: v.model_dump(mode="json")
+                for k, v in cls._coerce_predicate_aliases(aliases).items()
+            }
+        elif "predicate_aliases" in payload:
+            payload["predicate_aliases"] = {
+                k: v.model_dump(mode="json")
+                for k, v in cls._coerce_predicate_aliases(
+                    payload["predicate_aliases"]
+                ).items()
+            }
+        return SchemaConfig.model_validate(payload)
+
+    async def _ensure_seed_revision(
+        self, schema_name: str = "default"
+    ) -> SchemaRevision:
+        """Ensure a factory-default root revision exists in the ontology registry."""
+        head = await self.ontology_registry.get_head(schema_name)
+        if head is not None:
+            return head
+        return await self.ontology_registry.commit_revision(
+            DEFAULT_SCHEMA,
+            schema_name=schema_name,
+            message="Initial default schema",
+            source="reset",
+            parent_revision_id=None,
+        )
+
+    async def update_settings(
+        self,
+        patch: EngineSettingsPatch,
+        *,
+        commit_message: str | None = None,
+    ) -> EngineSettings:
         """Apply partial updates to engine settings and persist to storage.
 
         Parameters
         ----------
         patch : EngineSettingsPatch
             Fields to update.
+        commit_message : str or None, optional
+            Optional ontology revision commit message when schema fields change.
 
         Returns
         -------
@@ -142,14 +233,43 @@ class EngineSettingsService:
         current = await self.get_settings()
         data = current.model_dump()
 
-        if patch.schema_config is not None:
-            data["schema_config"] = (
+        schema_changed = (
+            patch.schema_config is not None or patch.predicate_aliases is not None
+        )
+        if schema_changed:
+            await self._ensure_seed_revision("default")
+            base_schema_dict = (
                 patch.schema_config
-                if isinstance(patch.schema_config, dict)
-                else patch.schema_config.model_dump()
+                if patch.schema_config is not None
+                else current.schema_config
             )
-        if patch.predicate_aliases is not None:
-            data["predicate_aliases"] = patch.predicate_aliases
+            if patch.predicate_aliases is not None:
+                aliases_source: dict[str, Any] | None = patch.predicate_aliases
+            elif (
+                isinstance(base_schema_dict, dict)
+                and "predicate_aliases" in base_schema_dict
+            ):
+                aliases_source = base_schema_dict["predicate_aliases"]
+            else:
+                aliases_source = current.predicate_aliases
+
+            new_schema = self._build_schema_config(
+                base_schema_dict if isinstance(base_schema_dict, dict) else None,
+                aliases_source,
+            )
+            revision = await self.ontology_registry.commit_revision(
+                new_schema,
+                schema_name="default",
+                message=commit_message or "Updated ontology schema",
+                source="studio",
+            )
+            data["schema_config"] = new_schema.model_dump(mode="json")
+            data["predicate_aliases"] = {
+                k: v.model_dump(mode="json")
+                for k, v in new_schema.predicate_aliases.items()
+            }
+            data["schema_revision_id"] = revision.revision_id
+
         if patch.models is not None:
             data["models"] = (
                 patch.models
@@ -611,10 +731,17 @@ class EngineSettingsService:
         EngineSettings
             Factory settings.
         """
+        await self._ensure_seed_revision("default")
+        reset_rev = await self.ontology_registry.commit_revision(
+            DEFAULT_SCHEMA,
+            schema_name="default",
+            message="Reset ontology to factory defaults",
+            source="reset",
+        )
         clean = await self.storage.reset()
-        from episteme_contracts.schema import DEFAULT_SCHEMA
-
-        clean.schema_config = DEFAULT_SCHEMA.model_dump()
+        clean.schema_config = DEFAULT_SCHEMA.model_dump(mode="json")
+        clean.predicate_aliases = {}
+        clean.schema_revision_id = reset_rev.revision_id
         self._cached_settings = clean
         logger.info("Reset engine settings to factory defaults.")
         return clean
@@ -665,7 +792,181 @@ class EngineSettingsService:
         }
 
         patch = EngineSettingsPatch(predicate_aliases=aliases)
-        return await self.update_settings(patch)
+        target_label = mapping.canonical or f"polarity {mapping.polarity}"
+        return await self.update_settings(
+            patch,
+            commit_message=f"Mapped predicate {mapping.predicate} -> {target_label}",
+        )
+
+    def _count_runs_by_schema(self) -> tuple[dict[str, int], dict[str, int]]:
+        """Count recorded runs keyed by ``schema_fingerprint`` and ``schema_revision_id``."""
+        fp_counts: dict[str, int] = {}
+        rev_counts: dict[str, int] = {}
+        if not self.reader:
+            return fp_counts, rev_counts
+        try:
+            for summary in self.reader.list_runs():
+                if summary.schema_fingerprint:
+                    fp_counts[summary.schema_fingerprint] = (
+                        fp_counts.get(summary.schema_fingerprint, 0) + 1
+                    )
+                if summary.schema_revision_id:
+                    rev_counts[summary.schema_revision_id] = (
+                        rev_counts.get(summary.schema_revision_id, 0) + 1
+                    )
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("Failed to count runs by schema fingerprint: %s", exc)
+        return fp_counts, rev_counts
+
+    @staticmethod
+    def _matches_item_filter(
+        diff: SchemaFieldDiff, item_type: str | None, item_id: str | None
+    ) -> bool:
+        """Return whether ``diff`` matches optional ``item_type`` and ``item_id`` filters."""
+        if item_id is not None and diff.item_id != item_id:
+            return False
+        if item_type is None:
+            return True
+        if item_type in {"relation", "arg_relation"}:
+            return diff.item_type in {"relation", "arg_relation"}
+        if item_type in {"alias", "unmapped_predicate"}:
+            return diff.item_type == "alias"
+        return diff.item_type == item_type
+
+    async def list_ontology_revisions(
+        self,
+        *,
+        schema_name: str = "default",
+        item_type: str | None = None,
+        item_id: str | None = None,
+    ) -> list[OntologyRevisionSummary]:
+        """List chronological ontology revisions with computed per-item diffs.
+
+        Parameters
+        ----------
+        schema_name : str, default 'default'
+            Named ontology stream identifier.
+        item_type : str or None, optional
+            Optional item category filter (e.g. ``'node'``, ``'relation'``, ``'alias'``).
+        item_id : str or None, optional
+            Optional item identifier filter (e.g. ``'Concept'``, ``'WIDERSPRICHT'``).
+
+        Returns
+        -------
+        list of OntologyRevisionSummary
+            Chronological revision summaries with computed structural diffs.
+        """
+        revisions = await self.ontology_registry.list_revisions(schema_name)
+        if not revisions:
+            return []
+
+        by_id = {rev.revision_id: rev for rev in revisions}
+        fp_counts, rev_counts = self._count_runs_by_schema()
+        has_filter = item_type is not None or item_id is not None
+
+        summaries: list[OntologyRevisionSummary] = []
+        for rev in revisions:
+            parent_schema = (
+                by_id[rev.parent_revision_id].schema_config
+                if rev.parent_revision_id and rev.parent_revision_id in by_id
+                else DEFAULT_SCHEMA
+            )
+            diffs = diff_schema_revisions(parent_schema, rev.schema_config)
+            if has_filter:
+                diffs = [
+                    d for d in diffs if self._matches_item_filter(d, item_type, item_id)
+                ]
+                if not diffs:
+                    continue
+
+            schema_fp = compute_schema_fingerprint(rev.schema_config)
+            run_count = max(
+                fp_counts.get(schema_fp, 0),
+                rev_counts.get(rev.revision_id, 0),
+            )
+            summaries.append(
+                OntologyRevisionSummary(
+                    revision_id=rev.revision_id,
+                    parent_revision_id=rev.parent_revision_id,
+                    schema_name=rev.schema_name,
+                    created_at=rev.created_at,
+                    message=rev.message,
+                    source=rev.source,
+                    schema_fingerprint=schema_fp,
+                    run_count=run_count,
+                    diffs=diffs,
+                )
+            )
+        return summaries
+
+    async def get_ontology_revision(
+        self, revision_id: str
+    ) -> OntologyRevisionDetail | None:
+        """Retrieve a full immutable ``SchemaRevision`` snapshot and run usage count."""
+        rev = await self.ontology_registry.get_revision(revision_id)
+        if rev is None:
+            return None
+
+        parent_schema = DEFAULT_SCHEMA
+        if rev.parent_revision_id:
+            parent_rev = await self.ontology_registry.get_revision(
+                rev.parent_revision_id
+            )
+            if parent_rev is not None:
+                parent_schema = parent_rev.schema_config
+
+        diffs = diff_schema_revisions(parent_schema, rev.schema_config)
+        schema_fp = compute_schema_fingerprint(rev.schema_config)
+        fp_counts, rev_counts = self._count_runs_by_schema()
+        run_count = max(
+            fp_counts.get(schema_fp, 0),
+            rev_counts.get(rev.revision_id, 0),
+        )
+        return OntologyRevisionDetail(
+            revision_id=rev.revision_id,
+            parent_revision_id=rev.parent_revision_id,
+            schema_name=rev.schema_name,
+            created_at=rev.created_at,
+            message=rev.message,
+            source=rev.source,
+            schema_fingerprint=schema_fp,
+            run_count=run_count,
+            diffs=diffs,
+            schema_config=rev.schema_config,
+        )
+
+    async def restore_ontology_revision(
+        self,
+        revision_id: str,
+        *,
+        schema_name: str = "default",
+        message: str | None = None,
+    ) -> OntologyRevisionDetail:
+        """Create a new head revision restoring ``revision_id`` and sync active settings."""
+        restored = await self.ontology_registry.rollback_to_revision(
+            revision_id,
+            schema_name=schema_name,
+            message=message,
+            source="studio",
+        )
+        current = await self.get_settings()
+        data = current.model_dump()
+        data["schema_config"] = restored.schema_config.model_dump(mode="json")
+        data["predicate_aliases"] = {
+            k: v.model_dump(mode="json")
+            for k, v in restored.schema_config.predicate_aliases.items()
+        }
+        data["schema_revision_id"] = restored.revision_id
+        data["updated_at"] = datetime.now(UTC).isoformat()
+
+        updated = EngineSettings.model_validate(data)
+        await self.storage.save(updated)
+        self._cached_settings = updated
+
+        detail = await self.get_ontology_revision(restored.revision_id)
+        if detail is None:
+            raise RuntimeError(f"Restored revision {restored.revision_id} missing")
+        return detail
 
     async def discover_unmapped_predicates(self) -> list[UnmappedPredicateInfo]:
         """Aggregate open-vocabulary predicates found in runs that are unmapped in the current schema.
@@ -725,3 +1026,120 @@ class EngineSettingsService:
                 )
             )
         return results
+
+    async def validate_ontology(
+        self,
+        schema_config: dict[str, Any] | SchemaConfig | None = None,
+    ) -> OntologyValidateResponse:
+        """Run pure TBox validation on a draft or active ``SchemaConfig``.
+
+        Parameters
+        ----------
+        schema_config : dict of str to Any, SchemaConfig, or None, optional
+            Draft schema configuration to validate. Defaults to the active
+            persisted engine schema when ``None``.
+
+        Returns
+        -------
+        OntologyValidateResponse
+            Typed TBox diagnostics, severity counts, and schema fingerprint.
+        """
+        if schema_config is None:
+            settings = await self.get_settings()
+            schema = SchemaConfig.model_validate(settings.schema_config or {})
+        elif isinstance(schema_config, SchemaConfig):
+            schema = schema_config
+        else:
+            schema = SchemaConfig.model_validate(schema_config)
+
+        diagnostics = validate_schema(schema)
+        error_count = sum(1 for d in diagnostics if d.severity == "error")
+        warning_count = sum(1 for d in diagnostics if d.severity == "warning")
+        info_count = sum(1 for d in diagnostics if d.severity == "info")
+        return OntologyValidateResponse(
+            valid=error_count == 0,
+            error_count=error_count,
+            warning_count=warning_count,
+            info_count=info_count,
+            schema_fingerprint=compute_schema_fingerprint(schema),
+            diagnostics=diagnostics,
+        )
+
+    async def get_ontology_violations(
+        self,
+        *,
+        run_id: str | None = None,
+        schema_fingerprint: str | None = None,
+        limit: int = 25,
+    ) -> OntologyViolationsResponse:
+        """Aggregate persisted ``ValidationViolationDetected`` counts from run artifacts.
+
+        Parameters
+        ----------
+        run_id : str or None, optional
+            Optional single run identifier to inspect.
+        schema_fingerprint : str or None, optional
+            Optional schema fingerprint filter.
+        limit : int, default 25
+            Maximum number of recent runs to scan when ``run_id`` is omitted.
+
+        Returns
+        -------
+        OntologyViolationsResponse
+            Aggregated violation counts by rule/severity and recent samples.
+        """
+        if not self.reader:
+            return OntologyViolationsResponse()
+
+        run_ids: list[str]
+        if run_id is not None:
+            run_ids = [run_id]
+        else:
+            run_ids = [s.run_id for s in self.reader.list_runs()[:limit]]
+
+        rule_counts: dict[tuple[str, str, str], int] = {}
+        by_severity: dict[str, int] = {}
+        recent_violations: list[dict[str, Any]] = []
+        total = 0
+
+        for rid in run_ids:
+            try:
+                records = self.reader.get_run_validation_violations(rid)
+            except Exception:  # noqa: BLE001, S112
+                continue
+            for rec in records:
+                if (
+                    schema_fingerprint is not None
+                    and rec.get("schema_fingerprint") != schema_fingerprint
+                ):
+                    continue
+                rule_name = str(rec.get("rule_name") or "unknown")
+                raw_sev = str(rec.get("severity") or "error")
+                sev = raw_sev if raw_sev in ("error", "warning", "info") else "error"
+                item_type = str(rec.get("item_type") or "global")
+
+                key = (rule_name, sev, item_type)
+                rule_counts[key] = rule_counts.get(key, 0) + 1
+                by_severity[sev] = by_severity.get(sev, 0) + 1
+                total += 1
+                if len(recent_violations) < 50:
+                    recent_violations.append(rec)
+
+        by_rule = [
+            OntologyViolationRuleCount(
+                rule_name=rule_name,
+                severity=sev,  # type: ignore[arg-type]
+                item_type=item_type,
+                count=count,
+            )
+            for (rule_name, sev, item_type), count in sorted(
+                rule_counts.items(), key=lambda item: item[1], reverse=True
+            )
+        ]
+        return OntologyViolationsResponse(
+            total_violations=total,
+            runs_inspected=len(run_ids),
+            by_rule=by_rule,
+            by_severity=by_severity,
+            recent_violations=recent_violations,
+        )

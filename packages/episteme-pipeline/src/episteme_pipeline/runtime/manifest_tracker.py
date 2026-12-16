@@ -22,6 +22,7 @@ from episteme_contracts.runs import (
     RunReport,
     RunStatus,
 )
+from episteme_contracts.schema import compute_schema_fingerprint
 from pydantic import BaseModel
 
 from episteme_pipeline.artifacts.invalidate import (
@@ -462,10 +463,15 @@ class ManifestTracker:
             else None
         )
 
+        schema_fp = compute_schema_fingerprint(self.config.graph_schema)
+        schema_rev_id = self.config.schema_revision_id or schema_fp[:12]
+
         return RunManifest(
             run_id=run_id,
             status=RunStatus.RUNNING,
             schema_version=self.config.graph_schema.version,
+            schema_fingerprint=schema_fp,
+            schema_revision_id=schema_rev_id,
             source_fingerprint=source_fp,
             document_fingerprints=doc_fps,
             curation_ledger_fingerprint=ledger_fp,

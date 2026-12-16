@@ -8,9 +8,12 @@ from typing import Any
 
 import yaml
 
+from episteme_studio.adapters.evaluation.benchmark_arguments import argument_format
 from episteme_studio.adapters.evaluation.benchmark_formats import (
     DECLARED_BENCHMARKS,
     PAIRED_BENCHMARKS,
+    benchmark_format,
+    parse_benchmark,
 )
 from episteme_studio.adapters.evaluation.benchmark_metadata import (
     enrich_benchmark_descriptor,
@@ -219,10 +222,10 @@ class BenchmarkCatalogReader:
 
         results = [enrich_benchmark_descriptor(b) for b in benchmarks]
         for manifest in manifests:
-            if (
-                manifest["dataset_type"] in DECLARED_BENCHMARKS
-                and manifest["id"] not in registered_ids
-            ):
+            is_declared = manifest["dataset_type"] in DECLARED_BENCHMARKS or (
+                manifest["dataset_type"] == "scierc" and manifest["id"] != "eval_scierc"
+            )
+            if is_declared and manifest["id"] not in registered_ids:
                 results.append(self._declared_benchmark(manifest))
                 registered_ids.add(manifest["id"])
         return results
@@ -231,7 +234,9 @@ class BenchmarkCatalogReader:
     def _declared_benchmark(manifest: dict[str, Any]) -> BenchmarkDescriptor:
         """Describe an explicitly declared gold resource and any required companion."""
         dataset_type = manifest["dataset_type"]
-        name, companion, task_type = DECLARED_BENCHMARKS[dataset_type]
+        name, companion, task_type = DECLARED_BENCHMARKS.get(
+            dataset_type, (manifest["id"], None, "extraction")
+        )
         splits: dict[str, BenchmarkSplitResource] = {}
         for key, value in (
             ("gold", manifest["resolved_gold_path"]),
@@ -346,32 +351,53 @@ class BenchmarkCatalogReader:
         """
         self.eval_data_dir.mkdir(parents=True, exist_ok=True)
         safe_id = validate_safe_identifier(request.id, "benchmark_id")
-        gold_file = resolve_safe_child(self.eval_data_dir, f"{safe_id}.jsonld")
 
-        # Determine if string is raw JSON or path
-        content = request.gold_standard_jsonld
-        if Path(content).is_file():
-            content = Path(content).read_text(encoding="utf-8")
-
-        with open(gold_file, "w", encoding="utf-8") as f:
-            f.write(content)
+        content = _read_inline_or_path(request.gold_standard_jsonld)
+        detected_kind = _detect_benchmark_kind(content)
+        dataset_type = request.dataset_type or detected_kind
+        ext = _resolve_benchmark_extension(
+            request.file_format, detected_kind, request.task_type, content
+        )
+        gold_file = resolve_safe_child(self.eval_data_dir, f"{safe_id}.{ext}")
+        gold_file.write_text(content, encoding="utf-8")
 
         queries_file: Path | None = None
         if request.queries_yaml:
             queries_file = resolve_safe_child(
                 self.eval_data_dir, f"{safe_id}_queries.yaml"
             )
-            q_content = request.queries_yaml
-            if Path(q_content).is_file():
-                q_content = Path(q_content).read_text(encoding="utf-8")
-            with open(queries_file, "w", encoding="utf-8") as f:
-                f.write(q_content)
+            q_content = _read_inline_or_path(request.queries_yaml)
+            queries_file.write_text(q_content, encoding="utf-8")
+
+        if dataset_type in DECLARED_BENCHMARKS or dataset_type == "scierc":
+            self.manifests_dir.mkdir(parents=True, exist_ok=True)
+            manifest_file = resolve_safe_child(self.manifests_dir, f"{safe_id}.yaml")
+            manifest_payload = {
+                "run_id": f"{safe_id}_eval",
+                "corpus": {
+                    "dataset_type": dataset_type,
+                    "gold_standard_path": gold_file.name,
+                },
+            }
+            manifest_file.write_text(
+                yaml.safe_dump(manifest_payload, sort_keys=False), encoding="utf-8"
+            )
+
+        tier = (
+            "tier2_graph_qa"
+            if ext == "graphqa.json" or request.task_type == "graph_qa"
+            else "tier3_stnb"
+            if ext == "jsonld"
+            else "tier1_external"
+        )
 
         return BenchmarkDescriptor(
             id=request.id,
             name=request.name,
             description=request.description,
             task_type=request.task_type,
+            dataset_type=dataset_type,
+            tier=tier,
             gold_standard_path=str(gold_file),
             queries_path=str(queries_file) if queries_file else None,
             available=True,
@@ -388,3 +414,58 @@ class BenchmarkCatalogReader:
     ) -> BenchmarkValidationResult:
         """Validate the supported benchmark dataset formats."""
         return validate_benchmark(raw_content, companion_content)
+
+
+_ALLOWED_EXTENSIONS = frozenset(
+    {"jsonld", "graphqa.json", "json", "jsonl", "yaml", "yml", "xml"}
+)
+
+
+def _read_inline_or_path(value: str) -> str:
+    """Return raw content from inline text or a local filesystem path."""
+    if len(value) < 1024 and "\n" not in value:
+        candidate = Path(value)
+        try:
+            if candidate.is_file():
+                return candidate.read_text(encoding="utf-8")
+        except OSError:
+            pass
+    return value
+
+
+def _detect_benchmark_kind(raw_content: str) -> str | None:
+    """Best-effort format detection for a registered benchmark payload."""
+    arg_kind = argument_format(raw_content)
+    if arg_kind is not None:
+        return arg_kind
+    try:
+        parsed = parse_benchmark(raw_content)
+    except (ValueError, yaml.YAMLError):
+        return None
+    return benchmark_format(parsed)
+
+
+def _resolve_benchmark_extension(
+    file_format: str | None,
+    detected_kind: str | None,
+    task_type: str,
+    raw_content: str,
+) -> str:
+    """Determine a safe filename extension for the registered benchmark."""
+    if file_format:
+        normalized = file_format.strip().lstrip(".").lower()
+        if normalized in _ALLOWED_EXTENSIONS:
+            return normalized
+        raise ValueError(f"Unsupported benchmark file format: {file_format!r}")
+
+    if detected_kind == "graph_qa" or task_type == "graph_qa":
+        return "graphqa.json"
+    if detected_kind == "stnb" or task_type == "structuralist":
+        return "jsonld"
+    if detected_kind == "arg_microtexts":
+        return "xml"
+    if detected_kind == "retrieval":
+        return "yaml"
+    if detected_kind in ("scierc", "scifact") and "\n" in raw_content.strip():
+        return "jsonl"
+    return "json"

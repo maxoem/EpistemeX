@@ -2081,11 +2081,19 @@ class RegisterBenchmarkRequest(BaseModel):
     description : str
         Methodological and scientific description.
     task_type : str, default 'structuralist'
-        Benchmark task type ('structuralist', 'extraction', 'argumentation', 'retrieval').
+        Benchmark task type ('structuralist', 'extraction', 'argumentation',
+        'retrieval', 'graph_qa').
     gold_standard_jsonld : str
-        Raw JSON-LD content string or filesystem path.
+        Raw benchmark content string (JSON-LD, Graph-QA JSON, JSON/JSONL, XML,
+        or YAML) or filesystem path.
     queries_yaml : str or None, optional
         Raw YAML content or path for competency queries.
+    file_format : str or None, optional
+        Optional file extension hint (e.g., ``'jsonld'``, ``'graphqa.json'``,
+        ``'json'``, ``'jsonl'``, ``'yaml'``, ``'xml'``).
+    dataset_type : str or None, optional
+        Optional explicit dataset type (e.g., ``'structuralist'``,
+        ``'graph_qa'``, ``'scierc'``, ``'arg_microtexts'``).
     """
 
     id: str
@@ -2094,6 +2102,8 @@ class RegisterBenchmarkRequest(BaseModel):
     task_type: str = "structuralist"
     gold_standard_jsonld: str
     queries_yaml: str | None = None
+    file_format: str | None = None
+    dataset_type: str | None = None
 
 
 class BorderlineDecisionItem(BaseModel):

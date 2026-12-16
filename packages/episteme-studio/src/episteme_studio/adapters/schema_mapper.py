@@ -6,6 +6,7 @@ from typing import Any, Literal
 
 from episteme_contracts.schema import (
     DEFAULT_SCHEMA,
+    PredicateAliasSpec,
     SchemaConfig,
     StructuralRelationType,
 )
@@ -69,7 +70,18 @@ class SchemaMapper:
         predicate_aliases: dict[str, Any] | None = None,
     ) -> None:
         self.schema: SchemaConfig = schema or DEFAULT_SCHEMA
-        self.predicate_aliases: dict[str, Any] = predicate_aliases or {}
+        merged_aliases: dict[str, Any] = {
+            k: v.model_dump(mode="json")
+            for k, v in self.schema.predicate_aliases.items()
+        }
+        if predicate_aliases:
+            for k, v in predicate_aliases.items():
+                merged_aliases[k] = (
+                    v.model_dump(mode="json")
+                    if isinstance(v, PredicateAliasSpec)
+                    else dict(v)
+                )
+        self.predicate_aliases: dict[str, Any] = merged_aliases
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize the schema to a dictionary for API delivery.

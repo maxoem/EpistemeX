@@ -5,6 +5,11 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING, Any
 
+from episteme_contracts.schema import (
+    DEFAULT_SCHEMA,
+    SchemaConfig,
+    compute_schema_fingerprint,
+)
 from pydantic import BaseModel, ValidationError
 
 from episteme_studio.adapters.config_adapter import (
@@ -279,6 +284,19 @@ class ConfigService:
         fps_before = live.compute_phase_fingerprints(base_cfg)
         fps_after = live.compute_phase_fingerprints(patched_cfg)
 
+        schema_before_dict = base_cfg.model_dump().get("graph_schema")
+        schema_after_dict = patched_cfg.model_dump().get("graph_schema")
+        schema_fp_before = compute_schema_fingerprint(
+            SchemaConfig.model_validate(schema_before_dict)
+            if isinstance(schema_before_dict, dict)
+            else DEFAULT_SCHEMA
+        )
+        schema_fp_after = compute_schema_fingerprint(
+            SchemaConfig.model_validate(schema_after_dict)
+            if isinstance(schema_after_dict, dict)
+            else DEFAULT_SCHEMA
+        )
+
         if parent_manifest:
             changed_fps: dict[str, tuple[str | None, str | None]] = {}
             earliest_invalid: int | None = None
@@ -327,12 +345,15 @@ class ConfigService:
                 if prior_fp != after_fp:
                     changed_fps[key] = (prior_fp, after_fp)
 
-            has_schema_changes = any(k.startswith("graph_schema.") for k in patch)
+            prior_schema_fp = (
+                parent_manifest.get("schema_fingerprint") or schema_fp_before
+            )
+            has_schema_changes = prior_schema_fp != schema_fp_after
             if has_schema_changes and (
                 earliest_invalid is None or earliest_invalid > 2
             ):
                 earliest_invalid = 2
-                changed_fps["graph_schema"] = (None, "modified")
+                changed_fps["graph_schema"] = (prior_schema_fp, schema_fp_after)
 
             if earliest_invalid is None and changed_fps:
                 phase_keys = [k for k in changed_fps if k.startswith("phase_")]
@@ -373,7 +394,7 @@ class ConfigService:
             if before != after:
                 changed_fps[f"phase_{ordinal}"] = (before, after)
 
-        has_schema_changes = any(k.startswith("graph_schema.") for k in patch)
+        has_schema_changes = schema_fp_before != schema_fp_after
 
         if not changed_fps and not has_schema_changes:
             return InvalidationPreview(
@@ -389,9 +410,10 @@ class ConfigService:
             earliest_invalid = min(int(key.split("_")[1]) for key in changed_fps)
             if has_schema_changes and earliest_invalid > 2:
                 earliest_invalid = 2
+                changed_fps["graph_schema"] = (schema_fp_before, schema_fp_after)
         else:
             earliest_invalid = 2
-            changed_fps["graph_schema"] = (None, "modified")
+            changed_fps["graph_schema"] = (schema_fp_before, schema_fp_after)
 
         invalidated = [i for i in range(1, 9) if i >= earliest_invalid]
         reused = [i for i in range(1, 9) if i < earliest_invalid]

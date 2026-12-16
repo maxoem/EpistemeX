@@ -958,6 +958,7 @@ class PipelineConfig(BaseModel):
     graph_schema: SchemaConfig = Field(
         default_factory=lambda: DEFAULT_SCHEMA.model_copy()
     )
+    schema_revision_id: str | None = None
     phase1: Phase1Config = Field(default_factory=Phase1Config)
     phase2: Phase2Config = Field(default_factory=Phase2Config)
     phase3: Phase3Config = Field(default_factory=Phase3Config)

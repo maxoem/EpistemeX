@@ -35,18 +35,29 @@ import {
   UnmappedDiscoveredTable,
 } from "./components/EngineTanStackTables";
 
+import {
+  countAliasesByCanonical,
+  deriveQuickMapTargets,
+} from "./ontologyHelpers";
+
 export interface EngineSettingsPageProps {
   mode?: "all" | "ontology" | "settings";
   hideLeftRail?: boolean;
+  onFocusInGraph?: (classId: string) => void;
 }
 
 export const EngineSettingsPage: React.FC<EngineSettingsPageProps> = ({
   mode = "all",
   hideLeftRail = false,
+  onFocusInGraph,
 }) => {
   const {
     settings,
     schema,
+    draftSchema,
+    setDraftSchema,
+    draftAliases,
+    setDraftAliases,
     unmappedPredicates,
     isLoading,
     isSaving,
@@ -78,9 +89,7 @@ export const EngineSettingsPage: React.FC<EngineSettingsPageProps> = ({
   const [batchCanonical, setBatchCanonical] = useState<string>("");
   const [isBatchMapping, setIsBatchMapping] = useState(false);
 
-  // Local draft state for schema modifications
-  const [draftSchema, setDraftSchema] = useState<SchemaConfig>(schema);
-  const [draftAliases, setDraftAliases] = useState<Record<string, any>>({});
+  // Local draft state for non-ontology engine settings
   const [draftModels, setDraftModels] = useState<any>({
     llm_model: "openai/gpt-4o-mini",
     embedding_model: "sentence-transformers/all-MiniLM-L6-v2",
@@ -112,11 +121,7 @@ export const EngineSettingsPage: React.FC<EngineSettingsPageProps> = ({
   }, [fetchEngineSettings, fetchUnmappedPredicates]);
 
   useEffect(() => {
-    if (schema) {
-      setDraftSchema(schema);
-    }
     if (settings) {
-      setDraftAliases(settings.predicate_aliases || {});
       if (settings.models) {
         setDraftModels(settings.models);
       }
@@ -207,13 +212,40 @@ export const EngineSettingsPage: React.FC<EngineSettingsPageProps> = ({
     setIsResetConfirmOpen(true);
   };
 
-  const handleQuickMap = async (predicate: string, polarity: -1 | 0 | 1, canonical?: string) => {
+  const handleQuickMap = async (
+    predicate: string,
+    polarity: -1 | 0 | 1,
+    canonical?: string,
+    definition?: string,
+  ) => {
     await mapPredicate({
       predicate,
       polarity,
       canonical: canonical || null,
-      definition: `Quick-mapped via Engine Studio (${polarity > 0 ? "Support" : polarity < 0 ? "Attack" : "Neutral"})`,
+      definition:
+        definition ||
+        `Quick-mapped via Engine Studio (${polarity > 0 ? "Support" : polarity < 0 ? "Attack" : "Neutral"})`,
     });
+  };
+
+  const quickMapTargets = useMemo(() => deriveQuickMapTargets(draftSchema), [draftSchema]);
+  const aliasCounts = useMemo(() => countAliasesByCanonical(draftAliases), [draftAliases]);
+
+  const handleSelectItemFromInspector = (item: SelectedItem) => {
+    if (item.type === "alias") {
+      setActiveCategory("unmapped");
+      setUnmappedSubTab("aliases");
+    } else if (item.type === "unmapped_predicate") {
+      setActiveCategory("unmapped");
+      setUnmappedSubTab("discovered");
+    } else {
+      setActiveCategory("ontology");
+      if (item.type === "node") setOntologySubTab("nodes");
+      else if (item.type === "relation") setOntologySubTab("relations");
+      else if (item.type === "component") setOntologySubTab("components");
+      else if (item.type === "arg_relation") setOntologySubTab("arg_relations");
+    }
+    setSelectedItem(item);
   };
 
   // Available canonical relations for linking
@@ -958,7 +990,7 @@ export const EngineSettingsPage: React.FC<EngineSettingsPageProps> = ({
               </button>
             )}
 
-            {hideLeftRail && (
+            {hideLeftRail && mode !== "ontology" && (
               <button
                 type="button"
                 onClick={handleReset}
@@ -970,7 +1002,7 @@ export const EngineSettingsPage: React.FC<EngineSettingsPageProps> = ({
               </button>
             )}
 
-            {hasUnsavedChanges && (
+            {hasUnsavedChanges && mode !== "ontology" && (
               <button
                 type="button"
                 onClick={handleSave}
@@ -1149,6 +1181,10 @@ export const EngineSettingsPage: React.FC<EngineSettingsPageProps> = ({
                     <OntologyRelationsTable
                       relations={filteredRelations}
                       definitions={draftSchema.relation_definitions || {}}
+                      symmetricRelations={draftSchema.symmetric_relations || []}
+                      functionalRelations={draftSchema.functional_relations || []}
+                      inverseRelations={draftSchema.inverse_relations || {}}
+                      aliasCounts={aliasCounts}
                       selectedId={selectedItem?.type === "relation" ? selectedItem.id : null}
                       onSelect={(rel) => setSelectedItem({ type: "relation", id: rel })}
                       onDelete={(rel) => {
@@ -1274,6 +1310,10 @@ export const EngineSettingsPage: React.FC<EngineSettingsPageProps> = ({
                       argRelations={filteredArgRelations}
                       polarities={draftSchema.relation_polarities || {}}
                       definitions={draftSchema.argument_relation_definitions || {}}
+                      symmetricRelations={draftSchema.symmetric_relations || []}
+                      functionalRelations={draftSchema.functional_relations || []}
+                      inverseRelations={draftSchema.inverse_relations || {}}
+                      aliasCounts={aliasCounts}
                       selectedId={selectedItem?.type === "arg_relation" ? selectedItem.id : null}
                       onSelect={(rel) => setSelectedItem({ type: "arg_relation", id: rel })}
                       onDelete={(rel) => {
@@ -1350,30 +1390,26 @@ export const EngineSettingsPage: React.FC<EngineSettingsPageProps> = ({
 
                         <div className="flex items-center gap-2">
                           <span className="text-[11px] text-app-muted font-medium">Batch map:</span>
-                          <button
-                            type="button"
-                            disabled={isBatchMapping}
-                            onClick={() => handleBatchMap(1, "SUPPORTS")}
-                            className="h-6 px-2 rounded-[4px] bg-emerald-600 hover:bg-emerald-500 text-white font-mono text-[11px] font-medium cursor-pointer disabled:opacity-50"
-                          >
-                            +1 Supp
-                          </button>
-                          <button
-                            type="button"
-                            disabled={isBatchMapping}
-                            onClick={() => handleBatchMap(0, "RELATED_TO")}
-                            className="h-6 px-2 rounded-[4px] bg-slate-700 hover:bg-slate-600 text-white font-mono text-[11px] font-medium cursor-pointer disabled:opacity-50"
-                          >
-                            0 Neut
-                          </button>
-                          <button
-                            type="button"
-                            disabled={isBatchMapping}
-                            onClick={() => handleBatchMap(-1, "ATTACKS")}
-                            className="h-6 px-2 rounded-[4px] bg-rose-600 hover:bg-rose-500 text-white font-mono text-[11px] font-medium cursor-pointer disabled:opacity-50"
-                          >
-                            -1 Attack
-                          </button>
+                          {quickMapTargets.map((target) => {
+                            const cls =
+                              target.polarity > 0
+                                ? "bg-emerald-600 hover:bg-emerald-500 text-white"
+                                : target.polarity < 0
+                                ? "bg-rose-600 hover:bg-rose-500 text-white"
+                                : "bg-slate-700 hover:bg-slate-600 text-white";
+                            return (
+                              <button
+                                key={target.canonical}
+                                type="button"
+                                disabled={isBatchMapping}
+                                onClick={() => handleBatchMap(target.polarity, target.canonical)}
+                                className={`h-6 px-2 rounded-[4px] font-mono text-[11px] font-medium cursor-pointer disabled:opacity-50 ${cls}`}
+                                title={`Map selected to ${target.canonical}`}
+                              >
+                                {target.label}
+                              </button>
+                            );
+                          })}
 
                           <div className="flex items-center gap-1.5 pl-2 border-l border-app-border dark:border-blue-500/30">
                             <select
@@ -1415,6 +1451,7 @@ export const EngineSettingsPage: React.FC<EngineSettingsPageProps> = ({
                         unmapped={filteredUnmapped}
                         selectedItem={selectedItem}
                         selectedPredicates={selectedUnmapped}
+                        quickMapTargets={quickMapTargets}
                         onToggleSelect={(pred, checked) => {
                           const next = new Set(selectedUnmapped);
                           if (checked) next.add(pred);
@@ -1722,19 +1759,21 @@ export const EngineSettingsPage: React.FC<EngineSettingsPageProps> = ({
       {/* ─────────────────────────────────────────────────────────────────── */}
       {/* RAIL 3: Right Rail (Resizable — Contextual Inspector & Guardrail)    */}
       {/* ─────────────────────────────────────────────────────────────────── */}
-      {(mode !== "ontology" || selectedItem !== null) && (
       <ResizablePanel
         side="right"
         storageKey="episteme.engine-right-width"
         defaultWidth={340}
         minWidth={280}
         maxWidth={650}
-        collapsible={false}
+        collapsible={true}
+        collapsedWidth={40}
+        collapsedLabel="Inspector"
         showFooter={false}
         className="!bg-app-surface dark:!bg-app-rail !border-l !border-app-border dark:!border-app-border"
       >
         <ContextualInspectorRail
           selectedItem={selectedItem}
+          onSelectItem={handleSelectItemFromInspector}
           onDeselect={() => setSelectedItem(null)}
           draftSchema={draftSchema}
           onUpdateSchema={setDraftSchema}
@@ -1743,20 +1782,12 @@ export const EngineSettingsPage: React.FC<EngineSettingsPageProps> = ({
           unmappedPredicates={unmappedPredicates}
           onQuickMap={handleQuickMap}
           allCanonicalRelations={allCanonicalRelations}
-          hasUnsavedChanges={hasUnsavedChanges}
-          isSaving={isSaving}
-          saveSuccess={saveSuccess}
-          onSave={handleSave}
-          onReset={handleReset}
-          totalEntityCount={totalEntityCount}
-          totalRelationCount={totalRelationCount}
-          totalAliasesCount={totalAliasesCount}
+          onFocusInGraph={onFocusInGraph}
           draftModels={draftModels}
           draftDecisionEngine={draftDecisionEngine}
           activeCategory={activeCategory}
         />
       </ResizablePanel>
-      )}
       {/* ─────────────────────────────────────────────────────────────────── */}
       {/* ADD ITEM MODAL (Linear / Retool Style Dialog)                       */}
       {/* ─────────────────────────────────────────────────────────────────── */}

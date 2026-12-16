@@ -47,12 +47,14 @@ export interface OntologySchemaGraphProps {
   schema: SchemaConfig | null;
   selectedClassId?: string | null;
   onSelectClass?: (classId: string | null) => void;
+  focusRequest?: { id: string; seq: number } | null;
 }
 
 export const OntologySchemaGraph: React.FC<OntologySchemaGraphProps> = ({
   schema,
   selectedClassId = null,
   onSelectClass,
+  focusRequest = null,
 }) => {
   const { theme } = useThemeStore();
   const isDark = theme !== "light";
@@ -328,6 +330,19 @@ export const OntologySchemaGraph: React.FC<OntologySchemaGraphProps> = ({
       });
     }
   }, [selectedClassId]);
+
+  // Explicit focus request from Contextual Inspector ("Focus in TBox Graph")
+  useEffect(() => {
+    const sigma = sigmaRef.current;
+    if (!sigma || !focusRequest?.id) return;
+    if (graphRef.current.hasNode(focusRequest.id)) {
+      requestAnimationFrame(() => {
+        if (sigmaRef.current === sigma && graphRef.current.hasNode(focusRequest.id)) {
+          focusNode(sigma, focusRequest.id, 0.35);
+        }
+      });
+    }
+  }, [focusRequest]);
 
   return (
     <div className="flex flex-col h-full bg-app-surface border border-app-border rounded-lg overflow-hidden relative">

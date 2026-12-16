@@ -531,6 +531,8 @@ class SqliteCatalogIndex:
 
         pipeline_version = data.get("pipeline_version", "0.1.0")
         schema_version = data.get("schema_version")
+        schema_fingerprint = data.get("schema_fingerprint")
+        schema_revision_id = data.get("schema_revision_id")
         input_fp_inputs = data.get("input_fingerprint_inputs", {})
         input_sources = (
             data.get("input_sources")
@@ -646,6 +648,8 @@ class SqliteCatalogIndex:
             duration_seconds=duration_s,
             pipeline_version=pipeline_version,
             schema_version=schema_version,
+            schema_fingerprint=schema_fingerprint,
+            schema_revision_id=schema_revision_id,
             input_sources=input_sources,
             bib_sources=bib_sources,
             metadata=run_meta,

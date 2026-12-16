@@ -9,7 +9,7 @@ for correlation and filtering.
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from typing import Any, Self
+from typing import Any, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -875,12 +875,21 @@ class ValidationViolationDetected(BaseEvent):
         ID of the target node.
     description : str
         Description of the violation.
+    severity : {'error', 'warning', 'info'}, default 'error'
+        Configured policy severity for the violated rule.
+    item_type : str, default 'global'
+        Ontology element category associated with the violation.
+    schema_fingerprint : str or None, optional
+        SHA-256 fingerprint of the ``SchemaConfig`` evaluated during validation.
     """
 
     rule_name: str
     source_id: str
     target_id: str
     description: str
+    severity: Literal["error", "warning", "info"] = "error"
+    item_type: str = "global"
+    schema_fingerprint: str | None = None
 
 
 class DecisionEvaluationStarted(BaseEvent):

@@ -592,7 +592,50 @@ export interface SchemaConfig {
   argument_relation_definitions: Record<string, string>;
   relation_polarities: Record<string, number>;
   component_partitions: Record<string, string>;
+  scope_types?: string[];
+  epistemic_statuses?: string[];
+  symmetric_relations?: string[];
+  functional_relations?: string[];
+  inverse_relations?: Record<string, string>;
   predicate_aliases?: Record<string, any>;
+}
+
+export interface SchemaDiagnostic {
+  code: string;
+  severity: "error" | "warning" | "info";
+  item_type: "node" | "relation" | "component" | "arg_relation" | "alias" | "global";
+  item_id: string;
+  message: string;
+}
+
+export interface OntologyValidateResponse {
+  valid: boolean;
+  error_count: number;
+  warning_count: number;
+  info_count: number;
+  schema_fingerprint: string;
+  diagnostics: SchemaDiagnostic[];
+}
+
+export interface SchemaFieldDiff {
+  field: string;
+  item_type: string;
+  item_id: string;
+  change_type: "added" | "removed" | "modified";
+  before?: unknown;
+  after?: unknown;
+}
+
+export interface OntologyRevisionSummary {
+  revision_id: string;
+  parent_revision_id?: string | null;
+  schema_name: string;
+  created_at: string;
+  message: string;
+  source: "studio" | "cli" | "sdk" | "reset";
+  schema_fingerprint: string;
+  run_count: number;
+  diffs: SchemaFieldDiff[];
 }
 
 export interface PredicateMapping {
@@ -1562,6 +1605,8 @@ export interface RegisterBenchmarkRequest {
   task_type?: string;
   gold_standard_jsonld: string;
   queries_yaml?: string | null;
+  file_format?: string | null;
+  dataset_type?: string | null;
 }
 
 import type { components } from "./generated.d.ts";

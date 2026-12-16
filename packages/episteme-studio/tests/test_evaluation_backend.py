@@ -2444,3 +2444,67 @@ class TestEvaluationAdapterCutoverGuards:
         (alignment,) = saved.contract_report.alignments
         assert alignment.run_id == saved.contract_report.provenance.run_id
         assert alignment.dataset_id == saved.contract_report.dataset_id
+
+
+def test_register_benchmark_supports_formats_and_discovery(tmp_path: Path):
+    """Register STNB, Graph-QA, and manifest-backed benchmarks and re-discover them."""
+    from episteme_studio.domain.evaluation import RegisterBenchmarkRequest
+
+    catalog = BenchmarkCatalogReader(eval_data_dir=tmp_path)
+
+    stnb = catalog.register_benchmark(
+        RegisterBenchmarkRequest(
+            id="custom_stnb_test",
+            name="Custom STNB",
+            description="Test structuralist benchmark",
+            task_type="structuralist",
+            gold_standard_jsonld=json.dumps(
+                {"@graph": [{"@id": "tn:T0", "class_name": "Mp"}]}
+            ),
+            queries_yaml="queries:\n  - id: q1\n    query: What is T0?\n    gold_target_ids: [tn:T0]\n",
+        )
+    )
+    assert stnb.gold_standard_path.endswith("custom_stnb_test.jsonld")
+    assert stnb.queries_path is not None and stnb.queries_path.endswith(
+        "custom_stnb_test_queries.yaml"
+    )
+
+    graphqa = catalog.register_benchmark(
+        RegisterBenchmarkRequest(
+            id="custom_graphqa_test",
+            name="Custom Graph-QA",
+            description="Test Graph-QA benchmark",
+            task_type="graph_qa",
+            gold_standard_jsonld=json.dumps(
+                {"items": [{"id": "q1", "question": "Q?", "answer": "A"}]}
+            ),
+        )
+    )
+    assert graphqa.gold_standard_path.endswith("custom_graphqa_test.graphqa.json")
+    assert graphqa.tier == "tier2_graph_qa"
+
+    scierc = catalog.register_benchmark(
+        RegisterBenchmarkRequest(
+            id="custom_scierc_test",
+            name="Custom SciERC",
+            description="Test SciERC benchmark",
+            task_type="extraction",
+            file_format="jsonl",
+            dataset_type="scierc",
+            gold_standard_jsonld=json.dumps(
+                {
+                    "doc_key": "d1",
+                    "sentences": [["A", "B"]],
+                    "ner": [[]],
+                    "relations": [[]],
+                }
+            ),
+        )
+    )
+    assert scierc.gold_standard_path.endswith("custom_scierc_test.jsonl")
+    assert (tmp_path / "manifests" / "custom_scierc_test.yaml").is_file()
+
+    discovered_ids = {b.id for b in catalog.discover_benchmarks()}
+    assert {"custom_stnb_test", "custom_graphqa_test", "custom_scierc_test"}.issubset(
+        discovered_ids
+    )

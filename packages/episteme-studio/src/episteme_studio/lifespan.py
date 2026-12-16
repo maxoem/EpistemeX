@@ -15,6 +15,7 @@ from episteme_studio.adapters.evaluation.benchmark_catalog import BenchmarkCatal
 from episteme_studio.adapters.evaluation.curation_bridge import EvaluationCurationBridge
 from episteme_studio.adapters.evaluation.report_reader import EvaluationReportReader
 from episteme_studio.adapters.neo4j_reader import Neo4jReader
+from episteme_studio.adapters.ontology_registry import FileOntologyRegistry
 from episteme_studio.adapters.review_reader import ReviewQueueReader
 from episteme_studio.api.deps import read_app_state
 from episteme_studio.runtime.broker import EventBroker
@@ -106,6 +107,11 @@ def compose_services(app: FastAPI, settings: StudioSettings) -> None:
     state.engine_settings_service = EngineSettingsService(
         storage=FileEngineSettingsStorage(
             settings.runs_dir.parent / ".pipeline_engine_settings.json"
+            if settings.runs_dir
+            else None
+        ),
+        ontology_registry=FileOntologyRegistry(
+            settings.runs_dir.parent / ".episteme" / "ontology"
             if settings.runs_dir
             else None
         ),
