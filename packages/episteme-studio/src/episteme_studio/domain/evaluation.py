@@ -2084,10 +2084,10 @@ class RegisterBenchmarkRequest(BaseModel):
         Benchmark task type ('structuralist', 'extraction', 'argumentation',
         'retrieval', 'graph_qa').
     gold_standard_jsonld : str
-        Raw benchmark content string (JSON-LD, Graph-QA JSON, JSON/JSONL, XML,
-        or YAML) or filesystem path.
+        Raw inline benchmark content string (JSON-LD, Graph-QA JSON,
+        JSON/JSONL, XML, or YAML).
     queries_yaml : str or None, optional
-        Raw YAML content or path for competency queries.
+        Raw inline YAML content for competency queries.
     file_format : str or None, optional
         Optional file extension hint (e.g., ``'jsonld'``, ``'graphqa.json'``,
         ``'json'``, ``'jsonl'``, ``'yaml'``, ``'xml'``).

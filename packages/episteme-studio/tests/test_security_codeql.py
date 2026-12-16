@@ -174,3 +174,60 @@ def test_trace_id_uses_sha256_prefix_consistently(
         pass
 
     assert captured_trace_ids == [expected_trace_id]
+
+
+def test_register_benchmark_does_not_read_local_files(tmp_path: Path) -> None:
+    """Verify register_benchmark treats payload strings strictly as inline content."""
+    from episteme_studio.adapters.evaluation.benchmark_catalog import (
+        BenchmarkCatalogReader,
+    )
+    from episteme_studio.domain.evaluation import RegisterBenchmarkRequest
+
+    secret_file = tmp_path / "secret.txt"
+    secret_file.write_text("TOP_SECRET_VALUE", encoding="utf-8")
+
+    catalog = BenchmarkCatalogReader(eval_data_dir=tmp_path / "datasets")
+    desc = catalog.register_benchmark(
+        RegisterBenchmarkRequest(
+            id="inline_only_test",
+            name="Inline Only",
+            description="Ensure path strings are not dereferenced on disk",
+            task_type="structuralist",
+            gold_standard_jsonld=str(secret_file),
+            queries_yaml=str(secret_file),
+        )
+    )
+
+    written_gold = Path(desc.gold_standard_path).read_text(encoding="utf-8")
+    assert written_gold == str(secret_file)
+    assert "TOP_SECRET_VALUE" not in written_gold
+    assert desc.queries_path is not None
+    written_queries = Path(desc.queries_path).read_text(encoding="utf-8")
+    assert written_queries == str(secret_file)
+    assert "TOP_SECRET_VALUE" not in written_queries
+
+
+@pytest.mark.asyncio
+async def test_ontology_registry_blocks_path_traversal_and_symlinks(
+    tmp_path: Path,
+) -> None:
+    """Verify FileOntologyRegistry enforces safe identifiers and directory containment."""
+    from episteme_studio.adapters.ontology_registry import FileOntologyRegistry
+
+    registry = FileOntologyRegistry(tmp_path / "ontology")
+    registry.heads_dir.mkdir(parents=True)
+    registry.revisions_dir.mkdir(parents=True)
+
+    outside_file = tmp_path / "outside.json"
+    outside_file.write_text('{"head_revision_id": "abc"}', encoding="utf-8")
+    (registry.heads_dir / "escape.json").symlink_to(outside_file)
+    (registry.revisions_dir / "escape_rev.json").symlink_to(outside_file)
+
+    with pytest.raises(ValueError, match="Invalid schema_name"):
+        await registry.get_head("../outside")
+
+    with pytest.raises(ValueError, match="escapes allowed directory"):
+        await registry.get_head("escape")
+
+    assert await registry.get_revision("../outside") is None
+    assert await registry.get_revision("escape_rev") is None

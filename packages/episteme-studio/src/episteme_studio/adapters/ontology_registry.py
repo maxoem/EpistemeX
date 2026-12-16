@@ -16,15 +16,9 @@ from episteme_contracts.schema_revisions import (
     compute_schema_fingerprint,
 )
 
+from episteme_studio.security import resolve_safe_child, validate_safe_identifier
+
 logger = logging.getLogger(__name__)
-
-
-def _sanitize_segment(value: str) -> str:
-    """Validate that a revision or schema name is a safe single path segment."""
-    cleaned = value.strip()
-    if not cleaned or "/" in cleaned or "\\" in cleaned or ".." in cleaned:
-        raise ValueError(f"Invalid ontology identifier: {value!r}")
-    return cleaned
 
 
 def _write_json_atomic(path: Path, payload: str) -> None:
@@ -63,10 +57,12 @@ class FileOntologyRegistry:
         self.heads_dir = self.root_dir / "heads"
 
     def _head_path(self, schema_name: str) -> Path:
-        return self.heads_dir / f"{_sanitize_segment(schema_name)}.json"
+        safe_name = validate_safe_identifier(schema_name.strip(), "schema_name")
+        return resolve_safe_child(self.heads_dir, f"{safe_name}.json")
 
     def _revision_path(self, revision_id: str) -> Path:
-        return self.revisions_dir / f"{_sanitize_segment(revision_id)}.json"
+        safe_id = validate_safe_identifier(revision_id.strip(), "revision_id")
+        return resolve_safe_child(self.revisions_dir, f"{safe_id}.json")
 
     def _read_head_doc(self, schema_name: str) -> dict[str, Any] | None:
         head_path = self._head_path(schema_name)

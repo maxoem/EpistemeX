@@ -232,11 +232,20 @@ async def list_ontology_revisions(
     list of OntologyRevisionSummary
         Chronological revision entries matching the optional item filters.
     """
-    return await service.list_ontology_revisions(
-        schema_name=schema_name,
-        item_type=item_type,
-        item_id=item_id,
-    )
+    try:
+        return await service.list_ontology_revisions(
+            schema_name=schema_name,
+            item_type=item_type,
+            item_id=item_id,
+        )
+    except ValueError as exc:
+        raise StudioProblemException(
+            type="invalid-schema-name",
+            title="Invalid Ontology Schema Name",
+            status=400,
+            detail=str(exc),
+            instance="/api/engine/ontology/revisions",
+        ) from exc
 
 
 @router.get("/ontology/revisions/{revision_id}", response_model=OntologyRevisionDetail)
@@ -317,6 +326,14 @@ async def restore_ontology_revision(
             schema_name=payload.schema_name,
             message=payload.message,
         )
+    except ValueError as exc:
+        raise StudioProblemException(
+            type="invalid-ontology-identifier",
+            title="Invalid Ontology Identifier",
+            status=400,
+            detail=str(exc),
+            instance=f"/api/engine/ontology/revisions/{revision_id}/restore",
+        ) from exc
     except KeyError as exc:
         raise StudioProblemException(
             type="ontology-revision-not-found",

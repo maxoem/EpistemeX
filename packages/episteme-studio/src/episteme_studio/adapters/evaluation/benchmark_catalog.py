@@ -352,7 +352,7 @@ class BenchmarkCatalogReader:
         self.eval_data_dir.mkdir(parents=True, exist_ok=True)
         safe_id = validate_safe_identifier(request.id, "benchmark_id")
 
-        content = _read_inline_or_path(request.gold_standard_jsonld)
+        content = request.gold_standard_jsonld
         detected_kind = _detect_benchmark_kind(content)
         dataset_type = request.dataset_type or detected_kind
         ext = _resolve_benchmark_extension(
@@ -366,7 +366,7 @@ class BenchmarkCatalogReader:
             queries_file = resolve_safe_child(
                 self.eval_data_dir, f"{safe_id}_queries.yaml"
             )
-            q_content = _read_inline_or_path(request.queries_yaml)
+            q_content = request.queries_yaml
             queries_file.write_text(q_content, encoding="utf-8")
 
         if dataset_type in DECLARED_BENCHMARKS or dataset_type == "scierc":
@@ -419,18 +419,6 @@ class BenchmarkCatalogReader:
 _ALLOWED_EXTENSIONS = frozenset(
     {"jsonld", "graphqa.json", "json", "jsonl", "yaml", "yml", "xml"}
 )
-
-
-def _read_inline_or_path(value: str) -> str:
-    """Return raw content from inline text or a local filesystem path."""
-    if len(value) < 1024 and "\n" not in value:
-        candidate = Path(value)
-        try:
-            if candidate.is_file():
-                return candidate.read_text(encoding="utf-8")
-        except OSError:
-            pass
-    return value
 
 
 def _detect_benchmark_kind(raw_content: str) -> str | None:
