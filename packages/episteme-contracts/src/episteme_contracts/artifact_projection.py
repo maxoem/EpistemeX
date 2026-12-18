@@ -805,12 +805,18 @@ class ArtifactStateProjector:
                 )
             )
 
+            text_anchor = rep.text_anchor or next(
+                (m.text_anchor for m in group if m.text_anchor is not None),
+                None,
+            )
+
             canon_entity = rep.model_copy(
                 update={
                     "id": canon_id,
                     "source_chunk_ids": merged_chunks,
                     "description": description,
                     "textual_envelope": textual_envelope,
+                    "text_anchor": text_anchor,
                     "is_mature": is_mature,
                     "confidence": max_conf,
                     "conceptions": list(merged_conceptions_by_id.values()),
@@ -1011,6 +1017,10 @@ class ArtifactStateProjector:
                     (m.attributed_to for m in subgroup if m.attributed_to),
                     None,
                 )
+                text_anchor = rep.text_anchor or next(
+                    (m.text_anchor for m in subgroup if m.text_anchor is not None),
+                    None,
+                )
                 canonical_atoms.append(
                     rep.model_copy(
                         update={
@@ -1026,6 +1036,7 @@ class ArtifactStateProjector:
                             "tenability": tenability,
                             "intensional_mode": rep.intensional_mode,
                             "attributed_to": attributed_to,
+                            "text_anchor": text_anchor,
                         }
                     )
                 )

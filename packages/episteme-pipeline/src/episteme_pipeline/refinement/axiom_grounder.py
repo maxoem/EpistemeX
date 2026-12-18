@@ -837,6 +837,8 @@ class TheoryGuidedAxiomGrounder:
                         self.schema,
                         memory=None,
                         anchor=lens_anchor,
+                        chunk_text_anchor=chunk.text_anchor,
+                        source_doc_id=chunk.source_doc_id,
                     )
                     ner_id_remap: dict[str, str] = {}
                     for ent in ents:

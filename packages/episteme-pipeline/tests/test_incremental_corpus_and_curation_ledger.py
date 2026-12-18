@@ -95,6 +95,7 @@ class StubNERExtractor(NERExtractor):
         schema: SchemaConfig,
         memory: Any = None,
         anchor: Any = None,
+        **kwargs: Any,
     ) -> tuple[list[L2Entity], list[L2Triple], dict[str, Any] | None, bool, str | None]:
         self.extracted_chunk_ids.append(chunk_id)
         ent = L2Entity(

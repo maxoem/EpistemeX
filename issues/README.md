@@ -31,7 +31,9 @@ issues/
 ├── 17-kg-quality-ingestion-and-self-repair/     # Gloss embeddings, denoising, factored priors, objective-verifier self-repair & MDL
 ├── 18-graph-information-extraction-and-querying/# Modular graph querying & subgraph extraction requirements (solution open)
 ├── 19-knowledge-agents-and-cognitive-memory/    # Knowledge agents, unified STM/episodic/LTM & HippoRAG/AriGraph research
-└── 20-computational-argumentation-and-dialogue/ # Dung extensions, argument schemes/CQs, modus tollens & EQR dialogue protocols
+├── 20-computational-argumentation-and-dialogue/ # Dung extensions, argument schemes/CQs, modus tollens & EQR dialogue protocols
+├── 21-studio-workflow-and-shell-redesign/       # Studio workflow, shell, TBox validation & GraphValidator follow-up audit
+└── 22-benchmark-execution-and-validity/         # Pre-benchmark validity hardening, per-doc runner, baseline parity & KG/ArgGraph suites
 ```
 
 ---
@@ -102,3 +104,10 @@ issues/
 | [**ISSUE-166**](16-episteme-studio-deferred/ISSUE-166-studio-canvas-owa-surplus-attribute-agreement-and-hyperedges.md) | Topological Canvas `GROUNDED_OWA_SURPLUS`, `AttributeAgreementMatrix` & Hyperedge Inspector | 16-Studio (Suite 15 UI) | `episteme-studio` | Post-Suite 15 | Medium | `Open` |
 | [**ISSUE-167**](16-episteme-studio-deferred/ISSUE-167-studio-three-tier-benchmark-catalog-and-graphqa-metadata-ui.md) | Three-Tier Benchmark Catalog UI (`GraphQABenchmarkReference`, Tier Taxonomy & Portfolio Validation) | 16-Studio (Suite 15 UI) | `episteme-studio` | Post-Suite 15 | Medium | `Open` |
 | [**ISSUE-168**](16-episteme-studio-deferred/ISSUE-168-studio-incremental-stability-and-cross-schema-transfer-views.md) | Incremental Ingestion Stability & Cross-Schema Transfer Views | 16-Studio (Suite 15 UI) | `episteme-contracts` / `episteme-studio` | Post-Suite 15 | Low / Medium | `Open` |
+| [**ISSUE-176**](22-benchmark-execution-and-validity/ISSUE-176-pipeline-text-anchor-span-grounding.md) | Pipeline `TextAnchor` Character-Offset Span Grounding (Stage 2 NER & Stage 6 ADU/ACC) | 22-Benchmark Execution | `episteme-pipeline` | Horizon 1 | Critical | `Resolved` |
+| [**ISSUE-177**](22-benchmark-execution-and-validity/ISSUE-177-benchmark-prompt-regimes-and-schema-driven-rubrics.md) | Benchmark Prompt Regimes (`zero_tuning_schema_only` vs. `dev_adapted_prompt`), Gleaning Schema Injection & Schema-Driven Rubrics | 22-Benchmark Execution | `episteme-pipeline` / `benchmarks` | Horizon 1 | Critical | `Open` |
+| [**ISSUE-178**](22-benchmark-execution-and-validity/ISSUE-178-per-document-benchmark-runner-and-dataset-manifests.md) | Per-Document `BenchmarkRunner`, SciERC Coreference Projection, Untyped Alignment Mode & Reproducible Dataset Manifests | 22-Benchmark Execution | `episteme-eval` / `benchmarks` | Horizon 1 | Critical | `Open` |
+| [**ISSUE-179**](22-benchmark-execution-and-validity/ISSUE-179-tier1-baseline-l3-schema-parity-and-external-baselines.md) | Tier-1 Baseline L3 Schema/Prompt Parity & External KG / Argument Graph Baseline Wrappers | 22-Benchmark Execution | `episteme-eval` / `benchmarks` | Horizon 1 | High | `Open` |
+| [**ISSUE-180**](22-benchmark-execution-and-validity/ISSUE-180-hard-negative-bilingual-alignment-calibration.md) | Hard-Negative & Bilingual (EN/DE) Alignment Threshold Calibration (`paraphrase_calibration_v2.json`) | 22-Benchmark Execution | `episteme-eval` | Horizon 1 | High | `Open` |
+| [**ISSUE-181**](22-benchmark-execution-and-validity/ISSUE-181-kg-and-argument-graph-benchmark-execution-protocol.md) | Phased KG (Stages 1–5) → Argument Graph (Stages 1–7) → Theory-Net (Stages 1–8) Execution Protocol | 22-Benchmark Execution | `benchmarks` / `episteme-eval` / `docs` | Horizon 1 | High | `Open` |
+| [**ISSUE-182**](22-benchmark-execution-and-validity/ISSUE-182-governed-per-benchmark-prompt-adaptation-and-baseline-parity.md) | Governed Per-Benchmark Prompt Adaptation & Baseline Parity (`zero_tuning_schema_only` vs. `dev_adapted_prompt`) | 22-Benchmark Execution | `episteme-eval` / `benchmarks` | Horizon 1 | High | `Open` |

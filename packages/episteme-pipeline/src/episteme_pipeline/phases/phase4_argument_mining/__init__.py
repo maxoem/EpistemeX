@@ -32,6 +32,7 @@ from collections.abc import Iterable
 from episteme_contracts.domain import (
     L1Chunk,
     PhaseItemRecord,
+    TextAnchor,
     TheoryAtom,
     TheoryRelation,
 )
@@ -65,6 +66,7 @@ from episteme_pipeline.phases.phase4_argument_mining.acc_classifier import (
 )
 from episteme_pipeline.phases.phase4_argument_mining.adu_segmenter import (
     LLMADUSegmenter,
+    recover_adu_text_anchors,
 )
 from episteme_pipeline.phases.phase4_argument_mining.arc_classifier import (
     TAGARCClassifier,
@@ -359,7 +361,13 @@ class Phase4Runner(PhaseRunner[Phase3ArtifactsView]):
         async def _process_chunk_item(
             chunk: L1Chunk,
         ) -> tuple[list[TheoryAtom], list[TheoryRelation], str]:
-            return await self._process_chunk(chunk.id, chunk.text, reader=active_reader)
+            return await self._process_chunk(
+                chunk.id,
+                chunk.text,
+                reader=active_reader,
+                chunk_text_anchor=chunk.text_anchor,
+                source_doc_id=chunk.source_doc_id,
+            )
 
         async def _on_chunk_batch_complete(
             batch_results: list[tuple[list[TheoryAtom], list[TheoryRelation], str]],
@@ -517,7 +525,22 @@ class Phase4Runner(PhaseRunner[Phase3ArtifactsView]):
         chunk_id: str,
         chunk_text: str,
         reader: GraphReader | None = None,
+        *,
+        chunk_text_anchor: TextAnchor | None = None,
+        source_doc_id: str | None = None,
     ) -> tuple[list[TheoryAtom], list[TheoryRelation], str]:
+        base_offset = (
+            chunk_text_anchor.char_start
+            if chunk_text_anchor is not None
+            and chunk_text_anchor.char_start is not None
+            else 0
+        )
+        resolved_doc_id = (
+            chunk_text_anchor.source_doc_id
+            if chunk_text_anchor is not None and chunk_text_anchor.source_doc_id
+            else source_doc_id
+        )
+
         # Step 1: ADU Segmentation
         tagged_text, adu_ids = await self.adu_segmenter.segment(chunk_id, chunk_text)
 
@@ -529,12 +552,20 @@ class Phase4Runner(PhaseRunner[Phase3ArtifactsView]):
         chunk_entities = (
             await reader.get_chunk_entities(chunk_id) if reader is not None else []
         )
+        adu_anchors = recover_adu_text_anchors(
+            chunk_text,
+            tagged_text,
+            adu_ids,
+            source_doc_id=resolved_doc_id,
+            base_char_offset=base_offset,
+        )
         components, local_relations = await self.acc_classifier.classify(
             chunk_id=chunk_id,
             tagged_text=tagged_text,
             adu_ids=adu_ids,
             schema=self.schema,
             chunk_entities=chunk_entities,
+            adu_anchors=adu_anchors,
         )
 
         if self.config.acc_confidence_threshold > 0.0:
@@ -573,12 +604,20 @@ class Phase4Runner(PhaseRunner[Phase3ArtifactsView]):
             if not new_adu_ids:
                 break
 
+            refine_adu_anchors = recover_adu_text_anchors(
+                chunk_text,
+                refine_tagged_text,
+                new_adu_ids,
+                source_doc_id=resolved_doc_id,
+                base_char_offset=base_offset,
+            )
             new_components, new_rels = await self.acc_classifier.classify(
                 chunk_id=chunk_id,
                 tagged_text=refine_tagged_text,
                 adu_ids=new_adu_ids,
                 schema=self.schema,
                 chunk_entities=chunk_entities,
+                adu_anchors=refine_adu_anchors,
             )
             if not new_components:
                 break

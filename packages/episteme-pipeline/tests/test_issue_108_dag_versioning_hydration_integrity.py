@@ -271,6 +271,7 @@ class _TwoChunkNERExtractor(NERExtractor):
         schema: SchemaConfig,
         memory: dict[str, Any] | None = None,
         anchor: Any = None,
+        **kwargs: Any,
     ) -> tuple[list[L2Entity], list[L2Triple], dict[str, Any] | None, bool, str | None]:
         """Extract deterministic entities and local triples keyed by chunk text."""
         self.calls.append(chunk_id)
@@ -386,6 +387,7 @@ class _DuplicateClaimACCClassifier(ACCClassifier):
         adu_ids: list[str],
         schema: SchemaConfig,
         chunk_entities: list[L2Entity] | None = None,
+        **kwargs: Any,
     ) -> tuple[list[TheoryAtom], list[TheoryRelation]]:
         """Emit equivalent claim atoms across two chunks so Phase 5 fuses them."""
         self._counter += 1
@@ -968,6 +970,7 @@ class _CountingDocNERExtractor(NERExtractor):
         schema: SchemaConfig,
         memory: Any = None,
         anchor: Any = None,
+        **kwargs: Any,
     ) -> tuple[list[L2Entity], list[L2Triple], dict | None, bool, str | None]:
         """Extract deterministic entities and triples keyed off document content."""
         self.called_chunk_texts.append(chunk_text)
@@ -1541,6 +1544,7 @@ async def test_phase2_must_link_rewrites_triples_and_mention_envelopes_without_d
             schema: SchemaConfig,
             memory: Any = None,
             anchor: Any = None,
+            **kwargs: Any,
         ) -> tuple[list[L2Entity], list[L2Triple], dict | None, bool, str | None]:
             return (
                 [
@@ -2059,7 +2063,9 @@ async def test_orchestrated_refinement_reuse_on_identical_run_and_invalidation_o
             """Return deterministic extractor fingerprint."""
             return {"class": "_SimpleNER"}
 
-        async def extract(self, chunk_id, chunk_text, schema, memory=None, anchor=None):
+        async def extract(
+            self, chunk_id, chunk_text, schema, memory=None, anchor=None, **kwargs
+        ):
             """Return fixed trial entity for grounding."""
             return (
                 [

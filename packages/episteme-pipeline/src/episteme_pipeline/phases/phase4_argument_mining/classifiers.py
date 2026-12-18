@@ -12,7 +12,7 @@ import logging
 import re
 from typing import Any, Protocol, runtime_checkable
 
-from episteme_contracts.domain import L2Entity, TheoryAtom, TheoryRelation
+from episteme_contracts.domain import L2Entity, TextAnchor, TheoryAtom, TheoryRelation
 from episteme_contracts.fingerprint import Fingerprintable
 from episteme_contracts.protocols.decision import (
     DecisionEngine,
@@ -28,6 +28,10 @@ from episteme_pipeline.config import Phase4Config
 from episteme_pipeline.decision.cascade import (
     TriageDecision,
     should_audit_deterministically,
+)
+from episteme_pipeline.phases.phase4_argument_mining.adu_segmenter import (
+    recover_adu_text_anchors,
+    strip_adu_markup,
 )
 from episteme_pipeline.phases.phase4_argument_mining.pairing import (
     build_cross_chunk_candidate_pairs,
@@ -257,6 +261,8 @@ class JevACCClassifier(ACCClassifier):
         adu_ids: list[str],
         schema: SchemaConfig,
         chunk_entities: list[L2Entity] | None = None,
+        *,
+        adu_anchors: dict[str, TextAnchor] | None = None,
     ) -> tuple[list[TheoryAtom], list[TheoryRelation]]:
         """Classify ADUs into TheoryAtom nodes.
 
@@ -272,12 +278,21 @@ class JevACCClassifier(ACCClassifier):
             Schema taxonomy containing allowable component types.
         chunk_entities : list of L2Entity or None, default None
             Entities discovered in the chunk for mention binding.
+        adu_anchors : dict of str to TextAnchor or None, optional
+            Pre-recovered document-relative ``TextAnchor`` bounds keyed by ADU ID.
 
         Returns
         -------
         tuple of (list of TheoryAtom, list of TheoryRelation)
             Extracted theory atoms and local relations.
         """
+        effective_anchors = (
+            adu_anchors
+            if adu_anchors is not None
+            else recover_adu_text_anchors(
+                strip_adu_markup(tagged_text), tagged_text, adu_ids
+            )
+        )
         atoms: list[TheoryAtom] = []
         options: dict[str, str] = {}
         for t in schema.component_types:
@@ -355,6 +370,7 @@ class JevACCClassifier(ACCClassifier):
                     else {}
                 ),
                 intensional_mode=intensional_mode,
+                text_anchor=effective_anchors.get(adu_id),
             )
             if self.modal_resolver:
                 resolved_mod = await self.modal_resolver.resolve_modality(
@@ -465,6 +481,8 @@ class CascadingACCClassifier(ACCClassifier):
         adu_ids: list[str],
         schema: SchemaConfig,
         chunk_entities: list[L2Entity] | None = None,
+        *,
+        adu_anchors: dict[str, TextAnchor] | None = None,
     ) -> tuple[list[TheoryAtom], list[TheoryRelation]]:
         """Classify ADUs using calibrated cascade routing.
 
@@ -480,6 +498,8 @@ class CascadingACCClassifier(ACCClassifier):
             Schema taxonomy containing allowable component types.
         chunk_entities : list of L2Entity or None, default None
             Entities discovered in the chunk for mention binding.
+        adu_anchors : dict of str to TextAnchor or None, optional
+            Pre-recovered document-relative ``TextAnchor`` bounds keyed by ADU ID.
 
         Returns
         -------
@@ -492,12 +512,22 @@ class CascadingACCClassifier(ACCClassifier):
             self.require_entity_binding and bool(chunk_entities)
         ):
             return await self.llm_classifier.classify(
-                chunk_id, tagged_text, adu_ids, schema, chunk_entities
+                chunk_id,
+                tagged_text,
+                adu_ids,
+                schema,
+                chunk_entities,
+                adu_anchors=adu_anchors,
             )
 
         try:
             atoms, relations = await self.fast_classifier.classify(
-                chunk_id, tagged_text, adu_ids, schema, chunk_entities
+                chunk_id,
+                tagged_text,
+                adu_ids,
+                schema,
+                chunk_entities,
+                adu_anchors=adu_anchors,
             )
         except ValueError as exc:
             logger.info(
@@ -506,12 +536,22 @@ class CascadingACCClassifier(ACCClassifier):
                 exc,
             )
             return await self.llm_classifier.classify(
-                chunk_id, tagged_text, adu_ids, schema, chunk_entities
+                chunk_id,
+                tagged_text,
+                adu_ids,
+                schema,
+                chunk_entities,
+                adu_anchors=adu_anchors,
             )
 
         if not atoms:
             return await self.llm_classifier.classify(
-                chunk_id, tagged_text, adu_ids, schema, chunk_entities
+                chunk_id,
+                tagged_text,
+                adu_ids,
+                schema,
+                chunk_entities,
+                adu_anchors=adu_anchors,
             )
 
         threshold = self.triage_confidence_threshold
@@ -531,7 +571,12 @@ class CascadingACCClassifier(ACCClassifier):
 
         if is_uncertain or is_audit or missing_attribution:
             return await self.llm_classifier.classify(
-                chunk_id, tagged_text, adu_ids, schema, chunk_entities
+                chunk_id,
+                tagged_text,
+                adu_ids,
+                schema,
+                chunk_entities,
+                adu_anchors=adu_anchors,
             )
 
         return atoms, relations

@@ -17,10 +17,14 @@ import logging
 from enum import Enum
 from typing import Any
 
-from episteme_contracts.domain import L2Entity, TheoryAtom, TheoryRelation
+from episteme_contracts.domain import L2Entity, TextAnchor, TheoryAtom, TheoryRelation
 from episteme_contracts.schema import SchemaConfig
 
 from episteme_pipeline.llm import ensure_structured_llm
+from episteme_pipeline.phases.phase4_argument_mining.adu_segmenter import (
+    recover_adu_text_anchors,
+    strip_adu_markup,
+)
 from episteme_pipeline.phases.phase4_argument_mining.models import ACCOutput
 from episteme_pipeline.phases.phase4_argument_mining.pairing import stable_component_id
 from episteme_pipeline.protocols.argument_mining import ACCClassifier
@@ -71,7 +75,31 @@ class LLMACCClassifier(ACCClassifier):
         adu_ids: list[str],
         schema: SchemaConfig,
         chunk_entities: list[L2Entity] | None = None,
+        *,
+        adu_anchors: dict[str, TextAnchor] | None = None,
     ) -> tuple[list[TheoryAtom], list[TheoryRelation]]:
+        """Classify segmented ADUs and extract intra-chunk argument relations.
+
+        Parameters
+        ----------
+        chunk_id : str
+            Identifier of the source chunk.
+        tagged_text : str
+            Chunk text annotated with ``<ACn>...</ACn>`` ADU markup.
+        adu_ids : list of str
+            Ordered ADU identifiers present in ``tagged_text``.
+        schema : SchemaConfig
+            Active ontology schema constraining component and relation labels.
+        chunk_entities : list of L2Entity or None, optional
+            Entities previously extracted from ``chunk_id`` for mention binding.
+        adu_anchors : dict of str to TextAnchor or None, optional
+            Pre-recovered document-relative ``TextAnchor`` bounds keyed by ADU ID.
+
+        Returns
+        -------
+        tuple of (list of TheoryAtom, list of TheoryRelation)
+            Classified theory atoms with ``TextAnchor`` bounds and local relations.
+        """
         chunk_entities_str = (
             "\n".join([f"- {e.id}: {e.name} ({e.label})" for e in chunk_entities])
             if chunk_entities
@@ -90,6 +118,13 @@ class LLMACCClassifier(ACCClassifier):
         raw = raw.validate_references()
 
         # Map LLM-local AC tags to stable graph IDs
+        effective_anchors = (
+            adu_anchors
+            if adu_anchors is not None
+            else recover_adu_text_anchors(
+                strip_adu_markup(tagged_text), tagged_text, adu_ids
+            )
+        )
         id_map: dict[str, str] = {}
         components: list[TheoryAtom] = []
 
@@ -117,6 +152,7 @@ class LLMACCClassifier(ACCClassifier):
                     scope_type=ext.scope_type,
                     intensional_mode=ext.intensional_mode,
                     attributed_to=ext.attributed_to,
+                    text_anchor=effective_anchors.get(ext.id),
                 )
             )
 

@@ -152,7 +152,7 @@ async def test_working_memory_deterministic_sequence_and_entity_dedup() -> None:
 
     # Create mock extractor that finishes out of order if gathered
     class MockExtractor:
-        async def extract(self, chunk_id, chunk_text, schema, memory, anchor):
+        async def extract(self, chunk_id, chunk_text, schema, memory, anchor, **kwargs):
             # simulate random latency
             await asyncio.sleep(0.01 if "c0" in chunk_id else 0.001)
             # Both chunks return the same entity "concept_synthetic"

@@ -1077,8 +1077,9 @@ async def test_axiom_grounder_expands_neighbor_window_and_vector_hits_strictly()
             schema: SchemaConfig,
             memory: Any | None = None,
             anchor: Any | None = None,
+            **kwargs: Any,
         ) -> tuple[list[L2Entity], list[L2Triple], dict | None, bool, str | None]:
-            del schema, memory
+            del schema, memory, kwargs
             ner_seen_chunks.append(chunk_id)
             if isinstance(anchor, PromptContextual):
                 ner_seen_anchors.append(anchor.to_prompt_context())

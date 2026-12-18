@@ -24,7 +24,7 @@ import logging
 from pathlib import Path
 from typing import Any
 
-from episteme_contracts.domain import L1Chunk, L1Document
+from episteme_contracts.domain import L1Chunk, L1Document, TextAnchor
 from episteme_contracts.protocols.models import EmbeddingModel
 from episteme_contracts.protocols.phase import PipelineInput
 
@@ -240,6 +240,12 @@ class Phase1Runner(PhaseRunner[PipelineInput]):
                 sequence_index=raw.sequence_index,
                 token_count=raw.token_count,
                 embedding=embedding,
+                text_anchor=TextAnchor(
+                    source_doc_id=d_id,
+                    char_start=raw.char_start,
+                    char_end=raw.char_end,
+                    verbatim_quote=raw.text,
+                ),
                 metadata={
                     "section_path": raw.chapter_title,
                     **prov,

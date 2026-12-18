@@ -43,7 +43,7 @@ class StubNERExtractor(NERExtractor):
         self._result = NERExtractionOutput(entities=entities, triples=triples)
 
     async def extract(
-        self, chunk_id, chunk_text, schema, memory=None, anchor=None
+        self, chunk_id, chunk_text, schema, memory=None, anchor=None, **kwargs
     ) -> tuple[list[L2Entity], list[L2Triple], dict | None, bool, str | None]:
         from episteme_pipeline.phases.phase2_entity_discovery.ner_extractor import (
             _stable_entity_id,

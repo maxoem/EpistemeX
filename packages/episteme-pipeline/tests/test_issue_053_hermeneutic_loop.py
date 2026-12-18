@@ -231,8 +231,9 @@ class _StubNERExtractor(NERExtractor):
         schema: SchemaConfig,
         memory: Any | None = None,
         anchor: Any | None = None,
+        **kwargs: Any,
     ) -> tuple[list[L2Entity], list[L2Triple], dict | None, bool, str | None]:
-        del chunk_text, schema, memory
+        del chunk_text, schema, memory, kwargs
         self.called_chunk_ids.append(chunk_id)
         if isinstance(anchor, PromptContextual):
             self.seen_anchors.append(anchor.to_prompt_context())

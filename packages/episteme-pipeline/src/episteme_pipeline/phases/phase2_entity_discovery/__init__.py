@@ -35,6 +35,7 @@ from episteme_contracts.domain import (
     L1Chunk,
     L2Entity,
     L2Triple,
+    TextAnchor,
 )
 from episteme_contracts.events import UnlinkableMentionError
 from episteme_contracts.protocols.decision import DecisionEngine
@@ -105,6 +106,32 @@ def _extract_stream_key(chunk: L1Chunk) -> tuple[str, str]:
     meta = chunk.metadata if isinstance(chunk.metadata, dict) else {}
     chapter = chunk.chapter_id or meta.get("chapter") or meta.get("section_path") or ""
     return (chunk.source_doc_id, str(chapter))
+
+
+def _record_mention_anchor(
+    mention_anchors: dict[tuple[str, str], TextAnchor],
+    entity_id: str,
+    chunk_id: str,
+    anchor: TextAnchor | None,
+    chunk: L1Chunk | None = None,
+) -> None:
+    """Store ``anchor`` for ``(entity_id, chunk_id)`` when consistent with ``chunk``."""
+    if anchor is None:
+        return
+    if (
+        chunk is not None
+        and chunk.text_anchor is not None
+        and chunk.text_anchor.char_start is not None
+        and chunk.text_anchor.char_end is not None
+        and (
+            anchor.char_start is None
+            or anchor.char_end is None
+            or anchor.char_start < chunk.text_anchor.char_start
+            or anchor.char_end > chunk.text_anchor.char_end
+        )
+    ):
+        return
+    mention_anchors[(entity_id, chunk_id)] = anchor
 
 
 class SystematicChunkFailure(RuntimeError):
@@ -286,6 +313,8 @@ class Phase2Runner(PhaseRunner[Phase1ArtifactsView]):
         all_entities: list[L2Entity] = []
         all_triples: list[L2Triple] = []
         mention_envelopes: dict[tuple[str, str], str] = {}
+        mention_anchors: dict[tuple[str, str], TextAnchor] = {}
+        chunk_by_id = {c.id: c for c in input.chunks}
         checkpoint_store = self.checkpoint_store
 
         if isinstance(context, ArtifactExecutionContext):
@@ -322,11 +351,19 @@ class Phase2Runner(PhaseRunner[Phase1ArtifactsView]):
             recovered: list[_ChunkDiscoveryStepOutput],
         ) -> None:
             for resolved_entities, triples, chunk_id in recovered:
+                source_chunk = chunk_by_id.get(chunk_id)
                 for ent, env in resolved_entities:
                     all_entities.append(ent)
                     reader.register_entity(ent)
                     if env:
                         mention_envelopes[(ent.id, chunk_id)] = env
+                    _record_mention_anchor(
+                        mention_anchors,
+                        ent.id,
+                        chunk_id,
+                        ent.text_anchor,
+                        source_chunk,
+                    )
                 all_triples.extend(triples)
 
         async def _process_chunk_step(
@@ -368,6 +405,13 @@ class Phase2Runner(PhaseRunner[Phase1ArtifactsView]):
                 reader.register_entity(entity)
                 if env:
                     mention_envelopes[(entity.id, chunk_id)] = env
+                _record_mention_anchor(
+                    mention_anchors,
+                    entity.id,
+                    chunk_id,
+                    entity.text_anchor,
+                    _chunk,
+                )
                 relations_to_upsert.append(
                     {
                         "from_id": entity.id,
@@ -423,29 +467,40 @@ class Phase2Runner(PhaseRunner[Phase1ArtifactsView]):
         if not chunks and not all_entities and not all_triples:
             return ArtifactCollection([])
 
-        deduped_entities, deduped_triples, rewritten_envelopes = (
-            self._deduplicate_entities(
-                all_entities,
-                curation_ledger=curation_ledger,
-                triples=all_triples,
-                mention_envelopes=mention_envelopes,
-            )
+        (
+            deduped_entities,
+            deduped_triples,
+            rewritten_envelopes,
+            rewritten_anchors,
+        ) = self._deduplicate_with_mentions(
+            all_entities,
+            curation_ledger=curation_ledger,
+            triples=all_triples,
+            mention_envelopes=mention_envelopes,
+            mention_anchors=mention_anchors,
         )
         return self._build_artifacts(
             deduped_entities,
             deduped_triples,
             rewritten_envelopes,
             context.run_id,
+            mention_anchors=rewritten_anchors,
         )
 
     @staticmethod
-    def _deduplicate_entities(
+    def _deduplicate_with_mentions(
         entities: list[L2Entity],
         curation_ledger: EpistemicCurationLedger | None = None,
         *,
         triples: list[L2Triple] | None = None,
         mention_envelopes: dict[tuple[str, str], str] | None = None,
-    ) -> tuple[list[L2Entity], list[L2Triple], dict[tuple[str, str], str]]:
+        mention_anchors: dict[tuple[str, str], TextAnchor] | None = None,
+    ) -> tuple[
+        list[L2Entity],
+        list[L2Triple],
+        dict[tuple[str, str], str],
+        dict[tuple[str, str], TextAnchor],
+    ]:
         """Deduplicate entities by ID and must-link constraints and rewrite incident state.
 
         Parameters
@@ -458,11 +513,14 @@ class Phase2Runner(PhaseRunner[Phase1ArtifactsView]):
             Local relation triples whose endpoints are remapped on merge.
         mention_envelopes : dict of tuple of (str, str) to str or None, optional
             Mention textual envelopes keyed by ``(entity_id, chunk_id)``.
+        mention_anchors : dict of tuple of (str, str) to TextAnchor or None, optional
+            Mention ``TextAnchor`` bounds keyed by ``(entity_id, chunk_id)``.
 
         Returns
         -------
-        tuple of (list of L2Entity, list of L2Triple, dict of tuple of (str, str) to str)
-            Deduplicated entities, endpoint-remapped triples, and remapped mention envelopes.
+        tuple of (list of L2Entity, list of L2Triple, dict, dict)
+            Deduplicated entities, endpoint-remapped triples, remapped mention
+            envelopes, and remapped mention text anchors.
         """
         merged: dict[str, L2Entity] = {}
         merged_members: dict[str, list[tuple[str, str]]] = {}
@@ -508,6 +566,7 @@ class Phase2Runner(PhaseRunner[Phase1ArtifactsView]):
                         "description": existing.description or entity.description,
                         "textual_envelope": existing.textual_envelope
                         or entity.textual_envelope,
+                        "text_anchor": existing.text_anchor or entity.text_anchor,
                         "confidence": (
                             max(conf_candidates) if conf_candidates else None
                         ),
@@ -523,6 +582,14 @@ class Phase2Runner(PhaseRunner[Phase1ArtifactsView]):
                     not rewritten_envelopes[key] and env_text
                 ):
                     rewritten_envelopes[key] = env_text
+
+        rewritten_anchors: dict[tuple[str, str], TextAnchor] = {}
+        if mention_anchors:
+            for (ent_id, chunk_id), anchor_val in mention_anchors.items():
+                canon_id = id_remap.get(ent_id, ent_id)
+                key = (canon_id, chunk_id)
+                if key not in rewritten_anchors:
+                    rewritten_anchors[key] = anchor_val
 
         rewritten_triples: list[L2Triple] = []
         if triples:
@@ -551,7 +618,49 @@ class Phase2Runner(PhaseRunner[Phase1ArtifactsView]):
                     deduped_triples[t_key] = updated
             rewritten_triples = list(deduped_triples.values())
 
-        return list(merged.values()), rewritten_triples, rewritten_envelopes
+        return (
+            list(merged.values()),
+            rewritten_triples,
+            rewritten_envelopes,
+            rewritten_anchors,
+        )
+
+    @classmethod
+    def _deduplicate_entities(
+        cls,
+        entities: list[L2Entity],
+        curation_ledger: EpistemicCurationLedger | None = None,
+        *,
+        triples: list[L2Triple] | None = None,
+        mention_envelopes: dict[tuple[str, str], str] | None = None,
+    ) -> tuple[list[L2Entity], list[L2Triple], dict[tuple[str, str], str]]:
+        """Deduplicate entities by ID and must-link constraints and rewrite incident state.
+
+        Parameters
+        ----------
+        entities : list of L2Entity
+            Discovered or hydrated entities across processed chunks.
+        curation_ledger : EpistemicCurationLedger or None, optional
+            Optional HITL curation ledger enforcing must-link entity merges.
+        triples : list of L2Triple or None, optional
+            Local relation triples whose endpoints are remapped on merge.
+        mention_envelopes : dict of tuple of (str, str) to str or None, optional
+            Mention textual envelopes keyed by ``(entity_id, chunk_id)``.
+
+        Returns
+        -------
+        tuple of (list of L2Entity, list of L2Triple, dict of tuple of (str, str) to str)
+            Deduplicated entities, endpoint-remapped triples, and remapped mention envelopes.
+        """
+        deduped_entities, rewritten_triples, rewritten_envelopes, _ = (
+            cls._deduplicate_with_mentions(
+                entities,
+                curation_ledger=curation_ledger,
+                triples=triples,
+                mention_envelopes=mention_envelopes,
+            )
+        )
+        return deduped_entities, rewritten_triples, rewritten_envelopes
 
     def _build_artifacts(
         self,
@@ -559,9 +668,15 @@ class Phase2Runner(PhaseRunner[Phase1ArtifactsView]):
         all_triples: list[L2Triple],
         mention_envelopes: dict[tuple[str, str], str],
         run_id: str,
+        mention_anchors: dict[tuple[str, str], TextAnchor] | None = None,
     ) -> ArtifactCollection:
         """Construct Phase 2 mention, linked entity, and local relation artifacts."""
         artifacts = []
+        tracked_anchor_entities = (
+            {ent_id for ent_id, _ in mention_anchors}
+            if mention_anchors is not None
+            else set()
+        )
         for entity in deduped_entities:
             mention_artifact_ids = []
             for chunk_id in entity.source_chunk_ids:
@@ -570,10 +685,21 @@ class Phase2Runner(PhaseRunner[Phase1ArtifactsView]):
                 env_text = mention_envelopes.get(
                     (entity.id, chunk_id), entity.textual_envelope
                 )
+                if mention_anchors is not None and (
+                    (entity.id, chunk_id) in mention_anchors
+                    or entity.id in tracked_anchor_entities
+                ):
+                    mention_anchor = mention_anchors.get((entity.id, chunk_id))
+                else:
+                    mention_anchor = entity.text_anchor
+
+                updates: dict[str, Any] = {}
+                if env_text != entity.textual_envelope:
+                    updates["textual_envelope"] = env_text
+                if mention_anchor != entity.text_anchor:
+                    updates["text_anchor"] = mention_anchor
                 mention_entity = (
-                    entity.model_copy(update={"textual_envelope": env_text})
-                    if env_text != entity.textual_envelope
-                    else entity
+                    entity.model_copy(update=updates) if updates else entity
                 )
                 artifacts.append(
                     build_entity_mention_artifact(
@@ -640,6 +766,8 @@ class Phase2Runner(PhaseRunner[Phase1ArtifactsView]):
             schema=self.schema,
             memory=mgr.state,
             anchor=effective_anchor,
+            chunk_text_anchor=chunk.text_anchor,
+            source_doc_id=chunk.source_doc_id,
         )
 
         # Apply confidence threshold filtering if configured
@@ -719,7 +847,8 @@ class Phase2Runner(PhaseRunner[Phase1ArtifactsView]):
                     # Append this chunk as a source of the canonical entity
                     canonical = canonical.model_copy(
                         update={
-                            "source_chunk_ids": canonical.source_chunk_ids + [chunk.id]
+                            "source_chunk_ids": canonical.source_chunk_ids + [chunk.id],
+                            "text_anchor": entity.text_anchor or canonical.text_anchor,
                         }
                     )
                     resolved_entities.append((canonical, entity.textual_envelope))

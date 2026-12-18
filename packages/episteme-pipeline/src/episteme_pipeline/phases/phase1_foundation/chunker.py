@@ -105,11 +105,17 @@ class RawSection:
         Body text of the section.
     level : int
         Header depth level (1 for #, 2 for ##).
+    char_start : int, default 0
+        0-indexed document-relative character start offset of ``text``.
+    char_end : int, default 0
+        0-indexed document-relative character end offset of ``text``.
     """
 
     title: str
     text: str
     level: int
+    char_start: int = 0
+    char_end: int = 0
 
 
 @dataclass
@@ -127,12 +133,18 @@ class RawChunk:
         Zero-based monotonic sequence index within the document.
     token_count : int
         Accurate BPE token count for the chunk text.
+    char_start : int, default 0
+        0-indexed document-relative character start offset of the chunk span.
+    char_end : int, default 0
+        0-indexed document-relative character end offset of the chunk span.
     """
 
     chapter_title: str
     text: str
     sequence_index: int
     token_count: int = 0
+    char_start: int = 0
+    char_end: int = 0
 
 
 def parse_sections(markdown: str) -> list[RawSection]:
@@ -149,7 +161,7 @@ def parse_sections(markdown: str) -> list[RawSection]:
     Returns
     -------
     list of RawSection
-        Parsed sections containing title, level, and text content.
+        Parsed sections containing title, level, text content, and document-relative offsets.
     """
     sections: list[RawSection] = []
     last_end = 0
@@ -157,18 +169,40 @@ def parse_sections(markdown: str) -> list[RawSection]:
     last_level = 1
 
     for match in _HEADER_RE.finditer(markdown):
-        content = markdown[last_end : match.start()].strip()
+        raw_slice = markdown[last_end : match.start()]
+        content = raw_slice.strip()
         if content:
+            leading_ws = len(raw_slice) - len(raw_slice.lstrip())
+            sec_start = last_end + leading_ws
+            sec_end = sec_start + len(content)
             sections.append(
-                RawSection(title=last_title, text=content, level=last_level)
+                RawSection(
+                    title=last_title,
+                    text=content,
+                    level=last_level,
+                    char_start=sec_start,
+                    char_end=sec_end,
+                )
             )
         last_title = match.group(2).strip()
         last_level = len(match.group(1))
         last_end = match.end()
 
-    tail = markdown[last_end:].strip()
+    raw_tail = markdown[last_end:]
+    tail = raw_tail.strip()
     if tail:
-        sections.append(RawSection(title=last_title, text=tail, level=last_level))
+        leading_ws = len(raw_tail) - len(raw_tail.lstrip())
+        sec_start = last_end + leading_ws
+        sec_end = sec_start + len(tail)
+        sections.append(
+            RawSection(
+                title=last_title,
+                text=tail,
+                level=last_level,
+                char_start=sec_start,
+                char_end=sec_end,
+            )
+        )
 
     return [s for s in sections if s.text]
 
@@ -199,61 +233,103 @@ def chunk_section(
     Returns
     -------
     list of RawChunk
-        Extracted sequential raw chunks.
+        Extracted sequential raw chunks with document-relative character offsets.
     """
-    paragraphs = [p.strip() for p in re.split(r"\n{2,}", section.text) if p.strip()]
+    paragraphs: list[tuple[str, int, int]] = []
+    p_cursor = 0
+    for sep_match in re.finditer(r"\n{2,}", section.text):
+        raw_para = section.text[p_cursor : sep_match.start()]
+        para = raw_para.strip()
+        if para:
+            leading_ws = len(raw_para) - len(raw_para.lstrip())
+            para_start = section.char_start + p_cursor + leading_ws
+            para_end = para_start + len(para)
+            paragraphs.append((para, para_start, para_end))
+        p_cursor = sep_match.end()
+    raw_tail_para = section.text[p_cursor:]
+    tail_para = raw_tail_para.strip()
+    if tail_para:
+        leading_ws = len(raw_tail_para) - len(raw_tail_para.lstrip())
+        para_start = section.char_start + p_cursor + leading_ws
+        para_end = para_start + len(tail_para)
+        paragraphs.append((tail_para, para_start, para_end))
 
-    # Flatten into a list of units (sentences) to guarantee we never exceed max_tokens
-    units: list[str] = []
-    for para in paragraphs:
+    # Flatten into a list of units (text, char_start, char_end) to guarantee max_tokens
+    units: list[tuple[str, int, int]] = []
+    for para, para_start, _para_end in paragraphs:
         if token_counter(para) > max_tokens:
-            units.extend(_split_sentences(para))
+            s_cursor = 0
+            for sent in _split_sentences(para):
+                found = para.find(sent, s_cursor)
+                if found != -1:
+                    s_start = found
+                    s_end = found + len(sent)
+                else:
+                    s_start = s_cursor
+                    s_end = min(len(para), s_cursor + len(sent))
+                s_cursor = s_end
+                units.append((sent, para_start + s_start, para_start + s_end))
         else:
-            units.append(para)
+            units.append((para, para_start, para_start + len(para)))
 
     chunks: list[RawChunk] = []
-    current_units: list[str] = []
+    current_units: list[tuple[str, int, int]] = []
     current_tokens = 0
     seq = start_index
 
-    for unit in units:
-        unit_tokens = token_counter(unit)
+    for unit_item in units:
+        unit_text = unit_item[0]
+        unit_tokens = token_counter(unit_text)
 
         # If a single sentence is magically larger than max_tokens, we add it and move on
         if current_tokens + unit_tokens > max_tokens and current_units:
+            c_start = current_units[0][1]
+            c_end = current_units[-1][2]
+            chunk_text = section.text[
+                c_start - section.char_start : c_end - section.char_start
+            ]
             chunks.append(
                 RawChunk(
                     chapter_title=section.title,
-                    text="\n\n".join(current_units),
+                    text=chunk_text,
                     sequence_index=seq,
                     token_count=current_tokens,
+                    char_start=c_start,
+                    char_end=c_end,
                 )
             )
             seq += 1
 
             # Build overlap from tail of current_units
-            overlap_units: list[str] = []
+            overlap_units: list[tuple[str, int, int]] = []
             overlap_count = 0
-            for u in reversed(current_units):
-                ut = token_counter(u)
+            for u_item in reversed(current_units):
+                ut = token_counter(u_item[0])
                 if overlap_count + ut > overlap_tokens:
                     break
-                overlap_units.insert(0, u)
+                overlap_units.insert(0, u_item)
                 overlap_count += ut
 
             current_units = overlap_units
             current_tokens = overlap_count
 
-        current_units.append(unit)
+        current_units.append(unit_item)
         current_tokens += unit_tokens
 
     if current_units:
+        c_start = current_units[0][1]
+        c_end = current_units[-1][2]
+        chunk_text = section.text[
+            c_start - section.char_start : c_end - section.char_start
+        ]
         chunks.append(
             RawChunk(
                 chapter_title=section.title,
-                text="\n\n".join(current_units),
+                text=chunk_text,
                 sequence_index=seq,
                 token_count=current_tokens,
+                char_start=c_start,
+                char_end=c_end,
             )
         )
 

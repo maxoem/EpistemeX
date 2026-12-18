@@ -23,7 +23,7 @@ import logging
 from enum import Enum
 from typing import Any
 
-from episteme_contracts.domain import L2Entity, L2Triple
+from episteme_contracts.domain import L2Entity, L2Triple, TextAnchor
 from episteme_contracts.fingerprint import Fingerprintable
 from episteme_contracts.protocols.decision import DecisionEngine, GleaningStoppingOracle
 from episteme_contracts.schema import SchemaConfig
@@ -33,6 +33,7 @@ from episteme_pipeline.decision.gleaning import FixedPassGleaningOracle
 from episteme_pipeline.llm import ensure_structured_llm
 from episteme_pipeline.phases.phase2_entity_discovery.mention_context_injector import (
     DefaultMentionContextInjector,
+    MentionContextInjector,
 )
 from episteme_pipeline.phases.phase2_entity_discovery.models import NERExtractionOutput
 from episteme_pipeline.prompts import (
@@ -88,7 +89,7 @@ class LLMNERExtractor(NERExtractor):
     ) -> None:
         self.llm = ensure_structured_llm(llm)
         self.max_gleanings = max_gleanings
-        self.mention_context_injector = (
+        self.mention_context_injector: MentionContextInjector = (
             mention_context_injector or DefaultMentionContextInjector()
         )
         self.prompts = prompts or DEFAULT_NER_PROMPTS
@@ -176,7 +177,36 @@ class LLMNERExtractor(NERExtractor):
         schema: SchemaConfig,
         memory: Any | None = None,
         anchor: Any | None = None,
+        *,
+        chunk_text_anchor: TextAnchor | None = None,
+        source_doc_id: str | None = None,
     ) -> tuple[list[L2Entity], list[L2Triple], dict | None, bool, str | None]:
+        """Extract entities, local triples, and working-memory updates from a chunk.
+
+        Parameters
+        ----------
+        chunk_id : str
+            Identifier of the source chunk.
+        chunk_text : str
+            Plain text content of the chunk.
+        schema : SchemaConfig
+            Active ontology schema constraining entity and relation labels.
+        memory : Any or None, optional
+            Optional episodic working-memory context for sequential extraction.
+        anchor : Any or None, optional
+            Optional global structural anchor providing document context.
+        chunk_text_anchor : TextAnchor or None, optional
+            Document-relative span anchor for ``chunk_text`` used to offset
+            mention bounds to document coordinates.
+        source_doc_id : str or None, optional
+            Source document identifier fallback when ``chunk_text_anchor`` omits it.
+
+        Returns
+        -------
+        tuple of (list of L2Entity, list of L2Triple, dict or None, bool, str or None)
+            Extracted entities with attached ``TextAnchor`` bounds, local triples,
+            working-memory delta, semantic-boundary flag, and transitional summary.
+        """
         global_structural_anchor_str = (
             anchor.to_prompt_context() if isinstance(anchor, PromptContextual) else ""
         )
@@ -249,18 +279,43 @@ class LLMNERExtractor(NERExtractor):
         # local_id -> stable graph ID
         id_map: dict[str, str] = {}
         entities: list[L2Entity] = []
+        base_offset = (
+            chunk_text_anchor.char_start
+            if chunk_text_anchor is not None
+            and chunk_text_anchor.char_start is not None
+            else 0
+        )
+        resolved_doc_id = (
+            chunk_text_anchor.source_doc_id
+            if chunk_text_anchor is not None and chunk_text_anchor.source_doc_id
+            else source_doc_id
+        )
+        used_spans: set[tuple[int, int]] = set()
 
         for ext in valid_entities:
             stable_id = _stable_entity_id(ext.label, ext.name)
             id_map[ext.id] = stable_id
 
-            # Topologically inject the textual envelope bounds
-            textual_envelope = self.mention_context_injector.inject(
+            # Topologically inject the textual envelope bounds and recover character offsets
+            span_result = self.mention_context_injector.resolve_and_inject(
                 chunk_text=chunk_text,
                 mention_name=ext.name,
                 mention_quote=ext.mention_quote,
                 chunk_id=chunk_id,
+                used_spans=used_spans,
             )
+            if span_result is not None:
+                used_spans.add((span_result.char_start, span_result.char_end))
+                textual_envelope = span_result.envelope
+                entity_anchor: TextAnchor | None = TextAnchor(
+                    source_doc_id=resolved_doc_id,
+                    char_start=base_offset + span_result.char_start,
+                    char_end=base_offset + span_result.char_end,
+                    verbatim_quote=span_result.matched_quote,
+                )
+            else:
+                textual_envelope = None
+                entity_anchor = None
 
             entities.append(
                 L2Entity(
@@ -272,6 +327,7 @@ class LLMNERExtractor(NERExtractor):
                     else None,
                     textual_envelope=textual_envelope,
                     confidence=ext.confidence,
+                    text_anchor=entity_anchor,
                     source_chunk_ids=[chunk_id],
                 )
             )

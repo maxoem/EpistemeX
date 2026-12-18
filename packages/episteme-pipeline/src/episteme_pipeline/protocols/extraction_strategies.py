@@ -51,6 +51,7 @@ from episteme_contracts.domain import (
     L2Triple,
     PhaseItemRecord,
     SubGraph,
+    TextAnchor,
 )
 from episteme_contracts.fingerprint import Fingerprintable
 from episteme_contracts.protocols.models import EmbeddingModel
@@ -428,7 +429,35 @@ class NERExtractor(Fingerprintable, ABC):
         schema: SchemaConfig,
         memory: Any | None = None,
         anchor: Any | None = None,
-    ) -> tuple[list[L2Entity], list[L2Triple], dict | None, bool, str | None]: ...
+        *,
+        chunk_text_anchor: TextAnchor | None = None,
+        source_doc_id: str | None = None,
+    ) -> tuple[list[L2Entity], list[L2Triple], dict | None, bool, str | None]:
+        """Extract L2 entities, local triples, and memory state from a chunk.
+
+        Parameters
+        ----------
+        chunk_id : str
+            Source chunk identifier.
+        chunk_text : str
+            Plain text of the chunk.
+        schema : SchemaConfig
+            Ontology schema defining allowable node and relation types.
+        memory : Any or None, optional
+            Optional episodic working-memory context.
+        anchor : Any or None, optional
+            Optional structural document anchor.
+        chunk_text_anchor : TextAnchor or None, optional
+            Optional document-relative anchor for offsetting mention spans.
+        source_doc_id : str or None, optional
+            Optional source document identifier fallback.
+
+        Returns
+        -------
+        tuple of (list of L2Entity, list of L2Triple, dict or None, bool, str or None)
+            Extracted entities, local triples, memory delta, boundary flag, and summary.
+        """
+        ...
 
 
 class GlobalRelationExtractor(Fingerprintable, ABC):

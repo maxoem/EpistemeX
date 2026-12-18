@@ -2,6 +2,7 @@ from abc import ABC, abstractmethod
 
 from episteme_contracts.domain import (
     L2Entity,
+    TextAnchor,
     TheoryAtom,
     TheoryRelation,
 )
@@ -48,7 +49,32 @@ class ACCClassifier(Fingerprintable, ABC):
         adu_ids: list[str],
         schema: SchemaConfig,
         chunk_entities: list[L2Entity] | None = None,
-    ) -> tuple[list[TheoryAtom], list[TheoryRelation]]: ...
+        *,
+        adu_anchors: dict[str, TextAnchor] | None = None,
+    ) -> tuple[list[TheoryAtom], list[TheoryRelation]]:
+        """Classify tagged ADUs into ``TheoryAtom`` nodes and local ``TheoryRelation`` edges.
+
+        Parameters
+        ----------
+        chunk_id : str
+            Source chunk identifier.
+        tagged_text : str
+            Chunk text annotated with ``<ACn>...</ACn>`` markup.
+        adu_ids : list of str
+            ADU tag identifiers to classify.
+        schema : SchemaConfig
+            Ontology schema defining allowable component and relation types.
+        chunk_entities : list of L2Entity or None, optional
+            Optional entities discovered in the chunk for mention binding.
+        adu_anchors : dict of str to TextAnchor or None, optional
+            Optional pre-recovered document-relative ``TextAnchor`` bounds keyed by ADU ID.
+
+        Returns
+        -------
+        tuple of (list of TheoryAtom, list of TheoryRelation)
+            Classified theory atoms and intra-chunk argument relations.
+        """
+        ...
 
 
 class ARIIdentifier(Fingerprintable, ABC):

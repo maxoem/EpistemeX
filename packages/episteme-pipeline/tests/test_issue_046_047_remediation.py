@@ -205,6 +205,7 @@ class OfflineNERExtractor(NERExtractor):
         schema: SchemaConfig,
         memory: dict[str, Any] | None = None,
         anchor: Any = None,
+        **kwargs: Any,
     ) -> tuple[list[L2Entity], list[L2Triple], dict[str, Any] | None, bool, str | None]:
         self.calls.append(chunk_id)
         if "chunk_1" in chunk_id or chunk_text.startswith("# Section 1"):
@@ -338,6 +339,7 @@ class OfflineACCClassifier(ACCClassifier):
         adu_ids: list[str],
         schema: SchemaConfig,
         chunk_entities: list[L2Entity] | None = None,
+        **kwargs: Any,
     ) -> tuple[list[TheoryAtom], list[TheoryRelation]]:
         if chunk_entities:
             self.seen_chunk_entities.extend(chunk_entities)
