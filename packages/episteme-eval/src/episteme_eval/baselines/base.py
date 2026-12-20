@@ -23,6 +23,7 @@ from episteme_contracts.domain import (
 )
 from episteme_contracts.evaluation import (
     CostLatencyProfile,
+    PromptRegime,
     ProvenanceBinding,
 )
 from episteme_contracts.events import LLMGenerationCompleted, PipelineEvent
@@ -409,6 +410,9 @@ def build_baseline_snapshot(
     graph_reader: GraphReader | None = None,
     authoritative: bool = True,
     method_fingerprints: Mapping[str, str] | None = None,
+    prompt_regime: PromptRegime | None = None,
+    episteme_prompt_fp: str | None = None,
+    baseline_prompt_fp: str | None = None,
 ) -> tuple[RunSnapshot, CostLatencyProfile]:
     """Construct a complete immutable :class:`RunSnapshot` for a baseline run."""
     active_schema = schema or DEFAULT_SCHEMA
@@ -457,6 +461,9 @@ def build_baseline_snapshot(
         evaluation_regime="full_document_haystack",
         completeness_regime="exhaustive_cwa",
         authoritative=authoritative,
+        prompt_regime=prompt_regime,
+        episteme_prompt_fp=episteme_prompt_fp,
+        baseline_prompt_fp=baseline_prompt_fp,
     )
 
     grounding_view = SnapshotGroundingView.from_projected_state(state)

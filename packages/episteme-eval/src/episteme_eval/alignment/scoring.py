@@ -14,7 +14,7 @@ from collections.abc import Mapping, Sequence
 import numpy as np
 from epistemetrics.core.similarity import cosine_similarity_matrix
 
-_TOKEN_RE = re.compile(r"[a-z0-9]+", re.IGNORECASE)
+_TOKEN_RE = re.compile(r"[^\W_]+", re.UNICODE)
 _VERBAL_TRIPLE_RE = re.compile(r"^\s*(.*?)\s*--([A-Za-z0-9_:\-]+)-->\s*(.*?)\s*$")
 UNTYPED_NODE_SENTINELS: frozenset[str] = frozenset({"", "entity", "unknown", "untyped"})
 
