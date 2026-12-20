@@ -39,6 +39,8 @@ from episteme_eval.baselines.tier1_same_backbone import (
     SinglePassRelationItem,
     SinglePassStructuredLLMBaseline,
     SinglePassTripleItem,
+    compute_flat_openie_prompt_fingerprint,
+    compute_single_pass_prompt_fingerprint,
 )
 
 __all__ = [
@@ -65,6 +67,8 @@ __all__ = [
     "SinglePassTripleItem",
     "build_baseline_snapshot",
     "capture_baseline_usage",
+    "compute_flat_openie_prompt_fingerprint",
+    "compute_single_pass_prompt_fingerprint",
     "ingest_external_baseline",
     "ingest_external_baseline_bundle",
     "normalize_argument_jsonl_prediction",

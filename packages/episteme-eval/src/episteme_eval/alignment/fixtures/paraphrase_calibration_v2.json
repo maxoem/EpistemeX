@@ -1,0 +1,1454 @@
+{
+  "version": "v2",
+  "description": "Topic-disjoint bilingual (EN/DE) hard-negative paraphrase vs. non-paraphrase calibration fixture for ROC-AUC threshold tuning (ISSUE-180). Strictly disjoint from SciERC, Re-DocRED, Text2KGBench, AbstRCT, Arg-Microtexts, and STNB.",
+  "topics": [
+    "molecular_biology",
+    "macroeconomics",
+    "geomorphology",
+    "constitutional_law"
+  ],
+  "node_pairs": [
+    {
+      "topic": "molecular_biology",
+      "language": "en",
+      "a": "RNA polymerase II",
+      "b": "RNA polymerase II holoenzyme",
+      "label": 1,
+      "negative_kind": null,
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "molecular_biology",
+      "language": "en",
+      "a": "ribosomal polypeptide translation",
+      "b": "ribosomal polypeptide translation process",
+      "label": 1,
+      "negative_kind": null,
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "molecular_biology",
+      "language": "en",
+      "a": "messenger RNA intron splicing",
+      "b": "messenger RNA intron excision splicing",
+      "label": 1,
+      "negative_kind": null,
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "molecular_biology",
+      "language": "en",
+      "a": "ubiquitin proteasome protein degradation",
+      "b": "ubiquitin proteasome mediated protein degradation",
+      "label": 1,
+      "negative_kind": null,
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "molecular_biology",
+      "language": "en",
+      "a": "histone tail acetylation modification",
+      "b": "histone tail acetylation mark",
+      "label": 1,
+      "negative_kind": null,
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "molecular_biology",
+      "language": "en",
+      "a": "histone acetylation",
+      "b": "histone deacetylation",
+      "label": 0,
+      "negative_kind": "sibling_concept",
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "molecular_biology",
+      "language": "en",
+      "a": "DNA polymerase alpha",
+      "b": "RNA polymerase lambda",
+      "label": 0,
+      "negative_kind": "sibling_concept",
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "molecular_biology",
+      "language": "en",
+      "a": "nuclear pore export",
+      "b": "nuclear envelope breakdown",
+      "label": 0,
+      "negative_kind": "same_context_distinct_claim",
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "molecular_biology",
+      "language": "en",
+      "a": "mitochondrial pyruvate carrier",
+      "b": "mitochondrial ATP synthase",
+      "label": 0,
+      "negative_kind": "partial_endpoint_mismatch",
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "molecular_biology",
+      "language": "en",
+      "a": "viral capsid maturation",
+      "b": "viral RNA replication",
+      "label": 0,
+      "negative_kind": "same_context_distinct_claim",
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "molecular_biology",
+      "language": "de",
+      "a": "RNA Polymerase II",
+      "b": "RNA Polymerase II Holoenzym",
+      "label": 1,
+      "negative_kind": null,
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "molecular_biology",
+      "language": "de",
+      "a": "ribosomale Polypeptid Translation",
+      "b": "ribosomale Polypeptid Translation Prozess",
+      "label": 1,
+      "negative_kind": null,
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "molecular_biology",
+      "language": "de",
+      "a": "Spleißen von Introns der mRNA",
+      "b": "Spleißen der mRNA Introns",
+      "label": 1,
+      "negative_kind": null,
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "molecular_biology",
+      "language": "de",
+      "a": "Ubiquitin Proteasom Proteinabbau",
+      "b": "Ubiquitin Proteasom vermittelter Proteinabbau",
+      "label": 1,
+      "negative_kind": null,
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "molecular_biology",
+      "language": "de",
+      "a": "Acetylierung der Histonseitenkette",
+      "b": "chemische Acetylierung der Histonseitenkette",
+      "label": 1,
+      "negative_kind": null,
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "molecular_biology",
+      "language": "de",
+      "a": "Histon Acetylierung",
+      "b": "Histon Deacetylierung",
+      "label": 0,
+      "negative_kind": "sibling_concept",
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "molecular_biology",
+      "language": "de",
+      "a": "DNA Polymerase Alpha",
+      "b": "RNA Polymerase Lambda",
+      "label": 0,
+      "negative_kind": "sibling_concept",
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "molecular_biology",
+      "language": "de",
+      "a": "nukleärer Pore Export",
+      "b": "nukleärer Hüllen Auflösung",
+      "label": 0,
+      "negative_kind": "same_context_distinct_claim",
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "molecular_biology",
+      "language": "de",
+      "a": "mitochondrialer Pyruvat Transporter",
+      "b": "mitochondrialer ATP Synthase Komplex",
+      "label": 0,
+      "negative_kind": "partial_endpoint_mismatch",
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "molecular_biology",
+      "language": "de",
+      "a": "virale Kapsid Reifung",
+      "b": "virale RNA Replikation",
+      "label": 0,
+      "negative_kind": "same_context_distinct_claim",
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "macroeconomics",
+      "language": "en",
+      "a": "central bank policy rate",
+      "b": "central bank policy interest rate",
+      "label": 1,
+      "negative_kind": null,
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "macroeconomics",
+      "language": "en",
+      "a": "sovereign bond yield curve",
+      "b": "government bond yield curve",
+      "label": 1,
+      "negative_kind": null,
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "macroeconomics",
+      "language": "en",
+      "a": "inflation expectations anchor",
+      "b": "long-term inflation expectations anchor",
+      "label": 1,
+      "negative_kind": null,
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "macroeconomics",
+      "language": "en",
+      "a": "fiscal deficit spending multiplier",
+      "b": "fiscal deficit multiplier effect",
+      "label": 1,
+      "negative_kind": null,
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "macroeconomics",
+      "language": "en",
+      "a": "quantitative tightening balance sheet",
+      "b": "quantitative balance sheet tightening reduction",
+      "label": 1,
+      "negative_kind": null,
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "macroeconomics",
+      "language": "en",
+      "a": "quantitative easing",
+      "b": "quantitative tightening",
+      "label": 0,
+      "negative_kind": "sibling_concept",
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "macroeconomics",
+      "language": "en",
+      "a": "expansionary fiscal policy",
+      "b": "contractionary monetary policy",
+      "label": 0,
+      "negative_kind": "sibling_concept",
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "macroeconomics",
+      "language": "en",
+      "a": "sovereign debt restructuring",
+      "b": "sovereign credit rating",
+      "label": 0,
+      "negative_kind": "same_context_distinct_claim",
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "macroeconomics",
+      "language": "en",
+      "a": "nominal exchange rate",
+      "b": "nominal wage growth",
+      "label": 0,
+      "negative_kind": "partial_endpoint_mismatch",
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "macroeconomics",
+      "language": "en",
+      "a": "core consumer inflation",
+      "b": "core capital investment",
+      "label": 0,
+      "negative_kind": "same_context_distinct_claim",
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "macroeconomics",
+      "language": "de",
+      "a": "Leitzins der Zentralbank",
+      "b": "aktueller Leitzins der Zentralbank",
+      "label": 1,
+      "negative_kind": null,
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "macroeconomics",
+      "language": "de",
+      "a": "Renditekurve der Staatsanleihen",
+      "b": "aktuelle Renditekurve der Staatsanleihen",
+      "label": 1,
+      "negative_kind": null,
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "macroeconomics",
+      "language": "de",
+      "a": "Verankerung der Inflationserwartungen",
+      "b": "langfristige Verankerung der Inflationserwartungen",
+      "label": 1,
+      "negative_kind": null,
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "macroeconomics",
+      "language": "de",
+      "a": "fiskalischer Defizit Multiplikator",
+      "b": "fiskalischer Defizit Multiplikator Effekt",
+      "label": 1,
+      "negative_kind": null,
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "macroeconomics",
+      "language": "de",
+      "a": "Bilanzabbau durch Zentralbanken",
+      "b": "schrittweiser Bilanzabbau durch Zentralbanken",
+      "label": 1,
+      "negative_kind": null,
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "macroeconomics",
+      "language": "de",
+      "a": "quantitative Lockerung",
+      "b": "quantitative Straffung",
+      "label": 0,
+      "negative_kind": "sibling_concept",
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "macroeconomics",
+      "language": "de",
+      "a": "expansive Fiskal Politik",
+      "b": "restriktive Geld Politik",
+      "label": 0,
+      "negative_kind": "sibling_concept",
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "macroeconomics",
+      "language": "de",
+      "a": "staatliche Schulden Umschuldung",
+      "b": "staatliche Bonität Bewertung",
+      "label": 0,
+      "negative_kind": "same_context_distinct_claim",
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "macroeconomics",
+      "language": "de",
+      "a": "nominaler Wechselkurs Effekt",
+      "b": "nominaler Lohnanstieg Effekt",
+      "label": 0,
+      "negative_kind": "partial_endpoint_mismatch",
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "macroeconomics",
+      "language": "de",
+      "a": "reale Verbraucher Inflation",
+      "b": "reale Kapital Investition",
+      "label": 0,
+      "negative_kind": "same_context_distinct_claim",
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "geomorphology",
+      "language": "en",
+      "a": "alluvial fan deposition",
+      "b": "alluvial fan sediment deposition",
+      "label": 1,
+      "negative_kind": null,
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "geomorphology",
+      "language": "en",
+      "a": "terminal glacial moraine ridge",
+      "b": "glacial moraine ridge",
+      "label": 1,
+      "negative_kind": null,
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "geomorphology",
+      "language": "en",
+      "a": "karst limestone dissolution",
+      "b": "chemical dissolution of karst limestone",
+      "label": 1,
+      "negative_kind": null,
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "geomorphology",
+      "language": "en",
+      "a": "permafrost thermokarst ground slump",
+      "b": "permafrost thermokarst ground slump event",
+      "label": 1,
+      "negative_kind": null,
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "geomorphology",
+      "language": "en",
+      "a": "aeolian sand dune migration",
+      "b": "active aeolian sand dune migration",
+      "label": 1,
+      "negative_kind": null,
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "geomorphology",
+      "language": "en",
+      "a": "lateral moraine ridge",
+      "b": "medial moraine ridge",
+      "label": 0,
+      "negative_kind": "sibling_concept",
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "geomorphology",
+      "language": "en",
+      "a": "fluvial valley erosion",
+      "b": "glacial valley abrasion",
+      "label": 0,
+      "negative_kind": "sibling_concept",
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "geomorphology",
+      "language": "en",
+      "a": "coastal barrier spit",
+      "b": "coastal tidal marsh",
+      "label": 0,
+      "negative_kind": "same_context_distinct_claim",
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "geomorphology",
+      "language": "en",
+      "a": "basalt lava tube",
+      "b": "basalt columnar jointing",
+      "label": 0,
+      "negative_kind": "partial_endpoint_mismatch",
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "geomorphology",
+      "language": "en",
+      "a": "alluvial river delta",
+      "b": "alluvial fan terrace",
+      "label": 0,
+      "negative_kind": "same_context_distinct_claim",
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "geomorphology",
+      "language": "de",
+      "a": "alluviale Fächer Ablagerung",
+      "b": "alluviale Fächer Sediment Ablagerung",
+      "label": 1,
+      "negative_kind": null,
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "geomorphology",
+      "language": "de",
+      "a": "glazialer Endmoränen Wall",
+      "b": "glazialer Endmoränen Wall Kamm",
+      "label": 1,
+      "negative_kind": null,
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "geomorphology",
+      "language": "de",
+      "a": "chemische Kalkstein Karst Lösung",
+      "b": "Karst Kalkstein Lösung",
+      "label": 1,
+      "negative_kind": null,
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "geomorphology",
+      "language": "de",
+      "a": "Permafrost Thermokarst Boden Rutschung",
+      "b": "Permafrost Thermokarst Boden Rutschung Ereignis",
+      "label": 1,
+      "negative_kind": null,
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "geomorphology",
+      "language": "de",
+      "a": "äolische Sand Dünen Wanderung",
+      "b": "aktive äolische Sand Dünen Wanderung",
+      "label": 1,
+      "negative_kind": null,
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "geomorphology",
+      "language": "de",
+      "a": "seitliche Moränen Ablagerung",
+      "b": "mittlere Moränen Ablagerung",
+      "label": 0,
+      "negative_kind": "sibling_concept",
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "geomorphology",
+      "language": "de",
+      "a": "fluviale Tal Erosion",
+      "b": "glaziale Tal Abrasion",
+      "label": 0,
+      "negative_kind": "sibling_concept",
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "geomorphology",
+      "language": "de",
+      "a": "küstennahe Barriere Nehrung",
+      "b": "küstennahe Gezeiten Marsch",
+      "label": 0,
+      "negative_kind": "same_context_distinct_claim",
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "geomorphology",
+      "language": "de",
+      "a": "basaltische Lava Röhre",
+      "b": "basaltische Säulen Klüftung",
+      "label": 0,
+      "negative_kind": "partial_endpoint_mismatch",
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "geomorphology",
+      "language": "de",
+      "a": "alluviale Flussdelta Bildung",
+      "b": "alluviale Fächer Terrasse",
+      "label": 0,
+      "negative_kind": "same_context_distinct_claim",
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "constitutional_law",
+      "language": "en",
+      "a": "judicial review doctrine",
+      "b": "doctrine of judicial review",
+      "label": 1,
+      "negative_kind": null,
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "constitutional_law",
+      "language": "en",
+      "a": "legislative separation of powers",
+      "b": "constitutional separation of powers",
+      "label": 1,
+      "negative_kind": null,
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "constitutional_law",
+      "language": "en",
+      "a": "procedural due process guarantee",
+      "b": "constitutional procedural due process guarantee",
+      "label": 1,
+      "negative_kind": null,
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "constitutional_law",
+      "language": "en",
+      "a": "federal law preemption clause",
+      "b": "constitutional federal law preemption clause",
+      "label": 1,
+      "negative_kind": null,
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "constitutional_law",
+      "language": "en",
+      "a": "constitutional equal protection standard",
+      "b": "constitutional equal protection clause standard",
+      "label": 1,
+      "negative_kind": null,
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "constitutional_law",
+      "language": "en",
+      "a": "procedural due process",
+      "b": "substantive due process",
+      "label": 0,
+      "negative_kind": "sibling_concept",
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "constitutional_law",
+      "language": "en",
+      "a": "strict scrutiny review",
+      "b": "rational basis review",
+      "label": 0,
+      "negative_kind": "sibling_concept",
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "constitutional_law",
+      "language": "en",
+      "a": "executive privilege immunity",
+      "b": "executive veto power",
+      "label": 0,
+      "negative_kind": "same_context_distinct_claim",
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "constitutional_law",
+      "language": "en",
+      "a": "federal supremacy clause",
+      "b": "federal commerce clause",
+      "label": 0,
+      "negative_kind": "partial_endpoint_mismatch",
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "constitutional_law",
+      "language": "en",
+      "a": "legislative impeachment hearing",
+      "b": "legislative subpoena authority",
+      "label": 0,
+      "negative_kind": "same_context_distinct_claim",
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "constitutional_law",
+      "language": "de",
+      "a": "richterliche Normenkontrolle Doktrin",
+      "b": "verfassungsrechtliche richterliche Normenkontrolle Doktrin",
+      "label": 1,
+      "negative_kind": null,
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "constitutional_law",
+      "language": "de",
+      "a": "Gewaltenteilung der Staatsorgane",
+      "b": "verfassungsrechtliche Gewaltenteilung der Staatsorgane",
+      "label": 1,
+      "negative_kind": null,
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "constitutional_law",
+      "language": "de",
+      "a": "Rechtsstaatsprinzip faires Verfahren",
+      "b": "Garantie für Rechtsstaatsprinzip faires Verfahren",
+      "label": 1,
+      "negative_kind": null,
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "constitutional_law",
+      "language": "de",
+      "a": "Vorrang des Bundesrechts Klausel",
+      "b": "Klausel zum Vorrang des Bundesrechts",
+      "label": 1,
+      "negative_kind": null,
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "constitutional_law",
+      "language": "de",
+      "a": "Grundsatz der Gleichbehandlung Maßstab",
+      "b": "verfassungsrechtlicher Grundsatz der Gleichbehandlung Maßstab",
+      "label": 1,
+      "negative_kind": null,
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "constitutional_law",
+      "language": "de",
+      "a": "formelle Verfassungs Prüfung",
+      "b": "materielle Verfassungs Prüfung",
+      "label": 0,
+      "negative_kind": "sibling_concept",
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "constitutional_law",
+      "language": "de",
+      "a": "strenge Verhältnismäßigkeit Prüfung",
+      "b": "lockere Willkür Prüfung",
+      "label": 0,
+      "negative_kind": "sibling_concept",
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "constitutional_law",
+      "language": "de",
+      "a": "exekutive Immunität Vorrecht",
+      "b": "exekutive Veto Befugnis",
+      "label": 0,
+      "negative_kind": "same_context_distinct_claim",
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "constitutional_law",
+      "language": "de",
+      "a": "föderale Vorrang Klausel",
+      "b": "föderale Handels Klausel",
+      "label": 0,
+      "negative_kind": "partial_endpoint_mismatch",
+      "type_a": "Concept",
+      "type_b": "Concept"
+    },
+    {
+      "topic": "constitutional_law",
+      "language": "de",
+      "a": "parlamentarische Anklage Anhörung",
+      "b": "parlamentarische Vorladung Befugnis",
+      "label": 0,
+      "negative_kind": "same_context_distinct_claim",
+      "type_a": "Concept",
+      "type_b": "Concept"
+    }
+  ],
+  "edge_pairs": [
+    {
+      "topic": "molecular_biology",
+      "language": "en",
+      "a": "RNA polymerase II --IMPLIES--> pre-mRNA transcription",
+      "b": "RNA polymerase II holoenzyme --IMPLIES--> pre-mRNA transcription",
+      "label": 1,
+      "negative_kind": null
+    },
+    {
+      "topic": "molecular_biology",
+      "language": "en",
+      "a": "spliceosome complex assembly --IMPLIES--> intron excision splicing",
+      "b": "spliceosome complex assembly --IMPLIES--> intron excision splicing step",
+      "label": 1,
+      "negative_kind": null
+    },
+    {
+      "topic": "molecular_biology",
+      "language": "en",
+      "a": "protease inhibitor drug --REFUTES--> viral capsid maturation",
+      "b": "protease inhibitor --REFUTES--> viral capsid maturation",
+      "label": 1,
+      "negative_kind": null
+    },
+    {
+      "topic": "molecular_biology",
+      "language": "en",
+      "a": "ribosomal subunit binding --SUPPORTS--> polypeptide chain elongation",
+      "b": "ribosomal subunit binding --SUPPORTS--> growing polypeptide elongation",
+      "label": 1,
+      "negative_kind": null
+    },
+    {
+      "topic": "molecular_biology",
+      "language": "en",
+      "a": "histone tail acetylation --IMPLIES--> open chromatin accessibility",
+      "b": "histone tail acetylation --IMPLIES--> accessible open chromatin",
+      "label": 1,
+      "negative_kind": null
+    },
+    {
+      "topic": "molecular_biology",
+      "language": "en",
+      "a": "histone chromatin acetylation --IMPLIES--> chromatin transcription activation",
+      "b": "chromatin transcription activation --IMPLIES--> histone chromatin acetylation",
+      "label": 0,
+      "negative_kind": "direction_inversion"
+    },
+    {
+      "topic": "molecular_biology",
+      "language": "en",
+      "a": "protease inhibitor --SUPPORTS--> viral capsid maturation",
+      "b": "protease inhibitor --REFUTES--> viral capsid maturation",
+      "label": 0,
+      "negative_kind": "polarity_flip"
+    },
+    {
+      "topic": "molecular_biology",
+      "language": "en",
+      "a": "histone acetylation enzyme --SUPPORTS--> chromatin open state",
+      "b": "histone deacetylation factor --SUPPORTS--> chromatin compact region",
+      "label": 0,
+      "negative_kind": "sibling_concept"
+    },
+    {
+      "topic": "molecular_biology",
+      "language": "en",
+      "a": "mitochondrial pyruvate transport --IMPLIES--> cellular ATP synthesis",
+      "b": "mitochondrial membrane fusion --IMPLIES--> cellular stress signaling",
+      "label": 0,
+      "negative_kind": "same_context_distinct_claim"
+    },
+    {
+      "topic": "molecular_biology",
+      "language": "en",
+      "a": "RNA polymerase II --IMPLIES--> intron excision splicing",
+      "b": "RNA polymerase II --IMPLIES--> viral ribosome splicing",
+      "label": 0,
+      "negative_kind": "partial_endpoint_mismatch"
+    },
+    {
+      "topic": "molecular_biology",
+      "language": "de",
+      "a": "RNA Polymerase II --IMPLIES--> Transkription der mRNA",
+      "b": "RNA Polymerase II Holoenzym --IMPLIES--> Transkription der mRNA",
+      "label": 1,
+      "negative_kind": null
+    },
+    {
+      "topic": "molecular_biology",
+      "language": "de",
+      "a": "Spleißosom Komplex Aufbau --IMPLIES--> Entfernung der Introns",
+      "b": "Spleißosom Komplex Aufbau --IMPLIES--> Entfernung der Introns Schritt",
+      "label": 1,
+      "negative_kind": null
+    },
+    {
+      "topic": "molecular_biology",
+      "language": "de",
+      "a": "Protease Inhibitor Wirkstoff --REFUTES--> virale Kapsid Reifung",
+      "b": "Protease Inhibitor --REFUTES--> virale Kapsid Reifung",
+      "label": 1,
+      "negative_kind": null
+    },
+    {
+      "topic": "molecular_biology",
+      "language": "de",
+      "a": "ribosomale Untereinheit Bindung --SUPPORTS--> Polypeptid Ketten Verlängerung",
+      "b": "ribosomale Untereinheit Bindung --SUPPORTS--> fortlaufende Polypeptid Ketten Verlängerung",
+      "label": 1,
+      "negative_kind": null
+    },
+    {
+      "topic": "molecular_biology",
+      "language": "de",
+      "a": "Histon Seitenkette Acetylierung --IMPLIES--> offenes Chromatin Struktur",
+      "b": "Histon Seitenkette Acetylierung --IMPLIES--> offene Chromatin Struktur Bildung",
+      "label": 1,
+      "negative_kind": null
+    },
+    {
+      "topic": "molecular_biology",
+      "language": "de",
+      "a": "Histon Chromatin Acetylierung --IMPLIES--> Chromatin Transkription Aktivierung",
+      "b": "Chromatin Transkription Aktivierung --IMPLIES--> Histon Chromatin Acetylierung",
+      "label": 0,
+      "negative_kind": "direction_inversion"
+    },
+    {
+      "topic": "molecular_biology",
+      "language": "de",
+      "a": "Protease Inhibitor --SUPPORTS--> virale Kapsid Reifung",
+      "b": "Protease Inhibitor --REFUTES--> virale Kapsid Reifung",
+      "label": 0,
+      "negative_kind": "polarity_flip"
+    },
+    {
+      "topic": "molecular_biology",
+      "language": "de",
+      "a": "Histon Acetylierung Enzym --SUPPORTS--> Chromatin offener Zustand",
+      "b": "Histon Deacetylierung Faktor --SUPPORTS--> Chromatin dichter Bereich",
+      "label": 0,
+      "negative_kind": "sibling_concept"
+    },
+    {
+      "topic": "molecular_biology",
+      "language": "de",
+      "a": "mitochondrialer Pyruvat Transport --IMPLIES--> zelluläre ATP Synthese",
+      "b": "mitochondriale Membran Fusion --IMPLIES--> zelluläre Stress Signalung",
+      "label": 0,
+      "negative_kind": "same_context_distinct_claim"
+    },
+    {
+      "topic": "molecular_biology",
+      "language": "de",
+      "a": "RNA Polymerase II --IMPLIES--> Entfernung der Introns",
+      "b": "RNA Polymerase II --IMPLIES--> Abbau der Ribosomen",
+      "label": 0,
+      "negative_kind": "partial_endpoint_mismatch"
+    },
+    {
+      "topic": "macroeconomics",
+      "language": "en",
+      "a": "central bank rate hike --IMPLIES--> lower credit demand",
+      "b": "central bank interest rate hike --IMPLIES--> lower credit demand",
+      "label": 1,
+      "negative_kind": null
+    },
+    {
+      "topic": "macroeconomics",
+      "language": "en",
+      "a": "fiscal stimulus policy --SUPPORTS--> aggregate demand growth",
+      "b": "fiscal stimulus policy --SUPPORTS--> higher aggregate demand",
+      "label": 1,
+      "negative_kind": null
+    },
+    {
+      "topic": "macroeconomics",
+      "language": "en",
+      "a": "bond yield curve inversion --IMPLIES--> higher recession risk",
+      "b": "yield curve inversion --IMPLIES--> higher recession risk",
+      "label": 1,
+      "negative_kind": null
+    },
+    {
+      "topic": "macroeconomics",
+      "language": "en",
+      "a": "anchored inflation expectations --SUPPORTS--> stable price level",
+      "b": "well-anchored inflation expectations --SUPPORTS--> stable price level",
+      "label": 1,
+      "negative_kind": null
+    },
+    {
+      "topic": "macroeconomics",
+      "language": "en",
+      "a": "sovereign debt default risk --REFUTES--> bondholder market confidence",
+      "b": "sovereign debt default risk --REFUTES--> bondholder confidence",
+      "label": 1,
+      "negative_kind": null
+    },
+    {
+      "topic": "macroeconomics",
+      "language": "en",
+      "a": "central bank rate hike --IMPLIES--> central bank credit tightening",
+      "b": "central bank credit tightening --IMPLIES--> central bank rate hike",
+      "label": 0,
+      "negative_kind": "direction_inversion"
+    },
+    {
+      "topic": "macroeconomics",
+      "language": "en",
+      "a": "fiscal stimulus package --SUPPORTS--> aggregate demand",
+      "b": "fiscal stimulus package --REFUTES--> aggregate demand",
+      "label": 0,
+      "negative_kind": "polarity_flip"
+    },
+    {
+      "topic": "macroeconomics",
+      "language": "en",
+      "a": "quantitative easing program --SUPPORTS--> bond price inflation",
+      "b": "quantitative tightening cycle --SUPPORTS--> bond yield rise",
+      "label": 0,
+      "negative_kind": "sibling_concept"
+    },
+    {
+      "topic": "macroeconomics",
+      "language": "en",
+      "a": "central bank balance expansion --IMPLIES--> sovereign bond yield",
+      "b": "central bank reserve policy --IMPLIES--> sovereign currency peg",
+      "label": 0,
+      "negative_kind": "same_context_distinct_claim"
+    },
+    {
+      "topic": "macroeconomics",
+      "language": "en",
+      "a": "central bank rate hike --IMPLIES--> lower credit demand",
+      "b": "central bank rate hike --IMPLIES--> higher port demand",
+      "label": 0,
+      "negative_kind": "partial_endpoint_mismatch"
+    },
+    {
+      "topic": "macroeconomics",
+      "language": "de",
+      "a": "Zentralbank Leitzins Anhebung --IMPLIES--> geringere Kredit Nachfrage",
+      "b": "Zentralbank Leitzins starke Anhebung --IMPLIES--> geringere Kredit Nachfrage",
+      "label": 1,
+      "negative_kind": null
+    },
+    {
+      "topic": "macroeconomics",
+      "language": "de",
+      "a": "fiskalische Konjunktur Politik --SUPPORTS--> gesamte Nachfrage Wachstum",
+      "b": "fiskalische Konjunktur Politik --SUPPORTS--> stärkeres gesamte Nachfrage Wachstum",
+      "label": 1,
+      "negative_kind": null
+    },
+    {
+      "topic": "macroeconomics",
+      "language": "de",
+      "a": "inverse Staatsanleihen Renditekurve --IMPLIES--> höheres Rezession Risiko",
+      "b": "Staatsanleihen Renditekurve --IMPLIES--> höheres Rezession Risiko",
+      "label": 1,
+      "negative_kind": null
+    },
+    {
+      "topic": "macroeconomics",
+      "language": "de",
+      "a": "verankerte Erwartungen Inflation --SUPPORTS--> stabiles Preis Niveau",
+      "b": "fest verankerte Erwartungen Inflation --SUPPORTS--> stabiles Preis Niveau",
+      "label": 1,
+      "negative_kind": null
+    },
+    {
+      "topic": "macroeconomics",
+      "language": "de",
+      "a": "staatliches Schulden Ausfall Risiko --REFUTES--> Anleihegläubiger Markt Vertrauen",
+      "b": "staatliches Schulden Ausfall Risiko --REFUTES--> Anleihegläubiger Vertrauen",
+      "label": 1,
+      "negative_kind": null
+    },
+    {
+      "topic": "macroeconomics",
+      "language": "de",
+      "a": "Zentralbank Leitzins Anhebung --IMPLIES--> Zentralbank Kredit Straffung",
+      "b": "Zentralbank Kredit Straffung --IMPLIES--> Zentralbank Leitzins Anhebung",
+      "label": 0,
+      "negative_kind": "direction_inversion"
+    },
+    {
+      "topic": "macroeconomics",
+      "language": "de",
+      "a": "fiskalisches Konjunktur Paket --SUPPORTS--> gesamte Nachfrage",
+      "b": "fiskalisches Konjunktur Paket --REFUTES--> gesamte Nachfrage",
+      "label": 0,
+      "negative_kind": "polarity_flip"
+    },
+    {
+      "topic": "macroeconomics",
+      "language": "de",
+      "a": "quantitative Lockerung Programm --SUPPORTS--> Anleihen Preis Anstieg",
+      "b": "quantitative Straffung Zyklus --SUPPORTS--> Anleihen Rendite Fall",
+      "label": 0,
+      "negative_kind": "sibling_concept"
+    },
+    {
+      "topic": "macroeconomics",
+      "language": "de",
+      "a": "Zentralbank Bilanz Ausweitung --IMPLIES--> staatliche Anleihe Rendite",
+      "b": "Zentralbank Reserve Politik --IMPLIES--> staatliche Währung Bindung",
+      "label": 0,
+      "negative_kind": "same_context_distinct_claim"
+    },
+    {
+      "topic": "macroeconomics",
+      "language": "de",
+      "a": "Zentralbank Leitzins Anhebung --IMPLIES--> geringere Kredit Nachfrage",
+      "b": "Zentralbank Leitzins Anhebung --IMPLIES--> höhere Import Nachfrage",
+      "label": 0,
+      "negative_kind": "partial_endpoint_mismatch"
+    },
+    {
+      "topic": "geomorphology",
+      "language": "en",
+      "a": "river channel gradient drop --IMPLIES--> alluvial fan deposition",
+      "b": "river gradient drop --IMPLIES--> alluvial fan deposition",
+      "label": 1,
+      "negative_kind": null
+    },
+    {
+      "topic": "geomorphology",
+      "language": "en",
+      "a": "acidic groundwater flow --IMPLIES--> karst limestone dissolution",
+      "b": "acidic groundwater flow --IMPLIES--> dissolution of karst limestone",
+      "label": 1,
+      "negative_kind": null
+    },
+    {
+      "topic": "geomorphology",
+      "language": "en",
+      "a": "alpine glacial retreat --IMPLIES--> terminal moraine ridge",
+      "b": "glacial retreat --IMPLIES--> terminal moraine ridge",
+      "label": 1,
+      "negative_kind": null
+    },
+    {
+      "topic": "geomorphology",
+      "language": "en",
+      "a": "permafrost ground thaw --SUPPORTS--> thermokarst lake subsidence",
+      "b": "thawing permafrost ground --SUPPORTS--> thermokarst lake subsidence",
+      "label": 1,
+      "negative_kind": null
+    },
+    {
+      "topic": "geomorphology",
+      "language": "en",
+      "a": "coastal longshore sediment drift --SUPPORTS--> barrier spit growth",
+      "b": "coastal longshore sediment drift --SUPPORTS--> barrier spit sand growth",
+      "label": 1,
+      "negative_kind": null
+    },
+    {
+      "topic": "geomorphology",
+      "language": "en",
+      "a": "glacial valley erosion --IMPLIES--> glacial moraine deposition",
+      "b": "glacial moraine deposition --IMPLIES--> glacial valley erosion",
+      "label": 0,
+      "negative_kind": "direction_inversion"
+    },
+    {
+      "topic": "geomorphology",
+      "language": "en",
+      "a": "coastal longshore drift --SUPPORTS--> barrier spit growth",
+      "b": "coastal longshore drift --REFUTES--> barrier spit growth",
+      "label": 0,
+      "negative_kind": "polarity_flip"
+    },
+    {
+      "topic": "geomorphology",
+      "language": "en",
+      "a": "lateral moraine ridge --SUPPORTS--> glacial valley stability",
+      "b": "medial moraine deposit --SUPPORTS--> glacial meltwater channel",
+      "label": 0,
+      "negative_kind": "sibling_concept"
+    },
+    {
+      "topic": "geomorphology",
+      "language": "en",
+      "a": "alluvial river gradient drop --IMPLIES--> coastal delta aggradation",
+      "b": "alluvial floodplain sediment flux --IMPLIES--> coastal marsh progradation",
+      "label": 0,
+      "negative_kind": "same_context_distinct_claim"
+    },
+    {
+      "topic": "geomorphology",
+      "language": "en",
+      "a": "river gradient drop --IMPLIES--> alluvial fan deposition",
+      "b": "river gradient drop --IMPLIES--> volcanic basalt deposition",
+      "label": 0,
+      "negative_kind": "partial_endpoint_mismatch"
+    },
+    {
+      "topic": "geomorphology",
+      "language": "de",
+      "a": "Fluss Kanal Gefälle Abnahme --IMPLIES--> alluviale Fächer Ablagerung",
+      "b": "Fluss Gefälle Abnahme --IMPLIES--> alluviale Fächer Ablagerung",
+      "label": 1,
+      "negative_kind": null
+    },
+    {
+      "topic": "geomorphology",
+      "language": "de",
+      "a": "saures Grundwasser Fluss --IMPLIES--> Karst Kalkstein Lösung",
+      "b": "saures Grundwasser --IMPLIES--> Lösung von Karst Kalkstein",
+      "label": 1,
+      "negative_kind": null
+    },
+    {
+      "topic": "geomorphology",
+      "language": "de",
+      "a": "alpiner Gletscher Rückzug --IMPLIES--> Endmoränen Wall Bildung",
+      "b": "Gletscher Rückzug --IMPLIES--> Endmoränen Wall Bildung",
+      "label": 1,
+      "negative_kind": null
+    },
+    {
+      "topic": "geomorphology",
+      "language": "de",
+      "a": "Permafrost Boden Auftauen --SUPPORTS--> Thermokarst See Absenkung",
+      "b": "auftauender Permafrost Boden --SUPPORTS--> Thermokarst See Absenkung",
+      "label": 1,
+      "negative_kind": null
+    },
+    {
+      "topic": "geomorphology",
+      "language": "de",
+      "a": "küstenparalleler Sediment Transport --SUPPORTS--> Nehrung Damm Wachstum",
+      "b": "küstenparalleler Sediment Transport --SUPPORTS--> Sand Nehrung Damm Wachstum",
+      "label": 1,
+      "negative_kind": null
+    },
+    {
+      "topic": "geomorphology",
+      "language": "de",
+      "a": "glaziale Tal Erosion --IMPLIES--> glaziale Moränen Ablagerung",
+      "b": "glaziale Moränen Ablagerung --IMPLIES--> glaziale Tal Erosion",
+      "label": 0,
+      "negative_kind": "direction_inversion"
+    },
+    {
+      "topic": "geomorphology",
+      "language": "de",
+      "a": "küstenparalleler Transport --SUPPORTS--> Nehrung Damm Wachstum",
+      "b": "küstenparalleler Transport --REFUTES--> Nehrung Damm Wachstum",
+      "label": 0,
+      "negative_kind": "polarity_flip"
+    },
+    {
+      "topic": "geomorphology",
+      "language": "de",
+      "a": "seitlicher Moränen Wall --SUPPORTS--> glaziale Tal Stabilität",
+      "b": "mittlerer Moränen Kamm --SUPPORTS--> glaziale Schmelzwasser Rinne",
+      "label": 0,
+      "negative_kind": "sibling_concept"
+    },
+    {
+      "topic": "geomorphology",
+      "language": "de",
+      "a": "alluviales Fluss Gefälle --IMPLIES--> küstennahe Delta Auflandung",
+      "b": "alluviale Aue Sediment Fracht --IMPLIES--> küstennahe Marsch Bildung",
+      "label": 0,
+      "negative_kind": "same_context_distinct_claim"
+    },
+    {
+      "topic": "geomorphology",
+      "language": "de",
+      "a": "Fluss Gefälle Abnahme --IMPLIES--> alluviale Fächer Ablagerung",
+      "b": "Fluss Gefälle Abnahme --IMPLIES--> vulkanische Basalt Ablagerung",
+      "label": 0,
+      "negative_kind": "partial_endpoint_mismatch"
+    },
+    {
+      "topic": "constitutional_law",
+      "language": "en",
+      "a": "constitutional supremacy clause --IMPLIES--> federal law preemption",
+      "b": "supremacy clause --IMPLIES--> federal law preemption",
+      "label": 1,
+      "negative_kind": null
+    },
+    {
+      "topic": "constitutional_law",
+      "language": "en",
+      "a": "judicial review doctrine --SUPPORTS--> constitutional limit enforcement",
+      "b": "judicial review doctrine --SUPPORTS--> strict constitutional limit enforcement",
+      "label": 1,
+      "negative_kind": null
+    },
+    {
+      "topic": "constitutional_law",
+      "language": "en",
+      "a": "government prior restraint --CONTRADICTS--> press freedom protection",
+      "b": "prior restraint --CONTRADICTS--> press freedom protection",
+      "label": 1,
+      "negative_kind": null
+    },
+    {
+      "topic": "constitutional_law",
+      "language": "en",
+      "a": "due process hearing right --SUPPORTS--> procedural court fairness",
+      "b": "right to due process hearing --SUPPORTS--> procedural court fairness",
+      "label": 1,
+      "negative_kind": null
+    },
+    {
+      "topic": "constitutional_law",
+      "language": "en",
+      "a": "strict scrutiny review standard --REFUTES--> arbitrary statute classification",
+      "b": "strict scrutiny review standard --REFUTES--> arbitrary classification",
+      "label": 1,
+      "negative_kind": null
+    },
+    {
+      "topic": "constitutional_law",
+      "language": "en",
+      "a": "constitutional judicial review --IMPLIES--> constitutional legislative limit",
+      "b": "constitutional legislative limit --IMPLIES--> constitutional judicial review",
+      "label": 0,
+      "negative_kind": "direction_inversion"
+    },
+    {
+      "topic": "constitutional_law",
+      "language": "en",
+      "a": "judicial review doctrine --SUPPORTS--> constitutional limits",
+      "b": "judicial review doctrine --REFUTES--> constitutional limits",
+      "label": 0,
+      "negative_kind": "polarity_flip"
+    },
+    {
+      "topic": "constitutional_law",
+      "language": "en",
+      "a": "procedural due process rule --SUPPORTS--> fair hearing notice",
+      "b": "substantive due process test --SUPPORTS--> fundamental liberty interest",
+      "label": 0,
+      "negative_kind": "sibling_concept"
+    },
+    {
+      "topic": "constitutional_law",
+      "language": "en",
+      "a": "federal executive privilege claim --IMPLIES--> judicial subpoena review",
+      "b": "federal commerce clause power --IMPLIES--> judicial preemption doctrine",
+      "label": 0,
+      "negative_kind": "same_context_distinct_claim"
+    },
+    {
+      "topic": "constitutional_law",
+      "language": "en",
+      "a": "constitutional supremacy clause --IMPLIES--> federal law preemption",
+      "b": "constitutional supremacy clause --IMPLIES--> maritime salvage law",
+      "label": 0,
+      "negative_kind": "partial_endpoint_mismatch"
+    },
+    {
+      "topic": "constitutional_law",
+      "language": "de",
+      "a": "verfassungsrechtliche Vorrang Klausel --IMPLIES--> Bundesrecht Anwendung Vorrang",
+      "b": "Vorrang Klausel --IMPLIES--> Bundesrecht Anwendung Vorrang",
+      "label": 1,
+      "negative_kind": null
+    },
+    {
+      "topic": "constitutional_law",
+      "language": "de",
+      "a": "richterliche Normenkontrolle Doktrin --SUPPORTS--> Verfassung Grenze Schutz",
+      "b": "richterliche Normenkontrolle Doktrin --SUPPORTS--> strikter Verfassung Grenze Schutz",
+      "label": 1,
+      "negative_kind": null
+    },
+    {
+      "topic": "constitutional_law",
+      "language": "de",
+      "a": "staatliche Vorab Zensur --CONTRADICTS--> Pressefreiheit Grundrecht Schutz",
+      "b": "Vorab Zensur --CONTRADICTS--> Pressefreiheit Grundrecht Schutz",
+      "label": 1,
+      "negative_kind": null
+    },
+    {
+      "topic": "constitutional_law",
+      "language": "de",
+      "a": "rechtliches Gehör Anspruch --SUPPORTS--> faires Gericht Verfahren",
+      "b": "gesetzlicher rechtliches Gehör Anspruch --SUPPORTS--> faires Gericht Verfahren",
+      "label": 1,
+      "negative_kind": null
+    },
+    {
+      "topic": "constitutional_law",
+      "language": "de",
+      "a": "strenge Verhältnismäßigkeit Prüfung --REFUTES--> willkürliche Gesetz Einstufung",
+      "b": "strenge Verhältnismäßigkeit Prüfung --REFUTES--> willkürliche Einstufung",
+      "label": 1,
+      "negative_kind": null
+    },
+    {
+      "topic": "constitutional_law",
+      "language": "de",
+      "a": "verfassungsrechtliche richterliche Kontrolle --IMPLIES--> verfassungsrechtliche Gesetz Schranke",
+      "b": "verfassungsrechtliche Gesetz Schranke --IMPLIES--> verfassungsrechtliche richterliche Kontrolle",
+      "label": 0,
+      "negative_kind": "direction_inversion"
+    },
+    {
+      "topic": "constitutional_law",
+      "language": "de",
+      "a": "richterliche Normenkontrolle --SUPPORTS--> Verfassung Grenzen",
+      "b": "richterliche Normenkontrolle --REFUTES--> Verfassung Grenzen",
+      "label": 0,
+      "negative_kind": "polarity_flip"
+    },
+    {
+      "topic": "constitutional_law",
+      "language": "de",
+      "a": "formelle Verfassung Prüfung --SUPPORTS--> gerechtes Gehör Ladung",
+      "b": "materielle Verfassung Klage --SUPPORTS--> grundlegendes Freiheits Recht",
+      "label": 0,
+      "negative_kind": "sibling_concept"
+    },
+    {
+      "topic": "constitutional_law",
+      "language": "de",
+      "a": "föderale Exekutive Immunität --IMPLIES--> gerichtliche Vorladung Prüfung",
+      "b": "föderale Handel Kompetenz --IMPLIES--> gerichtliche Vorrang Doktrin",
+      "label": 0,
+      "negative_kind": "same_context_distinct_claim"
+    },
+    {
+      "topic": "constitutional_law",
+      "language": "de",
+      "a": "verfassungsrechtliche Vorrang Klausel --IMPLIES--> Bundesrecht Anwendung Vorrang",
+      "b": "verfassungsrechtliche Vorrang Klausel --IMPLIES--> Seerecht Bergung Vorrang",
+      "label": 0,
+      "negative_kind": "partial_endpoint_mismatch"
+    }
+  ]
+}

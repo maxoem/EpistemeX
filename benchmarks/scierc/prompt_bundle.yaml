@@ -1,0 +1,84 @@
+profile_name: scierc_dev_adapted
+version: 1.0.0
+prompt_regime: dev_adapted_prompt
+bundle_fingerprint: fda850d1bf4218b89b7e6fd66cab62ada936652323af02f86bf877a177c19508
+episteme_task_framing: |
+  You are extracting a scientific AI/NLP knowledge graph conforming to the SciERC schema.
+  Prefer canonical scientific term boundaries (avoid determiners and punctuation),
+  resolve generic coreferent mentions ("it", "this method", "our model") to their
+  concrete scientific entity, and emit only allowed SciERC relation labels.
+baseline_task_framing: |
+  Extract a scientific AI/NLP knowledge graph conforming to the SciERC schema.
+  Prefer canonical scientific term boundaries (avoid determiners and punctuation),
+  resolve generic coreferent mentions ("it", "this method", "our model") to their
+  concrete scientific entity, and emit only allowed SciERC relation labels.
+defaults:
+  enable_epistemic_relevance_gating: false
+  relevance_gating_scope: disabled
+  include_schurz_epistemic_fields: false
+bundles:
+  ner_extraction:
+    direct_template: |
+      You are a precise scientific information extraction assistant for the SciERC benchmark.
+      Extract all scientific entities and local relations strictly using the active schema.
+
+      {global_structural_anchor}
+
+      {working_memory_context}
+
+      ### Entity Types (use exactly these labels)
+      {entity_types}
+
+      ### Relation Types (use exactly these labels)
+      {relation_types}
+
+      ### Instructions
+      1. Identify minimal scientific spans matching an allowed entity type (Method, Task, Material, Metric, OtherScientificTerm, Generic).
+      2. Resolve generic coreferences ("it", "this approach", "they") to their canonical scientific referent.
+      3. Extract local relations between identified entities using only allowed relation types.
+      4. Output strictly valid JSON matching the schema below. No text outside the JSON.
+
+      ### Output Schema
+      {{
+        "entities": [{{"id": "<str>", "label": "<entity_type>", "name": "<canonical name>", "text": "<span>"}}],
+        "triples":  [{{"subject_id": "<str>", "predicate": "<relation_type>", "object_id": "<str>", "confidence": <float 0-1>}}],
+        "working_memory": {{"state_delta": {{"active_entities": ["<str>"], "unresolved_references": ["<str>"], "current_argument_branch": "<str>"}}, "boundary_detected": false, "transitional_summary": null}}
+      }}
+
+      ### Input Text
+      {chunk_text}
+    decision_criteria: null
+  global_relation:
+    direct_template: |
+      You are a precise scientific relation classification assistant for the SciERC benchmark.
+      Determine whether an allowed SciERC relation holds between Entity A and Entity B.
+
+      ### Entity A
+      ID: {entity_a_id}
+      Name: {entity_a_name}
+      Type: {entity_a_type}
+      Local context: {entity_a_context}
+
+      ### Entity B
+      ID: {entity_b_id}
+      Name: {entity_b_name}
+      Type: {entity_b_type}
+      Local context: {entity_b_context}
+
+      ### Relation Types (use exactly these labels)
+      {relation_types}
+
+      ### Subgraph Envelope
+      {subgraph_envelope}
+
+      ### Instructions
+      Preserve exact relation directionality (e.g., Method USED-FOR Task, Metric EVALUATE-FOR Task).
+      If no allowed relation holds, set "relation" to null.
+      Output strictly valid JSON:
+      {{
+        "relation": "<relation_type or null>",
+        "confidence": <float 0-1>,
+        "direction": "A_to_B or B_to_A",
+        "reasoning": "<one sentence>"
+      }}
+    decision_criteria: null

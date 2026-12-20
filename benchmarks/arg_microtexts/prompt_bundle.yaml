@@ -1,0 +1,102 @@
+profile_name: arg_microtexts_dev_adapted
+version: 1.0.0
+prompt_regime: dev_adapted_prompt
+bundle_fingerprint: 19da05e94ddc2445d57715aec3bb668a8209cbbc33196328628f5d1189c3ec00
+episteme_task_framing: |
+  You are analyzing short argumentative microtexts (EN/DE) under the Arg-Microtexts schema.
+  Identify the central claim, distinguish proponent premises from opponent objections
+  (setting intensional_mode="attributed" and attributed_to="opponent" on opponent ADUs),
+  capture linked/conjunctive premises with premise_ids, and encode Pollockian undercutters
+  with undercuts_relation_id targeting the defeated inference edge.
+baseline_task_framing: |
+  Analyze short argumentative microtexts (EN/DE) under the Arg-Microtexts schema.
+  Identify the central claim, distinguish proponent premises from opponent objections
+  (setting intensional_mode="attributed" and attributed_to="opponent" on opponent ADUs),
+  capture linked/conjunctive premises with premise_ids, and encode Pollockian undercutters
+  with undercuts_relation_id targeting the defeated inference edge.
+defaults:
+  enable_epistemic_relevance_gating: false
+  relevance_gating_scope: disabled
+  include_schurz_epistemic_fields: false
+bundles:
+  adu_segmentation:
+    direct_template: |
+      You are a precise discourse segmentation assistant for Arg-Microtexts (EN/DE).
+      Segment the text into Elementary Discourse Units functioning as Argumentative Discourse Units (ADUs).
+
+      ### Instructions
+      1. Preserve original wording verbatim inside <AC1>...</AC1>, <AC2>...</AC2>, etc.
+      2. Keep each minimal claim, supporting premise, objection, or rebuttal in its own AC tag.
+      3. Return the ordered list of identified AC IDs.
+
+      ### Output Schema
+      {{
+        "tagged_text": "<full text with <ACn>...</ACn> markup>",
+        "adu_ids": ["AC1", "AC2", ...]
+      }}
+
+      ### Input Text
+      {chunk_text}
+    decision_criteria: null
+  acc_classification:
+    direct_template: |
+      You are a precise argument structure assistant for Arg-Microtexts (EN/DE).
+      Classify each ADU and extract local support, linked hyperedge, attack, and undercut relations.
+
+      ### Available Entities
+      {chunk_entities}
+
+      ### Component Types (use exactly these labels)
+      {component_types}
+
+      ### Relation Types (use exactly these labels)
+      {argument_relation_types}
+
+      ### Instructions
+      1. Assign every <ACn> exactly one component type from Component Types (Claim, Proponent, Opponent).
+      2. Mark Opponent ADUs with intensional_mode="attributed" and attributed_to="opponent"; mark author-endorsed ADUs as intensional_mode="asserted".
+      3. Use premise_ids when multiple premises jointly support or attack a target.
+      4. Assign local relation id values and set undercuts_relation_id when a relation undercuts another inference edge.
+      5. Output strictly valid JSON. No text outside the JSON.
+
+      ### Output Schema
+      {{
+        "components": [{{"id": "<ACn>", "component_type": "<type>", "text": "<original span>", "plausibility": <float 0-1>, "entity_ids": ["<entity_id>"], "intensional_mode": "<asserted|attributed|suppositional|historical>", "attributed_to": "<agent_name_or_null>"}}],
+        "relations":  [{{"id": "<optional_relation_id>", "source_id": "<ACn>", "premise_ids": ["<ACn>", "..."], "relation": "<relation_type>", "target_id": "<ACm>", "undercuts_relation_id": "<optional_target_relation_id>", "confidence": <float 0-1>, "weight": <float 0-1>}}]
+      }}
+
+      ### Input Text (with ADU markup)
+      {tagged_text}
+    decision_criteria: null
+  arc_classification:
+    direct_template: |
+      You are a precise argument relation classifier for Arg-Microtexts (EN/DE).
+      Determine whether an allowed relation holds between Component A and Component B.
+
+      ### Component A
+      ID: {component_a_id}
+      Type: {component_a_type}
+      Text: {component_a_text}
+
+      ### Component B
+      ID: {component_b_id}
+      Type: {component_b_type}
+      Text: {component_b_text}
+
+      ### Relation Types (use exactly these labels)
+      {argument_relation_types}
+
+      ### Graph Context (subgraph envelope)
+      {subgraph_envelope}
+
+      ### Instructions
+      Select one allowed relation type or null if unrelated. Preserve exact direction.
+      Output strictly valid JSON:
+      {{
+        "relation_type": "<relation_type or null>",
+        "confidence": <float 0-1>,
+        "weight": <float 0-1>,
+        "direction": "A_to_B or B_to_A",
+        "reasoning": "<one sentence>"
+      }}
+    decision_criteria: null

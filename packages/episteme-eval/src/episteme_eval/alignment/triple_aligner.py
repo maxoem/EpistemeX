@@ -828,8 +828,13 @@ class OptimalBipartiteTripleAligner:
         Optional HITL ledger enforcing ``must_link`` and ``cannot_link`` overrides.
     cache : GraphAlignmentCache or None, optional
         Optional ``FingerprintExcluded`` disk cache for ``GraphAlignment`` artifacts.
-    calibration_version : str, default "v2"
-        Version tag of the active calibration fixture/configuration.
+    calibration_version : str, default "uncalibrated"
+        Version tag of the active calibration fixture/configuration. Defaults
+        to ``"uncalibrated"`` when thresholds are passed directly instead of
+        via :meth:`calibrated`.
+    calibration_language : {"en", "de", "all"} or None, optional
+        Language slice used to calibrate thresholds via :meth:`calibrated`, or
+        ``None`` for uncalibrated aligners.
     triple_scope : {"local", "global", "all"}, default "all"
         Triple/relation scope filter passed to ``view.triples(triple_scope)``.
     ignore_node_types : bool, default False
@@ -854,7 +859,8 @@ class OptimalBipartiteTripleAligner:
         enable_enthymeme_2hop: bool = True,
         curation_ledger: EpistemicCurationLedger | None = None,
         cache: GraphAlignmentCache | None = None,
-        calibration_version: str = DEFAULT_CALIBRATION_FIXTURE_VERSION,
+        calibration_version: str = "uncalibrated",
+        calibration_language: CalibrationLanguage | None = None,
         triple_scope: Literal["local", "global", "all"] = "all",
         ignore_node_types: bool = False,
     ) -> None:
@@ -874,12 +880,15 @@ class OptimalBipartiteTripleAligner:
         self.curation_ledger = curation_ledger
         self.cache = cache
         self.calibration_version = calibration_version
+        self.calibration_language: CalibrationLanguage | None = calibration_language
         self.triple_scope: Literal["local", "global", "all"] = triple_scope
         self.ignore_node_types = bool(ignore_node_types)
         logger.debug(
-            "Initialized %s with calibration_version=%s node_threshold=%.4f edge_threshold=%.4f",
+            "Initialized %s with calibration_version=%s calibration_language=%s "
+            "node_threshold=%.4f edge_threshold=%.4f",
             type(self).__name__,
             self.calibration_version,
+            self.calibration_language,
             self.node_sim_threshold,
             self.edge_sim_threshold,
         )
@@ -922,6 +931,7 @@ class OptimalBipartiteTripleAligner:
             "nli_entailment_threshold": self.nli_entailment_threshold,
             "enable_enthymeme_2hop": self.enable_enthymeme_2hop,
             "calibration_version": self.calibration_version,
+            "calibration_language": self.calibration_language,
             "embedding_model": emb_fp,
             "nli_verifier": nli_fp,
         }
@@ -1005,6 +1015,7 @@ class OptimalBipartiteTripleAligner:
             curation_ledger=curation_ledger,
             cache=cache,
             calibration_version=node_cal.fixture_version,
+            calibration_language=node_cal.language,
             ignore_node_types=ignore_node_types,
         )
         return aligner, node_cal, edge_cal

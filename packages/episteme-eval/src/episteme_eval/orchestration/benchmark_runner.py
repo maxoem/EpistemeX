@@ -54,6 +54,7 @@ from episteme_eval.hydration.views import (
 )
 from episteme_eval.orchestration.ablation import RunnablePipeline
 from episteme_eval.orchestration.prompt_governance import (
+    load_canonical_domain_neutral_bundle,
     resolve_prompt_governance,
     validate_prompt_lock_preflight,
 )
@@ -585,6 +586,9 @@ class BenchmarkSystemSpec:
         Optional declared prompting regime of this system instance.
     few_shot_doc_ids : tuple of str, optional
         Sorted unique document IDs injected as few-shot exemplars into this system.
+    baseline_class : str or None, optional
+        Optional class name of the wrapped baseline (e.g.,
+        ``"SinglePassStructuredLLMBaseline"``) used for per-class lock checks.
     """
 
     system_id: str
@@ -595,6 +599,7 @@ class BenchmarkSystemSpec:
     prompt_fingerprint: str | None = None
     prompt_regime: PromptRegime | None = None
     few_shot_doc_ids: tuple[str, ...] = ()
+    baseline_class: str | None = None
 
     @classmethod
     def from_callable(
@@ -716,6 +721,11 @@ class BenchmarkSystemSpec:
             Whether this system serves as a baseline comparator.
         prompt_fingerprint : str or None, optional
             Optional explicit SHA-256 fingerprint of the baseline prompt bundle.
+        prompt_regime : PromptRegime or None, optional
+            Optional declared prompting regime overriding auto-detected metadata.
+        few_shot_doc_ids : Sequence of str or None, optional
+            Optional explicit few-shot document IDs overriding auto-detected
+            metadata from the wrapped baseline.
 
         Returns
         -------
@@ -783,6 +793,7 @@ class BenchmarkSystemSpec:
             prompt_fingerprint=resolved_prompt_fp,
             prompt_regime=resolved_regime,
             few_shot_doc_ids=resolved_few_shot_ids,
+            baseline_class=type(baseline).__name__,
         )
 
     @classmethod
@@ -1554,10 +1565,23 @@ class PerDocumentBenchmarkRunner:
             resolved_lock = gov.prompt_lock
         else:
             ep_fp = (
-                (self.prompt_lock.episteme_prompt_fp if self.prompt_lock else None)
-                or hydrated_manifest.episteme_prompt_fp
-                or fallback_ep_fp
-            )
+                self.prompt_lock.episteme_prompt_fp if self.prompt_lock else None
+            ) or hydrated_manifest.episteme_prompt_fp
+            if (
+                ep_fp is None
+                and hydrated_manifest.prompt_regime == "zero_tuning_schema_only"
+            ):
+                try:
+                    canonical_bundle = load_canonical_domain_neutral_bundle(
+                        base_dir=self.base_dir,
+                        explicit_path=self.canonical_neutral_bundle_path,
+                    )
+                except FileNotFoundError:
+                    canonical_bundle = None
+                if canonical_bundle is not None:
+                    ep_fp = canonical_bundle.bundle_fingerprint
+            if ep_fp is None:
+                ep_fp = fallback_ep_fp
             bl_fp = (
                 (self.prompt_lock.baseline_prompt_fp if self.prompt_lock else None)
                 or hydrated_manifest.baseline_prompt_fp
@@ -1574,6 +1598,11 @@ class PerDocumentBenchmarkRunner:
                 resolved_lock = hydrated_manifest.build_prompt_lock(
                     episteme_prompt_fp=ep_fp,
                     baseline_prompt_fp=bl_fp,
+                    baseline_prompt_fps={
+                        s.system_id: s.prompt_fingerprint
+                        for s in systems
+                        if s.is_baseline and s.prompt_fingerprint
+                    },
                 )
                 resolved_lock.validate_against_test_split(doc_ids)
                 ep_fp = resolved_lock.episteme_prompt_fp
@@ -1599,12 +1628,14 @@ class PerDocumentBenchmarkRunner:
                     )
 
         # Enforce per-system regime parity and few-shot test-split disjointness.
+        expected_ep_ids = {e.doc_id for e in hydrated_manifest.few_shot_exemplars}
         expected_bl_ids = {
             e.doc_id for e in hydrated_manifest.baseline_few_shot_exemplars
         }
         doc_id_set = set(doc_ids)
         system_ep_fps: dict[str, str] = {}
         system_bl_fps: dict[str, str] = {}
+        system_bl_classes: dict[str, str] = {}
         for system in systems:
             if (
                 system.prompt_regime is not None
@@ -1625,7 +1656,6 @@ class PerDocumentBenchmarkRunner:
             if (
                 hydrated_manifest.prompt_regime == "dev_adapted_prompt"
                 and system.kind == "tier1_baseline"
-                and system.prompt_regime is not None
                 and expected_bl_ids
                 and set(system.few_shot_doc_ids) != expected_bl_ids
             ):
@@ -1634,18 +1664,34 @@ class PerDocumentBenchmarkRunner:
                     f"{sorted(system.few_shot_doc_ids)} do not match required "
                     f"manifest dev/train exemplars {sorted(expected_bl_ids)}."
                 )
+            if (
+                hydrated_manifest.prompt_regime == "dev_adapted_prompt"
+                and system.kind == "pipeline"
+                and expected_ep_ids
+                and system.few_shot_doc_ids
+                and set(system.few_shot_doc_ids) != expected_ep_ids
+            ):
+                raise ValueError(
+                    f"Pipeline system {system.system_id!r} few_shot_doc_ids "
+                    f"{sorted(system.few_shot_doc_ids)} do not match required "
+                    f"manifest dev/train exemplars {sorted(expected_ep_ids)}."
+                )
             if system.kind == "pipeline" and system.prompt_fingerprint:
                 system_ep_fps[system.system_id] = system.prompt_fingerprint
             if system.is_baseline and system.prompt_fingerprint:
                 system_bl_fps[system.system_id] = system.prompt_fingerprint
+                if system.baseline_class is not None:
+                    system_bl_classes[system.system_id] = system.baseline_class
 
-        if self.prompt_lock is not None:
+        active_lock = self.prompt_lock or resolved_lock
+        if active_lock is not None:
             validate_prompt_lock_preflight(
-                self.prompt_lock,
+                active_lock,
                 hydrated_manifest,
                 doc_ids,
                 system_episteme_fps=system_ep_fps,
                 system_baseline_fps=system_bl_fps,
+                system_baseline_classes=system_bl_classes,
             )
 
         manifest_with_fps = hydrated_manifest.model_copy(
@@ -2158,6 +2204,7 @@ class PerDocumentBenchmarkRunner:
             family: Literal["tier1_single_pass", "episteme_pipeline"],
             parent: PerDocumentBenchmarkReport,
         ) -> PromptArchitectureAblationRow:
+            """Construct one provenance-tagged row of the 2x2 ablation matrix."""
             summary = cell_summaries[cell_id]
             metric_map: dict[str, float] = {}
             for m in summary.aggregated_metrics:

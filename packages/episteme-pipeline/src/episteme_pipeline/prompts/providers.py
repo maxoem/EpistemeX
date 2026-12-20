@@ -10,10 +10,11 @@ import json
 import logging
 import re
 import warnings
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from episteme_contracts.evaluation import FewShotExemplar, compute_episteme_prompt_fp
 from episteme_contracts.fingerprint import stable_fingerprint
 
 from episteme_pipeline.prompts.domain_neutral_prompts import (
@@ -1231,21 +1232,124 @@ class FilePromptProvider:
         return _populate_pipeline_prompts(self, config, label_or_version)
 
 
+_ADAPTED_BUNDLE_NAMES: frozenset[str] = frozenset(
+    {
+        "ner_extraction",
+        "global_relation",
+        "adu_segmentation",
+        "acc_classification",
+        "arc_classification",
+    }
+)
+_INPUT_SECTION_MARKERS: tuple[str, ...] = (
+    "### Input Text",
+    "### Entity A",
+    "### Component A",
+    "{chunk_text}",
+    "{tagged_text}",
+)
+
+
+def _escape_format_braces(text: str) -> str:
+    """Escape literal braces so injected framing/exemplars survive ``str.format``."""
+    return text.replace("{", "{{").replace("}", "}}")
+
+
+def _render_few_shot_block(exemplars: Sequence[FewShotExemplar]) -> str:
+    """Format validated train/dev few-shot exemplars deterministically."""
+    lines = ["Few-Shot Examples:"]
+    for idx, exemplar in enumerate(exemplars, start=1):
+        serialized = json.dumps(
+            {"input": exemplar.input_text, "output": exemplar.expected_output},
+            sort_keys=True,
+            ensure_ascii=False,
+        )
+        lines.append(f"Example {idx}:\n{serialized}")
+    return "\n\n".join(lines)
+
+
+def _inject_framing_and_few_shots(
+    template: str,
+    *,
+    task_framing: str | None,
+    few_shot_exemplars: Sequence[FewShotExemplar],
+) -> str:
+    """Inject optional task framing and few-shot exemplars before input sections.
+
+    Parameters
+    ----------
+    template : str
+        Base extraction or classification prompt template.
+    task_framing : str or None
+        Optional per-benchmark task-framing instructions prepended to the prompt.
+    few_shot_exemplars : Sequence of FewShotExemplar
+        Validated train/dev exemplars inserted prior to the target input section.
+
+    Returns
+    -------
+    str
+        Adapted template with format braces escaped so ``str.format(**kwargs)``
+        remains safe.
+    """
+    clean_framing = (
+        task_framing.strip()
+        if isinstance(task_framing, str) and task_framing.strip()
+        else None
+    )
+    if clean_framing is None and not few_shot_exemplars:
+        return template
+
+    body = template.rstrip()
+    if few_shot_exemplars:
+        escaped_fs = _escape_format_braces(_render_few_shot_block(few_shot_exemplars))
+        insert_pos: int | None = None
+        for marker in _INPUT_SECTION_MARKERS:
+            pos = body.find(marker)
+            if pos != -1:
+                insert_pos = pos
+                break
+        if insert_pos is not None:
+            before = body[:insert_pos].rstrip()
+            after = body[insert_pos:].lstrip("\n")
+            parts = [p for p in (before, escaped_fs, after) if p]
+            body = "\n\n".join(parts)
+        else:
+            body = f"{body}\n\n{escaped_fs}"
+
+    if clean_framing is not None:
+        return f"Task Framing:\n{_escape_format_braces(clean_framing)}\n\n{body}\n"
+    return f"{body}\n"
+
+
 class YamlBundlePromptProvider:
     """Prompt provider loading a multi-bundle YAML prompt manifest.
 
     Reads YAML files matching the structure of
     ``benchmarks/shared/prompts_domain_neutral.yaml`` (top-level ``profile_name``,
-    ``version``, ``prompt_regime``, ``bundle_fingerprint``, ``defaults``, and
+    ``version``, ``prompt_regime``, ``bundle_fingerprint``, ``defaults``,
+    optional adaptation fields such as ``episteme_task_framing``, and
     ``bundles`` mapping prompt names to :class:`StructuredPromptBundle` payloads).
+
+    Omitted companion templates (``reasoning_template``, ``format_template``,
+    ``gleaning_template``, ``decision_template``) are inherited from
+    ``fallback`` so partial YAML overrides do not disable multi-pass reasoning,
+    gleaning, or System-1 decision questions. An explicit
+    ``decision_criteria: null`` in YAML is preserved verbatim so schema-driven
+    classifiers keep deriving rubrics from ``SchemaConfig``.
 
     Parameters
     ----------
     bundle_path : str or Path
         Filesystem path to the multi-bundle YAML file.
     fallback : PromptProvider or None, optional
-        Fallback provider used for prompt names absent from ``bundles``.
+        Fallback provider used for prompt names and omitted companion fields.
         Defaults to :class:`DomainNeutralPromptProvider`.
+    episteme_task_framing : str or None, optional
+        Optional override for top-level ``episteme_task_framing`` injected into
+        extraction/classification prompts.
+    few_shot_exemplars : Sequence of FewShotExemplar or None, optional
+        Optional validated train/dev few-shot exemplars injected prior to the
+        target input section of extraction/classification prompts.
 
     Raises
     ------
@@ -1256,13 +1360,17 @@ class YamlBundlePromptProvider:
     TypeError
         If the YAML root is not a mapping containing a ``bundles`` mapping.
     ValueError
-        If a declared ``bundle_fingerprint`` does not match the loaded content.
+        If a declared ``bundle_fingerprint`` does not match the loaded content
+        or top-level adaptation fields.
     """
 
     def __init__(
         self,
         bundle_path: str | Path,
         fallback: PromptProvider | None = None,
+        *,
+        episteme_task_framing: str | None = None,
+        few_shot_exemplars: Sequence[FewShotExemplar] | None = None,
     ) -> None:
         """Load and validate a multi-bundle YAML prompt file."""
         try:
@@ -1288,6 +1396,14 @@ class YamlBundlePromptProvider:
                 f"YAML prompt bundle {self.bundle_path} must define a 'bundles' mapping."
             )
 
+        def _opt_str(key: str) -> str | None:
+            """Return stripped string value for ``key`` from ``raw``, or ``None``."""
+            val = raw.get(key)
+            if val is None:
+                return None
+            text = str(val).strip()
+            return text or None
+
         self.profile_name: str = str(raw.get("profile_name") or self.bundle_path.stem)
         self.version: str = str(raw.get("version") or "1.0.0")
         self.prompt_regime: str | None = (
@@ -1296,40 +1412,132 @@ class YamlBundlePromptProvider:
         self.defaults: dict[str, Any] = (
             dict(raw["defaults"]) if isinstance(raw.get("defaults"), dict) else {}
         )
+        self._yaml_episteme_task_framing: str | None = _opt_str("episteme_task_framing")
+        self._yaml_baseline_task_framing: str | None = _opt_str("baseline_task_framing")
+        self._yaml_baseline_prompt_template: str | None = _opt_str(
+            "baseline_prompt_template"
+        )
+        self._yaml_baseline_openie_prompt_template: str | None = _opt_str(
+            "baseline_openie_prompt_template"
+        )
+        explicit_framing = (
+            episteme_task_framing.strip()
+            if isinstance(episteme_task_framing, str) and episteme_task_framing.strip()
+            else None
+        )
+        self.episteme_task_framing: str | None = (
+            explicit_framing
+            if explicit_framing is not None
+            else self._yaml_episteme_task_framing
+        )
+        self.few_shot_exemplars: tuple[FewShotExemplar, ...] = tuple(
+            few_shot_exemplars or ()
+        )
         self.fallback: PromptProvider = fallback or DomainNeutralPromptProvider()
+        self._raw_bundles: dict[str, StructuredPromptBundle] = {}
         self._bundles: dict[str, StructuredPromptBundle] = {}
 
         for prompt_name, payload in bundles_raw.items():
             if not isinstance(payload, dict):
                 continue
+            pname = str(prompt_name)
             merged = dict(payload)
-            merged.setdefault("name", str(prompt_name))
+            merged.setdefault("name", pname)
             merged.setdefault("provider", "yaml_bundle")
             merged.setdefault("version", self.version)
             merged.setdefault("label", self.profile_name)
-            self._bundles[str(prompt_name)] = StructuredPromptBundle.model_validate(
-                merged
-            )
+            raw_bundle = StructuredPromptBundle.model_validate(merged)
+            self._raw_bundles[pname] = raw_bundle
 
+            effective_updates: dict[str, Any] = {}
+            try:
+                fb_bundle = self.fallback.get_bundle(pname)
+            except KeyError:
+                fb_bundle = None
+            if fb_bundle is not None:
+                if (
+                    raw_bundle.reasoning_template is None
+                    and fb_bundle.reasoning_template is not None
+                ):
+                    effective_updates["reasoning_template"] = (
+                        fb_bundle.reasoning_template
+                    )
+                if (
+                    raw_bundle.format_template is None
+                    and fb_bundle.format_template is not None
+                ):
+                    effective_updates["format_template"] = fb_bundle.format_template
+                if (
+                    raw_bundle.gleaning_template is None
+                    and fb_bundle.gleaning_template is not None
+                ):
+                    effective_updates["gleaning_template"] = fb_bundle.gleaning_template
+                if (
+                    raw_bundle.decision_template is None
+                    and fb_bundle.decision_template is not None
+                ):
+                    effective_updates["decision_template"] = fb_bundle.decision_template
+                if (
+                    "decision_criteria" not in payload
+                    and fb_bundle.decision_criteria is not None
+                ):
+                    effective_updates["decision_criteria"] = fb_bundle.decision_criteria
+
+            effective_bundle = (
+                raw_bundle.model_copy(update=effective_updates)
+                if effective_updates
+                else raw_bundle
+            )
+            if pname in _ADAPTED_BUNDLE_NAMES and (
+                self.episteme_task_framing is not None or self.few_shot_exemplars
+            ):
+                adapt_updates: dict[str, Any] = {
+                    "direct_template": _inject_framing_and_few_shots(
+                        effective_bundle.direct_template,
+                        task_framing=self.episteme_task_framing,
+                        few_shot_exemplars=self.few_shot_exemplars,
+                    )
+                }
+                if effective_bundle.reasoning_template is not None:
+                    adapt_updates["reasoning_template"] = _inject_framing_and_few_shots(
+                        effective_bundle.reasoning_template,
+                        task_framing=self.episteme_task_framing,
+                        few_shot_exemplars=self.few_shot_exemplars,
+                    )
+                effective_bundle = effective_bundle.model_copy(update=adapt_updates)
+            self._bundles[pname] = effective_bundle
+
+        has_yaml_adaptation = any(
+            val is not None
+            for val in (
+                self._yaml_episteme_task_framing,
+                self._yaml_baseline_task_framing,
+                self._yaml_baseline_prompt_template,
+                self._yaml_baseline_openie_prompt_template,
+            )
+        )
         computed_fp = stable_fingerprint(self._content_fingerprint_payload())
         declared_raw = raw.get("bundle_fingerprint")
         if declared_raw:
             declared_fp = str(declared_raw).strip()
             valid_fps = {computed_fp}
-            if self.profile_name == DOMAIN_NEUTRAL_PROFILE_NAME:
+            if (
+                self.profile_name == DOMAIN_NEUTRAL_PROFILE_NAME
+                and not has_yaml_adaptation
+            ):
                 valid_fps.add(self._domain_neutral_compat_fingerprint())
             if declared_fp not in valid_fps:
                 raise ValueError(
                     f"YAML prompt bundle {self.bundle_path} declared bundle_fingerprint "
-                    f"{declared_fp!r} does not match loaded templates/defaults."
+                    f"{declared_fp!r} does not match loaded templates/defaults/adaptation."
                 )
             self._bundle_fingerprint = declared_fp
         else:
             self._bundle_fingerprint = computed_fp
 
     def _content_fingerprint_payload(self) -> dict[str, Any]:
-        """Build deterministic payload covering all bundles and YAML defaults."""
-        return {
+        """Build deterministic payload covering YAML bundles, defaults, and adaptation."""
+        payload: dict[str, Any] = {
             "class": self.__class__.__name__,
             "profile_name": self.profile_name,
             "version": self.version,
@@ -1337,9 +1545,25 @@ class YamlBundlePromptProvider:
             "defaults": dict(sorted(self.defaults.items())),
             "bundles": {
                 name: stable_fingerprint(bundle.fingerprint())
-                for name, bundle in sorted(self._bundles.items())
+                for name, bundle in sorted(self._raw_bundles.items())
             },
         }
+        if any(
+            val is not None
+            for val in (
+                self._yaml_episteme_task_framing,
+                self._yaml_baseline_task_framing,
+                self._yaml_baseline_prompt_template,
+                self._yaml_baseline_openie_prompt_template,
+            )
+        ):
+            payload["adaptation"] = {
+                "episteme_task_framing": self._yaml_episteme_task_framing,
+                "baseline_task_framing": self._yaml_baseline_task_framing,
+                "baseline_prompt_template": self._yaml_baseline_prompt_template,
+                "baseline_openie_prompt_template": self._yaml_baseline_openie_prompt_template,
+            }
+        return payload
 
     def _domain_neutral_compat_fingerprint(self) -> str:
         """Compute canonical :class:`DomainNeutralPromptProvider` parity digest."""
@@ -1357,7 +1581,7 @@ class YamlBundlePromptProvider:
                             }
                         ).fingerprint()
                     )
-                    for name, bundle in sorted(self._bundles.items())
+                    for name, bundle in sorted(self._raw_bundles.items())
                 },
             }
         )
@@ -1373,6 +1597,34 @@ class YamlBundlePromptProvider:
             canonical domain-neutral profile.
         """
         return self._bundle_fingerprint
+
+    def governance_fingerprint(self) -> str:
+        """Return the SHA-256 governance digest matching ``resolve_prompt_governance``.
+
+        Returns
+        -------
+        str
+            64-character lowercase hexadecimal SHA-256 digest incorporating
+            ``bundle_fingerprint()``, ``episteme_task_framing``, and
+            ``few_shot_exemplars``.
+        """
+        return compute_episteme_prompt_fp(
+            bundle_fp=self.bundle_fingerprint(),
+            task_framing=self.episteme_task_framing,
+            few_shots=self.few_shot_exemplars,
+        )
+
+    def has_adaptation_overrides(self) -> bool:
+        """Return whether the YAML manifest declares top-level framing or baseline overrides."""
+        return any(
+            val is not None
+            for val in (
+                self._yaml_episteme_task_framing,
+                self._yaml_baseline_task_framing,
+                self._yaml_baseline_prompt_template,
+                self._yaml_baseline_openie_prompt_template,
+            )
+        )
 
     def get_bundle(
         self, prompt_name: str, label_or_version: str | int = "production"
@@ -1395,7 +1647,7 @@ class YamlBundlePromptProvider:
 
     def fingerprint(self) -> dict[str, Any]:
         """Return deterministic fingerprint metadata for this YAML prompt bundle."""
-        return {
+        payload: dict[str, Any] = {
             "provider": "yaml_bundle",
             "profile_name": self.profile_name,
             "version": self.version,
@@ -1408,6 +1660,13 @@ class YamlBundlePromptProvider:
             },
             "bundle_count": len(self._bundles),
         }
+        if self.episteme_task_framing is not None or self.few_shot_exemplars:
+            payload["governance_fingerprint"] = self.governance_fingerprint()
+            payload["episteme_task_framing"] = self.episteme_task_framing
+            payload["few_shot_doc_ids"] = sorted(
+                {e.doc_id for e in self.few_shot_exemplars}
+            )
+        return payload
 
     def populate_config(
         self, config: PipelineConfig, label_or_version: str | int = "production"

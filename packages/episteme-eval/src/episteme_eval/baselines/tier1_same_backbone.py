@@ -325,6 +325,44 @@ class _AdaptedPromptBundle:
         }
 
 
+def _insert_few_shot_block(template: str, escaped_block: str) -> str:
+    """Insert ``escaped_block`` immediately before the target ``{passage}`` section.
+
+    Parameters
+    ----------
+    template : str
+        Base prompt template (typically ending with ``Passage:\\n{passage}`` or
+        ``Chunk:\\n{passage}``).
+    escaped_block : str
+        Format-brace-escaped ``Few-Shot Examples:`` prompt block.
+
+    Returns
+    -------
+    str
+        Template with the few-shot block placed prior to the target passage so
+        instruction-following LLMs do not extract from trailing exemplars.
+    """
+    lines = template.rstrip().splitlines()
+    passage_idx: int | None = None
+    for idx in range(len(lines) - 1, -1, -1):
+        if "{passage}" in lines[idx]:
+            passage_idx = idx
+            break
+    if passage_idx is None:
+        return f"{template.rstrip()}\n\n{escaped_block}"
+
+    insert_idx = passage_idx
+    if passage_idx > 0:
+        prev = lines[passage_idx - 1].strip()
+        if prev.endswith(":"):
+            insert_idx = passage_idx - 1
+
+    before = "\n".join(lines[:insert_idx]).rstrip()
+    after = "\n".join(lines[insert_idx:]).lstrip("\n")
+    parts = [p for p in (before, escaped_block, after) if p]
+    return "\n\n".join(parts)
+
+
 def _compose_adapted_prompt(
     prompt_bundle: str | PromptBundleLike,
     prompt_template: str,
@@ -343,13 +381,15 @@ def _compose_adapted_prompt(
     if clean_framing is None and not serialized_examples:
         return prompt_bundle, prompt_template, prompt_fp, None, ()
 
+    body = prompt_template.rstrip()
+    if serialized_examples:
+        few_shot_block = _render_few_shot_block(serialized_examples)
+        body = _insert_few_shot_block(body, _escape_format_braces(few_shot_block))
+
     parts: list[str] = []
     if clean_framing is not None:
         parts.append(f"Task Framing:\n{_escape_format_braces(clean_framing)}")
-    parts.append(prompt_template.rstrip())
-    if serialized_examples:
-        few_shot_block = _render_few_shot_block(serialized_examples)
-        parts.append(_escape_format_braces(few_shot_block))
+    parts.append(body)
     adapted_template = "\n\n".join(parts) + "\n"
 
     adapted_bundle = _AdaptedPromptBundle(
@@ -374,6 +414,82 @@ def _compose_adapted_prompt(
         clean_framing,
         serialized_examples,
     )
+
+
+def compute_single_pass_prompt_fingerprint(
+    *,
+    prompt_template: str | PromptBundleLike | None = None,
+    task_framing: str | None = None,
+    few_shot_examples: Sequence[FewShotExemplar | Mapping[str, Any] | str]
+    | None = None,
+) -> str:
+    """Compute the exact SHA-256 prompt digest emitted by :class:`SinglePassStructuredLLMBaseline`.
+
+    Parameters
+    ----------
+    prompt_template : str or PromptBundleLike or None, optional
+        Optional prompt template override; defaults to ``SINGLE_PASS_EXTRACTION_PROMPT``.
+    task_framing : str or None, optional
+        Optional task-framing instructions prepended to the prompt.
+    few_shot_examples : Sequence or None, optional
+        Optional dev/train few-shot exemplars inserted before ``{passage}``.
+
+    Returns
+    -------
+    str
+        64-character lowercase hexadecimal SHA-256 digest.
+    """
+    base_bundle, base_template, base_fp = resolve_prompt_bundle(
+        prompt_template, SINGLE_PASS_EXTRACTION_PROMPT
+    )
+    _, _, effective_fp, _, _ = _compose_adapted_prompt(
+        base_bundle,
+        base_template,
+        base_fp,
+        task_framing=task_framing,
+        few_shot_examples=few_shot_examples,
+    )
+    if isinstance(effective_fp, str) and len(effective_fp) == 64:
+        return effective_fp
+    return stable_fingerprint(effective_fp)
+
+
+def compute_flat_openie_prompt_fingerprint(
+    *,
+    prompt_template: str | PromptBundleLike | None = None,
+    task_framing: str | None = None,
+    few_shot_examples: Sequence[FewShotExemplar | Mapping[str, Any] | str]
+    | None = None,
+) -> str:
+    """Compute the exact SHA-256 prompt digest emitted by :class:`FlatLLMOpenIEBaseline`.
+
+    Parameters
+    ----------
+    prompt_template : str or PromptBundleLike or None, optional
+        Optional prompt template override; defaults to ``FLAT_OPENIE_CHUNK_PROMPT``.
+    task_framing : str or None, optional
+        Optional task-framing instructions prepended to the prompt.
+    few_shot_examples : Sequence or None, optional
+        Optional dev/train few-shot exemplars inserted before ``{passage}``.
+
+    Returns
+    -------
+    str
+        64-character lowercase hexadecimal SHA-256 digest.
+    """
+    base_bundle, base_template, base_fp = resolve_prompt_bundle(
+        prompt_template, FLAT_OPENIE_CHUNK_PROMPT
+    )
+    _, _, effective_fp, _, _ = _compose_adapted_prompt(
+        base_bundle,
+        base_template,
+        base_fp,
+        task_framing=task_framing,
+        few_shot_examples=few_shot_examples,
+    )
+    if isinstance(effective_fp, str) and len(effective_fp) == 64:
+        return effective_fp
+    return stable_fingerprint(effective_fp)
 
 
 def _resolve_single_pass_relations(
@@ -1415,4 +1531,6 @@ __all__ = [
     "SinglePassRelationItem",
     "SinglePassStructuredLLMBaseline",
     "SinglePassTripleItem",
+    "compute_flat_openie_prompt_fingerprint",
+    "compute_single_pass_prompt_fingerprint",
 ]

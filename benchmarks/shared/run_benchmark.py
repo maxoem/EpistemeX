@@ -23,6 +23,7 @@ import yaml
 from episteme_contracts.evaluation import (
     BenchmarkRunManifestConfig,
     EvaluationDomain,
+    FewShotExemplar,
     PromptLockManifest,
 )
 from episteme_eval.alignment.triple_aligner import OptimalBipartiteTripleAligner
@@ -102,15 +103,20 @@ def _load_bundle_from_config(cfg: dict[str, Any], base_dir: Path) -> BenchmarkBu
 
 
 def resolve_prompt_provider(
-    manifest_cfg: BenchmarkRunManifestConfig, base_dir: Path
+    manifest_cfg: BenchmarkRunManifestConfig,
+    base_dir: Path,
+    *,
+    few_shot_exemplars: Sequence[FewShotExemplar] | None = None,
 ) -> Any:
     """Resolve the active Episteme ``PromptProvider`` for ``manifest_cfg``.
 
     In ``zero_tuning_schema_only``, returns :func:`prompts_domain_neutral` and
     verifies that any explicit YAML ``prompt_bundle_path`` matches the canonical
-    frozen domain-neutral profile and digest. In ``dev_adapted_prompt``, loads
-    :class:`YamlBundlePromptProvider` when ``prompt_bundle_path`` is supplied
-    and rejects bundles declaring ``zero_tuning_schema_only``.
+    frozen domain-neutral profile, digest, and zero adaptation overrides. In
+    ``dev_adapted_prompt``, loads :class:`YamlBundlePromptProvider` when
+    ``prompt_bundle_path`` is supplied, forwards ``episteme_task_framing`` and
+    ``few_shot_exemplars``, and rejects bundles declaring
+    ``zero_tuning_schema_only``.
     """
     from episteme_pipeline.prompts.providers import (
         YamlBundlePromptProvider,
@@ -135,6 +141,11 @@ def resolve_prompt_provider(
                     f"zero_tuning_schema_only rejects bundle {bundle_path} "
                     f"declaring prompt_regime={provider.prompt_regime!r}."
                 )
+            if provider.has_adaptation_overrides():
+                raise ValueError(
+                    f"zero_tuning_schema_only rejects bundle {bundle_path} "
+                    "containing top-level framing or baseline overrides."
+                )
             if provider.bundle_fingerprint() != canonical.bundle_fingerprint():
                 raise ValueError(
                     f"zero_tuning_schema_only frozen-prompt violation: {bundle_path} "
@@ -149,7 +160,15 @@ def resolve_prompt_provider(
         if not bundle_path.is_absolute():
             bundle_path = base_dir / bundle_path
         if bundle_path.suffix.lower() in {".yaml", ".yml"}:
-            provider = YamlBundlePromptProvider(bundle_path)
+            provider = YamlBundlePromptProvider(
+                bundle_path,
+                episteme_task_framing=manifest_cfg.episteme_task_framing,
+                few_shot_exemplars=(
+                    few_shot_exemplars
+                    if few_shot_exemplars is not None
+                    else manifest_cfg.few_shot_exemplars
+                ),
+            )
             if provider.prompt_regime == "zero_tuning_schema_only":
                 raise ValueError(
                     f"dev_adapted_prompt rejects frozen bundle {bundle_path} "
@@ -297,7 +316,11 @@ def main(argv: Sequence[str] | None = None) -> int:
             prompt_lock=prompt_lock,
             test_doc_ids=bundle.document_ids,
         )
-        provider = resolve_prompt_provider(gov.manifest_config, base_dir)
+        provider = resolve_prompt_provider(
+            gov.manifest_config,
+            base_dir,
+            few_shot_exemplars=gov.few_shot_exemplars,
+        )
         if args.validate_only:
             summary = {
                 "benchmark_id": gov.manifest_config.benchmark_id,

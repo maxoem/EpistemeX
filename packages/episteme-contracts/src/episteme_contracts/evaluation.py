@@ -7,7 +7,7 @@ evaluation plugins.
 
 from __future__ import annotations
 
-from collections.abc import Collection
+from collections.abc import Collection, Mapping, Sequence
 from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Any, Literal
@@ -1611,6 +1611,88 @@ class FewShotExemplar(BaseModel):
     notes: str | None = None
 
 
+def compute_episteme_prompt_fp(
+    *,
+    bundle_fp: str | None = None,
+    task_framing: str | None = None,
+    few_shots: Sequence[FewShotExemplar] = (),
+) -> str:
+    """Compute the canonical SHA-256 fingerprint for an Episteme prompt setup.
+
+    When ``bundle_fp`` is supplied without additional task framing or few-shot
+    exemplars, returns ``bundle_fp`` verbatim so frozen
+    ``zero_tuning_schema_only`` bundles preserve their exact content digest.
+
+    Parameters
+    ----------
+    bundle_fp : str or None, optional
+        Verified SHA-256 digest of the underlying YAML/provider prompt bundle.
+    task_framing : str or None, optional
+        Optional per-benchmark task-framing instructions injected for Episteme.
+    few_shots : Sequence of FewShotExemplar, optional
+        Optional train/dev few-shot exemplars injected for Episteme.
+
+    Returns
+    -------
+    str
+        64-character lowercase hexadecimal SHA-256 digest.
+    """
+    clean_framing = (
+        task_framing.strip()
+        if isinstance(task_framing, str) and task_framing.strip()
+        else None
+    )
+    if bundle_fp and clean_framing is None and not few_shots:
+        return bundle_fp
+    return stable_fingerprint(
+        {
+            "bundle_fp": bundle_fp,
+            "task_framing": clean_framing,
+            "few_shots": [e.model_dump(mode="json") for e in few_shots],
+        }
+    )
+
+
+def compute_baseline_parity_fp(
+    *,
+    baseline_prompt_template: str | None = None,
+    baseline_openie_prompt_template: str | None = None,
+    task_framing: str | None = None,
+    few_shots: Sequence[FewShotExemplar] = (),
+) -> str:
+    """Compute the canonical SHA-256 parity fingerprint for Tier-1 baseline inputs.
+
+    Parameters
+    ----------
+    baseline_prompt_template : str or None, optional
+        Optional ``SinglePassStructuredLLMBaseline`` prompt template override.
+    baseline_openie_prompt_template : str or None, optional
+        Optional ``FlatLLMOpenIEBaseline`` prompt template override.
+    task_framing : str or None, optional
+        Optional equivalent task-framing instructions injected into Tier-1 baselines.
+    few_shots : Sequence of FewShotExemplar, optional
+        Optional train/dev few-shot exemplars injected into Tier-1 baselines.
+
+    Returns
+    -------
+    str
+        64-character lowercase hexadecimal SHA-256 digest.
+    """
+    clean_framing = (
+        task_framing.strip()
+        if isinstance(task_framing, str) and task_framing.strip()
+        else None
+    )
+    return stable_fingerprint(
+        {
+            "baseline_prompt_template": baseline_prompt_template,
+            "baseline_openie_prompt_template": baseline_openie_prompt_template,
+            "task_framing": clean_framing,
+            "few_shots": [e.model_dump(mode="json") for e in few_shots],
+        }
+    )
+
+
 class PromptLockManifest(BaseModel):
     """Immutable pre-test prompt lock contract (``prompt_lock.json``).
 
@@ -1625,9 +1707,14 @@ class PromptLockManifest(BaseModel):
     episteme_prompt_fp : str
         SHA-256 fingerprint of the Episteme prompt bundle.
     baseline_prompt_fp : str or None, optional
-        SHA-256 fingerprint of the paired Tier-1 baseline prompt bundle.
+        SHA-256 fingerprint of the paired Tier-1 baseline parity inputs.
         Required when ``prompt_regime == "dev_adapted_prompt"``.
-    few_shot_split : {"train", "dev"} or None, optional
+    baseline_prompt_fps : dict of str to str, optional
+        Per-baseline-class or per-``system_id`` SHA-256 prompt fingerprints
+        allowing multiple Tier-1 baselines (e.g.,
+        ``SinglePassStructuredLLMBaseline`` and ``FlatLLMOpenIEBaseline``) to
+        be verified simultaneously under a single lock file.
+    few_shot_split : {"train", "dev", "train+dev"} or None, optional
         Split provenance for ``few_shot_doc_ids`` when few-shots are used.
     few_shot_doc_ids : tuple of str, optional
         Sorted unique document IDs used as few-shot exemplars.
@@ -1640,7 +1727,8 @@ class PromptLockManifest(BaseModel):
     prompt_regime: PromptRegime
     episteme_prompt_fp: str = Field(min_length=1)
     baseline_prompt_fp: str | None = None
-    few_shot_split: Literal["train", "dev"] | None = None
+    baseline_prompt_fps: dict[str, str] = Field(default_factory=dict)
+    few_shot_split: Literal["train", "dev", "train+dev"] | None = None
     few_shot_doc_ids: tuple[str, ...] = ()
     prompt_profile_name: str | None = None
 
@@ -1852,6 +1940,7 @@ class BenchmarkRunManifestConfig(BaseModel):
         *,
         episteme_prompt_fp: str | None = None,
         baseline_prompt_fp: str | None = None,
+        baseline_prompt_fps: Mapping[str, str] | None = None,
     ) -> PromptLockManifest:
         """Construct a validated :class:`PromptLockManifest` from this config.
 
@@ -1861,6 +1950,9 @@ class BenchmarkRunManifestConfig(BaseModel):
             Explicit SHA-256 fingerprint overriding ``self.episteme_prompt_fp``.
         baseline_prompt_fp : str or None, optional
             Explicit SHA-256 fingerprint overriding ``self.baseline_prompt_fp``.
+        baseline_prompt_fps : Mapping of str to str or None, optional
+            Optional mapping from baseline class name or ``system_id`` to its
+            effective SHA-256 prompt fingerprint.
 
         Returns
         -------
@@ -1874,13 +1966,10 @@ class BenchmarkRunManifestConfig(BaseModel):
         """
         resolved_ep_fp = episteme_prompt_fp or self.episteme_prompt_fp
         if not resolved_ep_fp and self.episteme_task_framing:
-            resolved_ep_fp = stable_fingerprint(
-                {
-                    "task_framing": self.episteme_task_framing,
-                    "few_shots": [
-                        e.model_dump(mode="json") for e in self.few_shot_exemplars
-                    ],
-                }
+            resolved_ep_fp = compute_episteme_prompt_fp(
+                bundle_fp=None,
+                task_framing=self.episteme_task_framing,
+                few_shots=self.few_shot_exemplars,
             )
         if not resolved_ep_fp:
             raise ValueError(
@@ -1891,14 +1980,9 @@ class BenchmarkRunManifestConfig(BaseModel):
         if not resolved_bl_fp and (
             self.baseline_task_framing or self.baseline_few_shot_exemplars
         ):
-            resolved_bl_fp = stable_fingerprint(
-                {
-                    "task_framing": self.baseline_task_framing,
-                    "few_shots": [
-                        e.model_dump(mode="json")
-                        for e in self.baseline_few_shot_exemplars
-                    ],
-                }
+            resolved_bl_fp = compute_baseline_parity_fp(
+                task_framing=self.baseline_task_framing,
+                few_shots=self.baseline_few_shot_exemplars,
             )
 
         few_shot_ids = tuple(
@@ -1910,14 +1994,21 @@ class BenchmarkRunManifestConfig(BaseModel):
         splits = {e.source_split for e in self.few_shot_exemplars} | {
             e.source_split for e in self.baseline_few_shot_exemplars
         }
-        few_shot_split: Literal["train", "dev"] | None = None
-        if splits:
-            few_shot_split = "dev" if "dev" in splits else "train"
+        few_shot_split: Literal["train", "dev", "train+dev"] | None = None
+        if splits == {"train", "dev"}:
+            few_shot_split = "train+dev"
+        elif "dev" in splits:
+            few_shot_split = "dev"
+        elif "train" in splits:
+            few_shot_split = "train"
 
         return PromptLockManifest(
             prompt_regime=self.prompt_regime,
             episteme_prompt_fp=resolved_ep_fp,
             baseline_prompt_fp=resolved_bl_fp,
+            baseline_prompt_fps=dict(sorted(baseline_prompt_fps.items()))
+            if baseline_prompt_fps
+            else {},
             few_shot_split=few_shot_split,
             few_shot_doc_ids=few_shot_ids,
             prompt_profile_name=self.prompt_profile_name,
@@ -1969,5 +2060,7 @@ __all__ = [
     "UncensoredCascadeItem",
     "UncensoredCascadeReference",
     "VerificationVerdictSummary",
+    "compute_baseline_parity_fp",
+    "compute_episteme_prompt_fp",
     "l2_triple_edge_key",
 ]

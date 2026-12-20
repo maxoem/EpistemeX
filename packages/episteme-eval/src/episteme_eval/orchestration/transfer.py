@@ -115,6 +115,7 @@ def _extract_aligner_hyperparams(
                 "nli_entailment_threshold": target.nli_entailment_threshold,
                 "enable_enthymeme_2hop": target.enable_enthymeme_2hop,
                 "calibration_version": target.calibration_version,
+                "calibration_language": target.calibration_language,
                 "triple_scope": target.triple_scope,
             }
         elif isinstance(target, OptimalStructuralistAligner):
