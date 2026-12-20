@@ -13,7 +13,12 @@ from episteme_eval.baselines.base import (
     capture_baseline_usage,
 )
 from episteme_eval.baselines.external import (
+    ExternalPredictionFormat,
     ingest_external_baseline,
+    ingest_external_baseline_bundle,
+    normalize_argument_jsonl_prediction,
+    normalize_brat_prediction,
+    normalize_grapat_prediction,
     normalize_gt2kg_prediction,
     normalize_kggen_prediction,
 )
@@ -45,6 +50,7 @@ __all__ = [
     "BaselineUsageRecorder",
     "DenseChunkRAGBaseline",
     "EvalModelPorts",
+    "ExternalPredictionFormat",
     "FlatChunkOpenIEOutput",
     "FlatLLMOpenIEBaseline",
     "HeuristicClauseTripleFloor",
@@ -60,6 +66,10 @@ __all__ = [
     "build_baseline_snapshot",
     "capture_baseline_usage",
     "ingest_external_baseline",
+    "ingest_external_baseline_bundle",
+    "normalize_argument_jsonl_prediction",
+    "normalize_brat_prediction",
+    "normalize_grapat_prediction",
     "normalize_gt2kg_prediction",
     "normalize_kggen_prediction",
 ]

@@ -35,10 +35,15 @@ from episteme_contracts.evaluation import (
 )
 from episteme_contracts.fingerprint import stable_fingerprint
 from episteme_contracts.protocols.phase import PipelineInput
+from episteme_contracts.schema import SchemaConfig
 from pydantic import BaseModel, ConfigDict, Field
 
 from episteme_eval.baselines.base import BaselineExecutionResult
-from episteme_eval.baselines.external import ingest_external_baseline
+from episteme_eval.baselines.external import (
+    ExternalPredictionFormat,
+    ingest_external_baseline,
+    ingest_external_baseline_bundle,
+)
 from episteme_eval.benchmarks.base import BenchmarkBundle
 from episteme_eval.hydration.loader import RunSnapshotLoader
 from episteme_eval.hydration.snapshot import RunSnapshot
@@ -409,6 +414,13 @@ class _SyncDocumentFloorRunner(Protocol):
         ...
 
 
+@runtime_checkable
+class _HasPromptFingerprint(Protocol):
+    """Structural protocol for baselines exposing a ``prompt_fingerprint`` string."""
+
+    prompt_fingerprint: str
+
+
 BaselineRunnerLike = (
     _AsyncBaselineRunner | _SyncChunkFloorRunner | _SyncDocumentFloorRunner
 )
@@ -717,13 +729,17 @@ class BenchmarkSystemSpec:
                 metadata={"baseline_fingerprint": res.baseline_fingerprint},
             )
 
+        resolved_prompt_fp = prompt_fingerprint
+        if resolved_prompt_fp is None and isinstance(baseline, _HasPromptFingerprint):
+            resolved_prompt_fp = baseline.prompt_fingerprint
+
         return cls(
             system_id=system_id,
             label=label or system_id,
             kind=kind,
             executor=_run_baseline,
             is_baseline=is_baseline,
-            prompt_fingerprint=prompt_fingerprint,
+            prompt_fingerprint=resolved_prompt_fp,
         )
 
     @classmethod
@@ -734,7 +750,7 @@ class BenchmarkSystemSpec:
             str, RunSnapshot | BaselineExecutionResult | Mapping[str, Any] | Path
         ],
         *,
-        fmt: Literal["auto", "episteme", "kggen", "gt2kg", "jsonld"] = "auto",
+        fmt: ExternalPredictionFormat = "auto",
         loader: RunSnapshotLoader | None = None,
         label: str | None = None,
         is_baseline: bool = False,
@@ -747,8 +763,9 @@ class BenchmarkSystemSpec:
             Unique identifier for the external system.
         predictions_by_doc_id : Mapping
             Mapping from document ID to hydrated snapshot, baseline result,
-            JSON/JSON-LD mapping, or file path.
-        fmt : {"auto", "episteme", "kggen", "gt2kg", "jsonld"}, default "auto"
+            JSON/JSON-LD mapping, or file path (including BRAT ``.ann``, GraPat
+            ``.xml``, and JSONL files).
+        fmt : ExternalPredictionFormat, default "auto"
             External payload serialization format passed to
             :func:`ingest_external_baseline`.
         loader : RunSnapshotLoader or None, optional
@@ -795,6 +812,7 @@ class BenchmarkSystemSpec:
                 schema=doc_bundle.schema_config,
                 format=fmt,
                 run_id=run_id,
+                doc_id=doc_id,
             )
             return DocumentExecutionOutput(
                 snapshot=res.snapshot,
@@ -809,6 +827,115 @@ class BenchmarkSystemSpec:
             label=label or system_id,
             kind="external",
             executor=_load_external,
+            is_baseline=is_baseline,
+        )
+
+    @classmethod
+    def from_external_bundle(
+        cls,
+        system_id: str,
+        bundle_source: str | Path | Mapping[str, Any],
+        *,
+        fmt: ExternalPredictionFormat = "auto",
+        loader: RunSnapshotLoader | None = None,
+        schema: SchemaConfig | None = None,
+        provenance_hashes: Mapping[str, str] | None = None,
+        doc_id_resolver: Callable[[Path], str] | None = None,
+        label: str | None = None,
+        is_baseline: bool = False,
+    ) -> BenchmarkSystemSpec:
+        """Build a spec from a directory, JSON/JSONL file, or keyed external bundle.
+
+        Hydrates every document prediction via
+        :func:`ingest_external_baseline_bundle` and delegates execution to
+        :meth:`from_external_predictions`. When ``schema`` is ``None``,
+        hydration is deferred until the first document bundle arrives so
+        ``doc_bundle.schema_config`` is used instead of silently falling back
+        to ``DEFAULT_SCHEMA``.
+
+        Parameters
+        ----------
+        system_id : str
+            Unique identifier for the external system.
+        bundle_source : str or Path or Mapping of str to Any
+            Path to a per-document prediction directory, JSON/JSONL bundle file,
+            or in-memory ``doc_id -> payload`` mapping.
+        fmt : ExternalPredictionFormat, default "auto"
+            External payload serialization format.
+        loader : RunSnapshotLoader or None, optional
+            Optional port-injected snapshot loader.
+        schema : SchemaConfig or None, optional
+            Optional schema forwarded to :func:`ingest_external_baseline_bundle`.
+        provenance_hashes : Mapping of str to str or None, optional
+            Optional provenance hashes forwarded to hydration.
+        doc_id_resolver : Callable[[Path], str] or None, optional
+            Optional callback mapping file paths to canonical benchmark ``doc_id``s.
+        label : str or None, optional
+            Optional human-readable label.
+        is_baseline : bool, default False
+            Whether this external system acts as a reference baseline.
+
+        Returns
+        -------
+        BenchmarkSystemSpec
+            Runnable single-document specification for external bundle predictions.
+        """
+        if schema is not None:
+            hydrated = ingest_external_baseline_bundle(
+                bundle_source,
+                loader=loader,
+                format=fmt,
+                baseline_name=system_id,
+                schema=schema,
+                provenance_hashes=provenance_hashes,
+                doc_id_resolver=doc_id_resolver,
+            )
+            return cls.from_external_predictions(
+                system_id,
+                hydrated,
+                fmt=fmt,
+                loader=loader,
+                label=label,
+                is_baseline=is_baseline,
+            )
+
+        cached_bundle: dict[str, BaselineExecutionResult] | None = None
+
+        async def _load_lazy_bundle(
+            doc_bundle: BenchmarkBundle, run_id: str
+        ) -> DocumentExecutionOutput:
+            """Hydrate the external bundle once using ``doc_bundle.schema_config``."""
+            nonlocal cached_bundle
+            del run_id
+            if cached_bundle is None:
+                cached_bundle = ingest_external_baseline_bundle(
+                    bundle_source,
+                    loader=loader,
+                    format=fmt,
+                    baseline_name=system_id,
+                    schema=doc_bundle.schema_config,
+                    provenance_hashes=provenance_hashes,
+                    doc_id_resolver=doc_id_resolver,
+                )
+            doc_id = doc_bundle.document_ids[0]
+            if doc_id not in cached_bundle:
+                raise KeyError(
+                    f"External system {system_id!r} missing prediction for doc_id {doc_id!r}."
+                )
+            res = cached_bundle[doc_id]
+            return DocumentExecutionOutput(
+                snapshot=res.snapshot,
+                cost_profile=res.cost_profile,
+                is_empty_prediction=res.empty_units > 0
+                or _is_snapshot_empty(res.snapshot),
+                schema_parse_failed=res.parse_failure_units > 0,
+            )
+
+        return cls(
+            system_id=system_id,
+            label=label or system_id,
+            kind="external",
+            executor=_load_lazy_bundle,
             is_baseline=is_baseline,
         )
 

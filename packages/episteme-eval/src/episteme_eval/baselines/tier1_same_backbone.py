@@ -11,6 +11,7 @@ benchmark-specific regexes or hardcoded gold IDs.
 
 from __future__ import annotations
 
+import json
 import time
 from collections.abc import Mapping, Sequence
 from typing import Any, Literal, Protocol, runtime_checkable
@@ -24,11 +25,17 @@ from episteme_contracts.domain import (
     TheoryAtom,
     TheoryRelation,
 )
+from episteme_contracts.evaluation import FewShotExemplar
 from episteme_contracts.fingerprint import Fingerprintable, stable_fingerprint
 from episteme_contracts.protocols.models import EmbeddingModel, StructuredLLM
 from episteme_contracts.runs import RunUsageSummary
-from episteme_contracts.schema import DEFAULT_SCHEMA, SchemaConfig
-from pydantic import BaseModel, Field, ValidationError
+from episteme_contracts.schema import (
+    DEFAULT_SCHEMA,
+    IntensionalMode,
+    IntensionalModeLiteral,
+    SchemaConfig,
+)
+from pydantic import BaseModel, Field, ValidationError, field_validator
 
 from episteme_eval.baselines.base import (
     BaselineExecutionResult,
@@ -49,6 +56,18 @@ SINGLE_PASS_EXTRACTION_PROMPT = (
     "Allowed entity relation predicates: {relation_types}\n"
     "Allowed argument component types: {component_types}\n"
     "Allowed argument relation types: {argument_relation_types}\n"
+    "Optional L3 atom fields:\n"
+    "- intensional_mode: one of 'asserted' (endorsed by author), 'attributed' "
+    "(voiced by another speaker/opponent), 'suppositional' (conditional/counterfactual), "
+    "or 'historical' (background context); defaults to 'asserted'.\n"
+    "- attributed_to: optional speaker, opponent, author, or school name when "
+    "intensional_mode is 'attributed' or 'historical'.\n"
+    "Optional L3 relation fields:\n"
+    "- id: optional local relation identifier enabling higher-order references.\n"
+    "- premise_ids: optional ordered list of conjunctive premise atom IDs for "
+    "linked multi-premise hyperedges.\n"
+    "- undercuts_relation_id: optional target relation id when this relation is a "
+    "second-order undercutter defeating another inference.\n"
     "Passage:\n{passage}\n"
 )
 
@@ -86,16 +105,26 @@ class SinglePassAtomItem(BaseModel):
     component_type: str = "ObservationUnit"
     confidence: float = 0.85
     entity_ids: list[str] = Field(default_factory=list)
+    intensional_mode: IntensionalModeLiteral = "asserted"
+    attributed_to: str | None = None
+
+    @field_validator("intensional_mode", mode="before")
+    @classmethod
+    def _normalize_intensional_mode(cls, value: Any) -> IntensionalModeLiteral:
+        """Normalize ``intensional_mode`` via the canonical contract enum."""
+        return IntensionalMode.normalize_literal(value)
 
 
 class SinglePassRelationItem(BaseModel):
     """Structured L3 theory relation item emitted by single-pass LLM extraction."""
 
     id: str | None = None
-    source_id: str
-    target_id: str
+    source_id: str = ""
+    target_id: str = ""
     relation_type: str
     confidence: float = 0.85
+    premise_ids: list[str] = Field(default_factory=list)
+    undercuts_relation_id: str | None = None
 
 
 class SinglePassExtractionOutput(BaseModel):
@@ -162,6 +191,231 @@ def _format_fallback_prompt(template: str, **prompt_args: Any) -> str:
         return template
 
 
+def _escape_format_braces(text: str) -> str:
+    """Escape literal braces so injected framing/exemplars survive ``str.format``."""
+    return text.replace("{", "{{").replace("}", "}}")
+
+
+def _normalize_few_shot_examples(
+    examples: Sequence[FewShotExemplar | Mapping[str, Any] | str] | None,
+) -> tuple[str, ...]:
+    """Serialize dev-split few-shot exemplars deterministically into strings."""
+    if not examples:
+        return ()
+    rendered: list[str] = []
+    for item in examples:
+        if isinstance(item, FewShotExemplar):
+            payload = {"input": item.input_text, "output": item.expected_output}
+            rendered.append(json.dumps(payload, sort_keys=True, ensure_ascii=False))
+        elif isinstance(item, str):
+            stripped = item.strip()
+            if stripped:
+                rendered.append(stripped)
+        elif isinstance(item, Mapping):
+            rendered.append(json.dumps(dict(item), sort_keys=True, ensure_ascii=False))
+        else:
+            raise TypeError(
+                f"Unsupported few-shot exemplar type: {type(item).__name__}"
+            )
+    return tuple(rendered)
+
+
+def _render_few_shot_block(serialized_examples: Sequence[str]) -> str:
+    """Format serialized few-shot exemplars into a labeled prompt section."""
+    if not serialized_examples:
+        return ""
+    lines = ["Few-Shot Examples:"]
+    for idx, example in enumerate(serialized_examples, start=1):
+        lines.append(f"Example {idx}:\n{example}")
+    return "\n\n".join(lines)
+
+
+class _AdaptedPromptBundle:
+    """Lightweight ``PromptBundleLike`` wrapper applying framing and few-shot text."""
+
+    def __init__(
+        self,
+        *,
+        direct_template: str,
+        base_prompt_fp: Any,
+        task_framing: str | None,
+        few_shot_examples: tuple[str, ...],
+    ) -> None:
+        """Initialize the adapted prompt bundle."""
+        self.direct_template = direct_template
+        self._base_prompt_fp = base_prompt_fp
+        self._task_framing = task_framing
+        self._few_shot_examples = few_shot_examples
+
+    def __str__(self) -> str:
+        """Return ``direct_template`` so caches and loggers never hash object addresses."""
+        return self.direct_template
+
+    def fingerprint(self) -> dict[str, Any]:
+        """Return deterministic fingerprint capturing base prompt and adaptations."""
+        return {
+            "class": type(self).__name__,
+            "base_prompt_fp": self._base_prompt_fp,
+            "task_framing": self._task_framing,
+            "few_shot_examples": list(self._few_shot_examples),
+            "direct_template_fp": stable_fingerprint(self.direct_template),
+        }
+
+
+def _compose_adapted_prompt(
+    prompt_bundle: str | PromptBundleLike,
+    prompt_template: str,
+    prompt_fp: Any,
+    *,
+    task_framing: str | None,
+    few_shot_examples: Sequence[FewShotExemplar | Mapping[str, Any] | str] | None,
+) -> tuple[str | PromptBundleLike, str, Any, str | None, tuple[str, ...]]:
+    """Inject optional dev-split task framing and few-shots while preserving raw bundles."""
+    clean_framing = (
+        task_framing.strip()
+        if isinstance(task_framing, str) and task_framing.strip()
+        else None
+    )
+    serialized_examples = _normalize_few_shot_examples(few_shot_examples)
+    if clean_framing is None and not serialized_examples:
+        return prompt_bundle, prompt_template, prompt_fp, None, ()
+
+    parts: list[str] = []
+    if clean_framing is not None:
+        parts.append(f"Task Framing:\n{_escape_format_braces(clean_framing)}")
+    parts.append(prompt_template.rstrip())
+    if serialized_examples:
+        few_shot_block = _render_few_shot_block(serialized_examples)
+        parts.append(_escape_format_braces(few_shot_block))
+    adapted_template = "\n\n".join(parts) + "\n"
+
+    adapted_bundle = _AdaptedPromptBundle(
+        direct_template=adapted_template,
+        base_prompt_fp=prompt_fp,
+        task_framing=clean_framing,
+        few_shot_examples=serialized_examples,
+    )
+    adapted_fp = adapted_bundle.fingerprint()
+    if isinstance(prompt_bundle, str):
+        return (
+            adapted_template,
+            adapted_template,
+            adapted_fp,
+            clean_framing,
+            serialized_examples,
+        )
+    return (
+        adapted_bundle,
+        adapted_template,
+        adapted_fp,
+        clean_framing,
+        serialized_examples,
+    )
+
+
+def _resolve_single_pass_relations(
+    raw_relations: Sequence[SinglePassRelationItem],
+    *,
+    prefix: str,
+    atom_id_map: Mapping[str, str],
+) -> list[TheoryRelation]:
+    """Resolve L3 relations deterministically via fixed-point ID resolution.
+
+    Matches Stage-6 ``LLMACCClassifier`` semantics so multi-premise hyperedges
+    (``premise_ids``) and second-order undercutters (``undercuts_relation_id``
+    or relation-ID ``target_id``) resolve regardless of output ordering.
+    """
+    pending: list[tuple[int, SinglePassRelationItem]] = list(enumerate(raw_relations))
+    emitted: list[TheoryRelation] = []
+    local_rel_id_map: dict[str, str] = {}
+
+    while pending:
+        progressed = False
+        next_pending: list[tuple[int, SinglePassRelationItem]] = []
+        pending_rel_ids = {
+            item.id.strip() for _, item in pending if item.id and item.id.strip()
+        }
+        for r_idx, rel in pending:
+            raw_premises = (
+                rel.premise_ids
+                if rel.premise_ids
+                else ([rel.source_id] if rel.source_id else [])
+            )
+            seen_premises: set[str] = set()
+            mapped_premises: list[str] = []
+            for raw_pid in raw_premises:
+                pid = str(raw_pid).strip()
+                if not pid or pid in seen_premises:
+                    continue
+                seen_premises.add(pid)
+                mapped_premises.append(atom_id_map.get(pid, f"{prefix}::atom::{pid}"))
+            if not mapped_premises:
+                continue
+
+            source_id = mapped_premises[0]
+            premise_tuple = (
+                tuple(mapped_premises)
+                if len(mapped_premises) > 1 or bool(rel.premise_ids)
+                else ()
+            )
+
+            raw_undercuts = (
+                rel.undercuts_relation_id.strip()
+                if isinstance(rel.undercuts_relation_id, str)
+                and rel.undercuts_relation_id.strip()
+                else None
+            )
+            undercuts_rel_id: str | None = None
+            if raw_undercuts is not None:
+                if raw_undercuts in local_rel_id_map:
+                    undercuts_rel_id = local_rel_id_map[raw_undercuts]
+                else:
+                    next_pending.append((r_idx, rel))
+                    continue
+
+            raw_target = rel.target_id.strip() if isinstance(rel.target_id, str) else ""
+            if raw_target in atom_id_map:
+                target_id = atom_id_map[raw_target]
+            elif raw_target in local_rel_id_map:
+                target_id = local_rel_id_map[raw_target]
+                if undercuts_rel_id is None:
+                    undercuts_rel_id = target_id
+            elif undercuts_rel_id is not None and not raw_target:
+                target_id = undercuts_rel_id
+            elif raw_target in pending_rel_ids:
+                next_pending.append((r_idx, rel))
+                continue
+            elif raw_target:
+                target_id = f"{prefix}::atom::{raw_target}"
+            else:
+                continue
+
+            local_id = (
+                rel.id.strip() if isinstance(rel.id, str) and rel.id.strip() else None
+            )
+            canonical_rel_id = f"{prefix}::rel::{local_id if local_id else r_idx}"
+            theory_rel = TheoryRelation(
+                id=canonical_rel_id,
+                source_id=source_id,
+                target_id=target_id,
+                premise_ids=premise_tuple,
+                undercuts_relation_id=undercuts_rel_id,
+                relation_type=rel.relation_type,
+                confidence=float(rel.confidence),
+                scope="global",
+            )
+            emitted.append(theory_rel)
+            if local_id is not None:
+                local_rel_id_map[local_id] = theory_rel.relation_id
+            progressed = True
+
+        if not progressed:
+            break
+        pending = next_pending
+
+    return emitted
+
+
 class SinglePassStructuredLLMBaseline:
     """Tier-1 same-backbone single-pass ``StructuredLLM`` baseline.
 
@@ -182,6 +436,11 @@ class SinglePassStructuredLLMBaseline:
         Whether L3 atoms/relations are retained alongside L2 entities/triples.
     prompt_template : str or PromptBundleLike or None, optional
         Prompt template or ``StructuredPromptBundle`` interpolated per document.
+    task_framing : str or None, optional
+        Optional dev-adapted task-framing instructions prepended for ISSUE-182
+        baseline prompt parity.
+    few_shot_examples : Sequence of FewShotExemplar or Mapping or str or None, optional
+        Optional dev-split few-shot exemplars appended to the prompt template.
     decoding_strategy : str, default "direct_constrained"
         Constrained decoding strategy forwarded to ``predict_structured``.
     model_pricing : Mapping of str to Mapping of str to float or None, optional
@@ -199,6 +458,10 @@ class SinglePassStructuredLLMBaseline:
         schema: SchemaConfig | None = None,
         target_mode: Literal["theory_net", "knowledge_graph"] = "theory_net",
         prompt_template: str | PromptBundleLike | None = None,
+        task_framing: str | None = None,
+        few_shot_examples: (
+            Sequence[FewShotExemplar | Mapping[str, Any] | str] | None
+        ) = None,
         decoding_strategy: str = "direct_constrained",
         model_pricing: Mapping[str, Mapping[str, float]] | None = None,
         budgeter: TokenBudgeter | None = None,
@@ -218,17 +481,35 @@ class SinglePassStructuredLLMBaseline:
         )
         self.schema = schema or DEFAULT_SCHEMA
         self.target_mode: Literal["theory_net", "knowledge_graph"] = target_mode
+        base_bundle, base_template, base_fp = resolve_prompt_bundle(
+            prompt_template, SINGLE_PASS_EXTRACTION_PROMPT
+        )
         (
             self._prompt_bundle,
             self._prompt_template,
             self._prompt_fp,
-        ) = resolve_prompt_bundle(prompt_template, SINGLE_PASS_EXTRACTION_PROMPT)
+            self._task_framing,
+            self._few_shot_examples,
+        ) = _compose_adapted_prompt(
+            base_bundle,
+            base_template,
+            base_fp,
+            task_framing=task_framing,
+            few_shot_examples=few_shot_examples,
+        )
         self.decoding_strategy = decoding_strategy
         self._model_pricing = (
             {k: dict(v) for k, v in model_pricing.items()} if model_pricing else None
         )
         self.budgeter = budgeter or TokenBudgeter()
         self.name = name
+
+    @property
+    def prompt_fingerprint(self) -> str:
+        """Return deterministic SHA-256 hex digest of the effective prompt config."""
+        if isinstance(self._prompt_fp, str) and len(self._prompt_fp) == 64:
+            return self._prompt_fp
+        return stable_fingerprint(self._prompt_fp)
 
     def fingerprint(self) -> dict[str, Any]:
         """Return deterministic JSON-serializable baseline fingerprint."""
@@ -238,6 +519,8 @@ class SinglePassStructuredLLMBaseline:
             "target_mode": self.target_mode,
             "decoding_strategy": self.decoding_strategy,
             "prompt_fp": self._prompt_fp,
+            "task_framing": self._task_framing,
+            "few_shot_examples": list(self._few_shot_examples),
             "schema_fp": stable_fingerprint(self.schema.model_dump(mode="json")),
             "llm": fingerprint_collaborator(self.llm),
             "embedding_model": fingerprint_collaborator(self.embedding_model),
@@ -371,25 +654,17 @@ class SinglePassStructuredLLMBaseline:
                                     entity_id_map.get(eid, eid)
                                     for eid in atom.entity_ids
                                 ],
+                                intensional_mode=atom.intensional_mode,
+                                attributed_to=atom.attributed_to,
                             )
                         )
-                    for r_idx, rel in enumerate(parsed.relations):
-                        src = atom_id_map.get(
-                            rel.source_id, f"{prefix}::atom::{rel.source_id}"
+                    relations.extend(
+                        _resolve_single_pass_relations(
+                            parsed.relations,
+                            prefix=prefix,
+                            atom_id_map=atom_id_map,
                         )
-                        tgt = atom_id_map.get(
-                            rel.target_id, f"{prefix}::atom::{rel.target_id}"
-                        )
-                        relations.append(
-                            TheoryRelation(
-                                id=rel.id or f"{prefix}::rel::{r_idx}",
-                                source_id=src,
-                                target_id=tgt,
-                                relation_type=rel.relation_type,
-                                confidence=float(rel.confidence),
-                                scope="global",
-                            )
-                        )
+                    )
 
         elapsed = time.perf_counter() - t0
         total_units = len(groups)
@@ -447,6 +722,11 @@ class FlatLLMOpenIEBaseline:
         Schema governing node and relation vocabularies.
     prompt_template : str or PromptBundleLike or None, optional
         Prompt template interpolated per chunk.
+    task_framing : str or None, optional
+        Optional dev-adapted task-framing instructions prepended for ISSUE-182
+        baseline prompt parity.
+    few_shot_examples : Sequence of FewShotExemplar or Mapping or str or None, optional
+        Optional dev-split few-shot exemplars appended to the prompt template.
     decoding_strategy : str, default "direct_constrained"
         Constrained decoding strategy forwarded to ``predict_structured``.
     model_pricing : Mapping of str to Mapping of str to float or None, optional
@@ -463,6 +743,10 @@ class FlatLLMOpenIEBaseline:
         models: ModelPortsLike,
         schema: SchemaConfig | None = None,
         prompt_template: str | PromptBundleLike | None = None,
+        task_framing: str | None = None,
+        few_shot_examples: (
+            Sequence[FewShotExemplar | Mapping[str, Any] | str] | None
+        ) = None,
         decoding_strategy: str = "direct_constrained",
         model_pricing: Mapping[str, Mapping[str, float]] | None = None,
         budgeter: TokenBudgeter | None = None,
@@ -481,17 +765,35 @@ class FlatLLMOpenIEBaseline:
             else None
         )
         self.schema = schema or DEFAULT_SCHEMA
+        base_bundle, base_template, base_fp = resolve_prompt_bundle(
+            prompt_template, FLAT_OPENIE_CHUNK_PROMPT
+        )
         (
             self._prompt_bundle,
             self._prompt_template,
             self._prompt_fp,
-        ) = resolve_prompt_bundle(prompt_template, FLAT_OPENIE_CHUNK_PROMPT)
+            self._task_framing,
+            self._few_shot_examples,
+        ) = _compose_adapted_prompt(
+            base_bundle,
+            base_template,
+            base_fp,
+            task_framing=task_framing,
+            few_shot_examples=few_shot_examples,
+        )
         self.decoding_strategy = decoding_strategy
         self._model_pricing = (
             {k: dict(v) for k, v in model_pricing.items()} if model_pricing else None
         )
         self.budgeter = budgeter or TokenBudgeter()
         self.name = name
+
+    @property
+    def prompt_fingerprint(self) -> str:
+        """Return deterministic SHA-256 hex digest of the effective prompt config."""
+        if isinstance(self._prompt_fp, str) and len(self._prompt_fp) == 64:
+            return self._prompt_fp
+        return stable_fingerprint(self._prompt_fp)
 
     def fingerprint(self) -> dict[str, Any]:
         """Return deterministic JSON-serializable baseline fingerprint."""
@@ -500,6 +802,8 @@ class FlatLLMOpenIEBaseline:
             "name": self.name,
             "decoding_strategy": self.decoding_strategy,
             "prompt_fp": self._prompt_fp,
+            "task_framing": self._task_framing,
+            "few_shot_examples": list(self._few_shot_examples),
             "schema_fp": stable_fingerprint(self.schema.model_dump(mode="json")),
             "llm": fingerprint_collaborator(self.llm),
             "embedding_model": fingerprint_collaborator(self.embedding_model),
