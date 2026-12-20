@@ -197,9 +197,8 @@ def load_text2kgbench(
             )
 
         ent_ids_by_name: dict[str, str] = {}
-        default_concept = (
-            schema.node_types[0] if schema and schema.node_types else "Entity"
-        )
+        # Text2KGBench rows do not carry per-entity gold types; use the neutral sentinel.
+        default_concept = "Entity"
 
         parsed_triples = _extract_triples(row.get("triples", []))
         for sub, rel, obj in parsed_triples:
@@ -270,6 +269,7 @@ def load_text2kgbench(
         metadata={
             "document_count": len(documents),
             "stage_scope": "stage2_micro_benchmark",
+            "untyped_gold_entities": True,
         },
     )
 

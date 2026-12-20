@@ -29,6 +29,7 @@ from episteme_pipeline.prompts.providers import (
     DomainNeutralPromptProvider,
     FilePromptProvider,
     LangfusePromptProvider,
+    YamlBundlePromptProvider,
     prompts_domain_neutral,
 )
 from episteme_pipeline.protocols.prompts import PromptProvider
@@ -63,5 +64,6 @@ __all__ = [
     "LangfusePromptProvider",
     "PromptProvider",
     "StructuredPromptBundle",
+    "YamlBundlePromptProvider",
     "prompts_domain_neutral",
 ]

@@ -14,8 +14,9 @@ References
 from __future__ import annotations
 
 import json
+from collections import Counter
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from episteme_contracts.benchmarks import (
     SCIERC_ENTITY_DEFINITIONS,
@@ -56,11 +57,119 @@ def _compute_token_char_offsets(
     return "".join(parts), offsets
 
 
+def _collapse_mentions_to_entities(
+    *,
+    doc_id: str,
+    chunk_id: str,
+    entity_by_span: dict[tuple[int, int], L2Entity],
+    clusters_raw: list[list[list[int]]],
+    tok_to_sent: dict[int, int],
+) -> tuple[
+    list[L2Entity],
+    dict[tuple[int, int], L2Entity],
+    dict[str, set[int]],
+    list[dict[str, Any]],
+]:
+    """Collapse mention-level spans into canonical cluster entities (``vertexSet`` semantics)."""
+    spans = sorted(entity_by_span.keys())
+    parent: dict[tuple[int, int], tuple[int, int]] = {s: s for s in spans}
+
+    def _find(x: tuple[int, int]) -> tuple[int, int]:
+        """Return union-find representative with path compression."""
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    def _union(a: tuple[int, int], b: tuple[int, int]) -> None:
+        """Merge two span components deterministically."""
+        ra, rb = _find(a), _find(b)
+        if ra == rb:
+            return
+        if ra < rb:
+            parent[rb] = ra
+        else:
+            parent[ra] = rb
+
+    for cluster in clusters_raw:
+        member_spans = [
+            (int(pair[0]), int(pair[1]))
+            for pair in cluster
+            if (int(pair[0]), int(pair[1])) in entity_by_span
+        ]
+        if len(member_spans) < 2:
+            continue
+        first = member_spans[0]
+        for other in member_spans[1:]:
+            _union(first, other)
+
+    grouped: dict[tuple[int, int], list[tuple[int, int]]] = {}
+    for s in spans:
+        grouped.setdefault(_find(s), []).append(s)
+
+    ordered_components = sorted(
+        (sorted(members) for members in grouped.values()),
+        key=lambda members: members[0],
+    )
+
+    canonical_entities: list[L2Entity] = []
+    span_to_canonical: dict[tuple[int, int], L2Entity] = {}
+    cluster_sent_sets: dict[str, set[int]] = {}
+    doc_cluster_meta: list[dict[str, Any]] = []
+
+    for c_idx, member_spans in enumerate(ordered_components):
+        member_ents = [entity_by_span[s] for s in member_spans]
+        non_generic = [e for e in member_ents if e.label != "Generic"]
+        label_pool = non_generic if non_generic else member_ents
+
+        label_counts = Counter(e.label for e in label_pool)
+        # Most frequent label; tie-break by earliest span order
+        best_label = max(
+            (e.label for e in label_pool),
+            key=lambda lbl: (
+                label_counts[lbl],
+                -next(i for i, e in enumerate(label_pool) if e.label == lbl),
+            ),
+        )
+        # Longest surface name among preferred pool; tie-break by earliest span
+        canonical_src = max(
+            enumerate(label_pool),
+            key=lambda pair: (len(pair[1].name), -pair[0]),
+        )[1]
+
+        ent_id = f"{doc_id}::cluster_{c_idx}"
+        canonical = L2Entity(
+            id=ent_id,
+            label=best_label,
+            name=canonical_src.name,
+            is_mature=True,
+            source_chunk_ids=[chunk_id],
+            text_anchor=canonical_src.text_anchor,
+        )
+        canonical_entities.append(canonical)
+        for s in member_spans:
+            span_to_canonical[s] = canonical
+
+        sent_set = {tok_to_sent[s[0]] for s in member_spans if s[0] in tok_to_sent}
+        cluster_sent_sets[ent_id] = sent_set
+        doc_cluster_meta.append(
+            {
+                "entity_id": ent_id,
+                "mention_ids": [e.id for e in member_ents],
+                "mention_names": sorted({e.name for e in member_ents if e.name}),
+                "sentence_ids": sorted(sent_set),
+            }
+        )
+
+    return canonical_entities, span_to_canonical, cluster_sent_sets, doc_cluster_meta
+
+
 def load_scierc(
     path: str | Path,
     *,
     limit: int | None = None,
     schema: SchemaConfig | None = None,
+    granularity: Literal["entity", "mention"] = "entity",
 ) -> BenchmarkBundle:
     """Load a full-split SciERC JSONL file into a typed :class:`BenchmarkBundle`.
 
@@ -72,6 +181,11 @@ def load_scierc(
         Optional document cap for smoke tests; defaults to ``None`` (full split).
     schema : SchemaConfig or None, optional
         Optional custom schema override; defaults to :data:`SCIERC_SCHEMA`.
+    granularity : {"entity", "mention"}, default "entity"
+        When ``"entity"``, collapses ``clusters`` into canonical cluster-level
+        :class:`L2Entity` records and deduplicated entity-level :class:`L2Triple`
+        edges matching Re-DocRED ``vertexSet`` semantics. When ``"mention"``,
+        emits unmerged mention-level entities and triples.
 
     Returns
     -------
@@ -83,7 +197,13 @@ def load_scierc(
     ------
     FileNotFoundError
         If ``path`` does not exist.
+    ValueError
+        If ``granularity`` is not ``"entity"`` or ``"mention"``.
     """
+    if granularity not in ("entity", "mention"):
+        raise ValueError(
+            f"Unsupported SciERC granularity {granularity!r}; expected 'entity' or 'mention'."
+        )
     file_path = Path(path)
     if not file_path.is_file():
         raise FileNotFoundError(f"SciERC dataset file not found: {file_path}")
@@ -101,7 +221,7 @@ def load_scierc(
     chunks: list[L1Chunk] = []
     entities: list[L2Entity] = []
     triples: list[L2Triple] = []
-    coref_clusters: dict[str, list[list[str]]] = {}
+    coref_clusters: dict[str, list[Any]] = {}
     doc_ids: list[str] = []
 
     for doc_idx, line in enumerate(raw_lines):
@@ -175,45 +295,94 @@ def load_scierc(
                         verbatim_quote=full_text[c_start:c_end],
                     ),
                 )
-                entities.append(entity)
                 entity_by_span[(t_start, t_end)] = entity
+                if granularity == "mention":
+                    entities.append(entity)
 
-        for rel_list in rel_by_sent:
-            for rel in rel_list:
-                s1, e1, s2, e2, rel_type = (
-                    int(rel[0]),
-                    int(rel[1]),
-                    int(rel[2]),
-                    int(rel[3]),
-                    str(rel[4]),
-                )
-                head = entity_by_span.get((s1, e1))
-                tail = entity_by_span.get((s2, e2))
-                if head is None or tail is None:
-                    continue
-                is_cross_sent = tok_to_sent.get(s1, -1) != tok_to_sent.get(s2, -1)
-                triples.append(
-                    L2Triple(
-                        subject_id=head.id,
-                        predicate=rel_type,
-                        object_id=tail.id,
-                        confidence=1.0,
-                        scope="global" if is_cross_sent else "local",
-                        source_chunk_id=chunk_id,
+        if granularity == "entity":
+            (
+                canonical_ents,
+                span_to_canonical,
+                cluster_sent_sets,
+                doc_cluster_meta,
+            ) = _collapse_mentions_to_entities(
+                doc_id=doc_id,
+                chunk_id=chunk_id,
+                entity_by_span=entity_by_span,
+                clusters_raw=clusters_raw,
+                tok_to_sent=tok_to_sent,
+            )
+            entities.extend(canonical_ents)
+            seen_entity_triples: set[tuple[str, str, str]] = set()
+            for rel_list in rel_by_sent:
+                for rel in rel_list:
+                    s1, e1, s2, e2, rel_type = (
+                        int(rel[0]),
+                        int(rel[1]),
+                        int(rel[2]),
+                        int(rel[3]),
+                        str(rel[4]),
                     )
-                )
+                    head = span_to_canonical.get((s1, e1))
+                    tail = span_to_canonical.get((s2, e2))
+                    if head is None or tail is None or head.id == tail.id:
+                        continue
+                    triple_key = (head.id, rel_type, tail.id)
+                    if triple_key in seen_entity_triples:
+                        continue
+                    seen_entity_triples.add(triple_key)
+                    h_sents = cluster_sent_sets.get(head.id, set())
+                    t_sents = cluster_sent_sets.get(tail.id, set())
+                    is_local = bool(h_sents & t_sents)
+                    triples.append(
+                        L2Triple(
+                            subject_id=head.id,
+                            predicate=rel_type,
+                            object_id=tail.id,
+                            confidence=1.0,
+                            scope="local" if is_local else "global",
+                            source_chunk_id=chunk_id,
+                        )
+                    )
+            if doc_cluster_meta:
+                coref_clusters[doc_id] = doc_cluster_meta
+        else:
+            for rel_list in rel_by_sent:
+                for rel in rel_list:
+                    s1, e1, s2, e2, rel_type = (
+                        int(rel[0]),
+                        int(rel[1]),
+                        int(rel[2]),
+                        int(rel[3]),
+                        str(rel[4]),
+                    )
+                    head = entity_by_span.get((s1, e1))
+                    tail = entity_by_span.get((s2, e2))
+                    if head is None or tail is None:
+                        continue
+                    is_cross_sent = tok_to_sent.get(s1, -1) != tok_to_sent.get(s2, -1)
+                    triples.append(
+                        L2Triple(
+                            subject_id=head.id,
+                            predicate=rel_type,
+                            object_id=tail.id,
+                            confidence=1.0,
+                            scope="global" if is_cross_sent else "local",
+                            source_chunk_id=chunk_id,
+                        )
+                    )
 
-        doc_clusters: list[list[str]] = []
-        for cluster in clusters_raw:
-            member_ids = [
-                entity_by_span[(int(pair[0]), int(pair[1]))].id
-                for pair in cluster
-                if (int(pair[0]), int(pair[1])) in entity_by_span
-            ]
-            if member_ids:
-                doc_clusters.append(member_ids)
-        if doc_clusters:
-            coref_clusters[doc_id] = doc_clusters
+            doc_clusters: list[list[str]] = []
+            for cluster in clusters_raw:
+                member_ids = [
+                    entity_by_span[(int(pair[0]), int(pair[1]))].id
+                    for pair in cluster
+                    if (int(pair[0]), int(pair[1])) in entity_by_span
+                ]
+                if member_ids:
+                    doc_clusters.append(member_ids)
+            if doc_clusters:
+                coref_clusters[doc_id] = doc_clusters
 
     fp = compute_bundle_fingerprint(
         dataset_id="scierc",
@@ -239,6 +408,7 @@ def load_scierc(
         dataset_fingerprint=fp,
         metadata={
             "document_count": len(documents),
+            "granularity": granularity,
             "coreference_clusters": coref_clusters,
         },
     )

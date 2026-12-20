@@ -16,6 +16,7 @@ from epistemetrics.core.similarity import cosine_similarity_matrix
 
 _TOKEN_RE = re.compile(r"[a-z0-9]+", re.IGNORECASE)
 _VERBAL_TRIPLE_RE = re.compile(r"^\s*(.*?)\s*--([A-Za-z0-9_:\-]+)-->\s*(.*?)\s*$")
+UNTYPED_NODE_SENTINELS: frozenset[str] = frozenset({"", "entity", "unknown", "untyped"})
 
 
 def normalize_text(text: str) -> str:
@@ -111,6 +112,7 @@ def score_node_pair(
     emb_sim: float = 0.0,
     anchor_iou: float | None = None,
     has_embeddings: bool = False,
+    ignore_node_types: bool = False,
 ) -> tuple[float, dict[str, float]]:
     """Compute composite node similarity in ``[0.0, 1.0]`` with component breakdown.
 
@@ -134,6 +136,10 @@ def score_node_pair(
         Character-span IoU when both nodes expose text anchors.
     has_embeddings : bool, default False
         Whether dense embeddings were supplied for the current alignment.
+    ignore_node_types : bool, default False
+        When ``True`` (or when either type is in :data:`UNTYPED_NODE_SENTINELS`),
+        treats ``type_compatibility`` neutrally and redistributes its weight
+        across active non-type similarity features.
 
     Returns
     -------
@@ -143,14 +149,17 @@ def score_node_pair(
     pred_norm = normalize_text(pred_name)
     ref_norm = normalize_text(ref_name)
     lex_sim = token_jaccard(pred_name, ref_name)
-    type_match = 1.0 if pred_type.strip().lower() == ref_type.strip().lower() else 0.0
+    pred_type_norm = pred_type.strip().lower()
+    ref_type_norm = ref_type.strip().lower()
+    types_neutral = (
+        ignore_node_types
+        or pred_type_norm in UNTYPED_NODE_SENTINELS
+        or ref_type_norm in UNTYPED_NODE_SENTINELS
+    )
+    type_match = 1.0 if (types_neutral or pred_type_norm == ref_type_norm) else 0.0
     clamped_emb = max(0.0, float(emb_sim)) if has_embeddings else 0.0
 
-    if (
-        pred_norm
-        and pred_norm == ref_norm
-        and (type_match == 1.0 or not pred_type or not ref_type)
-    ):
+    if pred_norm and pred_norm == ref_norm and (types_neutral or type_match == 1.0):
         breakdown: dict[str, float] = {
             "surface": 1.0,
             "embedding": clamped_emb if has_embeddings else 1.0,
@@ -171,7 +180,16 @@ def score_node_pair(
             zero_bd["anchor_iou"] = anchor_iou
         return 0.0, zero_bd
 
-    if has_embeddings and anchor_iou is not None:
+    if types_neutral:
+        if has_embeddings and anchor_iou is not None:
+            score = (0.45 * clamped_emb + 0.25 * lex_sim + 0.20 * anchor_iou) / 0.90
+        elif has_embeddings:
+            score = (0.55 * clamped_emb + 0.30 * lex_sim) / 0.85
+        elif anchor_iou is not None:
+            score = (0.50 * lex_sim + 0.35 * anchor_iou) / 0.85
+        else:
+            score = lex_sim
+    elif has_embeddings and anchor_iou is not None:
         score = (
             0.45 * clamped_emb + 0.25 * lex_sim + 0.20 * anchor_iou + 0.10 * type_match
         )
@@ -280,6 +298,7 @@ def compute_pairwise_text_cosine_map(
 
 
 __all__ = [
+    "UNTYPED_NODE_SENTINELS",
     "compute_pairwise_text_cosine_map",
     "normalize_text",
     "parse_verbalized_triple",

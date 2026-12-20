@@ -1,0 +1,86 @@
+# Reproducible third-party benchmark dataset manifest.
+# Actual corpus payloads live under benchmarks/datasets/ and are excluded from Git.
+# Pin SHA-256 digests here before running `fetch_datasets.py --verify`.
+version: "1.0.0"
+datasets:
+  scierc:
+    tier: tier1_external
+    license: "CC-BY-4.0 (AllenAI SciERC)"
+    citation: "Luan et al. (2018), EMNLP 2018, 3219-3232"
+    destination_dir: "benchmarks/datasets/scierc"
+    files:
+      - filename: "test.json"
+        url: "https://nlp.cs.washington.edu/sciIE/data/sciERC_raw.tar.gz"
+        acquisition: "tar_extract"
+        archive_member: "processed/data/json/test.json"
+        sha256: ""
+        required: true
+        notes: "Extract processed/data/json/test.json from sciERC_raw.tar.gz and pin SHA-256."
+  redocred:
+    tier: tier1_external
+    license: "CC-BY-SA-4.0 / MIT"
+    citation: "Tan et al. (2022), EMNLP 2022, 8472-8487"
+    destination_dir: "benchmarks/datasets/redocred"
+    files:
+      - filename: "dev_revised.json"
+        url: "https://raw.githubusercontent.com/tonytan48/Re-DocRED/main/data/dev_revised.json"
+        acquisition: "direct"
+        sha256: ""
+        required: true
+      - filename: "rel_info.json"
+        url: "https://raw.githubusercontent.com/tonytan48/Re-DocRED/main/data/rel_info.json"
+        acquisition: "direct"
+        sha256: ""
+        required: true
+  text2kgbench:
+    tier: tier1_external
+    license: "Apache-2.0"
+    citation: "Mihindukulasooriya et al. (2023), ISWC 2023, 247-265"
+    destination_dir: "benchmarks/datasets/text2kgbench"
+    files:
+      - filename: "test.jsonl"
+        url: "https://github.com/cenguix/Text2KGBench"
+        acquisition: "manual"
+        sha256: ""
+        required: true
+        notes: "Download target ontology split and pin SHA-256."
+  arg_microtexts:
+    tier: tier1_external
+    license: "CC-BY-NC-SA-4.0"
+    citation: "Peldszus & Stede (2015), EMNLP 2015, 938-948"
+    destination_dir: "benchmarks/datasets/arg_microtexts"
+    files:
+      - filename: "corpus_manifest.json"
+        url: "https://github.com/peldszus/arg-microtexts"
+        acquisition: "manual"
+        sha256: ""
+        required: true
+        notes: "Clone DE/EN GraPat XML directories under destination_dir and pin manifest SHA-256."
+  abstrct:
+    tier: tier1_external
+    license: "CC-BY-4.0"
+    citation: "Mayer, Cabrio, & Villata (2020), ECAI 2020, 2108-2115"
+    destination_dir: "benchmarks/datasets/abstrct"
+    files:
+      - filename: "neoplasm_test.jsonl"
+        url: "https://gitlab.com/tomaye/abstrct"
+        acquisition: "manual"
+        sha256: ""
+        required: true
+        notes: "Place BRAT .txt/.ann or normalized JSONL split under destination_dir and pin SHA-256."
+  scifact:
+    tier: tier1_external
+    license: "CC-BY-4.0"
+    citation: "Wadden et al. (2020), EMNLP 2020, 7534-7550"
+    destination_dir: "benchmarks/datasets/scifact"
+    files:
+      - filename: "claims_dev.jsonl"
+        url: "https://github.com/allenai/scifact"
+        acquisition: "manual"
+        sha256: ""
+        required: true
+      - filename: "corpus.jsonl"
+        url: "https://github.com/allenai/scifact"
+        acquisition: "manual"
+        sha256: ""
+        required: true

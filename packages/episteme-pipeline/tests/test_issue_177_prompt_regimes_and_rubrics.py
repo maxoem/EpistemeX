@@ -645,3 +645,83 @@ def test_jev_arc_classifier_fingerprint_tracks_custom_criteria() -> None:
     assert arc_a.fingerprint() != arc_b.fingerprint()
     assert arc_a.fingerprint()["criteria"] == {"SUPPORTS_ARG": "RUBRIC A"}
     assert arc_b.fingerprint()["criteria"] == {"SUPPORTS_ARG": "RUBRIC B"}
+
+
+def test_yaml_bundle_prompt_provider_defaults_and_tamper_detection(
+    tmp_path: Path,
+) -> None:
+    """Verify YamlBundlePromptProvider propagates defaults and catches fingerprint drift."""
+    from episteme_pipeline.prompts.providers import YamlBundlePromptProvider
+
+    repo_root = Path(__file__).resolve().parents[3]
+    yaml_path = repo_root / "benchmarks" / "shared" / "prompts_domain_neutral.yaml"
+    provider = YamlBundlePromptProvider(yaml_path)
+    assert provider.profile_name == "prompts_domain_neutral"
+    assert provider.prompt_regime == "zero_tuning_schema_only"
+    assert "acc_classification" in provider.bundle_names()
+    assert (
+        provider.bundle_fingerprint() == prompts_domain_neutral().bundle_fingerprint()
+    )
+    assert provider.fingerprint()["bundle_fingerprint"] == provider.bundle_fingerprint()
+
+    # Defaults must propagate into PipelineConfig (matching DomainNeutralPromptProvider)
+    cfg = PipelineConfig()
+    cfg.phase1.enable_epistemic_relevance_gating = True
+    cfg.phase1.relevance_gating_scope = "all_chunks"
+    cfg.phase4.include_schurz_epistemic_fields = True
+    populated = provider.populate_config(cfg)
+    assert populated.phase1.enable_epistemic_relevance_gating is False
+    assert populated.phase1.relevance_gating_scope == "disabled"
+    assert populated.phase1.epistemic_relevance_prompts is not None
+    assert populated.phase4.include_schurz_epistemic_fields is False
+
+    # Tampering with any template while preserving declared bundle_fingerprint raises ValueError
+    raw_data = yaml.safe_load(yaml_path.read_text(encoding="utf-8"))
+    tampered = dict(raw_data)
+    tampered_bundles = {k: dict(v) for k, v in raw_data["bundles"].items()}
+    tampered_bundles["acc_classification"]["reasoning_template"] = "TAMPERED"
+    tampered["bundles"] = tampered_bundles
+    tampered_path = tmp_path / "tampered.yaml"
+    tampered_path.write_text(yaml.safe_dump(tampered), encoding="utf-8")
+    with pytest.raises(ValueError, match="bundle_fingerprint"):
+        YamlBundlePromptProvider(tampered_path)
+
+    # Without declared bundle_fingerprint, live hash reflects gleaning/criteria/defaults
+    base_data = {
+        "profile_name": "custom_profile",
+        "version": "1.0.0",
+        "defaults": {"include_schurz_epistemic_fields": False},
+        "bundles": {
+            "ner_extraction": {
+                "direct_template": "Extract {chunk_text}",
+                "gleaning_template": "Glean A",
+                "decision_criteria": {"A": "crit A"},
+            }
+        },
+    }
+    p1 = tmp_path / "p1.yaml"
+    p1.write_text(yaml.safe_dump(base_data), encoding="utf-8")
+    fp1 = YamlBundlePromptProvider(p1).bundle_fingerprint()
+
+    changed_glean = yaml.safe_load(p1.read_text(encoding="utf-8"))
+    changed_glean["bundles"]["ner_extraction"]["gleaning_template"] = "Glean B"
+    p2 = tmp_path / "p2.yaml"
+    p2.write_text(yaml.safe_dump(changed_glean), encoding="utf-8")
+    assert YamlBundlePromptProvider(p2).bundle_fingerprint() != fp1
+
+    changed_crit = yaml.safe_load(p1.read_text(encoding="utf-8"))
+    changed_crit["bundles"]["ner_extraction"]["decision_criteria"] = {"A": "crit B"}
+    p3 = tmp_path / "p3.yaml"
+    p3.write_text(yaml.safe_dump(changed_crit), encoding="utf-8")
+    assert YamlBundlePromptProvider(p3).bundle_fingerprint() != fp1
+
+    changed_defaults = yaml.safe_load(p1.read_text(encoding="utf-8"))
+    changed_defaults["defaults"]["include_schurz_epistemic_fields"] = True
+    p4 = tmp_path / "p4.yaml"
+    p4.write_text(yaml.safe_dump(changed_defaults), encoding="utf-8")
+    assert YamlBundlePromptProvider(p4).bundle_fingerprint() != fp1
+
+    bad_path = tmp_path / "bad.yaml"
+    bad_path.write_text("- not-a-mapping\n", encoding="utf-8")
+    with pytest.raises(TypeError, match="Expected YAML mapping"):
+        YamlBundlePromptProvider(bad_path)

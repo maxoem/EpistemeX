@@ -826,6 +826,9 @@ class OptimalBipartiteTripleAligner:
         Version tag of the calibration configuration.
     triple_scope : {"local", "global", "all"}, default "all"
         Triple/relation scope filter passed to ``view.triples(triple_scope)``.
+    ignore_node_types : bool, default False
+        When ``True``, forwards ``ignore_node_types=True`` to
+        :func:`score_node_pair` so node category labels do not affect similarity.
     """
 
     def __init__(
@@ -847,6 +850,7 @@ class OptimalBipartiteTripleAligner:
         cache: GraphAlignmentCache | None = None,
         calibration_version: str = "1.0.0",
         triple_scope: Literal["local", "global", "all"] = "all",
+        ignore_node_types: bool = False,
     ) -> None:
         """Initialize the 3-pass Kuhn-Munkres bipartite triple/hyperedge aligner."""
         self.domain = domain
@@ -865,6 +869,7 @@ class OptimalBipartiteTripleAligner:
         self.cache = cache
         self.calibration_version = calibration_version
         self.triple_scope: Literal["local", "global", "all"] = triple_scope
+        self.ignore_node_types = bool(ignore_node_types)
 
     def fingerprint(self) -> dict[str, Any]:
         """Return deterministic JSON-serializable aligner configuration fingerprint."""
@@ -892,6 +897,7 @@ class OptimalBipartiteTripleAligner:
             "domain": self.domain.value,
             "schema_version": self.schema.version,
             "triple_scope": self.triple_scope,
+            "ignore_node_types": self.ignore_node_types,
             "symmetric_relations": sorted(self.schema.symmetric_relations),
             "inverse_relations": dict(sorted(self.schema.inverse_relations.items())),
             "node_sim_threshold": self.node_sim_threshold,
@@ -918,6 +924,7 @@ class OptimalBipartiteTripleAligner:
         curation_ledger: EpistemicCurationLedger | None = None,
         cache: GraphAlignmentCache | None = None,
         fixture_path: str | None = None,
+        ignore_node_types: bool = False,
     ) -> tuple[
         OptimalBipartiteTripleAligner,
         ThresholdCalibrationResult,
@@ -944,6 +951,7 @@ class OptimalBipartiteTripleAligner:
             curation_ledger=curation_ledger,
             cache=cache,
             calibration_version=node_cal.fixture_version,
+            ignore_node_types=ignore_node_types,
         )
         return aligner, node_cal, edge_cal
 
@@ -976,6 +984,7 @@ class OptimalBipartiteTripleAligner:
             emb_sim=emb_sim,
             anchor_iou=anchor_iou,
             has_embeddings=has_embeddings,
+            ignore_node_types=self.ignore_node_types,
         )
 
     def _curation_node_masks(

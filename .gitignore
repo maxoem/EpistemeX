@@ -72,3 +72,9 @@ paper/wordcount.txt
 /paper/
 /.rtk
 /test-results/
+
+benchmarks/datasets/
+benchmarks/**/data/
+benchmarks/**/raw/
+benchmarks/**/checkpoints/
+benchmarks/**/results/

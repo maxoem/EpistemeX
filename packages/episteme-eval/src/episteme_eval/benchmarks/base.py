@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from typing import Any, Literal
 
 from episteme_contracts.benchmarks import BenchmarkTier
@@ -207,6 +207,199 @@ class BenchmarkBundle(BaseModel):
             relations=list(self.relations),
         )
         return SnapshotTheoryNetView(theory_net=net, schema=self.schema_config)
+
+    def slice_document(self, doc_id: str) -> BenchmarkBundle:
+        """Return a single-document :class:`BenchmarkBundle` isolated to ``doc_id``.
+
+        Partitions documents, chunks, entities, triples, atoms, relations
+        (including second-order undercutting edges targeting first-order
+        relations), QA items, retrieval queries, and coreference metadata
+        without cross-document leakage while preserving ``schema_config``.
+
+        Parameters
+        ----------
+        doc_id : str
+            Target document identifier present in ``self.document_ids`` or
+            ``self.documents``.
+
+        Returns
+        -------
+        BenchmarkBundle
+            Immutable single-document bundle with recomputed SHA-256 fingerprint.
+
+        Raises
+        ------
+        KeyError
+            If ``doc_id`` is not present in this bundle.
+        """
+        ordered_ids = self.document_ids or tuple(d.id for d in self.documents)
+        if doc_id not in ordered_ids:
+            raise KeyError(
+                f"Document ID {doc_id!r} not found in BenchmarkBundle {self.dataset_id!r}."
+            )
+
+        doc_documents = tuple(d for d in self.documents if d.id == doc_id)
+        doc_chunks = tuple(c for c in self.chunks if c.source_doc_id == doc_id)
+        doc_chunk_ids = {c.id for c in doc_chunks}
+        prefix = f"{doc_id}::"
+
+        doc_entities = tuple(
+            e
+            for e in self.entities
+            if (
+                e.text_anchor.source_doc_id == doc_id
+                if e.text_anchor is not None and e.text_anchor.source_doc_id
+                else (
+                    any(cid in doc_chunk_ids for cid in e.source_chunk_ids)
+                    if e.source_chunk_ids
+                    else e.id.startswith(prefix)
+                )
+            )
+        )
+        doc_entity_ids = {e.id for e in doc_entities}
+        doc_triples = tuple(
+            t
+            for t in self.triples
+            if t.subject_id in doc_entity_ids and t.object_id in doc_entity_ids
+        )
+
+        doc_atoms = tuple(
+            a
+            for a in self.atoms
+            if (
+                a.text_anchor.source_doc_id == doc_id
+                if a.text_anchor is not None and a.text_anchor.source_doc_id
+                else (
+                    a.source_chunk_id in doc_chunk_ids
+                    if a.source_chunk_id
+                    else a.id.startswith(prefix)
+                )
+            )
+        )
+        doc_atom_ids = {a.id for a in doc_atoms}
+
+        # Two-pass relation slicing preserves higher-order undercutters (e.g., GraPat `und`)
+        first_order_ids: set[str] = set()
+        for rel in self.relations:
+            if (
+                rel.undercuts_relation_id is None
+                and all(pid in doc_atom_ids for pid in rel.effective_premise_ids)
+                and rel.target_id in doc_atom_ids
+            ):
+                first_order_ids.add(rel.relation_id)
+
+        selected_rel_indices: list[int] = []
+        for idx, rel in enumerate(self.relations):
+            if not all(pid in doc_atom_ids for pid in rel.effective_premise_ids):
+                continue
+            if (
+                rel.undercuts_relation_id is None
+                and rel.target_id in doc_atom_ids
+                or (
+                    rel.undercuts_relation_id is not None
+                    and rel.undercuts_relation_id in first_order_ids
+                )
+                or rel.target_id in first_order_ids
+            ):
+                selected_rel_indices.append(idx)
+        doc_relations = tuple(self.relations[i] for i in selected_rel_indices)
+
+        doc_theory_net = (
+            TheoryNet(atoms=list(doc_atoms), relations=list(doc_relations))
+            if self.theory_net is not None
+            else None
+        )
+
+        doc_qa_ref: GraphQABenchmarkReference | None = None
+        if self.qa_reference is not None:
+            qa_items = tuple(
+                item
+                for item in self.qa_reference.items
+                if item.document_id == doc_id or item.query_id == doc_id
+            )
+            qa_ids = {item.query_id for item in qa_items}
+            masked = (
+                {
+                    qid: flag
+                    for qid, flag in self.qa_reference.canonical_closed_book_mask.items()
+                    if qid in qa_ids
+                }
+                if self.qa_reference.canonical_closed_book_mask is not None
+                else None
+            )
+            doc_qa_ref = self.qa_reference.model_copy(
+                update={
+                    "items": qa_items,
+                    "canonical_closed_book_mask": masked,
+                }
+            )
+
+        doc_query_targets = doc_chunk_ids | doc_entity_ids | doc_atom_ids | {doc_id}
+        doc_queries = tuple(
+            q
+            for q in self.retrieval_queries
+            if q.query_id == doc_id
+            or any(
+                tid in doc_query_targets or tid.startswith(prefix)
+                for tid in q.gold_target_ids
+            )
+            or any(sp.source_doc_id == doc_id for sp in q.gold_spans)
+        )
+
+        doc_meta = dict(self.metadata)
+        doc_meta["document_count"] = 1
+        doc_meta["sliced_from_dataset_fingerprint"] = self.dataset_fingerprint
+        raw_clusters = doc_meta.get("coreference_clusters")
+        if isinstance(raw_clusters, dict):
+            doc_meta["coreference_clusters"] = (
+                {doc_id: raw_clusters[doc_id]} if doc_id in raw_clusters else {}
+            )
+
+        fp = compute_bundle_fingerprint(
+            dataset_id=self.dataset_id,
+            schema_config=self.schema_config,
+            documents=doc_documents,
+            entities=doc_entities,
+            triples=doc_triples,
+            atoms=doc_atoms,
+            relations=doc_relations,
+            qa_reference=doc_qa_ref,
+        )
+        return BenchmarkBundle(
+            dataset_id=self.dataset_id,
+            tier=self.tier,
+            task_scope=self.task_scope,
+            language=self.language,
+            schema_config=self.schema_config,
+            documents=doc_documents,
+            chunks=doc_chunks,
+            entities=doc_entities,
+            triples=doc_triples,
+            atoms=doc_atoms,
+            relations=doc_relations,
+            theory_net=doc_theory_net,
+            qa_reference=doc_qa_ref,
+            retrieval_queries=doc_queries,
+            evaluation_regime=self.evaluation_regime,
+            document_ids=(doc_id,),
+            human_ceiling=self.human_ceiling,
+            dataset_fingerprint=fp,
+            metadata=doc_meta,
+        )
+
+    def iter_document_bundles(self) -> Iterator[BenchmarkBundle]:
+        """Yield one isolated :class:`BenchmarkBundle` per unique document ID.
+
+        Yields
+        ------
+        BenchmarkBundle
+            Single-document slice produced by :meth:`slice_document`.
+        """
+        ordered_ids = tuple(
+            dict.fromkeys(self.document_ids or tuple(d.id for d in self.documents))
+        )
+        for doc_id in ordered_ids:
+            yield self.slice_document(doc_id)
 
 
 def compute_bundle_fingerprint(

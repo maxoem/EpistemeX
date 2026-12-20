@@ -1229,3 +1229,222 @@ class FilePromptProvider:
     ) -> PipelineConfig:
         """Populate PipelineConfig prompts from file definitions."""
         return _populate_pipeline_prompts(self, config, label_or_version)
+
+
+class YamlBundlePromptProvider:
+    """Prompt provider loading a multi-bundle YAML prompt manifest.
+
+    Reads YAML files matching the structure of
+    ``benchmarks/shared/prompts_domain_neutral.yaml`` (top-level ``profile_name``,
+    ``version``, ``prompt_regime``, ``bundle_fingerprint``, ``defaults``, and
+    ``bundles`` mapping prompt names to :class:`StructuredPromptBundle` payloads).
+
+    Parameters
+    ----------
+    bundle_path : str or Path
+        Filesystem path to the multi-bundle YAML file.
+    fallback : PromptProvider or None, optional
+        Fallback provider used for prompt names absent from ``bundles``.
+        Defaults to :class:`DomainNeutralPromptProvider`.
+
+    Raises
+    ------
+    FileNotFoundError
+        If ``bundle_path`` does not exist.
+    ImportError
+        If ``PyYAML`` is not installed.
+    TypeError
+        If the YAML root is not a mapping containing a ``bundles`` mapping.
+    ValueError
+        If a declared ``bundle_fingerprint`` does not match the loaded content.
+    """
+
+    def __init__(
+        self,
+        bundle_path: str | Path,
+        fallback: PromptProvider | None = None,
+    ) -> None:
+        """Load and validate a multi-bundle YAML prompt file."""
+        try:
+            import yaml
+        except ImportError as exc:  # pragma: no cover - optional dep guard
+            raise ImportError(
+                "YamlBundlePromptProvider requires PyYAML ('pyyaml')."
+            ) from exc
+
+        self.bundle_path = Path(bundle_path)
+        if not self.bundle_path.is_file():
+            raise FileNotFoundError(
+                f"YAML prompt bundle file not found: {self.bundle_path}"
+            )
+        raw = yaml.safe_load(self.bundle_path.read_text(encoding="utf-8"))
+        if not isinstance(raw, dict):
+            raise TypeError(
+                f"Expected YAML mapping in {self.bundle_path}, got {type(raw).__name__}."
+            )
+        bundles_raw = raw.get("bundles")
+        if not isinstance(bundles_raw, dict):
+            raise TypeError(
+                f"YAML prompt bundle {self.bundle_path} must define a 'bundles' mapping."
+            )
+
+        self.profile_name: str = str(raw.get("profile_name") or self.bundle_path.stem)
+        self.version: str = str(raw.get("version") or "1.0.0")
+        self.prompt_regime: str | None = (
+            str(raw["prompt_regime"]) if raw.get("prompt_regime") is not None else None
+        )
+        self.defaults: dict[str, Any] = (
+            dict(raw["defaults"]) if isinstance(raw.get("defaults"), dict) else {}
+        )
+        self.fallback: PromptProvider = fallback or DomainNeutralPromptProvider()
+        self._bundles: dict[str, StructuredPromptBundle] = {}
+
+        for prompt_name, payload in bundles_raw.items():
+            if not isinstance(payload, dict):
+                continue
+            merged = dict(payload)
+            merged.setdefault("name", str(prompt_name))
+            merged.setdefault("provider", "yaml_bundle")
+            merged.setdefault("version", self.version)
+            merged.setdefault("label", self.profile_name)
+            self._bundles[str(prompt_name)] = StructuredPromptBundle.model_validate(
+                merged
+            )
+
+        computed_fp = stable_fingerprint(self._content_fingerprint_payload())
+        declared_raw = raw.get("bundle_fingerprint")
+        if declared_raw:
+            declared_fp = str(declared_raw).strip()
+            valid_fps = {computed_fp}
+            if self.profile_name == DOMAIN_NEUTRAL_PROFILE_NAME:
+                valid_fps.add(self._domain_neutral_compat_fingerprint())
+            if declared_fp not in valid_fps:
+                raise ValueError(
+                    f"YAML prompt bundle {self.bundle_path} declared bundle_fingerprint "
+                    f"{declared_fp!r} does not match loaded templates/defaults."
+                )
+            self._bundle_fingerprint = declared_fp
+        else:
+            self._bundle_fingerprint = computed_fp
+
+    def _content_fingerprint_payload(self) -> dict[str, Any]:
+        """Build deterministic payload covering all bundles and YAML defaults."""
+        return {
+            "class": self.__class__.__name__,
+            "profile_name": self.profile_name,
+            "version": self.version,
+            "prompt_regime": self.prompt_regime,
+            "defaults": dict(sorted(self.defaults.items())),
+            "bundles": {
+                name: stable_fingerprint(bundle.fingerprint())
+                for name, bundle in sorted(self._bundles.items())
+            },
+        }
+
+    def _domain_neutral_compat_fingerprint(self) -> str:
+        """Compute canonical :class:`DomainNeutralPromptProvider` parity digest."""
+        return stable_fingerprint(
+            {
+                "class": "DomainNeutralPromptProvider",
+                "profile_name": self.profile_name,
+                "version": self.version,
+                "bundles": {
+                    name: stable_fingerprint(
+                        bundle.model_copy(
+                            update={
+                                "provider": DOMAIN_NEUTRAL_PROFILE_NAME,
+                                "label": "frozen",
+                            }
+                        ).fingerprint()
+                    )
+                    for name, bundle in sorted(self._bundles.items())
+                },
+            }
+        )
+
+    def bundle_fingerprint(self) -> str:
+        """Return the verified aggregate SHA-256 hex digest for this YAML bundle.
+
+        Returns
+        -------
+        str
+            64-character lowercase hexadecimal SHA-256 digest matching
+            :meth:`DomainNeutralPromptProvider.bundle_fingerprint` for the
+            canonical domain-neutral profile.
+        """
+        return self._bundle_fingerprint
+
+    def get_bundle(
+        self, prompt_name: str, label_or_version: str | int = "production"
+    ) -> StructuredPromptBundle:
+        """Return the loaded :class:`StructuredPromptBundle` or fall back."""
+        bundle = self._bundles.get(prompt_name)
+        if bundle is not None:
+            return bundle
+        return self.fallback.get_bundle(prompt_name, label_or_version)
+
+    def get_template(
+        self, prompt_name: str, label_or_version: str | int = "production"
+    ) -> str:
+        """Retrieve ``direct_template`` for ``prompt_name``."""
+        return self.get_bundle(prompt_name, label_or_version).direct_template
+
+    def bundle_names(self) -> tuple[str, ...]:
+        """Return sorted prompt names loaded from the YAML manifest."""
+        return tuple(sorted(self._bundles.keys()))
+
+    def fingerprint(self) -> dict[str, Any]:
+        """Return deterministic fingerprint metadata for this YAML prompt bundle."""
+        return {
+            "provider": "yaml_bundle",
+            "profile_name": self.profile_name,
+            "version": self.version,
+            "prompt_regime": self.prompt_regime,
+            "bundle_fingerprint": self.bundle_fingerprint(),
+            "defaults": dict(sorted(self.defaults.items())),
+            "bundles": {
+                name: stable_fingerprint(bundle.fingerprint())
+                for name, bundle in sorted(self._bundles.items())
+            },
+            "bundle_count": len(self._bundles),
+        }
+
+    def populate_config(
+        self, config: PipelineConfig, label_or_version: str | int = "production"
+    ) -> PipelineConfig:
+        """Populate :class:`PipelineConfig` prompts and YAML default flags.
+
+        Applies ``defaults`` declared in the YAML manifest (e.g., disabling
+        philosophical relevance gating and Schurz epistemic fields for the
+        canonical domain-neutral profile).
+
+        Parameters
+        ----------
+        config : PipelineConfig
+            Target pipeline configuration instance.
+        label_or_version : str or int, default "production"
+            Prompt label attached to populated bundles.
+
+        Returns
+        -------
+        PipelineConfig
+            Populated configuration instance.
+        """
+        _populate_pipeline_prompts(self, config, label_or_version)
+        if "enable_epistemic_relevance_gating" in self.defaults:
+            config.phase1.enable_epistemic_relevance_gating = bool(
+                self.defaults["enable_epistemic_relevance_gating"]
+            )
+        if "relevance_gating_scope" in self.defaults:
+            config.phase1.relevance_gating_scope = self.defaults[
+                "relevance_gating_scope"
+            ]
+        if "decision_epistemic_relevance" in self._bundles:
+            config.phase1.epistemic_relevance_prompts = self.get_bundle(
+                "decision_epistemic_relevance", label_or_version
+            )
+        if "include_schurz_epistemic_fields" in self.defaults:
+            config.phase4.include_schurz_epistemic_fields = bool(
+                self.defaults["include_schurz_epistemic_fields"]
+            )
+        return config
