@@ -6,7 +6,7 @@
 | **Domain / Category** | `22-Benchmark Execution & Validity` — Phase 0 Prompt & Rubric Hygiene |
 | **Target Package(s)** | `packages/episteme-pipeline/src/episteme_pipeline/` (`prompts/default_prompts.py`, `prompts/providers.py`, `phases/phase2_entity_discovery/ner_extractor.py`, `phases/phase4_argument_mining/classifiers.py`, `config.py`), `benchmarks/shared/` |
 | **Priority** | **Critical** *(Domain-biased defaults, missing gleaning schema injection, and hardcoded ACC/relevance rubrics compromise external benchmark validity)* |
-| **Status** | `Open` |
+| **Status** | `Resolved` |
 | **Related Issues / Docs** | [`docs/research/evaluation_methodology.md`](../../docs/research/evaluation_methodology.md), [ISSUE-178](ISSUE-178-per-document-benchmark-runner-and-dataset-manifests.md), [ISSUE-179](ISSUE-179-tier1-baseline-l3-schema-parity-and-external-baselines.md), [ISSUE-182](ISSUE-182-governed-per-benchmark-prompt-adaptation-and-baseline-parity.md) |
 
 ---
@@ -47,7 +47,7 @@ Four concrete prompt and rubric defects currently compromise out-of-domain KG an
 
 ## 3. Acceptance Criteria
 
-- [ ] `LLMNERExtractor.extract` passes `entity_types` and `relation_types` to gleaning passes without breaking existing tests or raising `KeyError`.
-- [ ] `JevACCClassifier` dynamically classifies `ARG_MICROTEXTS_SCHEMA` (`Proponent`, `Opponent`, `Claim`) and `ABSTRCT_SCHEMA` (`MajorClaim`, `Claim`, `Premise`) using `schema.component_definitions`.
-- [ ] `CrossSchemaTransferRunner` passes `prompts_frozen_verified=True` across disjoint schemas under `zero_tuning_schema_only`.
-- [ ] Benchmark runner configs require `prompt_regime` and validate baseline prompt/few-shot parity when `prompt_regime == "dev_adapted_prompt"`.
+- [x] `LLMNERExtractor.extract` passes `entity_types` and `relation_types` to gleaning passes without breaking existing tests or raising `KeyError`.
+- [x] `JevACCClassifier` dynamically classifies `ARG_MICROTEXTS_SCHEMA` (`Proponent`, `Opponent`, `Claim`) and `ABSTRCT_SCHEMA` (`MajorClaim`, `Claim`, `Premise`) using `schema.component_definitions`.
+- [x] `CrossSchemaTransferRunner` passes `prompts_frozen_verified=True` across disjoint schemas under `zero_tuning_schema_only`.
+- [x] Benchmark runner configs require `prompt_regime` and validate baseline prompt/few-shot parity when `prompt_regime == "dev_adapted_prompt"`.

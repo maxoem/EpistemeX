@@ -7,6 +7,7 @@ evaluation plugins.
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Any, Literal
@@ -14,7 +15,10 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from episteme_contracts.domain import L2Triple, TextAnchor
+from episteme_contracts.fingerprint import stable_fingerprint
 from episteme_contracts.runs import RunUsageSummary
+
+PromptRegime = Literal["zero_tuning_schema_only", "dev_adapted_prompt"]
 
 
 def _utc_now() -> datetime:
@@ -832,6 +836,13 @@ class ProvenanceBinding(BaseModel):
         Closed-world vs. core-only open-world completeness assumption.
     authoritative : bool, default True
         ``False`` when run lineage or ``usage_summary`` is missing/external.
+    prompt_regime : PromptRegime or None, optional
+        Declared benchmark prompting regime (``"zero_tuning_schema_only"`` or
+        ``"dev_adapted_prompt"``).
+    episteme_prompt_fp : str or None, optional
+        Aggregate SHA-256 fingerprint of the Episteme prompt bundle.
+    baseline_prompt_fp : str or None, optional
+        Aggregate SHA-256 fingerprint of the paired Tier-1 baseline prompt bundle.
     """
 
     model_config = ConfigDict(frozen=True)
@@ -853,6 +864,9 @@ class ProvenanceBinding(BaseModel):
     ] = "full_document_haystack"
     completeness_regime: Literal["exhaustive_cwa", "core_only_owa"] = "exhaustive_cwa"
     authoritative: bool = True
+    prompt_regime: PromptRegime | None = None
+    episteme_prompt_fp: str | None = None
+    baseline_prompt_fp: str | None = None
 
 
 class ConfusionMatrixResult(BaseModel):
@@ -1568,12 +1582,312 @@ class ScenarioSummary(BaseModel):
     metadata: dict[str, Any] = Field(default_factory=dict)
 
 
+class FewShotExemplar(BaseModel):
+    """Immutable few-shot exemplar with strict train/dev provenance metadata.
+
+    Test-split exemplars are rejected at validation time so ``dev_adapted_prompt``
+    configurations cannot silently leak test documents into prompts.
+
+    Attributes
+    ----------
+    source_split : {"train", "dev"}
+        Originating dataset split for the exemplar.
+    doc_id : str
+        Source document identifier within ``source_split``.
+    input_text : str
+        Raw exemplar input passage.
+    expected_output : dict of str to Any or str
+        Structured or serialized gold output demonstrating the target task.
+    notes : str or None, optional
+        Optional human rationale for selecting this exemplar.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    source_split: Literal["train", "dev"]
+    doc_id: str = Field(min_length=1)
+    input_text: str = Field(min_length=1)
+    expected_output: dict[str, Any] | str
+    notes: str | None = None
+
+
+class PromptLockManifest(BaseModel):
+    """Immutable pre-test prompt lock contract (``prompt_lock.json``).
+
+    Captures the declared :data:`PromptRegime`, SHA-256 prompt fingerprints for
+    both Episteme and Tier-1 baselines, and dev/train few-shot provenance so
+    test-split execution can fail fast on leakage or regime drift.
+
+    Attributes
+    ----------
+    prompt_regime : PromptRegime
+        Explicit prompting regime governing the benchmark run.
+    episteme_prompt_fp : str
+        SHA-256 fingerprint of the Episteme prompt bundle.
+    baseline_prompt_fp : str or None, optional
+        SHA-256 fingerprint of the paired Tier-1 baseline prompt bundle.
+        Required when ``prompt_regime == "dev_adapted_prompt"``.
+    few_shot_split : {"train", "dev"} or None, optional
+        Split provenance for ``few_shot_doc_ids`` when few-shots are used.
+    few_shot_doc_ids : tuple of str, optional
+        Sorted unique document IDs used as few-shot exemplars.
+    prompt_profile_name : str or None, optional
+        Optional canonical prompt profile name (e.g., ``"prompts_domain_neutral"``).
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    prompt_regime: PromptRegime
+    episteme_prompt_fp: str = Field(min_length=1)
+    baseline_prompt_fp: str | None = None
+    few_shot_split: Literal["train", "dev"] | None = None
+    few_shot_doc_ids: tuple[str, ...] = ()
+    prompt_profile_name: str | None = None
+
+    @model_validator(mode="after")
+    def _validate_regime_invariants(self) -> PromptLockManifest:
+        """Enforce regime-specific few-shot and baseline-parity invariants."""
+        if self.prompt_regime == "zero_tuning_schema_only" and self.few_shot_doc_ids:
+            raise ValueError(
+                "zero_tuning_schema_only regime forbids task-specific few_shot_doc_ids."
+            )
+        if self.prompt_regime == "dev_adapted_prompt":
+            if not self.baseline_prompt_fp or not self.baseline_prompt_fp.strip():
+                raise ValueError(
+                    "dev_adapted_prompt regime requires baseline_prompt_fp for Tier-1 baseline parity."
+                )
+            if self.few_shot_doc_ids and self.few_shot_split is None:
+                raise ValueError(
+                    "dev_adapted_prompt regime with few_shot_doc_ids requires "
+                    "few_shot_split ('train' or 'dev')."
+                )
+        return self
+
+    def validate_against_test_split(self, test_doc_ids: Collection[str]) -> None:
+        """Verify that no locked few-shot document ID appears in ``test_doc_ids``.
+
+        Parameters
+        ----------
+        test_doc_ids : Collection of str
+            Document identifiers belonging to the target evaluation/test split.
+
+        Raises
+        ------
+        ValueError
+            If any ``few_shot_doc_ids`` overlap with ``test_doc_ids``.
+        """
+        overlap = sorted(set(self.few_shot_doc_ids) & set(test_doc_ids))
+        if overlap:
+            raise ValueError(
+                f"Test-split leakage detected: few_shot_doc_ids overlap test split: {overlap}"
+            )
+
+
+class BenchmarkRunManifestConfig(BaseModel):
+    """Benchmark runner manifest enforcing explicit ``prompt_regime`` and parity.
+
+    Attributes
+    ----------
+    benchmark_id : str
+        Canonical benchmark identifier (e.g., ``"arg_microtexts"``, ``"redocred"``).
+    prompt_regime : PromptRegime
+        Required prompting regime (``"zero_tuning_schema_only"`` or
+        ``"dev_adapted_prompt"``).
+    prompt_profile_name : str or None, optional
+        Optional canonical prompt profile identifier.
+    prompt_bundle_path : str or None, optional
+        Optional path to the Episteme prompt bundle YAML/JSON file.
+    episteme_prompt_fp : str or None, optional
+        Optional pre-computed SHA-256 fingerprint of the Episteme prompt bundle.
+    baseline_prompt_bundle_path : str or None, optional
+        Optional path to the paired Tier-1 baseline prompt bundle file.
+    baseline_prompt_fp : str or None, optional
+        Optional pre-computed SHA-256 fingerprint of the Tier-1 baseline prompt bundle.
+    episteme_task_framing : str or None, optional
+        Optional task-specific instruction framing supplied to Episteme.
+    baseline_task_framing : str or None, optional
+        Optional equivalent task-specific instruction framing supplied to Tier-1 baselines.
+    few_shots_path : str or None, optional
+        Optional path to the dev/train few-shot exemplars file.
+    few_shot_exemplars : tuple of FewShotExemplar, optional
+        Few-shot exemplars injected into Episteme under ``dev_adapted_prompt``.
+    baseline_few_shot_exemplars : tuple of FewShotExemplar, optional
+        Few-shot exemplars injected into Tier-1 baselines under ``dev_adapted_prompt``.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    benchmark_id: str = Field(min_length=1)
+    prompt_regime: PromptRegime
+    prompt_profile_name: str | None = None
+    prompt_bundle_path: str | None = None
+    episteme_prompt_fp: str | None = None
+    baseline_prompt_bundle_path: str | None = None
+    baseline_prompt_fp: str | None = None
+    episteme_task_framing: str | None = None
+    baseline_task_framing: str | None = None
+    few_shots_path: str | None = None
+    few_shot_exemplars: tuple[FewShotExemplar, ...] = ()
+    baseline_few_shot_exemplars: tuple[FewShotExemplar, ...] = ()
+
+    @model_validator(mode="after")
+    def _validate_prompt_regime_and_parity(self) -> BenchmarkRunManifestConfig:
+        """Enforce ``zero_tuning_schema_only`` purity and ``dev_adapted_prompt`` parity."""
+        if self.prompt_regime == "zero_tuning_schema_only":
+            if (
+                self.few_shot_exemplars
+                or self.baseline_few_shot_exemplars
+                or (self.few_shots_path and self.few_shots_path.strip())
+            ):
+                raise ValueError(
+                    "zero_tuning_schema_only regime forbids few-shot exemplars."
+                )
+            if (self.episteme_task_framing and self.episteme_task_framing.strip()) or (
+                self.baseline_task_framing and self.baseline_task_framing.strip()
+            ):
+                raise ValueError(
+                    "zero_tuning_schema_only regime forbids per-benchmark task framing."
+                )
+            return self
+
+        has_baseline_prompt = any(
+            bool(val and val.strip())
+            for val in (
+                self.baseline_prompt_fp,
+                self.baseline_prompt_bundle_path,
+                self.baseline_task_framing,
+            )
+        )
+        if not has_baseline_prompt:
+            raise ValueError(
+                "dev_adapted_prompt regime requires declared Tier-1 baseline prompt "
+                "parity (baseline_prompt_fp, baseline_prompt_bundle_path, or "
+                "baseline_task_framing)."
+            )
+
+        if self.few_shot_exemplars or self.baseline_few_shot_exemplars:
+            ep_keys = {(e.source_split, e.doc_id) for e in self.few_shot_exemplars}
+            bl_keys = {
+                (e.source_split, e.doc_id) for e in self.baseline_few_shot_exemplars
+            }
+            if (
+                not self.few_shot_exemplars
+                or not self.baseline_few_shot_exemplars
+                or ep_keys != bl_keys
+            ):
+                raise ValueError(
+                    "dev_adapted_prompt regime requires identical dev/train few-shot "
+                    "exemplars for Episteme and Tier-1 baselines."
+                )
+        return self
+
+    def validate_no_test_leakage(self, test_doc_ids: Collection[str]) -> None:
+        """Fail fast if any configured few-shot exemplar overlaps ``test_doc_ids``.
+
+        Parameters
+        ----------
+        test_doc_ids : Collection of str
+            Document identifiers belonging to the target evaluation/test split.
+
+        Raises
+        ------
+        ValueError
+            If any Episteme or baseline few-shot exemplar ``doc_id`` overlaps
+            with ``test_doc_ids``.
+        """
+        all_ids = {e.doc_id for e in self.few_shot_exemplars} | {
+            e.doc_id for e in self.baseline_few_shot_exemplars
+        }
+        overlap = sorted(all_ids & set(test_doc_ids))
+        if overlap:
+            raise ValueError(
+                f"Test-split leakage detected: few-shot doc_ids overlap test split: {overlap}"
+            )
+
+    def build_prompt_lock(
+        self,
+        *,
+        episteme_prompt_fp: str | None = None,
+        baseline_prompt_fp: str | None = None,
+    ) -> PromptLockManifest:
+        """Construct a validated :class:`PromptLockManifest` from this config.
+
+        Parameters
+        ----------
+        episteme_prompt_fp : str or None, optional
+            Explicit SHA-256 fingerprint overriding ``self.episteme_prompt_fp``.
+        baseline_prompt_fp : str or None, optional
+            Explicit SHA-256 fingerprint overriding ``self.baseline_prompt_fp``.
+
+        Returns
+        -------
+        PromptLockManifest
+            Immutable lock record suitable for serialization as ``prompt_lock.json``.
+
+        Raises
+        ------
+        ValueError
+            If required Episteme or baseline fingerprints cannot be resolved.
+        """
+        resolved_ep_fp = episteme_prompt_fp or self.episteme_prompt_fp
+        if not resolved_ep_fp and self.episteme_task_framing:
+            resolved_ep_fp = stable_fingerprint(
+                {
+                    "task_framing": self.episteme_task_framing,
+                    "few_shots": [
+                        e.model_dump(mode="json") for e in self.few_shot_exemplars
+                    ],
+                }
+            )
+        if not resolved_ep_fp:
+            raise ValueError(
+                "episteme_prompt_fp is required to build a PromptLockManifest."
+            )
+
+        resolved_bl_fp = baseline_prompt_fp or self.baseline_prompt_fp
+        if not resolved_bl_fp and (
+            self.baseline_task_framing or self.baseline_few_shot_exemplars
+        ):
+            resolved_bl_fp = stable_fingerprint(
+                {
+                    "task_framing": self.baseline_task_framing,
+                    "few_shots": [
+                        e.model_dump(mode="json")
+                        for e in self.baseline_few_shot_exemplars
+                    ],
+                }
+            )
+
+        few_shot_ids = tuple(
+            sorted(
+                {e.doc_id for e in self.few_shot_exemplars}
+                | {e.doc_id for e in self.baseline_few_shot_exemplars}
+            )
+        )
+        splits = {e.source_split for e in self.few_shot_exemplars} | {
+            e.source_split for e in self.baseline_few_shot_exemplars
+        }
+        few_shot_split: Literal["train", "dev"] | None = None
+        if splits:
+            few_shot_split = "dev" if "dev" in splits else "train"
+
+        return PromptLockManifest(
+            prompt_regime=self.prompt_regime,
+            episteme_prompt_fp=resolved_ep_fp,
+            baseline_prompt_fp=resolved_bl_fp,
+            few_shot_split=few_shot_split,
+            few_shot_doc_ids=few_shot_ids,
+            prompt_profile_name=self.prompt_profile_name,
+        )
+
+
 __all__ = [
     "GRAPH_QA_VERDICTS",
     "AlignmentStatus",
     "AnchoredAssertion",
     "AttributeAgreementMatrix",
     "AttributeFieldAgreement",
+    "BenchmarkRunManifestConfig",
     "ConfidenceInterval",
     "ConformalDecisionRecord",
     "ConfusionMatrixResult",
@@ -1588,6 +1902,7 @@ __all__ = [
     "EvaluationReport",
     "EvaluationRubric",
     "EvaluationSliceResult",
+    "FewShotExemplar",
     "GraphAlignment",
     "GraphQABenchmarkReference",
     "GraphQACorpusRegime",
@@ -1598,6 +1913,8 @@ __all__ = [
     "MondrianStratumCoverage",
     "NodeAlignment",
     "PairedMetricDelta",
+    "PromptLockManifest",
+    "PromptRegime",
     "ProvenanceBinding",
     "ReasoningFaithfulnessMatrix",
     "ReifiedInferenceView",

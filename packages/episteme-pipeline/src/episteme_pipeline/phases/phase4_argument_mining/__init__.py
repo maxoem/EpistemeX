@@ -242,6 +242,7 @@ class Phase4Runner(PhaseRunner[Phase3ArtifactsView]):
             llm=self.llm,
             prompts=self.config.acc_prompts,
             strategy=self.config.acc_decoding_strategy,
+            include_schurz_epistemic_fields=self.config.include_schurz_epistemic_fields,
         )
         self.acc_classifier: ACCClassifier = acc_classifier or (
             CascadingACCClassifier(

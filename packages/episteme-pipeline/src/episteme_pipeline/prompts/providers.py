@@ -14,6 +14,46 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from episteme_contracts.fingerprint import stable_fingerprint
+
+from episteme_pipeline.prompts.domain_neutral_prompts import (
+    DOMAIN_NEUTRAL_ACC_DIRECT_PROMPT,
+    DOMAIN_NEUTRAL_ACC_FORMAT_PROMPT,
+    DOMAIN_NEUTRAL_ACC_REASONING_PROMPT,
+    DOMAIN_NEUTRAL_ADU_SEGMENTATION_PROMPT,
+    DOMAIN_NEUTRAL_ARC_DIRECT_PROMPT,
+    DOMAIN_NEUTRAL_ARC_FORMAT_PROMPT,
+    DOMAIN_NEUTRAL_ARC_REASONING_PROMPT,
+    DOMAIN_NEUTRAL_AXIOM_GROUNDING_PROMPT,
+    DOMAIN_NEUTRAL_CONCEPT_SPLIT_PROMPT,
+    DOMAIN_NEUTRAL_DECISION_ACC_QUESTION,
+    DOMAIN_NEUTRAL_DECISION_ARC_QUESTION,
+    DOMAIN_NEUTRAL_DECISION_BORDERLINE_MERGE_CRITERIA,
+    DOMAIN_NEUTRAL_DECISION_BORDERLINE_MERGE_QUESTION,
+    DOMAIN_NEUTRAL_DECISION_CANONICAL_ELECTION_QUESTION,
+    DOMAIN_NEUTRAL_DECISION_ENTHYMEME_RECOVERABILITY_QUESTION,
+    DOMAIN_NEUTRAL_DECISION_GLEANING_QUESTION,
+    DOMAIN_NEUTRAL_DECISION_OBSERVATION_GROUNDING_QUESTION,
+    DOMAIN_NEUTRAL_DECISION_POLYSEMY_DISAMBIGUATION_CRITERIA,
+    DOMAIN_NEUTRAL_DECISION_POLYSEMY_DISAMBIGUATION_QUESTION,
+    DOMAIN_NEUTRAL_DECISION_RELEVANCE_CRITERIA,
+    DOMAIN_NEUTRAL_DECISION_RELEVANCE_QUESTION,
+    DOMAIN_NEUTRAL_DECISION_THEORY_FUSION_CRITERIA,
+    DOMAIN_NEUTRAL_DECISION_THEORY_FUSION_QUESTION,
+    DOMAIN_NEUTRAL_ENTITY_LINKING_PROMPT,
+    DOMAIN_NEUTRAL_ENTITY_SYNTHESIS_PROMPT,
+    DOMAIN_NEUTRAL_GLOBAL_RELATION_DIRECT_PROMPT,
+    DOMAIN_NEUTRAL_GLOBAL_RELATION_FORMAT_PROMPT,
+    DOMAIN_NEUTRAL_GLOBAL_RELATION_REASONING_PROMPT,
+    DOMAIN_NEUTRAL_NER_DIRECT_PROMPT,
+    DOMAIN_NEUTRAL_NER_FORMAT_PROMPT,
+    DOMAIN_NEUTRAL_NER_GLEANING_PROMPT,
+    DOMAIN_NEUTRAL_NER_REASONING_PROMPT,
+    DOMAIN_NEUTRAL_PAIR_GATING_DECISION_PROMPT,
+    DOMAIN_NEUTRAL_PREMISE_RECOVERY_PROMPT,
+    DOMAIN_NEUTRAL_PROFILE_NAME,
+    DOMAIN_NEUTRAL_PROFILE_VERSION,
+)
 from episteme_pipeline.prompts.models import StructuredPromptBundle
 
 
@@ -384,6 +424,233 @@ class DefaultPromptProvider:
             Populated configuration instance.
         """
         return _populate_pipeline_prompts(self, config, label_or_version)
+
+
+class DomainNeutralPromptProvider(DefaultPromptProvider):
+    """Canonical frozen domain-neutral prompt provider for ``zero_tuning_schema_only``.
+
+    Serves templates free of philosophy-of-science personas and hardcoded German
+    epistemic fields, leaving ``decision_criteria=None`` on ACC and ARC bundles
+    so ``JevACCClassifier`` and ``JevARCClassifier`` derive rubrics strictly from
+    the active ``SchemaConfig``.
+    """
+
+    def __init__(self) -> None:
+        super().__init__()
+        version = DOMAIN_NEUTRAL_PROFILE_VERSION
+        label = "frozen"
+        provider = DOMAIN_NEUTRAL_PROFILE_NAME
+        self._bundles = {
+            "ner_extraction": StructuredPromptBundle(
+                direct_template=DOMAIN_NEUTRAL_NER_DIRECT_PROMPT,
+                reasoning_template=DOMAIN_NEUTRAL_NER_REASONING_PROMPT,
+                format_template=DOMAIN_NEUTRAL_NER_FORMAT_PROMPT,
+                gleaning_template=DOMAIN_NEUTRAL_NER_GLEANING_PROMPT,
+                decision_template=DOMAIN_NEUTRAL_DECISION_GLEANING_QUESTION,
+                name="ner_extraction",
+                version=version,
+                label=label,
+                provider=provider,
+            ),
+            "entity_linking": StructuredPromptBundle(
+                direct_template=DOMAIN_NEUTRAL_ENTITY_LINKING_PROMPT,
+                name="entity_linking",
+                version=version,
+                label=label,
+                provider=provider,
+            ),
+            "global_relation": StructuredPromptBundle(
+                direct_template=DOMAIN_NEUTRAL_GLOBAL_RELATION_DIRECT_PROMPT,
+                reasoning_template=DOMAIN_NEUTRAL_GLOBAL_RELATION_REASONING_PROMPT,
+                format_template=DOMAIN_NEUTRAL_GLOBAL_RELATION_FORMAT_PROMPT,
+                decision_template=DOMAIN_NEUTRAL_PAIR_GATING_DECISION_PROMPT,
+                name="global_relation",
+                version=version,
+                label=label,
+                provider=provider,
+            ),
+            "decision_pair_gating": StructuredPromptBundle(
+                direct_template=DOMAIN_NEUTRAL_PAIR_GATING_DECISION_PROMPT,
+                decision_template=DOMAIN_NEUTRAL_PAIR_GATING_DECISION_PROMPT,
+                name="decision_pair_gating",
+                version=version,
+                label=label,
+                provider=provider,
+            ),
+            "entity_synthesis": StructuredPromptBundle(
+                direct_template=DOMAIN_NEUTRAL_ENTITY_SYNTHESIS_PROMPT,
+                name="entity_synthesis",
+                version=version,
+                label=label,
+                provider=provider,
+            ),
+            "adu_segmentation": StructuredPromptBundle(
+                direct_template=DOMAIN_NEUTRAL_ADU_SEGMENTATION_PROMPT,
+                name="adu_segmentation",
+                version=version,
+                label=label,
+                provider=provider,
+            ),
+            "acc_classification": StructuredPromptBundle(
+                direct_template=DOMAIN_NEUTRAL_ACC_DIRECT_PROMPT,
+                reasoning_template=DOMAIN_NEUTRAL_ACC_REASONING_PROMPT,
+                format_template=DOMAIN_NEUTRAL_ACC_FORMAT_PROMPT,
+                decision_template=DOMAIN_NEUTRAL_DECISION_ACC_QUESTION,
+                decision_criteria=None,
+                name="acc_classification",
+                version=version,
+                label=label,
+                provider=provider,
+            ),
+            "arc_classification": StructuredPromptBundle(
+                direct_template=DOMAIN_NEUTRAL_ARC_DIRECT_PROMPT,
+                reasoning_template=DOMAIN_NEUTRAL_ARC_REASONING_PROMPT,
+                format_template=DOMAIN_NEUTRAL_ARC_FORMAT_PROMPT,
+                decision_template=DOMAIN_NEUTRAL_DECISION_ARC_QUESTION,
+                decision_criteria=None,
+                name="arc_classification",
+                version=version,
+                label=label,
+                provider=provider,
+            ),
+            "decision_epistemic_relevance": StructuredPromptBundle(
+                direct_template=DOMAIN_NEUTRAL_DECISION_RELEVANCE_QUESTION,
+                decision_criteria=DOMAIN_NEUTRAL_DECISION_RELEVANCE_CRITERIA,
+                name="decision_epistemic_relevance",
+                version=version,
+                label=label,
+                provider=provider,
+            ),
+            "decision_boundary": StructuredPromptBundle(
+                direct_template=DECISION_BOUNDARY_QUESTION,
+                decision_criteria=DECISION_BOUNDARY_CRITERIA,
+                name="decision_boundary",
+                version=version,
+                label=label,
+                provider=provider,
+            ),
+            "decision_borderline_merge": StructuredPromptBundle(
+                direct_template="Name: {name}\nType: {type}\nEnvelope: {envelope}\n1-Hop Relational Neighborhood: {relations}",
+                decision_template=DOMAIN_NEUTRAL_DECISION_BORDERLINE_MERGE_QUESTION,
+                decision_criteria=DOMAIN_NEUTRAL_DECISION_BORDERLINE_MERGE_CRITERIA,
+                name="decision_borderline_merge",
+                version=version,
+                label=label,
+                provider=provider,
+            ),
+            "decision_canonical_election": StructuredPromptBundle(
+                direct_template="Name: {name}. Context: {context}",
+                decision_template=DOMAIN_NEUTRAL_DECISION_CANONICAL_ELECTION_QUESTION,
+                name="decision_canonical_election",
+                version=version,
+                label=label,
+                provider=provider,
+            ),
+            "decision_theory_fusion": StructuredPromptBundle(
+                direct_template="Cluster Size: {cluster_node_count}\nMembers: {cluster_members}",
+                decision_template=DOMAIN_NEUTRAL_DECISION_THEORY_FUSION_QUESTION,
+                decision_criteria=DOMAIN_NEUTRAL_DECISION_THEORY_FUSION_CRITERIA,
+                name="decision_theory_fusion",
+                version=version,
+                label=label,
+                provider=provider,
+            ),
+            "concept_split": StructuredPromptBundle(
+                direct_template=DOMAIN_NEUTRAL_CONCEPT_SPLIT_PROMPT,
+                decision_template=DOMAIN_NEUTRAL_DECISION_POLYSEMY_DISAMBIGUATION_QUESTION,
+                decision_criteria=DOMAIN_NEUTRAL_DECISION_POLYSEMY_DISAMBIGUATION_CRITERIA,
+                name="concept_split",
+                version=version,
+                label=label,
+                provider=provider,
+            ),
+            "premise_recovery": StructuredPromptBundle(
+                direct_template=DOMAIN_NEUTRAL_PREMISE_RECOVERY_PROMPT,
+                decision_template=DOMAIN_NEUTRAL_DECISION_ENTHYMEME_RECOVERABILITY_QUESTION,
+                name="premise_recovery",
+                version=version,
+                label=label,
+                provider=provider,
+            ),
+            "axiom_grounding": StructuredPromptBundle(
+                direct_template=DOMAIN_NEUTRAL_AXIOM_GROUNDING_PROMPT,
+                decision_template=DOMAIN_NEUTRAL_DECISION_OBSERVATION_GROUNDING_QUESTION,
+                name="axiom_grounding",
+                version=version,
+                label=label,
+                provider=provider,
+            ),
+        }
+
+    def fingerprint(self) -> dict[str, Any]:
+        """Return deterministic fingerprint payload for the full domain-neutral profile.
+
+        Returns
+        -------
+        dict of str to Any
+            Deterministic dictionary containing profile metadata and per-bundle
+            SHA-256 fingerprints sorted by canonical prompt name.
+        """
+        return {
+            "class": self.__class__.__name__,
+            "profile_name": DOMAIN_NEUTRAL_PROFILE_NAME,
+            "version": DOMAIN_NEUTRAL_PROFILE_VERSION,
+            "bundles": {
+                name: stable_fingerprint(self._bundles[name].fingerprint())
+                for name in sorted(self._bundles)
+            },
+        }
+
+    def bundle_fingerprint(self) -> str:
+        """Return the aggregate SHA-256 hex digest for all domain-neutral bundles.
+
+        Returns
+        -------
+        str
+            64-character lowercase hexadecimal SHA-256 digest.
+        """
+        return stable_fingerprint(self.fingerprint())
+
+    def populate_config(
+        self, config: PipelineConfig, label_or_version: str | int = "frozen"
+    ) -> PipelineConfig:
+        """Populate a ``PipelineConfig`` with domain-neutral bundles and safe defaults.
+
+        Disables philosophical epistemic relevance gating and optional German
+        Schurz epistemic status/scope fields so open-domain KG and argument
+        benchmarks run strictly schema-driven.
+
+        Parameters
+        ----------
+        config : PipelineConfig
+            Target pipeline configuration instance.
+        label_or_version : str or int, default "frozen"
+            Prompt label attached to populated bundles.
+
+        Returns
+        -------
+        PipelineConfig
+            Populated configuration instance.
+        """
+        _populate_pipeline_prompts(self, config, label_or_version)
+        config.phase1.enable_epistemic_relevance_gating = False
+        config.phase1.relevance_gating_scope = "disabled"
+        config.phase1.epistemic_relevance_prompts = self.get_bundle(
+            "decision_epistemic_relevance", label_or_version
+        )
+        config.phase4.include_schurz_epistemic_fields = False
+        return config
+
+
+def prompts_domain_neutral() -> DomainNeutralPromptProvider:
+    """Return a fresh canonical frozen domain-neutral prompt provider.
+
+    Returns
+    -------
+    DomainNeutralPromptProvider
+        Provider serving the ``prompts_domain_neutral`` bundle set.
+    """
+    return DomainNeutralPromptProvider()
 
 
 class LangfusePromptProvider:

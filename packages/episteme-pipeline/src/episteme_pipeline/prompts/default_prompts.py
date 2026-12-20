@@ -96,7 +96,13 @@ You previously extracted entities from the following text:
 These were already extracted:
 {prior_extractions}
 
-Are there any OTHER entities or arguments in the text that were not extracted? Extract them using the exact same schema. If none, return empty lists.
+### Entity Types (use exactly these labels)
+{entity_types}
+
+### Relation Types (use exactly these labels)
+{relation_types}
+
+Are there any OTHER entities or local relations in the text matching the allowed types above that were not extracted? Extract them using the exact same schema. If none, return empty lists.
 """
 
 # ---------------------------------------------------------------------------

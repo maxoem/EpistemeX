@@ -140,9 +140,34 @@ class ModelConfig(BaseModel):
 
 
 class Phase1Config(BaseModel):
+    """Configuration for Phase 1 span-grounded ingestion and chunking.
+
+    Attributes
+    ----------
+    chunk_size : int, default 1024
+        Target chunk size in tokens.
+    chunk_overlap : int, default 128
+        Token overlap between consecutive chunks.
+    provenance_enabled : bool, default True
+        Whether to retain exact character-offset ``TextAnchor`` provenance.
+    enable_epistemic_relevance_gating : bool, default False
+        Whether optional relevance filtering drops non-relevant chunks before
+        extraction. Disabled by default so open-domain/encyclopedic KG benchmarks
+        (e.g., ``Re-DocRED``, ``Text2KGBench``) never drop factual documents.
+    relevance_gating_scope : {"disabled", "schema_scoped", "epistemic_philosophy"}, default "disabled"
+        Scope controlling which relevance rubric applies when gating is enabled.
+    epistemic_relevance_prompts : StructuredPromptBundle or None, optional
+        Optional prompt bundle used when relevance gating is enabled.
+    """
+
     chunk_size: int = 1024
     chunk_overlap: int = 128
     provenance_enabled: bool = True
+    enable_epistemic_relevance_gating: bool = False
+    relevance_gating_scope: Literal[
+        "disabled", "schema_scoped", "epistemic_philosophy"
+    ] = "disabled"
+    epistemic_relevance_prompts: StructuredPromptBundle | None = None
 
 
 class GleaningConfig(BaseModel):
@@ -433,6 +458,7 @@ class Phase4Config(BaseModel):
     require_multi_adu_relations: bool = False
     require_entity_binding: bool = False
     pass_priors_to_llm: bool = True
+    include_schurz_epistemic_fields: bool = False
     gleaning: GleaningConfig = Field(default_factory=GleaningConfig)
 
 

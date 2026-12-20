@@ -25,7 +25,11 @@ from episteme_pipeline.phases.phase4_argument_mining.adu_segmenter import (
     recover_adu_text_anchors,
     strip_adu_markup,
 )
-from episteme_pipeline.phases.phase4_argument_mining.models import ACCOutput
+from episteme_pipeline.phases.phase4_argument_mining.models import (
+    ACCOutput,
+    DomainNeutralACCOutput,
+    ExtractedComponent,
+)
 from episteme_pipeline.phases.phase4_argument_mining.pairing import stable_component_id
 from episteme_pipeline.protocols.argument_mining import ACCClassifier
 
@@ -41,11 +45,17 @@ class LLMACCClassifier(ACCClassifier):
     """
 
     def __init__(
-        self, llm, prompts: Any = None, strategy: Any = "direct_constrained"
+        self,
+        llm,
+        prompts: Any = None,
+        strategy: Any = "direct_constrained",
+        *,
+        include_schurz_epistemic_fields: bool = False,
     ) -> None:
         self.llm = ensure_structured_llm(llm)
         self.prompts = prompts
         self.strategy = strategy
+        self.include_schurz_epistemic_fields = include_schurz_epistemic_fields
 
     def fingerprint(self) -> dict[str, Any]:
         """Return deterministic ACC classifier configuration.
@@ -53,7 +63,8 @@ class LLMACCClassifier(ACCClassifier):
         Returns
         -------
         dict of str to Any
-            Dictionary containing strategy and LLM fingerprint.
+            Dictionary containing strategy, Schurz metadata flag, and LLM
+            fingerprint.
         """
         from episteme_pipeline.runs.fingerprints import fingerprint_method
 
@@ -65,6 +76,7 @@ class LLMACCClassifier(ACCClassifier):
         return {
             "class": self.__class__.__name__,
             "strategy": strategy_str,
+            "include_schurz_epistemic_fields": self.include_schurz_epistemic_fields,
             "llm": fingerprint_method(self.llm),
         }
 
@@ -105,8 +117,13 @@ class LLMACCClassifier(ACCClassifier):
             if chunk_entities
             else "None"
         )
-        raw: ACCOutput = await self.llm.predict_structured(
-            ACCOutput,
+        output_cls: type[ACCOutput | DomainNeutralACCOutput] = (
+            ACCOutput
+            if self.include_schurz_epistemic_fields
+            else DomainNeutralACCOutput
+        )
+        raw: ACCOutput | DomainNeutralACCOutput = await self.llm.predict_structured(
+            output_cls,
             self.prompts,
             strategy=self.strategy,
             component_types=", ".join(schema.component_types),
@@ -148,8 +165,14 @@ class LLMACCClassifier(ACCClassifier):
                     confidence=ext.confidence,
                     **({"modal_prior": prior_val} if prior_val is not None else {}),
                     entity_ids=ext.entity_ids,
-                    epistemic_status=ext.epistemic_status,
-                    scope_type=ext.scope_type,
+                    epistemic_status=(
+                        ext.epistemic_status
+                        if isinstance(ext, ExtractedComponent)
+                        else None
+                    ),
+                    scope_type=(
+                        ext.scope_type if isinstance(ext, ExtractedComponent) else None
+                    ),
                     intensional_mode=ext.intensional_mode,
                     attributed_to=ext.attributed_to,
                     text_anchor=effective_anchors.get(ext.id),

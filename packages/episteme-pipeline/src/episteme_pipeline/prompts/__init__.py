@@ -26,8 +26,10 @@ from episteme_pipeline.prompts.default_prompts import (
 from episteme_pipeline.prompts.models import StructuredPromptBundle
 from episteme_pipeline.prompts.providers import (
     DefaultPromptProvider,
+    DomainNeutralPromptProvider,
     FilePromptProvider,
     LangfusePromptProvider,
+    prompts_domain_neutral,
 )
 from episteme_pipeline.protocols.prompts import PromptProvider
 
@@ -56,8 +58,10 @@ __all__ = [
     "NER_REASONING_PROMPT",
     "PAIR_GATING_DECISION_PROMPT",
     "DefaultPromptProvider",
+    "DomainNeutralPromptProvider",
     "FilePromptProvider",
     "LangfusePromptProvider",
     "PromptProvider",
     "StructuredPromptBundle",
+    "prompts_domain_neutral",
 ]

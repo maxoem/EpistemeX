@@ -161,15 +161,24 @@ class JevACCClassifier(ACCClassifier):
         self.intensional_prompts = intensional_prompts
         if prompts is not None:
             question = prompts.decision_template
-            criteria = prompts.decision_criteria
+            raw_criteria = prompts.decision_criteria
         else:
             question = DECISION_ACC_QUESTION
-            criteria = DECISION_ACC_CRITERIA
+            raw_criteria = None
 
         if not question or not question.strip():
             raise ValueError("No decision prompt configured for JevACCClassifier.")
         self.decision_template = question.strip()
-        self.criteria = criteria or DECISION_ACC_CRITERIA
+        self._has_custom_criteria: bool = (
+            isinstance(raw_criteria, dict)
+            and bool(raw_criteria)
+            and raw_criteria != DECISION_ACC_CRITERIA
+        )
+        self.criteria: dict[str, str] | None = (
+            dict(raw_criteria)
+            if isinstance(raw_criteria, dict) and raw_criteria
+            else None
+        )
 
         self.infer_intensional_mode = infer_intensional_mode or (
             intensional_prompts is not None
@@ -254,6 +263,44 @@ class JevACCClassifier(ACCClassifier):
                 seen.add(entity.id)
         return bound_ids
 
+    def _build_choice_options(self, schema: SchemaConfig) -> dict[str, str]:
+        """Build decision engine choice options derived dynamically from schema definitions.
+
+        Prefers explicit custom ``decision_criteria`` when supplied; otherwise
+        reads ``schema.component_definitions`` first, falling back to
+        ``self.criteria``, ``DECISION_ACC_CRITERIA``, and a generic label.
+
+        Parameters
+        ----------
+        schema : SchemaConfig
+            Active ontology schema declaring component types and definitions.
+
+        Returns
+        -------
+        dict of str to str
+            Mapping from canonical component type label to rubric description.
+        """
+        options: dict[str, str] = {}
+        for comp_type in schema.component_types:
+            schema_def = schema.component_definitions.get(comp_type, "").strip()
+            if (
+                self._has_custom_criteria
+                and self.criteria is not None
+                and comp_type in self.criteria
+            ):
+                options[comp_type] = self.criteria[comp_type]
+            elif schema_def:
+                options[comp_type] = schema_def
+            elif self.criteria is not None and comp_type in self.criteria:
+                options[comp_type] = self.criteria[comp_type]
+            elif comp_type in DECISION_ACC_CRITERIA:
+                options[comp_type] = DECISION_ACC_CRITERIA[comp_type]
+            elif comp_type.upper() in DECISION_ACC_CRITERIA:
+                options[comp_type] = DECISION_ACC_CRITERIA[comp_type.upper()]
+            else:
+                options[comp_type] = f"Argumentative component of type {comp_type}"
+        return options
+
     async def classify(
         self,
         chunk_id: str,
@@ -294,14 +341,7 @@ class JevACCClassifier(ACCClassifier):
             )
         )
         atoms: list[TheoryAtom] = []
-        options: dict[str, str] = {}
-        for t in schema.component_types:
-            if isinstance(self.criteria, dict) and t in self.criteria:
-                options[t] = self.criteria[t]
-            elif t in schema.component_definitions:
-                options[t] = schema.component_definitions[t]
-            else:
-                options[t] = f"Argumentative component of type {t}"
+        options = self._build_choice_options(schema)
 
         for adu_id in adu_ids:
             adu_text = _extract_adu_text(tagged_text, adu_id)
@@ -639,15 +679,24 @@ class JevARCClassifier(ARCClassifier):
 
         if prompts is not None:
             question = prompts.decision_template
-            criteria = prompts.decision_criteria
+            raw_criteria = prompts.decision_criteria
         else:
             question = DECISION_ARC_QUESTION
-            criteria = DECISION_ARC_CRITERIA
+            raw_criteria = None
 
         if not question or not question.strip():
             raise ValueError("No decision prompt configured for JevARCClassifier.")
         self.decision_template = question.strip()
-        self.criteria = criteria or DECISION_ARC_CRITERIA
+        self._has_custom_criteria: bool = (
+            isinstance(raw_criteria, dict)
+            and bool(raw_criteria)
+            and raw_criteria != DECISION_ARC_CRITERIA
+        )
+        self.criteria: dict[str, str] | None = (
+            dict(raw_criteria)
+            if isinstance(raw_criteria, dict) and raw_criteria
+            else None
+        )
 
     def fingerprint(self) -> dict[str, Any]:
         """Return deterministic Jev ARC classifier configuration.
@@ -669,6 +718,11 @@ class JevARCClassifier(ARCClassifier):
             and isinstance(self.embedding_model, Fingerprintable)
             else fingerprint_method(self.embedding_model)
         )
+        prompts_fp = (
+            self.prompts.fingerprint()
+            if self.prompts is not None and isinstance(self.prompts, Fingerprintable)
+            else None
+        )
         return {
             "class": self.__class__.__name__,
             "arc_mode": self.arc_mode,
@@ -684,6 +738,12 @@ class JevARCClassifier(ARCClassifier):
             "adaptive_k_min": self.adaptive_k_min,
             "z_score_threshold": self.z_score_threshold,
             "decision_template": self.decision_template,
+            "prompts": prompts_fp,
+            "criteria": (
+                dict(self.criteria)
+                if self._has_custom_criteria and self.criteria is not None
+                else None
+            ),
             "decision_engine": de_fp,
             "embedding_model": emb_fp,
         }
@@ -717,6 +777,10 @@ class JevARCClassifier(ARCClassifier):
     def _resolve_relation_criterion(self, r_type: str, schema: SchemaConfig) -> str:
         """Resolve prompt criterion text for a relation type using schema and polarity alignment.
 
+        Prefers explicit custom ``decision_criteria`` when supplied; otherwise
+        reads ``schema.argument_relation_definitions`` first, falling back to
+        configured/default rubric entries and polarity-aligned descriptions.
+
         Parameters
         ----------
         r_type : str
@@ -729,14 +793,28 @@ class JevARCClassifier(ARCClassifier):
         str
             Descriptive criterion text for decision engine choice prompts.
         """
-        if isinstance(self.criteria, dict) and r_type in self.criteria:
+        if (
+            self._has_custom_criteria
+            and self.criteria is not None
+            and r_type in self.criteria
+        ):
             return self.criteria[r_type]
-        if r_type in schema.argument_relation_definitions:
-            return schema.argument_relation_definitions[r_type]
-        if isinstance(self.criteria, dict):
-            r_pol = schema.relation_polarities.get(r_type, 0)
-            if r_pol != 0:
-                for crit_key, crit_text in self.criteria.items():
+        schema_def = schema.argument_relation_definitions.get(r_type, "").strip()
+        if schema_def:
+            return schema_def
+        for fallback_map in (self.criteria, DECISION_ARC_CRITERIA):
+            if not isinstance(fallback_map, dict):
+                continue
+            if r_type in fallback_map:
+                return fallback_map[r_type]
+            if r_type.upper() in fallback_map:
+                return fallback_map[r_type.upper()]
+        r_pol = schema.relation_polarities.get(r_type, 0)
+        if r_pol != 0:
+            for fallback_map in (self.criteria, DECISION_ARC_CRITERIA):
+                if not isinstance(fallback_map, dict):
+                    continue
+                for crit_key, crit_text in fallback_map.items():
                     if schema.relation_polarities.get(crit_key, 0) == r_pol:
                         return crit_text
         return f"Argumentative relation {r_type}"
@@ -751,7 +829,7 @@ class JevARCClassifier(ARCClassifier):
         """
         if isinstance(self.criteria, dict) and "NEUTRAL" in self.criteria:
             return self.criteria["NEUTRAL"]
-        return "No direct argumentative relation between source and target."
+        return DECISION_ARC_CRITERIA["NEUTRAL"]
 
     def _build_choice_options(self, schema: SchemaConfig) -> dict[str, str]:
         """Build decision engine choice options and definitions for candidate schema relations.

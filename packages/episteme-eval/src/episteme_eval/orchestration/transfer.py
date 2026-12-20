@@ -18,6 +18,7 @@ from episteme_contracts.evaluation import (
     EvaluationComparison,
     EvaluationDomain,
     EvaluationReport,
+    PromptRegime,
 )
 from episteme_contracts.fingerprint import stable_fingerprint
 from episteme_contracts.protocols.phase import PipelineInput
@@ -73,6 +74,8 @@ class CrossSchemaTransferReport(BaseModel):
     target_schema_fingerprint: str
     prompts_frozen_verified: bool
     thresholds_frozen_verified: bool
+    prompt_regime: PromptRegime = "zero_tuning_schema_only"
+    episteme_prompt_fp: str | None = None
     source_report: EvaluationReport
     target_report: EvaluationReport
     comparison: EvaluationComparison
@@ -228,6 +231,7 @@ class CrossSchemaTransferRunner:
         suite_factory: Callable[[SchemaConfig], EvaluationSuite],
         primary_metric_name: str = "t_f1",
         primary_domain: EvaluationDomain = EvaluationDomain.KNOWLEDGE_GRAPH,
+        prompt_regime: PromptRegime = "zero_tuning_schema_only",
     ) -> CrossSchemaTransferReport:
         """Execute source-to-target zero-tuning transfer evaluation.
 
@@ -246,12 +250,21 @@ class CrossSchemaTransferRunner:
             Metric used to compute ``transfer_retention_ratio = target / source``.
         primary_domain : EvaluationDomain, default EvaluationDomain.KNOWLEDGE_GRAPH
             Domain scoping ``primary_metric_name``.
+        prompt_regime : PromptRegime, default "zero_tuning_schema_only"
+            Prompting regime under which the transfer run is declared. When
+            ``require_frozen_prompts=True``, only ``"zero_tuning_schema_only"``
+            is accepted.
 
         Returns
         -------
         CrossSchemaTransferReport
             Frozen transfer comparison, retention ratio, and error-rate deltas.
         """
+        if self.require_frozen_prompts and prompt_regime != "zero_tuning_schema_only":
+            raise ValueError(
+                "CrossSchemaTransferRunner with require_frozen_prompts=True requires "
+                "prompt_regime='zero_tuning_schema_only'."
+            )
         src_schema_fp = stable_fingerprint(source.schema.model_dump(mode="json"))
         tgt_schema_fp = stable_fingerprint(target.schema.model_dump(mode="json"))
         if self.require_disjoint_schemas and src_schema_fp == tgt_schema_fp:
@@ -292,6 +305,9 @@ class CrossSchemaTransferRunner:
             },
         }
         prompts_frozen = bool(src_prompt_fps) and (src_prompt_fps == tgt_prompt_fps)
+        episteme_prompt_fp = (
+            stable_fingerprint(src_prompt_fps) if prompts_frozen else None
+        )
         if self.require_frozen_prompts and not prompts_frozen:
             if not src_prompt_fps or not tgt_prompt_fps:
                 raise ValueError(
@@ -376,6 +392,8 @@ class CrossSchemaTransferRunner:
             target_schema_fingerprint=tgt_schema_fp,
             prompts_frozen_verified=prompts_frozen,
             thresholds_frozen_verified=thresholds_frozen,
+            prompt_regime=prompt_regime,
+            episteme_prompt_fp=episteme_prompt_fp,
             source_report=src_report,
             target_report=tgt_report,
             comparison=comparison,

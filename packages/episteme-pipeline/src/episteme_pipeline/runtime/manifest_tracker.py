@@ -468,6 +468,12 @@ class ManifestTracker:
 
         schema_fp = compute_schema_fingerprint(self.config.graph_schema)
         schema_rev_id = compute_revision_id(self.config.graph_schema)
+        prompt_fps = self.prompt_fingerprints()
+        flat_prompt_fps = {
+            f"{phase_key}.{pname}": pfp
+            for phase_key, bundles in sorted(prompt_fps.items())
+            for pname, pfp in sorted(bundles.items())
+        }
 
         return RunManifest(
             run_id=run_id,
@@ -493,6 +499,7 @@ class ManifestTracker:
             config_schema=pipeline_config_json_schema(),
             phase_config_fingerprints=dict(resolved_phase_cfg_fps),
             method_fingerprints=resolved_method_fps,
+            prompts_fingerprints=flat_prompt_fps,
             input_sources=list(pipeline_input.source_paths),
             phase_records=[
                 RunPhaseRecord(

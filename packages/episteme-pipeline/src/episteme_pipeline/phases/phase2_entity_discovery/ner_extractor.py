@@ -20,6 +20,7 @@ CoT strategy (from docs/workflow/2_entity_discovery/prompting.md):
 from __future__ import annotations
 
 import logging
+import string
 from enum import Enum
 from typing import Any
 
@@ -47,6 +48,55 @@ from episteme_pipeline.protocols.prompts import PromptContextual
 from episteme_pipeline.utils.identifiers import stable_entity_id as _stable_entity_id
 
 logger = logging.getLogger(__name__)
+
+
+def _format_type_definitions(type_names: list[str], definitions: dict[str, str]) -> str:
+    """Format schema type names alongside optional definitions as bullet lines.
+
+    Parameters
+    ----------
+    type_names : list of str
+        Ordered ontology labels declared in the active ``SchemaConfig``.
+    definitions : dict of str to str
+        Mapping from ontology label to human-readable definition text.
+
+    Returns
+    -------
+    str
+        Newline-delimited bullet list of type names and definitions.
+    """
+    lines: list[str] = []
+    for name in type_names:
+        definition = definitions.get(name, "").strip()
+        if definition:
+            lines.append(f"- {name}: {definition}")
+        else:
+            lines.append(f"- {name}")
+    return "\n".join(lines)
+
+
+def _template_field_names(template: str) -> set[str]:
+    """Extract format placeholder field names from a Python format template string.
+
+    Parameters
+    ----------
+    template : str
+        Prompt template string using ``{field}`` placeholders.
+
+    Returns
+    -------
+    set of str
+        Set of top-level placeholder field names referenced by ``template``.
+    """
+    formatter = string.Formatter()
+    fields: set[str] = set()
+    try:
+        for _, field_name, _, _ in formatter.parse(template):
+            if field_name:
+                fields.add(field_name.split(".", 1)[0].split("[", 1)[0])
+    except ValueError:
+        return set()
+    return fields
 
 
 DEFAULT_NER_PROMPTS = StructuredPromptBundle(
@@ -220,15 +270,46 @@ class LLMNERExtractor(NERExtractor):
         boundary_detected = False
         transitional_summary: str | None = None
 
+        entity_types_str = schema.node_types_str()
+        relation_types_str = schema.relation_types_str()
+
+        primary_kwargs: dict[str, Any] = {
+            "global_structural_anchor": global_structural_anchor_str,
+            "working_memory_context": working_memory_str,
+            "entity_types": entity_types_str,
+            "relation_types": relation_types_str,
+            "chunk_text": chunk_text,
+        }
+        primary_templates: list[str] = []
+        if isinstance(self.prompts, StructuredPromptBundle):
+            primary_templates.extend(
+                tpl
+                for tpl in (
+                    self.prompts.direct_template,
+                    self.prompts.reasoning_template,
+                    self.prompts.format_template,
+                )
+                if tpl
+            )
+        elif isinstance(self.prompts, str) and self.prompts:
+            primary_templates.append(self.prompts)
+        primary_fields: set[str] = set()
+        for tpl in primary_templates:
+            primary_fields.update(_template_field_names(tpl))
+        if "entity_type_definitions" in primary_fields:
+            primary_kwargs["entity_type_definitions"] = _format_type_definitions(
+                schema.node_types, schema.node_definitions
+            )
+        if "relation_type_definitions" in primary_fields:
+            primary_kwargs["relation_type_definitions"] = _format_type_definitions(
+                schema.relation_types, schema.relation_definitions
+            )
+
         raw: NERExtractionOutput = await self.llm.predict_structured(
             NERExtractionOutput,
             self.prompts,
             strategy=self.strategy,
-            global_structural_anchor=global_structural_anchor_str,
-            working_memory_context=working_memory_str,
-            entity_types=schema.node_types_str(),
-            relation_types=schema.relation_types_str(),
-            chunk_text=chunk_text,
+            **primary_kwargs,
         )
         raw = raw.validate_references()
         all_raw_entities.extend(raw.entities)
@@ -239,7 +320,11 @@ class LLMNERExtractor(NERExtractor):
             transitional_summary = raw.working_memory.transitional_summary
 
         # Unified gleanings loop via stopping oracle
-        gleaning_prompt = self.prompts.gleaning_template or NER_GLEANING_PROMPT
+        gleaning_prompt = (
+            self.prompts.gleaning_template
+            if isinstance(self.prompts, StructuredPromptBundle)
+            else None
+        ) or NER_GLEANING_PROMPT
         pass_count = 0
         while True:
             should_continue, _ = await self.stopping_oracle.should_glean(
@@ -251,11 +336,30 @@ class LLMNERExtractor(NERExtractor):
                 break
             pass_count += 1
             prior_text = ", ".join([e.name for e in all_raw_entities])
+            gleaning_kwargs: dict[str, Any] = {
+                "chunk_text": chunk_text,
+                "prior_extractions": prior_text,
+                "entity_types": entity_types_str,
+                "relation_types": relation_types_str,
+            }
+            if isinstance(gleaning_prompt, str):
+                gleaning_fields = _template_field_names(gleaning_prompt)
+                if "entity_type_definitions" in gleaning_fields:
+                    gleaning_kwargs["entity_type_definitions"] = (
+                        _format_type_definitions(
+                            schema.node_types, schema.node_definitions
+                        )
+                    )
+                if "relation_type_definitions" in gleaning_fields:
+                    gleaning_kwargs["relation_type_definitions"] = (
+                        _format_type_definitions(
+                            schema.relation_types, schema.relation_definitions
+                        )
+                    )
             raw_glean: NERExtractionOutput = await self.llm.predict_structured(
                 NERExtractionOutput,
                 gleaning_prompt,
-                chunk_text=chunk_text,
-                prior_extractions=prior_text,
+                **gleaning_kwargs,
             )
             raw_glean = raw_glean.validate_references()
             if not raw_glean.entities and not raw_glean.triples:
