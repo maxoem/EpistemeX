@@ -913,7 +913,8 @@ async def test_calibrated_thresholds_pick_separation_midpoint_not_floor() -> Non
             return [self._vec(t) for t in texts]
 
     _, node_cal, edge_cal = await OptimalBipartiteTripleAligner.calibrated(
-        embedding_model=_ParaphraseStubEmbedder()
+        embedding_model=_ParaphraseStubEmbedder(),
+        fixture_version="v1",
     )
     assert node_cal.threshold > 0.25
     assert edge_cal.threshold > 0.25

@@ -12,11 +12,11 @@ import json
 from collections.abc import Sequence
 from importlib import resources
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import numpy as np
 from episteme_contracts.protocols.models import EmbeddingModel
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from episteme_eval.alignment.scoring import (
     compute_pairwise_text_cosine_map,
@@ -26,7 +26,21 @@ from episteme_eval.alignment.scoring import (
     token_jaccard,
 )
 
-_FIXTURE_FILENAME = "paraphrase_calibration_v1.json"
+CalibrationLanguage = Literal["en", "de", "all"]
+CalibrationFixtureVersion = Literal["v1", "v2"]
+DEFAULT_CALIBRATION_FIXTURE_VERSION: CalibrationFixtureVersion = "v2"
+HARD_NEGATIVE_KINDS: tuple[str, ...] = (
+    "direction_inversion",
+    "polarity_flip",
+    "sibling_concept",
+    "same_context_distinct_claim",
+    "partial_endpoint_mismatch",
+)
+_FIXTURE_FILENAMES: dict[str, str] = {
+    "v1": "paraphrase_calibration_v1.json",
+    "v2": "paraphrase_calibration_v2.json",
+}
+_VALID_LANGUAGES: frozenset[str] = frozenset({"en", "de", "all"})
 
 
 class ThresholdCalibrationResult(BaseModel):
@@ -38,34 +52,100 @@ class ThresholdCalibrationResult(BaseModel):
     roc_auc: float
     youden_j: float
     fixture_version: str
+    language: CalibrationLanguage = "all"
     topics: tuple[str, ...] = ()
     sample_size: int = 0
+    hard_negative_fpr: dict[str, float] = Field(default_factory=dict)
 
 
-def load_calibration_fixture(path: str | Path | None = None) -> dict[str, Any]:
-    """Load the versioned topic-disjoint paraphrase/non-paraphrase fixture.
+def load_calibration_fixture(
+    path: str | Path | None = None,
+    *,
+    fixture_version: CalibrationFixtureVersion = DEFAULT_CALIBRATION_FIXTURE_VERSION,
+) -> dict[str, Any]:
+    """Load a versioned topic-disjoint paraphrase/non-paraphrase fixture.
 
     Parameters
     ----------
     path : str or Path or None, optional
-        Optional filesystem override path; defaults to packaged
-        ``paraphrase_calibration_v1.json``.
+        Optional filesystem override path; defaults to the packaged fixture
+        selected by ``fixture_version``.
+    fixture_version : {"v1", "v2"}, default "v2"
+        Packaged calibration fixture version to load when ``path`` is ``None``.
 
     Returns
     -------
     dict of str to Any
         Parsed calibration fixture payload.
+
+    Raises
+    ------
+    ValueError
+        If ``fixture_version`` is not a recognized packaged fixture key.
     """
     if path is not None:
         return json.loads(Path(path).read_text(encoding="utf-8"))
-    try:
-        ref = resources.files("episteme_eval.alignment.fixtures").joinpath(
-            _FIXTURE_FILENAME
+    if fixture_version not in _FIXTURE_FILENAMES:
+        valid = ", ".join(sorted(_FIXTURE_FILENAMES))
+        raise ValueError(
+            f"Unsupported fixture_version {fixture_version!r}; expected one of: {valid}"
         )
+    filename = _FIXTURE_FILENAMES[fixture_version]
+    try:
+        ref = resources.files("episteme_eval.alignment.fixtures").joinpath(filename)
         return json.loads(ref.read_text(encoding="utf-8"))
     except (FileNotFoundError, ModuleNotFoundError):
-        fallback = Path(__file__).resolve().parent / "fixtures" / _FIXTURE_FILENAME
+        fallback = Path(__file__).resolve().parent / "fixtures" / filename
         return json.loads(fallback.read_text(encoding="utf-8"))
+
+
+def compute_hard_negative_fpr(
+    y_true: Sequence[int],
+    y_scores: Sequence[float],
+    negative_kinds: Sequence[str | None],
+    threshold: float,
+) -> dict[str, float]:
+    """Compute false-positive rate per hard-negative category at ``threshold``.
+
+    Parameters
+    ----------
+    y_true : Sequence of int
+        Binary ground-truth labels (``1`` paraphrase, ``0`` non-paraphrase).
+    y_scores : Sequence of float
+        Predicted similarity scores aligned with ``y_true``.
+    negative_kinds : Sequence of str or None
+        Optional hard-negative category metadata aligned with ``y_true``.
+    threshold : float
+        Decision threshold; scores ``>= threshold`` are predicted positive.
+
+    Returns
+    -------
+    dict of str to float
+        Mapping from sorted hard-negative category name to FPR in ``[0.0, 1.0]``
+        rounded to 6 decimal places.
+
+    Raises
+    ------
+    ValueError
+        If input sequences have mismatched lengths.
+    """
+    if not (len(y_true) == len(y_scores) == len(negative_kinds)):
+        raise ValueError(
+            "y_true, y_scores, and negative_kinds must have identical lengths"
+        )
+    totals: dict[str, int] = {}
+    false_positives: dict[str, int] = {}
+    for label, score, kind in zip(y_true, y_scores, negative_kinds, strict=True):
+        if int(label) != 0 or not kind:
+            continue
+        key = str(kind)
+        totals[key] = totals.get(key, 0) + 1
+        if float(score) >= float(threshold):
+            false_positives[key] = false_positives.get(key, 0) + 1
+    return {
+        key: round(float(false_positives.get(key, 0)) / float(totals[key]), 6)
+        for key in sorted(totals)
+    }
 
 
 def compute_roc_auc(y_true: Sequence[int], y_scores: Sequence[float]) -> float:
@@ -103,8 +183,10 @@ def calibrate_similarity_threshold(
     y_true: Sequence[int],
     y_scores: Sequence[float],
     *,
-    fixture_version: str = "1.0.0",
+    fixture_version: str = DEFAULT_CALIBRATION_FIXTURE_VERSION,
+    language: CalibrationLanguage = "all",
     topics: Sequence[str] = (),
+    negative_kinds: Sequence[str | None] | None = None,
     min_threshold: float = 0.25,
     max_threshold: float = 0.92,
 ) -> ThresholdCalibrationResult:
@@ -119,10 +201,14 @@ def calibrate_similarity_threshold(
         Binary ground-truth labels.
     y_scores : Sequence of float
         Predicted similarity scores.
-    fixture_version : str, default "1.0.0"
+    fixture_version : str, default "v2"
         Version tag of the calibration fixture.
+    language : {"en", "de", "all"}, default "all"
+        Language slice represented in the calibration run.
     topics : Sequence of str, optional
         Topic domains represented in the calibration fixture.
+    negative_kinds : Sequence of str or None, optional
+        Optional per-sample hard-negative category metadata for FPR diagnostics.
     min_threshold : float, default 0.25
         Lower candidate threshold clamp.
     max_threshold : float, default 0.92
@@ -131,12 +217,21 @@ def calibrate_similarity_threshold(
     Returns
     -------
     ThresholdCalibrationResult
-        Calibrated threshold, ROC-AUC, Youden's J, and fixture metadata.
+        Calibrated threshold, ROC-AUC, Youden's J, hard-negative FPR breakdown,
+        and fixture metadata.
+
+    Raises
+    ------
+    ValueError
+        If ``y_true`` and ``y_scores`` are empty or mismatched in length, or if
+        ``negative_kinds`` does not match ``y_true`` in length.
     """
     if len(y_true) != len(y_scores) or not y_true:
         raise ValueError(
             "Calibration requires non-empty equal-length labels and scores"
         )
+    if negative_kinds is not None and len(negative_kinds) != len(y_true):
+        raise ValueError("negative_kinds must have identical length to y_true")
 
     labels = np.asarray(y_true, dtype=np.int64)
     scores = np.asarray(y_scores, dtype=np.float64)
@@ -204,13 +299,21 @@ def calibrate_similarity_threshold(
             best_mid_dist = mid_dist
             best_tau = float(tau)
 
+    rounded_tau = round(best_tau, 4)
+    hard_neg_fpr = (
+        compute_hard_negative_fpr(y_true, y_scores, negative_kinds, rounded_tau)
+        if negative_kinds is not None
+        else {}
+    )
     return ThresholdCalibrationResult(
-        threshold=round(best_tau, 4),
+        threshold=rounded_tau,
         roc_auc=round(roc_auc, 6),
         youden_j=round(best_j, 6),
         fixture_version=fixture_version,
+        language=language,
         topics=tuple(topics),
         sample_size=len(y_true),
+        hard_negative_fpr=hard_neg_fpr,
     )
 
 
@@ -218,8 +321,10 @@ async def calibrate_aligner_thresholds(
     *,
     embedding_model: EmbeddingModel | None = None,
     fixture_path: str | Path | None = None,
+    language: CalibrationLanguage = "all",
+    fixture_version: CalibrationFixtureVersion = DEFAULT_CALIBRATION_FIXTURE_VERSION,
 ) -> tuple[ThresholdCalibrationResult, ThresholdCalibrationResult]:
-    """Calibrate node and edge similarity thresholds on the topic-disjoint fixture.
+    """Calibrate node and edge similarity thresholds on a topic-disjoint fixture.
 
     Uses the exact same node and standalone-edge scoring functions as
     :class:`OptimalBipartiteTripleAligner` so calibrated thresholds match the
@@ -232,17 +337,43 @@ async def calibrate_aligner_thresholds(
         similarity scores.
     fixture_path : str or Path or None, optional
         Optional override path to a calibration JSON fixture.
+    language : {"en", "de", "all"}, default "all"
+        Language slice to calibrate on (``"en"``, ``"de"``, or ``"all"``).
+    fixture_version : {"v1", "v2"}, default "v2"
+        Packaged calibration fixture version used when ``fixture_path`` is ``None``.
 
     Returns
     -------
     tuple of (ThresholdCalibrationResult, ThresholdCalibrationResult)
         Calibrated ``(node_calibration, edge_calibration)`` results.
+
+    Raises
+    ------
+    ValueError
+        If ``language`` is invalid or no calibration pairs match the requested
+        language slice.
     """
-    fixture = load_calibration_fixture(fixture_path)
-    version = str(fixture.get("version", "1.0.0"))
+    if language not in _VALID_LANGUAGES:
+        valid = ", ".join(sorted(_VALID_LANGUAGES))
+        raise ValueError(f"Unsupported language {language!r}; expected one of: {valid}")
+
+    fixture = load_calibration_fixture(fixture_path, fixture_version=fixture_version)
+    version = str(fixture.get("version", fixture_version))
     topics = [str(t) for t in fixture.get("topics", ())]
-    node_pairs = list(fixture.get("node_pairs", ()))
-    edge_pairs = list(fixture.get("edge_pairs", ()))
+
+    def _matches_language(pair: dict[str, Any]) -> bool:
+        """Return whether ``pair`` belongs to the requested language slice."""
+        if language == "all":
+            return True
+        pair_lang = str(pair.get("language", "en")).strip().lower()
+        return pair_lang == language
+
+    node_pairs = [p for p in fixture.get("node_pairs", ()) if _matches_language(p)]
+    edge_pairs = [p for p in fixture.get("edge_pairs", ()) if _matches_language(p)]
+    if not node_pairs or not edge_pairs:
+        raise ValueError(
+            f"Fixture {version!r} has no node/edge pairs for language {language!r}"
+        )
 
     parsed_edges = [
         (
@@ -317,25 +448,36 @@ async def calibrate_aligner_thresholds(
             score_standalone_edge_components(prem_sim, tgt_sim, rel_sim, verbal_sim)
         )
 
+    node_negative_kinds = [p.get("negative_kind") for p in node_pairs]
+    edge_negative_kinds = [p.get("negative_kind") for p in edge_pairs]
     node_cal = calibrate_similarity_threshold(
         node_labels,
         node_scores,
         fixture_version=version,
+        language=language,
         topics=topics,
+        negative_kinds=node_negative_kinds,
     )
     edge_cal = calibrate_similarity_threshold(
         edge_labels,
         edge_scores,
         fixture_version=version,
+        language=language,
         topics=topics,
+        negative_kinds=edge_negative_kinds,
     )
     return node_cal, edge_cal
 
 
 __all__ = [
+    "DEFAULT_CALIBRATION_FIXTURE_VERSION",
+    "HARD_NEGATIVE_KINDS",
+    "CalibrationFixtureVersion",
+    "CalibrationLanguage",
     "ThresholdCalibrationResult",
     "calibrate_aligner_thresholds",
     "calibrate_similarity_threshold",
+    "compute_hard_negative_fpr",
     "compute_roc_auc",
     "load_calibration_fixture",
 ]

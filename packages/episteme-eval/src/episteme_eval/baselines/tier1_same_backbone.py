@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import time
 from collections.abc import Mapping, Sequence
+from pathlib import Path
 from typing import Any, Literal, Protocol, runtime_checkable
 
 import numpy as np
@@ -25,7 +26,11 @@ from episteme_contracts.domain import (
     TheoryAtom,
     TheoryRelation,
 )
-from episteme_contracts.evaluation import FewShotExemplar
+from episteme_contracts.evaluation import (
+    BenchmarkRunManifestConfig,
+    FewShotExemplar,
+    PromptRegime,
+)
 from episteme_contracts.fingerprint import Fingerprintable, stable_fingerprint
 from episteme_contracts.protocols.models import EmbeddingModel, StructuredLLM
 from episteme_contracts.runs import RunUsageSummary
@@ -196,15 +201,22 @@ def _escape_format_braces(text: str) -> str:
     return text.replace("{", "{{").replace("}", "}}")
 
 
-def _normalize_few_shot_examples(
+_ALLOWED_FEW_SHOT_SPLITS = frozenset({"train", "dev"})
+
+
+def _validate_and_extract_few_shots(
     examples: Sequence[FewShotExemplar | Mapping[str, Any] | str] | None,
-) -> tuple[str, ...]:
-    """Serialize dev-split few-shot exemplars deterministically into strings."""
+) -> tuple[tuple[FewShotExemplar, ...], tuple[str, ...], tuple[str, ...]]:
+    """Validate few-shot provenance and serialize exemplars deterministically."""
     if not examples:
-        return ()
+        return (), (), ()
+    typed_exemplars: list[FewShotExemplar] = []
+    doc_ids: set[str] = set()
     rendered: list[str] = []
     for item in examples:
         if isinstance(item, FewShotExemplar):
+            typed_exemplars.append(item)
+            doc_ids.add(item.doc_id)
             payload = {"input": item.input_text, "output": item.expected_output}
             rendered.append(json.dumps(payload, sort_keys=True, ensure_ascii=False))
         elif isinstance(item, str):
@@ -212,12 +224,63 @@ def _normalize_few_shot_examples(
             if stripped:
                 rendered.append(stripped)
         elif isinstance(item, Mapping):
+            raw_split = item.get("source_split")
+            if (
+                raw_split is not None
+                and str(raw_split).strip() not in _ALLOWED_FEW_SHOT_SPLITS
+            ):
+                raise ValueError(
+                    f"Test-split leakage detected: few-shot exemplar declares "
+                    f"forbidden source_split {raw_split!r} "
+                    f"(allowed: {sorted(_ALLOWED_FEW_SHOT_SPLITS)})."
+                )
+            raw_doc_id = item.get("doc_id")
+            if isinstance(raw_doc_id, str) and raw_doc_id.strip():
+                doc_ids.add(raw_doc_id.strip())
             rendered.append(json.dumps(dict(item), sort_keys=True, ensure_ascii=False))
         else:
             raise TypeError(
                 f"Unsupported few-shot exemplar type: {type(item).__name__}"
             )
-    return tuple(rendered)
+    return tuple(typed_exemplars), tuple(sorted(doc_ids)), tuple(rendered)
+
+
+def _resolve_baseline_prompt_regime(
+    *,
+    prompt_regime: PromptRegime | None,
+    task_framing: str | None,
+    few_shot_examples: Sequence[Any] | None,
+    has_custom_template: bool,
+) -> PromptRegime:
+    """Validate and resolve the active Tier-1 baseline ``PromptRegime``."""
+    has_framing = isinstance(task_framing, str) and bool(task_framing.strip())
+    has_few_shots = bool(few_shot_examples)
+    if prompt_regime == "zero_tuning_schema_only":
+        if has_framing or has_few_shots:
+            raise ValueError(
+                "zero_tuning_schema_only regime forbids task_framing and "
+                "few_shot_examples on Tier-1 baselines."
+            )
+        return "zero_tuning_schema_only"
+    if prompt_regime == "dev_adapted_prompt":
+        if not (has_framing or has_few_shots or has_custom_template):
+            raise ValueError(
+                "dev_adapted_prompt regime requires task_framing, "
+                "few_shot_examples, or a custom adapted prompt_template on "
+                "Tier-1 baselines."
+            )
+        return "dev_adapted_prompt"
+    if has_framing or has_few_shots:
+        return "dev_adapted_prompt"
+    return "zero_tuning_schema_only"
+
+
+def _normalize_few_shot_examples(
+    examples: Sequence[FewShotExemplar | Mapping[str, Any] | str] | None,
+) -> tuple[str, ...]:
+    """Serialize dev-split few-shot exemplars deterministically into strings."""
+    _, _, rendered = _validate_and_extract_few_shots(examples)
+    return rendered
 
 
 def _render_few_shot_block(serialized_examples: Sequence[str]) -> str:
@@ -441,6 +504,10 @@ class SinglePassStructuredLLMBaseline:
         baseline prompt parity.
     few_shot_examples : Sequence of FewShotExemplar or Mapping or str or None, optional
         Optional dev-split few-shot exemplars appended to the prompt template.
+    prompt_regime : PromptRegime or None, optional
+        Explicit prompting regime governing validation and provenance tagging.
+        Defaults to ``"dev_adapted_prompt"`` when framing or few-shots are
+        supplied, otherwise ``"zero_tuning_schema_only"``.
     decoding_strategy : str, default "direct_constrained"
         Constrained decoding strategy forwarded to ``predict_structured``.
     model_pricing : Mapping of str to Mapping of str to float or None, optional
@@ -462,6 +529,7 @@ class SinglePassStructuredLLMBaseline:
         few_shot_examples: (
             Sequence[FewShotExemplar | Mapping[str, Any] | str] | None
         ) = None,
+        prompt_regime: PromptRegime | None = None,
         decoding_strategy: str = "direct_constrained",
         model_pricing: Mapping[str, Mapping[str, float]] | None = None,
         budgeter: TokenBudgeter | None = None,
@@ -481,6 +549,17 @@ class SinglePassStructuredLLMBaseline:
         )
         self.schema = schema or DEFAULT_SCHEMA
         self.target_mode: Literal["theory_net", "knowledge_graph"] = target_mode
+        typed_exemplars, few_shot_doc_ids, _ = _validate_and_extract_few_shots(
+            few_shot_examples
+        )
+        self._prompt_regime: PromptRegime = _resolve_baseline_prompt_regime(
+            prompt_regime=prompt_regime,
+            task_framing=task_framing,
+            few_shot_examples=few_shot_examples,
+            has_custom_template=prompt_template is not None,
+        )
+        self._few_shot_exemplars: tuple[FewShotExemplar, ...] = typed_exemplars
+        self._few_shot_doc_ids: tuple[str, ...] = few_shot_doc_ids
         base_bundle, base_template, base_fp = resolve_prompt_bundle(
             prompt_template, SINGLE_PASS_EXTRACTION_PROMPT
         )
@@ -504,6 +583,91 @@ class SinglePassStructuredLLMBaseline:
         self.budgeter = budgeter or TokenBudgeter()
         self.name = name
 
+    @classmethod
+    def from_manifest(
+        cls,
+        *,
+        models: ModelPortsLike,
+        manifest_config: BenchmarkRunManifestConfig,
+        schema: SchemaConfig | None = None,
+        target_mode: Literal["theory_net", "knowledge_graph"] = "theory_net",
+        base_dir: Path | None = None,
+        decoding_strategy: str = "direct_constrained",
+        model_pricing: Mapping[str, Mapping[str, float]] | None = None,
+        budgeter: TokenBudgeter | None = None,
+        name: str = "single_pass_structured_llm",
+    ) -> SinglePassStructuredLLMBaseline:
+        """Instantiate a baseline governed by ``manifest_config`` for parity.
+
+        Parameters
+        ----------
+        models : ModelPortsLike
+            Shared model ports carrying ``StructuredLLM``.
+        manifest_config : BenchmarkRunManifestConfig
+            Benchmark manifest declaring ``prompt_regime``, framing, and
+            optional dev/train few-shots or bundle paths.
+        schema : SchemaConfig or None, optional
+            Active domain schema.
+        target_mode : {"theory_net", "knowledge_graph"}, default "theory_net"
+            Whether L3 atoms/relations are retained alongside L2 entities/triples.
+        base_dir : Path or None, optional
+            Base directory for resolving relative bundle/few-shot paths.
+        decoding_strategy : str, default "direct_constrained"
+            Constrained decoding strategy forwarded to ``predict_structured``.
+        model_pricing : Mapping of str to Mapping of str to float or None, optional
+            Optional USD per-1M token pricing overrides.
+        budgeter : TokenBudgeter or None, optional
+            Shared ``tiktoken`` counter used for fallback usage accounting.
+        name : str, default "single_pass_structured_llm"
+            Baseline identifier.
+
+        Returns
+        -------
+        SinglePassStructuredLLMBaseline
+            Baseline configured with identical regime, framing, and few-shots.
+        """
+        if manifest_config.prompt_regime == "zero_tuning_schema_only":
+            return cls(
+                models=models,
+                schema=schema,
+                target_mode=target_mode,
+                prompt_regime="zero_tuning_schema_only",
+                decoding_strategy=decoding_strategy,
+                model_pricing=model_pricing,
+                budgeter=budgeter,
+                name=name,
+            )
+
+        from episteme_eval.orchestration.prompt_governance import (
+            resolve_prompt_governance,
+        )
+
+        if (
+            manifest_config.prompt_bundle_path
+            or manifest_config.baseline_prompt_bundle_path
+            or manifest_config.few_shots_path
+        ):
+            gov = resolve_prompt_governance(manifest_config, base_dir=base_dir)
+            hydrated = gov.manifest_config
+            prompt_tpl = gov.baseline_prompt_template
+        else:
+            hydrated = manifest_config
+            prompt_tpl = None
+
+        return cls(
+            models=models,
+            schema=schema,
+            target_mode=target_mode,
+            prompt_template=prompt_tpl,
+            task_framing=hydrated.baseline_task_framing,
+            few_shot_examples=hydrated.baseline_few_shot_exemplars or None,
+            prompt_regime="dev_adapted_prompt",
+            decoding_strategy=decoding_strategy,
+            model_pricing=model_pricing,
+            budgeter=budgeter,
+            name=name,
+        )
+
     @property
     def prompt_fingerprint(self) -> str:
         """Return deterministic SHA-256 hex digest of the effective prompt config."""
@@ -511,12 +675,33 @@ class SinglePassStructuredLLMBaseline:
             return self._prompt_fp
         return stable_fingerprint(self._prompt_fp)
 
+    @property
+    def prompt_regime(self) -> PromptRegime:
+        """Return the validated prompting regime for this baseline."""
+        return self._prompt_regime
+
+    @property
+    def task_framing(self) -> str | None:
+        """Return injected task-framing instructions, if any."""
+        return self._task_framing
+
+    @property
+    def few_shot_exemplars(self) -> tuple[FewShotExemplar, ...]:
+        """Return typed dev/train few-shot exemplars injected into this baseline."""
+        return self._few_shot_exemplars
+
+    @property
+    def few_shot_doc_ids(self) -> tuple[str, ...]:
+        """Return sorted unique document IDs referenced by injected few-shots."""
+        return self._few_shot_doc_ids
+
     def fingerprint(self) -> dict[str, Any]:
         """Return deterministic JSON-serializable baseline fingerprint."""
         return {
             "class": type(self).__name__,
             "name": self.name,
             "target_mode": self.target_mode,
+            "prompt_regime": self._prompt_regime,
             "decoding_strategy": self.decoding_strategy,
             "prompt_fp": self._prompt_fp,
             "task_framing": self._task_framing,
@@ -690,6 +875,8 @@ class SinglePassStructuredLLMBaseline:
             wall_clock_seconds=elapsed,
             embedding_model=self.embedding_model,
             authoritative=True,
+            prompt_regime=self._prompt_regime,
+            baseline_prompt_fp=self.prompt_fingerprint,
         )
         return BaselineExecutionResult(
             run_id=resolved_run_id,
@@ -704,6 +891,11 @@ class SinglePassStructuredLLMBaseline:
             total_units=total_units,
             empty_units=empty_units,
             parse_failure_units=parse_failure_units,
+            metadata={
+                "prompt_regime": self._prompt_regime,
+                "baseline_prompt_fp": self.prompt_fingerprint,
+                "few_shot_doc_ids": list(self._few_shot_doc_ids),
+            },
         )
 
 
@@ -727,6 +919,10 @@ class FlatLLMOpenIEBaseline:
         baseline prompt parity.
     few_shot_examples : Sequence of FewShotExemplar or Mapping or str or None, optional
         Optional dev-split few-shot exemplars appended to the prompt template.
+    prompt_regime : PromptRegime or None, optional
+        Explicit prompting regime governing validation and provenance tagging.
+        Defaults to ``"dev_adapted_prompt"`` when framing or few-shots are
+        supplied, otherwise ``"zero_tuning_schema_only"``.
     decoding_strategy : str, default "direct_constrained"
         Constrained decoding strategy forwarded to ``predict_structured``.
     model_pricing : Mapping of str to Mapping of str to float or None, optional
@@ -747,6 +943,7 @@ class FlatLLMOpenIEBaseline:
         few_shot_examples: (
             Sequence[FewShotExemplar | Mapping[str, Any] | str] | None
         ) = None,
+        prompt_regime: PromptRegime | None = None,
         decoding_strategy: str = "direct_constrained",
         model_pricing: Mapping[str, Mapping[str, float]] | None = None,
         budgeter: TokenBudgeter | None = None,
@@ -765,6 +962,17 @@ class FlatLLMOpenIEBaseline:
             else None
         )
         self.schema = schema or DEFAULT_SCHEMA
+        typed_exemplars, few_shot_doc_ids, _ = _validate_and_extract_few_shots(
+            few_shot_examples
+        )
+        self._prompt_regime: PromptRegime = _resolve_baseline_prompt_regime(
+            prompt_regime=prompt_regime,
+            task_framing=task_framing,
+            few_shot_examples=few_shot_examples,
+            has_custom_template=prompt_template is not None,
+        )
+        self._few_shot_exemplars: tuple[FewShotExemplar, ...] = typed_exemplars
+        self._few_shot_doc_ids: tuple[str, ...] = few_shot_doc_ids
         base_bundle, base_template, base_fp = resolve_prompt_bundle(
             prompt_template, FLAT_OPENIE_CHUNK_PROMPT
         )
@@ -788,6 +996,86 @@ class FlatLLMOpenIEBaseline:
         self.budgeter = budgeter or TokenBudgeter()
         self.name = name
 
+    @classmethod
+    def from_manifest(
+        cls,
+        *,
+        models: ModelPortsLike,
+        manifest_config: BenchmarkRunManifestConfig,
+        schema: SchemaConfig | None = None,
+        base_dir: Path | None = None,
+        decoding_strategy: str = "direct_constrained",
+        model_pricing: Mapping[str, Mapping[str, float]] | None = None,
+        budgeter: TokenBudgeter | None = None,
+        name: str = "flat_llm_openie",
+    ) -> FlatLLMOpenIEBaseline:
+        """Instantiate an OpenIE baseline governed by ``manifest_config`` for parity.
+
+        Parameters
+        ----------
+        models : ModelPortsLike
+            Shared model ports carrying ``StructuredLLM``.
+        manifest_config : BenchmarkRunManifestConfig
+            Benchmark manifest declaring ``prompt_regime``, framing, and
+            optional dev/train few-shots or bundle paths.
+        schema : SchemaConfig or None, optional
+            Active domain schema.
+        base_dir : Path or None, optional
+            Base directory for resolving relative bundle/few-shot paths.
+        decoding_strategy : str, default "direct_constrained"
+            Constrained decoding strategy forwarded to ``predict_structured``.
+        model_pricing : Mapping of str to Mapping of str to float or None, optional
+            Optional USD per-1M token pricing overrides.
+        budgeter : TokenBudgeter or None, optional
+            Shared ``tiktoken`` counter used for fallback usage accounting.
+        name : str, default "flat_llm_openie"
+            Baseline identifier.
+
+        Returns
+        -------
+        FlatLLMOpenIEBaseline
+            Baseline configured with identical regime, framing, and few-shots.
+        """
+        if manifest_config.prompt_regime == "zero_tuning_schema_only":
+            return cls(
+                models=models,
+                schema=schema,
+                prompt_regime="zero_tuning_schema_only",
+                decoding_strategy=decoding_strategy,
+                model_pricing=model_pricing,
+                budgeter=budgeter,
+                name=name,
+            )
+
+        from episteme_eval.orchestration.prompt_governance import (
+            resolve_prompt_governance,
+        )
+
+        if (
+            manifest_config.prompt_bundle_path
+            or manifest_config.baseline_prompt_bundle_path
+            or manifest_config.few_shots_path
+        ):
+            gov = resolve_prompt_governance(manifest_config, base_dir=base_dir)
+            hydrated = gov.manifest_config
+            prompt_tpl = gov.baseline_openie_prompt_template
+        else:
+            hydrated = manifest_config
+            prompt_tpl = None
+
+        return cls(
+            models=models,
+            schema=schema,
+            prompt_template=prompt_tpl,
+            task_framing=hydrated.baseline_task_framing,
+            few_shot_examples=hydrated.baseline_few_shot_exemplars or None,
+            prompt_regime="dev_adapted_prompt",
+            decoding_strategy=decoding_strategy,
+            model_pricing=model_pricing,
+            budgeter=budgeter,
+            name=name,
+        )
+
     @property
     def prompt_fingerprint(self) -> str:
         """Return deterministic SHA-256 hex digest of the effective prompt config."""
@@ -795,11 +1083,32 @@ class FlatLLMOpenIEBaseline:
             return self._prompt_fp
         return stable_fingerprint(self._prompt_fp)
 
+    @property
+    def prompt_regime(self) -> PromptRegime:
+        """Return the validated prompting regime for this baseline."""
+        return self._prompt_regime
+
+    @property
+    def task_framing(self) -> str | None:
+        """Return injected task-framing instructions, if any."""
+        return self._task_framing
+
+    @property
+    def few_shot_exemplars(self) -> tuple[FewShotExemplar, ...]:
+        """Return typed dev/train few-shot exemplars injected into this baseline."""
+        return self._few_shot_exemplars
+
+    @property
+    def few_shot_doc_ids(self) -> tuple[str, ...]:
+        """Return sorted unique document IDs referenced by injected few-shots."""
+        return self._few_shot_doc_ids
+
     def fingerprint(self) -> dict[str, Any]:
         """Return deterministic JSON-serializable baseline fingerprint."""
         return {
             "class": type(self).__name__,
             "name": self.name,
+            "prompt_regime": self._prompt_regime,
             "decoding_strategy": self.decoding_strategy,
             "prompt_fp": self._prompt_fp,
             "task_framing": self._task_framing,
@@ -924,6 +1233,8 @@ class FlatLLMOpenIEBaseline:
             wall_clock_seconds=elapsed,
             embedding_model=self.embedding_model,
             authoritative=True,
+            prompt_regime=self._prompt_regime,
+            baseline_prompt_fp=self.prompt_fingerprint,
         )
         return BaselineExecutionResult(
             run_id=resolved_run_id,
@@ -938,6 +1249,11 @@ class FlatLLMOpenIEBaseline:
             total_units=total_units,
             empty_units=empty_units,
             parse_failure_units=parse_failure_units,
+            metadata={
+                "prompt_regime": self._prompt_regime,
+                "baseline_prompt_fp": self.prompt_fingerprint,
+                "few_shot_doc_ids": list(self._few_shot_doc_ids),
+            },
         )
 
 

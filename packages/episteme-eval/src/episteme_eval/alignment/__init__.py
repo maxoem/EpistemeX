@@ -6,9 +6,14 @@ from episteme_contracts.evaluation import l2_triple_edge_key
 
 from episteme_eval.alignment.cache import GraphAlignmentCache
 from episteme_eval.alignment.calibration import (
+    DEFAULT_CALIBRATION_FIXTURE_VERSION,
+    HARD_NEGATIVE_KINDS,
+    CalibrationFixtureVersion,
+    CalibrationLanguage,
     ThresholdCalibrationResult,
     calibrate_aligner_thresholds,
     calibrate_similarity_threshold,
+    compute_hard_negative_fpr,
     compute_roc_auc,
     load_calibration_fixture,
 )
@@ -27,6 +32,10 @@ from episteme_eval.alignment.triple_aligner import (
 )
 
 __all__ = [
+    "DEFAULT_CALIBRATION_FIXTURE_VERSION",
+    "HARD_NEGATIVE_KINDS",
+    "CalibrationFixtureVersion",
+    "CalibrationLanguage",
     "GraphAlignmentCache",
     "OptimalBipartiteTripleAligner",
     "OptimalStructuralistAligner",
@@ -35,6 +44,7 @@ __all__ = [
     "TokenOverlapAnchorResult",
     "calibrate_aligner_thresholds",
     "calibrate_similarity_threshold",
+    "compute_hard_negative_fpr",
     "compute_roc_auc",
     "compute_split_tolerant_node_prf",
     "compute_strict_node_prf",

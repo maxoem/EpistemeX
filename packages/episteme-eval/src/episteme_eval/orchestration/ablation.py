@@ -17,7 +17,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import Any, Protocol, runtime_checkable
+from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
 
 from episteme_contracts.ablation import (
     AblationArtifact,
@@ -43,6 +43,20 @@ from episteme_eval.hydration.loader import RunSnapshotLoader
 from episteme_eval.hydration.snapshot import RunSnapshot
 from episteme_eval.orchestration.comparison import EvaluationComparator
 from episteme_eval.orchestration.suite_builder import EvaluationSuite
+
+if TYPE_CHECKING:
+    from episteme_contracts.evaluation import (
+        BenchmarkRunManifestConfig,
+        PromptLockManifest,
+    )
+
+    from episteme_eval.benchmarks.base import BenchmarkBundle
+    from episteme_eval.orchestration.benchmark_runner import (
+        PromptArchitectureAblationReport,
+        PromptArchitectureCellSpec,
+    )
+    from episteme_eval.statistics.bootstrap import StatisticalComparisonEngine
+    from episteme_eval.statistics.pareto import ParetoEfficiencyEvaluator
 
 logger = logging.getLogger(__name__)
 
@@ -626,6 +640,84 @@ class StageAblationOrchestrator:
         )
         self._persist(result)
         return result
+
+    async def run_prompt_architecture_2x2_preset(
+        self,
+        *,
+        bundle: BenchmarkBundle,
+        zero_tuning_manifest: BenchmarkRunManifestConfig,
+        dev_adapted_manifest: BenchmarkRunManifestConfig,
+        cells: PromptArchitectureCellSpec,
+        zero_tuning_prompt_lock: PromptLockManifest | None = None,
+        dev_adapted_prompt_lock: PromptLockManifest | None = None,
+        stats_engine: StatisticalComparisonEngine | None = None,
+        pareto_evaluator: ParetoEfficiencyEvaluator | None = None,
+        checkpoint_dir: Path | None = None,
+        primary_metric_name: str | None = None,
+        reference_builder: Callable[[BenchmarkBundle], Mapping[EvaluationDomain, Any]]
+        | None = None,
+        base_dir: Path | None = None,
+        canonical_neutral_bundle_path: Path | None = None,
+    ) -> PromptArchitectureAblationReport:
+        """Run the 2x2 ``{Tier-1 Single-Pass, Episteme} × {zero_tuning, dev_adapted}`` preset.
+
+        Delegates to :meth:`PerDocumentBenchmarkRunner.run_prompt_architecture_ablation`
+        using this orchestrator's configured :class:`EvaluationSuite`.
+
+        Parameters
+        ----------
+        bundle : BenchmarkBundle
+            Target benchmark bundle partitioned per document.
+        zero_tuning_manifest : BenchmarkRunManifestConfig
+            Manifest declaring ``prompt_regime="zero_tuning_schema_only"``.
+        dev_adapted_manifest : BenchmarkRunManifestConfig
+            Manifest declaring ``prompt_regime="dev_adapted_prompt"``.
+        cells : PromptArchitectureCellSpec
+            Four system specifications forming the 2x2 factorial matrix.
+        zero_tuning_prompt_lock : PromptLockManifest or None, optional
+            Optional pre-test prompt lock for ``zero_tuning_schema_only``.
+        dev_adapted_prompt_lock : PromptLockManifest or None, optional
+            Optional pre-test prompt lock for ``dev_adapted_prompt``.
+        stats_engine : StatisticalComparisonEngine or None, optional
+            Optional shared statistical inference engine.
+        pareto_evaluator : ParetoEfficiencyEvaluator or None, optional
+            Optional shared multi-objective Pareto evaluator.
+        checkpoint_dir : Path or None, optional
+            Optional root directory storing per-regime checkpoints.
+        primary_metric_name : str or None, optional
+            Optional primary metric name highlighted in rows and lift summary.
+        reference_builder : Callable or None, optional
+            Optional custom gold role-view builder per document slice.
+        base_dir : Path or None, optional
+            Optional base directory for resolving relative bundle/few-shot paths.
+        canonical_neutral_bundle_path : Path or None, optional
+            Optional override path to ``prompts_domain_neutral.yaml``.
+
+        Returns
+        -------
+        PromptArchitectureAblationReport
+            Four-row matrix, exact lift decompositions, and paired comparisons.
+        """
+        from episteme_eval.orchestration.benchmark_runner import (
+            PerDocumentBenchmarkRunner,
+        )
+
+        return await PerDocumentBenchmarkRunner.run_prompt_architecture_ablation(
+            bundle=bundle,
+            suite=self.suite,
+            zero_tuning_manifest=zero_tuning_manifest,
+            dev_adapted_manifest=dev_adapted_manifest,
+            cells=cells,
+            zero_tuning_prompt_lock=zero_tuning_prompt_lock,
+            dev_adapted_prompt_lock=dev_adapted_prompt_lock,
+            stats_engine=stats_engine,
+            pareto_evaluator=pareto_evaluator,
+            checkpoint_dir=checkpoint_dir,
+            primary_metric_name=primary_metric_name,
+            reference_builder=reference_builder,
+            base_dir=base_dir,
+            canonical_neutral_bundle_path=canonical_neutral_bundle_path,
+        )
 
 
 __all__ = [

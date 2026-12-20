@@ -20,6 +20,7 @@ and :class:`ArgumentGraphView` with:
 
 from __future__ import annotations
 
+import logging
 import math
 from collections import Counter
 from collections.abc import Mapping, Sequence
@@ -61,6 +62,9 @@ from pydantic import BaseModel, ConfigDict
 
 from episteme_eval.alignment.cache import GraphAlignmentCache
 from episteme_eval.alignment.calibration import (
+    DEFAULT_CALIBRATION_FIXTURE_VERSION,
+    CalibrationFixtureVersion,
+    CalibrationLanguage,
     ThresholdCalibrationResult,
     calibrate_aligner_thresholds,
 )
@@ -75,6 +79,8 @@ from episteme_eval.alignment.solver import (
     solve_cardinality_prioritized_assignment,
     solve_unthresholded_assignment,
 )
+
+logger = logging.getLogger(__name__)
 
 
 def _resolve_model_metadata_attr(obj: Any, name: str) -> Any:
@@ -822,8 +828,8 @@ class OptimalBipartiteTripleAligner:
         Optional HITL ledger enforcing ``must_link`` and ``cannot_link`` overrides.
     cache : GraphAlignmentCache or None, optional
         Optional ``FingerprintExcluded`` disk cache for ``GraphAlignment`` artifacts.
-    calibration_version : str, default "1.0.0"
-        Version tag of the calibration configuration.
+    calibration_version : str, default "v2"
+        Version tag of the active calibration fixture/configuration.
     triple_scope : {"local", "global", "all"}, default "all"
         Triple/relation scope filter passed to ``view.triples(triple_scope)``.
     ignore_node_types : bool, default False
@@ -848,7 +854,7 @@ class OptimalBipartiteTripleAligner:
         enable_enthymeme_2hop: bool = True,
         curation_ledger: EpistemicCurationLedger | None = None,
         cache: GraphAlignmentCache | None = None,
-        calibration_version: str = "1.0.0",
+        calibration_version: str = DEFAULT_CALIBRATION_FIXTURE_VERSION,
         triple_scope: Literal["local", "global", "all"] = "all",
         ignore_node_types: bool = False,
     ) -> None:
@@ -870,6 +876,13 @@ class OptimalBipartiteTripleAligner:
         self.calibration_version = calibration_version
         self.triple_scope: Literal["local", "global", "all"] = triple_scope
         self.ignore_node_types = bool(ignore_node_types)
+        logger.debug(
+            "Initialized %s with calibration_version=%s node_threshold=%.4f edge_threshold=%.4f",
+            type(self).__name__,
+            self.calibration_version,
+            self.node_sim_threshold,
+            self.edge_sim_threshold,
+        )
 
     def fingerprint(self) -> dict[str, Any]:
         """Return deterministic JSON-serializable aligner configuration fingerprint."""
@@ -924,6 +937,8 @@ class OptimalBipartiteTripleAligner:
         curation_ledger: EpistemicCurationLedger | None = None,
         cache: GraphAlignmentCache | None = None,
         fixture_path: str | None = None,
+        language: CalibrationLanguage = "all",
+        fixture_version: CalibrationFixtureVersion = DEFAULT_CALIBRATION_FIXTURE_VERSION,
         ignore_node_types: bool = False,
     ) -> tuple[
         OptimalBipartiteTripleAligner,
@@ -931,6 +946,29 @@ class OptimalBipartiteTripleAligner:
         ThresholdCalibrationResult,
     ]:
         """Instantiate an aligner calibrated on the topic-disjoint ROC-AUC fixture.
+
+        Parameters
+        ----------
+        domain : EvaluationDomain, default EvaluationDomain.KNOWLEDGE_GRAPH
+            Target graph domain.
+        schema : SchemaConfig or None, optional
+            Schema configuration governing symmetric/inverse relations.
+        embedding_model : EmbeddingModel or None, optional
+            Optional dense embedding model used during calibration and alignment.
+        nli_verifier : NLIVerifier or None, optional
+            Optional NLI verifier for ``SPLIT_PARTITION`` confirmation.
+        curation_ledger : EpistemicCurationLedger or None, optional
+            Optional HITL curation ledger.
+        cache : GraphAlignmentCache or None, optional
+            Optional alignment artifact cache.
+        fixture_path : str or None, optional
+            Optional override filesystem path to a calibration JSON fixture.
+        language : {"en", "de", "all"}, default "all"
+            Language slice used for threshold calibration.
+        fixture_version : {"v1", "v2"}, default "v2"
+            Packaged calibration fixture version used when ``fixture_path`` is ``None``.
+        ignore_node_types : bool, default False
+            Whether to treat node category labels neutrally during scoring.
 
         Returns
         -------
@@ -940,6 +978,22 @@ class OptimalBipartiteTripleAligner:
         node_cal, edge_cal = await calibrate_aligner_thresholds(
             embedding_model=embedding_model,
             fixture_path=fixture_path,
+            language=language,
+            fixture_version=fixture_version,
+        )
+        logger.info(
+            "Calibrated %s using fixture_version=%s language=%s "
+            "node_threshold=%.4f (roc_auc=%.4f, hard_negative_fpr=%s) "
+            "edge_threshold=%.4f (roc_auc=%.4f, hard_negative_fpr=%s)",
+            cls.__name__,
+            node_cal.fixture_version,
+            node_cal.language,
+            node_cal.threshold,
+            node_cal.roc_auc,
+            node_cal.hard_negative_fpr,
+            edge_cal.threshold,
+            edge_cal.roc_auc,
+            edge_cal.hard_negative_fpr,
         )
         aligner = cls(
             domain=domain,

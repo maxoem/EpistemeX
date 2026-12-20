@@ -13,6 +13,7 @@ from episteme_eval.orchestration.ablation import (
     StageAblationOrchestrator,
 )
 from episteme_eval.orchestration.benchmark_runner import (
+    BenchmarkSummaryTableRow,
     BenchmarkSystemSpec,
     DocumentCheckpointRecord,
     DocumentExecutionOutput,
@@ -20,6 +21,11 @@ from episteme_eval.orchestration.benchmark_runner import (
     PerDocumentBenchmarkReport,
     PerDocumentBenchmarkRunner,
     PerDocumentSystemSummary,
+    PromptArchitectureAblationReport,
+    PromptArchitectureAblationRow,
+    PromptArchitectureCellSpec,
+    PromptArchitectureLiftDecomposition,
+    render_benchmark_summary_markdown,
 )
 from episteme_eval.orchestration.comparison import (
     ComparisonCommensurabilityError,
@@ -30,6 +36,21 @@ from episteme_eval.orchestration.incremental import (
     IncrementalStabilityReport,
     IncrementalStepSnapshot,
     OrderPairInvariance,
+)
+from episteme_eval.orchestration.prompt_governance import (
+    CANONICAL_DOMAIN_NEUTRAL_PROFILE,
+    CANONICAL_DOMAIN_NEUTRAL_RELPATH,
+    LoadedPromptBundle,
+    ResolvedPromptGovernance,
+    compute_yaml_bundle_fingerprint,
+    find_canonical_domain_neutral_bundle_path,
+    load_canonical_domain_neutral_bundle,
+    load_few_shots_yaml,
+    load_prompt_bundle_yaml,
+    load_prompt_lock,
+    resolve_prompt_governance,
+    validate_prompt_lock_preflight,
+    write_prompt_lock,
 )
 from episteme_eval.orchestration.robustness import (
     CuratedSurfaceEquivalencePerturbator,
@@ -56,10 +77,13 @@ from episteme_eval.orchestration.transfer import (
 )
 
 __all__ = [
+    "CANONICAL_DOMAIN_NEUTRAL_PROFILE",
+    "CANONICAL_DOMAIN_NEUTRAL_RELPATH",
     "AblationStudyResult",
     "AblationTableRow",
     "AblationVariantResult",
     "AblationVariantSpec",
+    "BenchmarkSummaryTableRow",
     "BenchmarkSystemSpec",
     "ComparisonAxis",
     "ComparisonCommensurabilityError",
@@ -79,12 +103,18 @@ __all__ = [
     "IncrementalStabilityReport",
     "IncrementalStepSnapshot",
     "InputPerturbator",
+    "LoadedPromptBundle",
     "OracleVsCompoundedResult",
     "OrderPairInvariance",
     "PerDocumentBenchmarkReport",
     "PerDocumentBenchmarkRunner",
     "PerDocumentSystemSummary",
+    "PromptArchitectureAblationReport",
+    "PromptArchitectureAblationRow",
+    "PromptArchitectureCellSpec",
+    "PromptArchitectureLiftDecomposition",
     "RDFPoint",
+    "ResolvedPromptGovernance",
     "RobustnessIntensityRun",
     "RobustnessSweepReport",
     "RunnablePipeline",
@@ -94,4 +124,14 @@ __all__ = [
     "UnverifiedLexicalShiftProbe",
     "compute_aupc",
     "compute_rdf",
+    "compute_yaml_bundle_fingerprint",
+    "find_canonical_domain_neutral_bundle_path",
+    "load_canonical_domain_neutral_bundle",
+    "load_few_shots_yaml",
+    "load_prompt_bundle_yaml",
+    "load_prompt_lock",
+    "render_benchmark_summary_markdown",
+    "resolve_prompt_governance",
+    "validate_prompt_lock_preflight",
+    "write_prompt_lock",
 ]

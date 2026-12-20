@@ -43,10 +43,13 @@ from episteme_eval.evaluators import (
     StrictExactTripleEvaluator,
 )
 from episteme_eval.orchestration import (
+    CANONICAL_DOMAIN_NEUTRAL_PROFILE,
     BenchmarkSystemSpec,
     EvaluationSuiteBuilder,
     PerDocumentBenchmarkReport,
     PerDocumentBenchmarkRunner,
+    load_prompt_lock,
+    resolve_prompt_governance,
 )
 from episteme_eval.statistics import (
     ParetoEfficiencyEvaluator,
@@ -103,22 +106,57 @@ def resolve_prompt_provider(
 ) -> Any:
     """Resolve the active Episteme ``PromptProvider`` for ``manifest_cfg``.
 
-    Calls :func:`prompts_domain_neutral` explicitly for
-    ``zero_tuning_schema_only`` unless an explicit YAML ``prompt_bundle_path``
-    is configured, in which case :class:`YamlBundlePromptProvider` is used.
+    In ``zero_tuning_schema_only``, returns :func:`prompts_domain_neutral` and
+    verifies that any explicit YAML ``prompt_bundle_path`` matches the canonical
+    frozen domain-neutral profile and digest. In ``dev_adapted_prompt``, loads
+    :class:`YamlBundlePromptProvider` when ``prompt_bundle_path`` is supplied
+    and rejects bundles declaring ``zero_tuning_schema_only``.
     """
     from episteme_pipeline.prompts.providers import (
         YamlBundlePromptProvider,
         prompts_domain_neutral,
     )
 
+    canonical = prompts_domain_neutral()
+    if manifest_cfg.prompt_regime == "zero_tuning_schema_only":
+        if manifest_cfg.prompt_bundle_path:
+            bundle_path = Path(manifest_cfg.prompt_bundle_path)
+            if not bundle_path.is_absolute():
+                bundle_path = base_dir / bundle_path
+            provider = YamlBundlePromptProvider(bundle_path)
+            if provider.profile_name != CANONICAL_DOMAIN_NEUTRAL_PROFILE:
+                raise ValueError(
+                    f"zero_tuning_schema_only requires "
+                    f"profile_name={CANONICAL_DOMAIN_NEUTRAL_PROFILE!r}, got "
+                    f"{provider.profile_name!r} in {bundle_path}."
+                )
+            if provider.prompt_regime not in (None, "zero_tuning_schema_only"):
+                raise ValueError(
+                    f"zero_tuning_schema_only rejects bundle {bundle_path} "
+                    f"declaring prompt_regime={provider.prompt_regime!r}."
+                )
+            if provider.bundle_fingerprint() != canonical.bundle_fingerprint():
+                raise ValueError(
+                    f"zero_tuning_schema_only frozen-prompt violation: {bundle_path} "
+                    f"fingerprint {provider.bundle_fingerprint()!r} does not match "
+                    f"canonical {canonical.bundle_fingerprint()!r}."
+                )
+            return provider
+        return canonical
+
     if manifest_cfg.prompt_bundle_path:
         bundle_path = Path(manifest_cfg.prompt_bundle_path)
         if not bundle_path.is_absolute():
             bundle_path = base_dir / bundle_path
         if bundle_path.suffix.lower() in {".yaml", ".yml"}:
-            return YamlBundlePromptProvider(bundle_path)
-    return prompts_domain_neutral()
+            provider = YamlBundlePromptProvider(bundle_path)
+            if provider.prompt_regime == "zero_tuning_schema_only":
+                raise ValueError(
+                    f"dev_adapted_prompt rejects frozen bundle {bundle_path} "
+                    "declaring prompt_regime='zero_tuning_schema_only'."
+                )
+            return provider
+    return canonical
 
 
 def _load_prompt_lock_if_configured(
@@ -131,7 +169,7 @@ def _load_prompt_lock_if_configured(
     lock_path = Path(str(lock_path_raw))
     if not lock_path.is_absolute():
         lock_path = base_dir / lock_path
-    return PromptLockManifest.model_validate_json(lock_path.read_text(encoding="utf-8"))
+    return load_prompt_lock(lock_path)
 
 
 def _build_default_suite(bundle: BenchmarkBundle) -> Any:
@@ -201,6 +239,7 @@ async def run_benchmark_from_yaml(
         pareto_evaluator=ParetoEfficiencyEvaluator(),
         checkpoint_dir=resolved_ckpt,
         primary_metric_name=raw.get("primary_metric_name"),
+        base_dir=base_dir,
     )
     report = await runner.run(bundle, systems)
     if output_path is not None:
@@ -252,21 +291,22 @@ def main(argv: Sequence[str] | None = None) -> int:
         manifest_cfg = BenchmarkRunManifestConfig.model_validate(raw["manifest"])
         prompt_lock = _load_prompt_lock_if_configured(raw, base_dir)
         bundle = _load_bundle_from_config(raw["dataset"], base_dir)
-        manifest_cfg.validate_no_test_leakage(bundle.document_ids)
-        if prompt_lock is not None:
-            if prompt_lock.prompt_regime != manifest_cfg.prompt_regime:
-                raise ValueError(
-                    f"PromptLockManifest regime {prompt_lock.prompt_regime!r} does not "
-                    f"match manifest regime {manifest_cfg.prompt_regime!r}."
-                )
-            prompt_lock.validate_against_test_split(bundle.document_ids)
-        provider = resolve_prompt_provider(manifest_cfg, base_dir)
+        gov = resolve_prompt_governance(
+            manifest_cfg,
+            base_dir=base_dir,
+            prompt_lock=prompt_lock,
+            test_doc_ids=bundle.document_ids,
+        )
+        provider = resolve_prompt_provider(gov.manifest_config, base_dir)
         if args.validate_only:
             summary = {
-                "benchmark_id": manifest_cfg.benchmark_id,
-                "prompt_regime": manifest_cfg.prompt_regime,
+                "benchmark_id": gov.manifest_config.benchmark_id,
+                "prompt_regime": gov.manifest_config.prompt_regime,
                 "prompt_provider": type(provider).__name__,
+                "episteme_prompt_fp": gov.episteme_prompt_fp,
+                "baseline_prompt_fp": gov.baseline_prompt_fp,
                 "prompt_lock_verified": prompt_lock is not None,
+                "few_shot_doc_ids": list(gov.prompt_lock.few_shot_doc_ids),
                 "dataset_id": bundle.dataset_id,
                 "document_count": len(bundle.documents),
                 "dataset_fingerprint": bundle.dataset_fingerprint,

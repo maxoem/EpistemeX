@@ -1647,10 +1647,23 @@ class PromptLockManifest(BaseModel):
     @model_validator(mode="after")
     def _validate_regime_invariants(self) -> PromptLockManifest:
         """Enforce regime-specific few-shot and baseline-parity invariants."""
-        if self.prompt_regime == "zero_tuning_schema_only" and self.few_shot_doc_ids:
-            raise ValueError(
-                "zero_tuning_schema_only regime forbids task-specific few_shot_doc_ids."
-            )
+        if self.prompt_regime == "zero_tuning_schema_only":
+            if self.few_shot_doc_ids:
+                raise ValueError(
+                    "zero_tuning_schema_only regime forbids task-specific few_shot_doc_ids."
+                )
+            if self.few_shot_split is not None:
+                raise ValueError(
+                    "zero_tuning_schema_only regime forbids few_shot_split."
+                )
+            if (
+                self.prompt_profile_name is not None
+                and self.prompt_profile_name.strip() != "prompts_domain_neutral"
+            ):
+                raise ValueError(
+                    "zero_tuning_schema_only regime requires "
+                    "prompt_profile_name='prompts_domain_neutral' when declared."
+                )
         if self.prompt_regime == "dev_adapted_prompt":
             if not self.baseline_prompt_fp or not self.baseline_prompt_fp.strip():
                 raise ValueError(
@@ -1735,6 +1748,22 @@ class BenchmarkRunManifestConfig(BaseModel):
         """Enforce ``zero_tuning_schema_only`` purity and ``dev_adapted_prompt`` parity."""
         if self.prompt_regime == "zero_tuning_schema_only":
             if (
+                self.prompt_profile_name is not None
+                and self.prompt_profile_name.strip() != "prompts_domain_neutral"
+            ):
+                raise ValueError(
+                    "zero_tuning_schema_only regime requires the canonical "
+                    "'prompts_domain_neutral' profile."
+                )
+            if (
+                self.baseline_prompt_bundle_path
+                and self.baseline_prompt_bundle_path.strip()
+            ):
+                raise ValueError(
+                    "zero_tuning_schema_only regime forbids custom "
+                    "baseline_prompt_bundle_path."
+                )
+            if (
                 self.few_shot_exemplars
                 or self.baseline_few_shot_exemplars
                 or (self.few_shots_path and self.few_shots_path.strip())
@@ -1766,14 +1795,28 @@ class BenchmarkRunManifestConfig(BaseModel):
             )
 
         if self.few_shot_exemplars or self.baseline_few_shot_exemplars:
-            ep_keys = {(e.source_split, e.doc_id) for e in self.few_shot_exemplars}
-            bl_keys = {
-                (e.source_split, e.doc_id) for e in self.baseline_few_shot_exemplars
+            ep_items = {
+                (
+                    e.source_split,
+                    e.doc_id,
+                    e.input_text,
+                    stable_fingerprint(e.expected_output),
+                )
+                for e in self.few_shot_exemplars
+            }
+            bl_items = {
+                (
+                    e.source_split,
+                    e.doc_id,
+                    e.input_text,
+                    stable_fingerprint(e.expected_output),
+                )
+                for e in self.baseline_few_shot_exemplars
             }
             if (
                 not self.few_shot_exemplars
                 or not self.baseline_few_shot_exemplars
-                or ep_keys != bl_keys
+                or ep_items != bl_items
             ):
                 raise ValueError(
                     "dev_adapted_prompt regime requires identical dev/train few-shot "
