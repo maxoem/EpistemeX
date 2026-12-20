@@ -1,0 +1,65 @@
+benchmark_id: arg_microtexts
+source_split: dev
+exemplars:
+  - source_split: dev
+    doc_id: arg_microtexts_dev_001
+    input_text: >-
+      Public transit fares should be lowered. Lower fares increase ridership.
+      Higher ridership reduces inner-city congestion.
+    expected_output:
+      atoms:
+        - id: a1
+          component_type: Claim
+          text: Public transit fares should be lowered.
+          intensional_mode: asserted
+          attributed_to: null
+        - id: a2
+          component_type: Proponent
+          text: Lower fares increase ridership.
+          intensional_mode: asserted
+          attributed_to: null
+        - id: a3
+          component_type: Proponent
+          text: Higher ridership reduces inner-city congestion.
+          intensional_mode: asserted
+          attributed_to: null
+      relations:
+        - id: r1
+          premise_ids: [a2, a3]
+          target_id: a1
+          relation_type: SUPPORTS_ARG
+    notes: Illustrates linked conjunctive premise_ids hyperedge.
+  - source_split: dev
+    doc_id: arg_microtexts_dev_002
+    input_text: >-
+      Municipal libraries should extend weekend hours. Critics argue staffing
+      costs are prohibitive. However, volunteer programs already cover weekend
+      shifts without extra payroll.
+    expected_output:
+      atoms:
+        - id: a1
+          component_type: Claim
+          text: Municipal libraries should extend weekend hours.
+          intensional_mode: asserted
+          attributed_to: null
+        - id: a2
+          component_type: Opponent
+          text: Critics argue staffing costs are prohibitive.
+          intensional_mode: attributed
+          attributed_to: opponent
+        - id: a3
+          component_type: Proponent
+          text: Volunteer programs already cover weekend shifts without extra payroll.
+          intensional_mode: asserted
+          attributed_to: null
+      relations:
+        - id: r1
+          source_id: a2
+          target_id: a1
+          relation_type: ATTACKS
+        - id: r2
+          source_id: a3
+          target_id: r1
+          undercuts_relation_id: r1
+          relation_type: UNDERCUTS
+    notes: Illustrates attributed Opponent objection and second-order UNDERCUTS edge.

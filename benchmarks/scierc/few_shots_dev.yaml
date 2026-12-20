@@ -1,0 +1,63 @@
+benchmark_id: scierc
+source_split: dev
+exemplars:
+  - source_split: dev
+    doc_id: scierc_dev_001
+    input_text: >-
+      We apply BiLSTM-CRF to named entity recognition on CoNLL-2003 and report
+      token-level F1 score.
+    expected_output:
+      entities:
+        - id: e1
+          name: BiLSTM-CRF
+          label: Method
+        - id: e2
+          name: named entity recognition
+          label: Task
+        - id: e3
+          name: CoNLL-2003
+          label: Material
+        - id: e4
+          name: F1 score
+          label: Metric
+      triples:
+        - subject_id: e1
+          predicate: USED-FOR
+          object_id: e2
+        - subject_id: e4
+          predicate: EVALUATE-FOR
+          object_id: e2
+        - subject_id: e3
+          predicate: USED-FOR
+          object_id: e2
+    notes: Illustrates Method/Task/Material/Metric labeling and SciERC directionality.
+  - source_split: dev
+    doc_id: scierc_dev_002
+    input_text: >-
+      Our attention mechanism outperforms recurrent encoders on machine
+      translation evaluated by BLEU.
+    expected_output:
+      entities:
+        - id: e1
+          name: attention mechanism
+          label: Method
+        - id: e2
+          name: recurrent encoders
+          label: Method
+        - id: e3
+          name: machine translation
+          label: Task
+        - id: e4
+          name: BLEU
+          label: Metric
+      triples:
+        - subject_id: e1
+          predicate: COMPARE
+          object_id: e2
+        - subject_id: e1
+          predicate: USED-FOR
+          object_id: e3
+        - subject_id: e4
+          predicate: EVALUATE-FOR
+          object_id: e3
+    notes: Illustrates COMPARE and EVALUATE-FOR relations from dev split.
