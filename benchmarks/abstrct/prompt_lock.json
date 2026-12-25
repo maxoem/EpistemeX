@@ -1,0 +1,8 @@
+{
+  "prompt_regime": "zero_tuning_schema_only",
+  "episteme_prompt_fp": "44a3965a7d338a17bb33bd574ee0be0fff94db6cf8158f9dd4ed5502269a26ab",
+  "baseline_prompt_fp": null,
+  "few_shot_split": null,
+  "few_shot_doc_ids": [],
+  "prompt_profile_name": "prompts_domain_neutral"
+}

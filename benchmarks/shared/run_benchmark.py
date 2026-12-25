@@ -45,12 +45,14 @@ from episteme_eval.evaluators import (
 )
 from episteme_eval.orchestration import (
     CANONICAL_DOMAIN_NEUTRAL_PROFILE,
+    BenchmarkSuiteConfig,
     BenchmarkSystemSpec,
     EvaluationSuiteBuilder,
     PerDocumentBenchmarkReport,
     PerDocumentBenchmarkRunner,
     load_prompt_lock,
     resolve_prompt_governance,
+    validate_benchmark_suite_config,
 )
 from episteme_eval.statistics import (
     ParetoEfficiencyEvaluator,
@@ -88,7 +90,8 @@ def _load_bundle_from_config(cfg: dict[str, Any], base_dir: Path) -> BenchmarkBu
             limit=limit,
         )
     if dataset_type == "arg_microtexts":
-        return load_arg_microtexts(dataset_path, limit=limit)
+        lang: Literal["de", "en", "both"] = cfg.get("language", "both")
+        return load_arg_microtexts(dataset_path, language=lang, limit=limit)
     if dataset_type == "abstrct":
         return load_abstrct(dataset_path, limit=limit)
     if dataset_type == "scifact":
@@ -236,10 +239,27 @@ async def run_benchmark_from_yaml(
         raise TypeError(f"Expected YAML mapping in {config_path}.")
 
     base_dir = config_path.resolve().parent
-    manifest_cfg = BenchmarkRunManifestConfig.model_validate(raw["manifest"])
+    protocol_cfg = (
+        BenchmarkSuiteConfig.model_validate(raw)
+        if ("phase" in raw or "protocol_mode" in raw)
+        else None
+    )
+    manifest_cfg = (
+        protocol_cfg.manifest
+        if protocol_cfg is not None
+        else BenchmarkRunManifestConfig.model_validate(raw["manifest"])
+    )
     prompt_lock = _load_prompt_lock_if_configured(raw, base_dir)
 
     bundle = _load_bundle_from_config(raw["dataset"], base_dir)
+    if protocol_cfg is not None:
+        validate_benchmark_suite_config(
+            protocol_cfg,
+            base_dir=base_dir,
+            verify_prompt_governance=True,
+            test_doc_ids=bundle.document_ids,
+            datasets_manifest_path=(Path(__file__).resolve().parent / "datasets.yaml"),
+        )
     suite = _build_default_suite(bundle)
     resolved_ckpt = checkpoint_dir or (
         Path(str(raw["checkpoint_dir"])) if raw.get("checkpoint_dir") else None
@@ -291,6 +311,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="Validate manifest, prompt lock, leakage, and dataset loading without running systems.",
     )
     parser.add_argument(
+        "--allow-missing-dataset",
+        action="store_true",
+        help="With --validate-only, validate protocol config and prompt lock even if local corpus files are absent.",
+    )
+    parser.add_argument(
         "--tier0-floor",
         action="store_true",
         help="Run the deterministic zero-API HeuristicClauseTripleFloor baseline.",
@@ -307,14 +332,42 @@ def main(argv: Sequence[str] | None = None) -> int:
         if not isinstance(raw, dict):
             raise TypeError(f"Expected YAML mapping in {args.config}.")
         base_dir = args.config.resolve().parent
-        manifest_cfg = BenchmarkRunManifestConfig.model_validate(raw["manifest"])
+        protocol_cfg = (
+            BenchmarkSuiteConfig.model_validate(raw)
+            if ("phase" in raw or "protocol_mode" in raw)
+            else None
+        )
+        manifest_cfg = (
+            protocol_cfg.manifest
+            if protocol_cfg is not None
+            else BenchmarkRunManifestConfig.model_validate(raw["manifest"])
+        )
         prompt_lock = _load_prompt_lock_if_configured(raw, base_dir)
-        bundle = _load_bundle_from_config(raw["dataset"], base_dir)
+        bundle: BenchmarkBundle | None
+        try:
+            bundle = _load_bundle_from_config(raw["dataset"], base_dir)
+        except FileNotFoundError:
+            if args.validate_only and args.allow_missing_dataset:
+                bundle = None
+            else:
+                raise
+        test_doc_ids = bundle.document_ids if bundle is not None else ()
+        protocol_result = None
+        if protocol_cfg is not None:
+            protocol_result = validate_benchmark_suite_config(
+                protocol_cfg,
+                base_dir=base_dir,
+                verify_prompt_governance=True,
+                test_doc_ids=test_doc_ids,
+                datasets_manifest_path=(
+                    Path(__file__).resolve().parent / "datasets.yaml"
+                ),
+            )
         gov = resolve_prompt_governance(
             manifest_cfg,
             base_dir=base_dir,
             prompt_lock=prompt_lock,
-            test_doc_ids=bundle.document_ids,
+            test_doc_ids=test_doc_ids,
         )
         provider = resolve_prompt_provider(
             gov.manifest_config,
@@ -322,7 +375,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             few_shot_exemplars=gov.few_shot_exemplars,
         )
         if args.validate_only:
-            summary = {
+            summary: dict[str, Any] = {
                 "benchmark_id": gov.manifest_config.benchmark_id,
                 "prompt_regime": gov.manifest_config.prompt_regime,
                 "prompt_provider": type(provider).__name__,
@@ -330,10 +383,14 @@ def main(argv: Sequence[str] | None = None) -> int:
                 "baseline_prompt_fp": gov.baseline_prompt_fp,
                 "prompt_lock_verified": prompt_lock is not None,
                 "few_shot_doc_ids": list(gov.prompt_lock.few_shot_doc_ids),
-                "dataset_id": bundle.dataset_id,
-                "document_count": len(bundle.documents),
-                "dataset_fingerprint": bundle.dataset_fingerprint,
+                "dataset_id": bundle.dataset_id if bundle is not None else None,
+                "document_count": len(bundle.documents) if bundle is not None else 0,
+                "dataset_fingerprint": (
+                    bundle.dataset_fingerprint if bundle is not None else None
+                ),
             }
+            if protocol_result is not None:
+                summary["protocol"] = protocol_result.model_dump(mode="json")
             print(json.dumps(summary, indent=2))
             return 0
         if args.tier0_floor:

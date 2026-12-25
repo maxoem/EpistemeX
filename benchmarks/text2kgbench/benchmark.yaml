@@ -1,0 +1,148 @@
+schema_version: 1
+phase: phase1_kg
+protocol_mode: publication
+pipeline:
+  factory_name: build_kg_benchmark_pipeline
+  final_stage: entity_maturation
+  stages: [1, 2, 3, 4, 5]
+dataset:
+  dataset_type: text2kgbench
+  path: ../datasets/text2kgbench/test.jsonl
+  limit: null
+  language: en
+  languages: [en]
+  manifest_dataset_key: text2kgbench
+  expected_min_documents: 100
+  splits:
+    train_path: ../datasets/text2kgbench/train.jsonl
+    dev_path: ../datasets/text2kgbench/dev.jsonl
+    test_path: ../datasets/text2kgbench/test.jsonl
+    ood_splits:
+      kelm_sub: ../datasets/text2kgbench/kelm_sub.jsonl
+    tuning_allowed_splits: [train, dev]
+    test_disjoint_required: true
+    limit: null
+manifest:
+  benchmark_id: text2kgbench
+  prompt_regime: zero_tuning_schema_only
+  prompt_profile_name: prompts_domain_neutral
+  prompt_bundle_path: ../shared/prompts_domain_neutral.yaml
+  episteme_prompt_fp: "44a3965a7d338a17bb33bd574ee0be0fff94db6cf8158f9dd4ed5502269a26ab"
+prompt_lock_path: prompt_lock.json
+dev_adapted_preset:
+  prompt_regime: dev_adapted_prompt
+  prompt_bundle_path: prompt_bundle.yaml
+  few_shots_path: few_shots_dev.yaml
+  baseline_prompt_bundle_path: baseline_prompt_bundle.yaml
+  prompt_lock_path: prompt_lock.dev_adapted.json
+  tuning_split: dev
+  require_tier1_baseline_parity: true
+  ablation_2x2_enabled: true
+comparators:
+  - system_id: episteme_kg_stages_1_5
+    label: "Episteme KG (Stages 1-5)"
+    kind: pipeline
+    regime: same_regime
+    is_baseline: false
+    include_in_statistical_winner_table: true
+    implementation: build_kg_benchmark_pipeline
+  - system_id: heuristic_clause_floor
+    label: "Heuristic Clause Floor (Tier 0)"
+    kind: tier0_floor
+    regime: tier0_floor
+    is_baseline: true
+    include_in_statistical_winner_table: true
+    implementation: HeuristicClauseTripleFloor
+  - system_id: flat_llm_openie
+    label: "Flat LLM OpenIE (Tier 1)"
+    kind: tier1_baseline
+    regime: same_regime
+    is_baseline: true
+    include_in_statistical_winner_table: true
+    implementation: FlatLLMOpenIEBaseline
+  - system_id: single_pass_structured_llm
+    label: "Single-Pass Structured LLM (Tier 1)"
+    kind: tier1_baseline
+    regime: same_regime
+    is_baseline: true
+    include_in_statistical_winner_table: true
+    implementation: SinglePassStructuredLLMBaseline
+  - system_id: ablation_no_csls
+    label: "Ablation: Stage-3 CSLS Disabled"
+    kind: stage_ablation
+    regime: stage_ablation
+    is_baseline: false
+    include_in_statistical_winner_table: true
+    implementation: StageAblationOrchestrator
+    ablation_axis: csls
+  - system_id: ablation_no_consolidation
+    label: "Ablation: Stage-4 Consolidation Disabled"
+    kind: stage_ablation
+    regime: stage_ablation
+    is_baseline: false
+    include_in_statistical_winner_table: true
+    implementation: StageAblationOrchestrator
+    ablation_axis: consolidation
+  - system_id: ablation_no_gleaning
+    label: "Ablation: Stage-2 Gleaning Disabled"
+    kind: stage_ablation
+    regime: stage_ablation
+    is_baseline: false
+    include_in_statistical_winner_table: true
+    implementation: StageAblationOrchestrator
+    ablation_axis: stage_method
+  - system_id: kggen
+    label: "KGGen (External LLM-KG)"
+    kind: external_llm
+    regime: external_llm
+    is_baseline: true
+    include_in_statistical_winner_table: true
+    implementation: KGGenBaselineWrapper
+    citation: "Mo et al. (2025), arXiv:2502.09956"
+  - system_id: gt2kg_pive
+    label: "GT2KG / PiVe (External LLM-KG)"
+    kind: external_llm
+    regime: external_llm
+    is_baseline: true
+    include_in_statistical_winner_table: true
+    implementation: ingest_external_baseline_bundle
+    citation: "Han et al. (2023), arXiv:2305.12392"
+execution:
+  backbones:
+    - backbone_id: frontier_api_primary
+      provider: openai
+      model_name: gpt-4o
+      family: frontier_api
+    - backbone_id: open_weights_secondary
+      provider: vllm
+      model_name: Qwen/Qwen2.5-72B-Instruct
+      family: open_weights
+  seeds: [42, 43, 44]
+  bootstrap_resamples: 10000
+  randomization_permutations: 10000
+  confidence_level: 0.95
+  multiple_testing_correction: holm_bonferroni
+  low_power_cluster_threshold: 20
+  strict_guardrails: true
+metrics:
+  - t_f1
+  - g_f1
+  - g_bs
+  - gm_gbs
+  - soft_f1
+  - edge_micro_f1
+  - spurious_error_rate
+  - omission_rate
+  - directionality_inversion_rate
+  - transfer_retention_ratio
+  - empty_prediction_rate
+  - schema_parse_failure_rate
+primary_metric_name: t_f1
+bootstrap_resamples: 10000
+seed: 42
+checkpoint_dir: checkpoints
+notes: >-
+  Ontology conformance and zero-tuning cross-schema transfer benchmark pairing
+  Text2KGBench with KELM-sub via CrossSchemaTransferRunner. Gold entities carry
+  neutral untyped 'Entity' sentinels; OptimalBipartiteTripleAligner runs with
+  ignore_node_types=True.

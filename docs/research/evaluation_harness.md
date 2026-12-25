@@ -112,6 +112,56 @@ rtk uv run pytest -m benchmark
 
 ---
 
+## Phased Benchmark Execution Protocol (`ISSUE-181`)
+
+To prevent dev/test leakage, cross-regime comparisons, missing Oracle-ADU stratification, and incomplete Pareto/statistical reporting, benchmark runs execute strictly in three ordered phases validated by `BenchmarkSuiteConfig` (`episteme_eval.orchestration.protocol`) and summarized by `BenchmarkReportAggregator` (`episteme_eval.orchestration.report_aggregator`):
+
+| Phase | Pipeline Factory (`episteme_eval.pipelines`) | Declarative Suite Specs (`benchmarks/`) | Key Metrics & Regime Rules |
+| :--- | :--- | :--- | :--- |
+| **Phase 1 — Knowledge Graph (Stages 1–5)** | `build_kg_benchmark_pipeline` | `benchmarks/redocred/benchmark.yaml`, `benchmarks/text2kgbench/benchmark.yaml`, `benchmarks/scierc/benchmark.yaml` | Exact `T-F1` / `G-F1`, `G-BS` / `GM-GBS`, `edge_micro_f1`, calibrated `Soft F1`, `SER`/`OR`, `directionality_inversion_rate`, B-Cubed/V-Measure. SciERC declares both `entity` and `mention` granularity modes; supervised span-taggers (`PL-Marker`, `PURE`) are isolated as `regime="supervised_upper_bound"`. |
+| **Phase 2 — Argument Graph (Stages 1–7)** | `build_argument_benchmark_pipeline` | `benchmarks/arg_microtexts/benchmark.yaml`, `benchmarks/abstrct/benchmark.yaml`, `benchmarks/scifact/benchmark.yaml` *(bridge)* | Bilingual DE/EN ADU $F_1$, `SUPPORTS_ARG` / `ATTACKS` / `UNDERCUTS`, conjunctive `add` hyperedge Jaccard $F_1$, `intensional_mode_accuracy`, `attribution_accuracy`, plus Neoplasm test and Glaucoma/Mixed OOD splits on AbstRCT. **Mandatory Dual-Regime:** execute and report both `end_to_end` and `oracle_adu` via `StageAblationOrchestrator.run_oracle_vs_compounded`. |
+| **Phase 3 — Theory-Net Foundation (Stages 1–8)** | `build_theorynet_benchmark_pipeline` | `QASPER` / `MuSiQue` (+ post-cutoff/counterfactual) & Tier-3 STNB (`Freud 1915 DE`, `Wundt 1896 DE`, `Newton CPM`, `Festinger & Carlsmith 1959`) | 5-condition equal-`tiktoken`-budget Graph-QA ($\Delta_{\text{mem}}, \Delta_{\text{RAG}}, \Delta_{\text{L3-L2}}$, `graph_extraction_loss`). Tier-3 STNB suites honor the $N < 20$ low-power guardrail (`case_study_low_power_framing=True`, qualitative error analysis + scholar IAA ceilings rather than asymptotic winner claims). |
+
+### Declarative `benchmark.yaml` Suites & Prompt-Regime Governance
+
+* Every suite ships a paired `prompt_lock.json` pinning the canonical `zero_tuning_schema_only` bundle (`benchmarks/shared/prompts_domain_neutral.yaml`, SHA-256 `44a3965a7d338a17bb33bd574ee0be0fff94db6cf8158f9dd4ed5502269a26ab`) and an optional `dev_adapted_preset` referencing suite-local `prompt_bundle.yaml`, `few_shots_dev.yaml`, and `baseline_prompt_bundle.yaml` for paired Tier-1 parity and $2 \times 2$ prompt-vs-architecture ablations (see [Evaluation Methodology](evaluation_methodology.md)).
+* `resolve_prompt_governance(...)` and `validate_prompt_lock_preflight(...)` (`episteme_eval.orchestration.prompt_governance`) verify bundle digests, Tier-1 baseline parity, and strict disjointness between `few_shot_doc_ids` and target `test` split document IDs before execution.
+
+### Academic Guardrails & Report Aggregation
+
+* **Full-split discipline:** `protocol_mode="publication"` rejects any non-`null` `limit` truncation on `dataset` or `dataset.splits`.
+* **Comparator regime separation:** `ComparatorSpec` forbids marking `regime="supervised_upper_bound"` references as `include_in_statistical_winner_table=True`; `BenchmarkReportAggregator` rejects any conflation inside same-regime `PerDocumentBenchmarkReport` rows and isolates supervised references in a separate Markdown section.
+* **Backbone diversity & multi-seed stability:** Publication configs enforce $\ge 2$ distinct LLM backbones (frontier API + open-weights) and $k \ge 3$ distinct seeds when `execution.strict_guardrails=True`.
+* **Low-power guardrail ($N < 20$):** `BenchmarkReportAggregator` flags `low_power=True`, marks CIs with `(LP)`, disables winner declarations (`"inconclusive (low_power)"`), and records the exact sign-flip floor $p_{\min} = 2^{1-N}$.
+* **Publication tables:** Generated JSON (`AggregatedBenchmarkReport`) and Markdown reports display `benchmark_id`, `system_id`, `exec_regime`, `prompt_regime`, `episteme_prompt_fp`, and `baseline_prompt_fp` on every row alongside exact + calibrated Soft metrics, `empty_prediction_rate`, `schema_parse_failure_rate`, `ParetoEfficiencyEvaluator` cost/latency/frontier columns, 95% document-cluster bootstrap CIs, and Yeh (2000) randomization + Holm-Bonferroni adjusted $p$-values.
+
+### Validation & Aggregation Commands
+
+```bash
+# Validate all declarative benchmark.yaml configs and prompt locks offline
+rtk uv run --no-sync python benchmarks/shared/aggregate_reports.py \
+  --validate-configs \
+    benchmarks/redocred/benchmark.yaml \
+    benchmarks/text2kgbench/benchmark.yaml \
+    benchmarks/scierc/benchmark.yaml \
+    benchmarks/arg_microtexts/benchmark.yaml \
+    benchmarks/abstrct/benchmark.yaml \
+    benchmarks/scifact/benchmark.yaml
+
+# Validate a single suite config without requiring downloaded third-party corpora
+rtk uv run --no-sync python benchmarks/shared/run_benchmark.py \
+  benchmarks/redocred/benchmark.yaml --validate-only --allow-missing-dataset
+
+# Aggregate persisted JSON reports into publication-ready JSON and Markdown
+rtk uv run --no-sync python benchmarks/shared/aggregate_reports.py \
+  --input runs/reports/ \
+  --supervised-references runs/supervised_refs.json \
+  --output-json runs/aggregated_report.json \
+  --output-markdown runs/aggregated_report.md
+```
+
+---
+
 ## Related Documentation
 
 * **Evaluation Methodology & Statistical Rigor**: [Evaluation Methodology](evaluation_methodology.md)

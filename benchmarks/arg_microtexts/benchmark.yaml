@@ -1,0 +1,138 @@
+schema_version: 1
+phase: phase2_argument_graph
+protocol_mode: publication
+pipeline:
+  factory_name: build_argument_benchmark_pipeline
+  final_stage: cross_doc_fusion
+  stages: [1, 2, 3, 4, 5, 6, 7]
+dataset:
+  dataset_type: arg_microtexts
+  path: ../datasets/arg_microtexts
+  language: both
+  languages: [de, en]
+  limit: null
+  manifest_dataset_key: arg_microtexts
+  expected_min_documents: 224
+  splits:
+    train_path: null
+    dev_path: null
+    test_path: ../datasets/arg_microtexts
+    tuning_allowed_splits: [train, dev]
+    test_disjoint_required: true
+    limit: null
+manifest:
+  benchmark_id: arg_microtexts
+  prompt_regime: zero_tuning_schema_only
+  prompt_profile_name: prompts_domain_neutral
+  prompt_bundle_path: ../shared/prompts_domain_neutral.yaml
+  episteme_prompt_fp: "44a3965a7d338a17bb33bd574ee0be0fff94db6cf8158f9dd4ed5502269a26ab"
+prompt_lock_path: prompt_lock.json
+dev_adapted_preset:
+  prompt_regime: dev_adapted_prompt
+  prompt_bundle_path: prompt_bundle.yaml
+  few_shots_path: few_shots_dev.yaml
+  baseline_prompt_bundle_path: null
+  prompt_lock_path: prompt_lock.dev_adapted.json
+  tuning_split: dev
+  require_tier1_baseline_parity: true
+  ablation_2x2_enabled: true
+dual_regime:
+  enabled: true
+  required_regimes: [end_to_end, oracle_adu]
+  oracle_injection_stage: argument_mining
+  orchestrator: StageAblationOrchestrator.run_oracle_vs_compounded
+  report_propagation_loss: true
+comparators:
+  - system_id: episteme_arg_stages_1_7
+    label: "Episteme Argument Graph (Stages 1-7)"
+    kind: pipeline
+    regime: same_regime
+    is_baseline: false
+    include_in_statistical_winner_table: true
+    implementation: build_argument_benchmark_pipeline
+  - system_id: heuristic_clause_floor
+    label: "Heuristic Clause Floor (Tier 0)"
+    kind: tier0_floor
+    regime: tier0_floor
+    is_baseline: true
+    include_in_statistical_winner_table: true
+    implementation: HeuristicClauseTripleFloor
+  - system_id: flat_llm_openie
+    label: "Flat LLM OpenIE (Tier 1)"
+    kind: tier1_baseline
+    regime: same_regime
+    is_baseline: true
+    include_in_statistical_winner_table: true
+    implementation: FlatLLMOpenIEBaseline
+  - system_id: single_pass_structured_llm
+    label: "Single-Pass Structured LLM (Tier 1)"
+    kind: tier1_baseline
+    regime: same_regime
+    is_baseline: true
+    include_in_statistical_winner_table: true
+    implementation: SinglePassStructuredLLMBaseline
+  - system_id: ablation_oracle_vs_compounded
+    label: "Ablation: Oracle-ADU vs. End-to-End"
+    kind: stage_ablation
+    regime: stage_ablation
+    is_baseline: false
+    include_in_statistical_winner_table: true
+    implementation: StageAblationOrchestrator
+    ablation_axis: stage_method
+  - system_id: external_arg_llm
+    label: "External LLM Argument Miner"
+    kind: external_llm
+    regime: external_llm
+    is_baseline: true
+    include_in_statistical_winner_table: true
+    implementation: ExternalLLMArgMiningWrapper
+    citation: "Peldszus & Stede (2015), EMNLP 2015"
+  - system_id: peldszus_stede_2015_mst
+    label: "Peldszus & Stede MST (Supervised Upper Bound)"
+    kind: supervised_reference
+    regime: supervised_upper_bound
+    is_baseline: false
+    include_in_statistical_winner_table: false
+    citation: "Peldszus & Stede (2015), EMNLP 2015, 938-948"
+    notes: "Supervised cross-validated MST discourse parser reported strictly as an upper-bound reference (Oracle-ADU regime)."
+execution:
+  backbones:
+    - backbone_id: frontier_api_primary
+      provider: openai
+      model_name: gpt-4o
+      family: frontier_api
+    - backbone_id: open_weights_secondary
+      provider: vllm
+      model_name: Qwen/Qwen2.5-72B-Instruct
+      family: open_weights
+  seeds: [42, 43, 44]
+  bootstrap_resamples: 10000
+  randomization_permutations: 10000
+  confidence_level: 0.95
+  multiple_testing_correction: holm_bonferroni
+  low_power_cluster_threshold: 20
+  strict_guardrails: true
+metrics:
+  - adu_exact_f1
+  - adu_soft_f1
+  - arc_overall_f1
+  - supports_arg_f1
+  - attacks_f1
+  - undercuts_f1
+  - linked_hyperedge_jaccard_f1
+  - intensional_mode_accuracy
+  - attribution_accuracy
+  - edge_micro_f1
+  - spurious_error_rate
+  - omission_rate
+  - directionality_inversion_rate
+  - empty_prediction_rate
+  - schema_parse_failure_rate
+primary_metric_name: arc_overall_f1
+bootstrap_resamples: 10000
+seed: 42
+checkpoint_dir: checkpoints
+notes: >-
+  Full bilingual Arg-Microtexts corpus (112 DE + 112 EN = 224 documents).
+  Mandatory dual-regime reporting compares End-to-End (raw text -> ADU -> ACC -> ARC)
+  against Oracle-ADU (gold ADU spans injected into Stage 6 argument_mining).
